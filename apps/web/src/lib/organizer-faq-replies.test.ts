@@ -185,6 +185,22 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(sanitizeFaqReplySlug("trao-qua-thang-3-2026-100-suat-ab1cd")).toBe("trao-qua-thang-3-2026-100-suat-ab1cd")
     expect(sanitizeFaqReplySlug("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
     expect(sanitizeFaqReplySlug("su-kien-30-12-2026-7k3mz")).toBe("su-kien-30-12-2026-7k3mz")
+    expect(sanitizeFaqReplySlug("quyen-gop-05-09-2026-30-09-2026-ab1cd")).toBe("quyen-gop-05-09-2026-30-09-2026-ab1cd")
+    expect(sanitizeFaqReplySlug("trao-qua-05-09-2026-10-suat-ab1cd")).toBe("trao-qua-05-09-2026-10-suat-ab1cd")
+    expect(
+      buildOrganizerFaqReplyKit({
+        slug: "quyen-gop-05-09-2026-30-09-2026-ab1cd",
+        campaignTitle: "Quyên góp 05/09/2026 - 30/09/2026",
+        status: "live",
+      })?.items
+    ).toHaveLength(4)
+    expect(
+      buildOrganizerFaqReplyKit({
+        slug: "trao-qua-05-09-2026-10-suat-ab1cd",
+        campaignTitle: "Trao quà 05/09/2026 - 10 suất",
+        status: "live",
+      })?.items
+    ).toHaveLength(4)
     expect(sanitizeFaqReplySlug("quy-150-000-000-d-xay-truong-ab1cd")).toBe("quy-150-000-000-d-xay-truong-ab1cd")
     expect(sanitizeFaqReplySlug("quy-150-000-000d-xay-truong-ab1cd")).toBe("quy-150-000-000d-xay-truong-ab1cd")
     expect(sanitizeFaqReplySlug("quy-150-000-000vnd-xay-truong-ab1cd")).toBe("quy-150-000-000vnd-xay-truong-ab1cd")
@@ -224,6 +240,7 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
       "001-203-045678x",
       "vcb19034-567-8901",
       "quy-1903-4567-2026-789ab",
+      "quy-1903-2026-1234-56-ab1cd",
     ]
     for (const bad of badSlugs) {
       expect(sanitizeFaqReplySlug(bad), String(bad)).toBeNull()
@@ -237,6 +254,7 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(scrubFaqReplyCampaignTitle("Học bổng năm học 2025 - 2026")).toBe("Học bổng năm học 2025 - 2026")
     expect(scrubFaqReplyCampaignTitle("Học bổng 2025 \u2013 2026")).toBe("Học bổng 2025 \u2013 2026")
     expect(scrubFaqReplyCampaignTitle("Học bổng (2025 - 2026)")).toBe("Học bổng (2025 - 2026)")
+    expect(scrubFaqReplyCampaignTitle("Học bổng khóa 15 2025-2026")).toBe("Học bổng khóa 15 2025-2026")
     expect(scrubFaqReplyCampaignTitle("Học bổng 9/2026 - 5/2027")).toBe("Học bổng 9/2026 - 5/2027")
     expect(scrubFaqReplyCampaignTitle("Trao quà ngày 30/12/2026")).toBe("Trao quà ngày 30/12/2026")
     expect(scrubFaqReplyCampaignTitle("Trao quà đợt 2 - 30/12/2026")).toBe("Trao quà đợt 2 - 30/12/2026")
@@ -248,6 +266,7 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(scrubFaqReplyCampaignTitle("Trao quà tháng 3/2026 - 100 suất")).toBe("Trao quà tháng 3/2026 - 100 suất")
     expect(scrubFaqReplyCampaignTitle("Học bổng 2026 (1000 suất)")).toBe("Học bổng 2026 (1000 suất)")
     expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000 đ xây trường")).toBe("Quỹ 150.000.000 đ xây trường")
+    expect(scrubFaqReplyCampaignTitle("Quỹ 150000000đ xây trường")).toBe("Quỹ 150000000đ xây trường")
     expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000đ đợt 2 - 090 (123) 4567")).toBe("Quỹ 150.000.000đ đợt 2")
   })
 

@@ -1,5 +1,5 @@
 import type { CampaignStatus, CampaignType } from "./campaigns"
-import { detectTextPiiKinds } from "./pii-guard"
+import { detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { truncateCodePoints } from "./viral-sharing"
 
@@ -96,7 +96,7 @@ const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 
 const SLUG_BENIGN_MONTH_YEAR_RANGE_RE =
   /(?<=^|[a-z]-)(?:0?[1-9]|1[0-2])-20\d{2}-(?:0?[1-9]|1[0-2])-20\d{2}(?=$|-[a-z])/g
-const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=-|$)/g
+const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
 const SLUG_BENIGN_DATE_RE = /(?<=^|-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=-|$)/g
 const SLUG_BENIGN_VND_ROUND_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
 const SLUG_BENIGN_VND_CURRENCY_RE = /(?<=^|-)[1-9]\d{0,2}(?:-\d{3})+-000-?(?:d|vnd|dong)(?=-|$)/g
@@ -106,6 +106,9 @@ const SLUG_BENIGN_YEAR_COUNT_RE =
 // preceded by a 20xx year segment (keeping the 20xx year intact so longer
 // bank-account prefixes like "1903-4567-2026-789ab" remain rejected).
 const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-[a-z0-9]{5}$/
+
+const UNLABELED_CURRENCY_AMOUNT_RE =
+  /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
 
 const DATE_PART_SRC =
   "(?:(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\\d|3[01]))"
@@ -122,11 +125,12 @@ const BENIGN_TITLE_TOKEN_PATTERNS: readonly RegExp[] = [
   /(?<![\d.,])(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})(?![\d.,])/g,
 ]
 const PROTECTED_PLACEHOLDER_RE = /\u0001(\d+)\u0002/g
+const CURRENCY_PLACEHOLDER_RE = /\u0003(\d+)\u0004/g
 const YEAR_OR_MONTH_20XX_SRC = "(?:(?:0?[1-9]|1[0-2])/)?20\\d{2}"
 const COUNT_OR_THOUSANDS_SRC = "(?:[1-9]\\d{0,2}[.,]\\d{3}|[1-9]\\d{0,3})"
 const COUNT_SEP_SRC = "[\\s\\-\\u2010-\\u2015\\u2212()\\[\\]]{1,4}"
 const BENIGN_YEAR_COUNT_MATCH_RE = new RegExp(
-  `^[(\\[\\s]*(?:${YEAR_OR_MONTH_20XX_SRC}${COUNT_SEP_SRC}${COUNT_OR_THOUSANDS_SRC}|${COUNT_OR_THOUSANDS_SRC}${COUNT_SEP_SRC}${YEAR_OR_MONTH_20XX_SRC})[)\\]\\s]*$`
+  `^[(\\[\\s]*(?:${YEAR_OR_MONTH_20XX_SRC}${COUNT_SEP_SRC}${COUNT_OR_THOUSANDS_SRC}|${COUNT_OR_THOUSANDS_SRC}${COUNT_SEP_SRC}${YEAR_OR_MONTH_20XX_SRC}|[1-9]\\d?${COUNT_SEP_SRC}20\\d{2}\\s*${DASH_SEP_SRC}\\s*20\\d{2})[)\\]\\s]*$`
 )
 
 const PII_LABEL_CORE =
@@ -138,6 +142,10 @@ const LABELED_DIGITS_RE = new RegExp(
 const LABELED_SENTINEL_RE = new RegExp(
   `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*${REDACT_SENTINEL}`,
   "giu"
+)
+const CURRENCY_DISQUALIFYING_PREFIX_RE = new RegExp(
+  `(?<![\\p{L}0-9])(?:${PII_LABEL_CORE}|ngân\\s+hàng|ngan\\s+hang|MB)[\\s,:#.\\-=]{0,4}$|(?:^|[^\\p{L}0-9/:])(?:0\\d{2,5}|\\+?84)[\\s.-]{1,4}$`,
+  "iu"
 )
 const EMPTY_BRACKETS_RE = /\(\s*[:.,\-\u2013\u2014·|/]*\s*\)|\[\s*[:.,\-\u2013\u2014·|/]*\s*\]/g
 const LITERAL_REDACTED_TOKEN_RE = /\[\s*đã\s+ẩn\s*\]/giu
@@ -179,12 +187,8 @@ function cleanDanglingPunctuation(raw: string): string {
     .trim()
 }
 
-function hasPiiDigitSequenceInSlug(slug: string): boolean {
-  if (SLUG_8_PLUS_DIGITS_RE.test(slug)) return true
-  // Replace whole-segment benign year ranges, dates, VND amounts, year+count
-  // pairs, and trailing uniqueSlug() suffixes after a 20xx year before scanning
-  // grouped digit runs so real campaign slugs never false-positive.
-  const stripped = slug
+function shieldBenignSlugTokens(slug: string): string {
+  return slug
     .replace(SLUG_TRAILING_YEAR_SUFFIX_RE, (match) => match.slice(0, 4))
     .replace(SLUG_BENIGN_MONTH_YEAR_RANGE_RE, "x")
     .replace(SLUG_BENIGN_YEAR_RANGE_RE, "x")
@@ -192,6 +196,11 @@ function hasPiiDigitSequenceInSlug(slug: string): boolean {
     .replace(SLUG_BENIGN_VND_ROUND_RE, "x")
     .replace(SLUG_BENIGN_VND_CURRENCY_RE, "x")
     .replace(SLUG_BENIGN_YEAR_COUNT_RE, "x")
+}
+
+function hasPiiDigitSequenceInSlug(slug: string): boolean {
+  if (SLUG_8_PLUS_DIGITS_RE.test(slug)) return true
+  const stripped = shieldBenignSlugTokens(slug)
   const groupedRe = new RegExp(SLUG_GROUPED_DIGITS_RE.source, SLUG_GROUPED_DIGITS_RE.flags)
   for (const match of stripped.matchAll(groupedRe)) {
     const run = match[0]
@@ -256,10 +265,14 @@ export function sanitizeFaqReplySlug(slug: string | null | undefined): string | 
   if (slug.length === 0 || slug.length > ORGANIZER_FAQ_REPLY_SLUG_MAX) return null
   if (!SLUG_PATTERN.test(slug)) return null
   if (hasPiiDigitSequenceInSlug(slug)) return null
-  const probeCampaignUrl = `${ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN}/chien-dich/${slug}`
+  // Run detectTextPiiKinds after shielding benign date/year/amount segments so
+  // zero-padded calendar date ranges (e.g. "-05-09-2026-30-09-2026-") are not
+  // misclassified as hyphenated 10-digit domestic mobile phones.
+  const shieldedSlug = shieldBenignSlugTokens(slug)
+  const probeCampaignUrl = `${ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN}/chien-dich/${shieldedSlug}`
   const probeStatementUrl = `${probeCampaignUrl}/sao-ke`
   if (
-    detectTextPiiKinds(slug).length > 0 ||
+    detectTextPiiKinds(shieldedSlug).length > 0 ||
     detectTextPiiKinds(probeCampaignUrl).length > 0 ||
     detectTextPiiKinds(probeStatementUrl).length > 0
   ) {
@@ -337,6 +350,22 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
       .replace(UNICODE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
   }
 
+  // Shield unlabeled unformatted >=100M VND currency amounts (same exemption
+  // rules as `stripUnlabeledCurrencyAmounts` in `pii-guard.ts`) so titles like
+  // "Quỹ 150000000đ xây trường" are not garbled into "Quỹ đ xây trường".
+  const shieldedCurrencies: string[] = []
+  cleaned = cleaned.replace(
+    new RegExp(UNLABELED_CURRENCY_AMOUNT_RE.source, UNLABELED_CURRENCY_AMOUNT_RE.flags),
+    (full, digits: string, offset: number) => {
+      if (isLikelyVnIntlPhoneDigits(digits)) return full
+      const prefix = cleaned.slice(Math.max(0, offset - 64), offset)
+      if (CURRENCY_DISQUALIFYING_PREFIX_RE.test(prefix)) return full
+      const idx = shieldedCurrencies.length
+      shieldedCurrencies.push(full)
+      return `\u0003${idx}\u0004`
+    }
+  )
+
   cleaned = cleaned
     .replace(LABELED_DIGITS_RE, ` ${REDACT_SENTINEL} `)
     .replace(BRACKETED_VN_PHONE_RE, ` ${REDACT_SENTINEL} `)
@@ -345,6 +374,7 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
     .replace(ANY_8_PLUS_DIGITS_RE, ` ${REDACT_SENTINEL} `)
     .replace(LABELED_SENTINEL_RE, " ")
     .replace(REDACT_SENTINEL_RE, " ")
+    .replace(CURRENCY_PLACEHOLDER_RE, (_full, idxStr: string) => shieldedCurrencies[Number(idxStr)] ?? "")
 
   for (const [pattern, replacement] of INTERNAL_JARGON_REPLACEMENTS) {
     cleaned = cleaned.replace(pattern, replacement)
@@ -447,13 +477,22 @@ export function buildOrganizerFaqReplyKit(input: OrganizerFaqReplyKitInput): Org
   const subjectWithTitle = campaignTitle ? `${noun} “${campaignTitle}”` : `${noun} này`
   const itemsWithTitle = buildTemplates(campaignType, noun, subjectWithTitle, campaignUrl, statementUrl, checkerUrl)
 
-  // Fail-closed Decree 13 verification on every rendered template.
-  const hasResidualPii = itemsWithTitle.some((item) => detectTextPiiKinds(item.reply).length > 0)
+  // Fail-closed Decree 13 verification on every rendered template (neutralizing
+  // the already-validated campaign/statement URLs so benign zero-padded date
+  // slugs like "-05-09-2026-30-09-2026-" do not false-positive in the URL).
+  const checkReplyPii = (reply: string): boolean => {
+    const withoutValidatedUrls = reply
+      .replaceAll(statementUrl, "https://give.vn")
+      .replaceAll(campaignUrl, "https://give.vn")
+    return detectTextPiiKinds(withoutValidatedUrls).length > 0
+  }
+
+  const hasResidualPii = itemsWithTitle.some((item) => checkReplyPii(item.reply))
   const items = hasResidualPii
     ? buildTemplates(campaignType, noun, `${noun} này`, campaignUrl, statementUrl, checkerUrl)
     : itemsWithTitle
 
-  if (items.some((item) => detectTextPiiKinds(item.reply).length > 0)) {
+  if (items.some((item) => checkReplyPii(item.reply))) {
     return null
   }
 
