@@ -156,6 +156,7 @@ function resolveExplainedPercent({
   hasMalformedDisbursed,
   hasMalformedExplainedOut,
   hasUnexplained,
+  canFallbackToLedger,
 }: {
   disbursementsExplainedPercent: number | null | undefined
   totalDisbursedVnd: bigint | null
@@ -163,6 +164,7 @@ function resolveExplainedPercent({
   hasMalformedDisbursed: boolean
   hasMalformedExplainedOut: boolean
   hasUnexplained: boolean
+  canFallbackToLedger: boolean
 }): number | null {
   if (
     disbursementsExplainedPercent === null ||
@@ -190,7 +192,7 @@ function resolveExplainedPercent({
   ) {
     const callerPercent = Math.floor(disbursementsExplainedPercent)
     rawPercent = computedFromLedger !== null ? Math.min(callerPercent, computedFromLedger) : callerPercent
-  } else if (computedFromLedger !== null) {
+  } else if (disbursementsExplainedPercent === undefined && canFallbackToLedger && computedFromLedger !== null) {
     rawPercent = computedFromLedger
   }
 
@@ -256,6 +258,8 @@ export function buildPlatformTransparencyShareCaption(input: PlatformTransparenc
     totalDisbursedVnd > 0n &&
     totalExplainedOutVnd < totalDisbursedVnd
   const hasUnexplained = totalUnexplainedOutCount > 0 || hasUncertainUnexplained || hasLedgerUnexplainedDelta
+  const canFallbackToLedger =
+    stats.totalUnexplainedOutCount !== undefined && stats.totalUnexplainedOutCount !== null && !hasUncertainUnexplained
 
   const explainedPercent = resolveExplainedPercent({
     disbursementsExplainedPercent: stats.disbursementsExplainedPercent,
@@ -264,6 +268,7 @@ export function buildPlatformTransparencyShareCaption(input: PlatformTransparenc
     hasMalformedDisbursed,
     hasMalformedExplainedOut,
     hasUnexplained,
+    canFallbackToLedger,
   })
 
   const excludedNonVndCampaignCount = parsePositiveCeilCount(stats.excludedNonVndCampaignCount)

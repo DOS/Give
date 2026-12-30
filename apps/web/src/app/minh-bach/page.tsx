@@ -3,7 +3,6 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
-import { CopyButton } from "@/components/CopyButton"
 import { ShareButtons } from "@/components/ShareButtons"
 import { ButtonLink } from "@/components/ui/Button"
 import {
@@ -36,9 +35,7 @@ import { loadPlatformStats, PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } 
 import {
   buildPlatformTransparencyDatasetJsonLd,
   buildPlatformTransparencyShareCaption,
-  PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL,
   PLATFORM_TRANSPARENCY_SHARE_PATH,
-  PLATFORM_TRANSPARENCY_SHARE_TOAST_LABEL,
 } from "@/lib/platform-transparency-share"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
@@ -184,11 +181,25 @@ export default async function TransparencyPage() {
     { name: PAGE_TITLE, path: PLATFORM_TRANSPARENCY_SHARE_PATH },
   ])
   const faqJsonLd = buildFaqPageJsonLd(transparencyFaqs)
-  const platformShareCaption = buildPlatformTransparencyShareCaption({
-    stats,
+  const platformShareCaptionInput = {
+    stats: stats
+      ? {
+          publicCampaignCount: stats.publicCampaignCount,
+          liveCampaignCount: stats.liveCampaignCount,
+          totalVerifiedInflowVnd: stats.totalVerifiedInflowVnd,
+          totalDisbursedVnd: stats.totalDisbursedVnd,
+          totalExplainedOutVnd: stats.totalExplainedOutVnd,
+          totalUnexplainedOutCount: stats.totalUnexplainedOutCount,
+          disbursementsExplainedPercent: stats.disbursementsExplainedPercent,
+          totalContributorsCount: stats.totalContributorsCount,
+          excludedNonVndCampaignCount: stats.excludedNonVndCampaignCount,
+          isTruncated: stats.isTruncated,
+        }
+      : null,
     origin: shareOrigin,
     limit: PLATFORM_STATS_CAMPAIGN_LIMIT,
-  })
+  } as const
+  const platformShareCaption = buildPlatformTransparencyShareCaption(platformShareCaptionInput)
   const hasPublicStats = stats !== null && stats.publicCampaignCount > 0
 
   return (
@@ -238,33 +249,23 @@ export default async function TransparencyPage() {
           <PlatformLedgerStrip stats={stats} realtime={realtime} realtimeCoverage={realtimeCoverage} />
 
           <div data-platform-share-kit="" className="mt-6 min-w-0 rounded-md bg-surface p-4 sm:p-6 print:hidden">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-fg">Chia sẻ minh bạch Give.vn cho nhóm Zalo / Facebook</p>
-                  <InfoTip
-                    id="platform-share-kit-info"
-                    label="Giải thích nội dung bản tóm tắt minh bạch công khai khi chia sẻ"
-                  >
-                    Bản tóm tắt ngắn gọn để dán thẳng vào nhóm Zalo hoặc Facebook: chỉ gồm số liệu tổng hợp công khai
-                    của nền tảng (hoặc nguyên tắc minh bạch khi số liệu tạm thời chưa tải được), không chứa thông tin cá
-                    nhân, số tài khoản hay mã ủng hộ.
-                  </InfoTip>
-                </div>
-                <p className="mt-1 max-w-[68ch] text-sm text-muted">
-                  {hasPublicStats
-                    ? "Sao chép sẵn bản tóm tắt số liệu công khai hoặc gửi nhanh đường dẫn sổ cái toàn nền tảng."
-                    : "Sao chép sẵn tóm tắt nguyên tắc minh bạch không giữ tiền hoặc gửi nhanh đường dẫn trang này."}
-                </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold text-fg">Chia sẻ minh bạch Give.vn cho nhóm Zalo / Facebook</p>
+                <InfoTip
+                  id="platform-share-kit-info"
+                  label="Giải thích nội dung bản tóm tắt minh bạch công khai khi chia sẻ"
+                >
+                  Bản tóm tắt ngắn gọn để dán thẳng vào nhóm Zalo hoặc Facebook: chỉ gồm số liệu tổng hợp công khai của
+                  nền tảng (hoặc nguyên tắc minh bạch khi số liệu tạm thời chưa tải được), không chứa thông tin cá nhân,
+                  số tài khoản hay mã ủng hộ.
+                </InfoTip>
               </div>
-
-              <CopyButton
-                value={platformShareCaption}
-                label={PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL}
-                toastLabel={PLATFORM_TRANSPARENCY_SHARE_TOAST_LABEL}
-                data-share-action="platform-transparency-caption"
-                className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
-              />
+              <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                {hasPublicStats
+                  ? "Sao chép sẵn bản tóm tắt số liệu công khai hoặc gửi nhanh đường dẫn sổ cái toàn nền tảng."
+                  : "Sao chép sẵn tóm tắt nguyên tắc minh bạch không giữ tiền hoặc gửi nhanh đường dẫn trang này."}
+              </p>
             </div>
 
             <ShareButtons
@@ -273,6 +274,7 @@ export default async function TransparencyPage() {
               origin={origin}
               surface="other"
               shareText={PLATFORM_SHARE_SHORT_TEXT}
+              platformCaption={platformShareCaptionInput}
               className="mt-4 max-w-xl"
             />
 

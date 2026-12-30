@@ -12,7 +12,15 @@ export const PII_KIND_LABELS: Record<PiiKind, string> = {
 
 const EMAIL_REGEX = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const DATE_RANGE_RE =
-  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-–]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
+  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-\u2010-\u2015\u2212]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
+// Benign Vietnamese short date & month-year ranges (e.g. `01.01–15.01.2026`, `08–15.03.2026`,
+// `01.2025–12.2026`) stripped only when not preceded by a PII label so normalizing typographic
+// dashes to ASCII `-` never turns date ranges into 10-digit phones or 12-digit CCCDs.
+const UNLABELED_SHORT_DATE_RANGE_PATTERNS: readonly RegExp[] = [
+  /(?<![\d/.-])(?:0?[1-9]|[12]\d|3[01])([./])(?:0?[1-9]|1[0-2])[ \t]{0,4}[-\u2010-\u2015\u2212][ \t]{0,4}(?:0?[1-9]|[12]\d|3[01])\1(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?![\d/.-])/g,
+  /(?<![\d/.-])(?:0?[1-9]|[12]\d|3[01])[ \t]{0,4}[-\u2010-\u2015\u2212][ \t]{0,4}(?:0?[1-9]|[12]\d|3[01])([./])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?![\d/.-])/g,
+  /(?<![\d/.-])(?:0?[1-9]|1[0-2])([./])(?:19|20)\d{2}[ \t]{0,4}[-\u2010-\u2015\u2212][ \t]{0,4}(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?![\d/.-])/g,
+]
 const UNLABELED_VN_LANDLINE_RE =
   /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
 const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
@@ -205,6 +213,22 @@ function bridgeDigitEmojis(text: string): string {
   })
 }
 
+function stripUnlabeledShortDateRanges(text: string): string {
+  let cleaned = text
+  for (const pattern of UNLABELED_SHORT_DATE_RANGE_PATTERNS) {
+    const re = new RegExp(pattern.source, pattern.flags)
+    cleaned = cleaned.replace(re, (full, ...args) => {
+      const offset = args[args.length - 2] as number
+      const prefix = cleaned.slice(Math.max(0, offset - 32), offset)
+      if (PII_LABEL_PREFIX_RE.test(prefix) || UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE.test(prefix)) {
+        return full
+      }
+      return " "
+    })
+  }
+  return cleaned
+}
+
 function scanNormalizedTextPiiKinds(text: string): Set<PiiKind> {
   const kinds = new Set<PiiKind>()
   // Before the currency exemption: "(+84) 912345678 đồng hành" is a phone, not an amount.
@@ -217,6 +241,7 @@ function scanNormalizedTextPiiKinds(text: string): Set<PiiKind> {
   )
   let prepared = stripUnlabeledCurrencyAmounts(withoutBracketedMobiles)
   prepared = prepared.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), " ")
+  prepared = stripUnlabeledShortDateRanges(prepared)
   const landlineRe = new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags)
   prepared = prepared.replace(landlineRe, () => {
     kinds.add("phone")
@@ -316,6 +341,13 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
   }
 
   const bridgeBase = keycapNormalized || invisibleStripped
+  const typographicDashNormalized = bridgeBase.replace(TYPOGRAPHIC_DASH_RE, "-")
+  if (typographicDashNormalized !== bridgeBase) {
+    for (const kind of scanNormalizedTextPiiKinds(typographicDashNormalized)) {
+      kinds.add(kind)
+    }
+  }
+
   const emojiBridged = bridgeDigitEmojis(bridgeBase).trim()
   if (emojiBridged && emojiBridged !== bridgeBase) {
     for (const kind of scanNormalizedTextPiiKinds(emojiBridged)) {

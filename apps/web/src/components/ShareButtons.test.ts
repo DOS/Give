@@ -1029,4 +1029,90 @@ describe("ShareButtons (DOS/Give#270)", () => {
     })
     expect(container.querySelector('[data-share-action="organizer-caption"]')).toBeNull()
   })
+
+  it("renders a print:hidden secondary 1-click CopyButton for /minh-bach platform transparency captions, copies live or static charter summaries, and records zero-PII GA4 share_click analytics (Give v112A, DOS/Give#1513)", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    const gtagSpy = vi.fn()
+    setClipboardWriteText(writeTextMock)
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/minh-bach"
+
+    // 1. Live platform stats
+    renderShareButtons({
+      path: "/minh-bach",
+      title: "Minh bạch & Sổ cái công khai",
+      origin: "https://give.vn",
+      surface: "other",
+      platformCaption: {
+        stats: {
+          publicCampaignCount: 12,
+          liveCampaignCount: 4,
+          totalVerifiedInflowVnd: 450_000_000,
+          totalDisbursedVnd: 200_000_000,
+          totalExplainedOutVnd: 200_000_000,
+          totalUnexplainedOutCount: 0,
+          disbursementsExplainedPercent: 100,
+          totalContributorsCount: 355,
+          excludedNonVndCampaignCount: 0,
+          isTruncated: false,
+        },
+        origin: "https://give.vn",
+        limit: 5000,
+      },
+    })
+
+    const platformBtn = container.querySelector<HTMLButtonElement>(
+      '[data-share-action="platform-transparency-caption"]'
+    )!
+    expect(platformBtn).not.toBeNull()
+    expect(platformBtn.textContent?.trim()).toBe("Chép tóm tắt minh bạch Give.vn cho Zalo / FB")
+    expect(platformBtn.className).toContain("btn-secondary")
+    expect(platformBtn.className).not.toContain("btn-primary")
+    expect(platformBtn.className).toContain("min-h-11")
+    expect(platformBtn.className).toContain("w-full")
+    expect(platformBtn.className).toContain("print:hidden")
+
+    await act(async () => {
+      platformBtn.click()
+    })
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const liveCopied = writeTextMock.mock.calls[0][0] as string
+    expect(liveCopied).toContain("Minh bạch & Sổ cái công khai Give.vn")
+    expect(liveCopied).toContain("12 chiến dịch công khai (4 đang gây quỹ)")
+    expect(liveCopied).toContain("450.000.000 ₫")
+    expect(liveCopied).toContain("Chi tiêu đã giải trình: 100%")
+    expect(liveCopied).toContain("https://give.vn/minh-bach")
+    expect(liveCopied).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Đã sao chép tóm tắt minh bạch Give.vn gửi Zalo / Facebook",
+      tone: "success",
+    })
+    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+
+    // 2. DB-unavailable fallback (stats: null) emits static zero-custody charter and still records analytics
+    writeTextMock.mockClear()
+    gtagSpy.mockClear()
+    renderShareButtons({
+      path: "/minh-bach",
+      title: "Minh bạch & Sổ cái công khai",
+      origin: "https://give.vn",
+      surface: "other",
+      platformCaption: {
+        stats: null,
+        origin: "https://give.vn",
+      },
+    })
+
+    const staticBtn = container.querySelector<HTMLButtonElement>('[data-share-action="platform-transparency-caption"]')!
+    expect(staticBtn).not.toBeNull()
+    await act(async () => {
+      staticBtn.click()
+    })
+
+    const staticCopied = writeTextMock.mock.calls[0][0] as string
+    expect(staticCopied).toContain("Nghị định 93/2021")
+    expect(staticCopied).not.toContain("0 ₫")
+    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+  })
 })

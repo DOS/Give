@@ -185,6 +185,69 @@ describe("buildPlatformTransparencyShareCaption (Give v111E, DOS/Give#1506)", ()
     assertCleanCaption(caption)
   })
 
+  it("rejects malformed disbursementsExplainedPercent and requires explicit totalUnexplainedOutCount before ledger fallback can emit 100% (DOS/Give#1513)", () => {
+    const baseStats = {
+      publicCampaignCount: 5,
+      totalVerifiedInflowVnd: 100_000_000,
+      totalDisbursedVnd: 80_000_000,
+      totalExplainedOutVnd: 80_000_000,
+    }
+
+    // Malformed caller percentages must omit explained % instead of falling back to computedFromLedger (100%).
+    for (const badPercent of [Number.NaN, -5, 101, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const caption = buildPlatformTransparencyShareCaption({
+        stats: {
+          ...baseStats,
+          totalUnexplainedOutCount: 0,
+          disbursementsExplainedPercent: badPercent,
+        },
+      })
+      expect(caption, String(badPercent)).not.toContain("Chi tiêu đã giải trình")
+      expect(caption, String(badPercent)).not.toContain("100%")
+      assertCleanCaption(caption)
+    }
+
+    // Omitting or passing null/malformed totalUnexplainedOutCount with omitted percent must never emit 100%.
+    for (const [label, unexplainedCount] of [
+      ["omitted", undefined],
+      ["null", null],
+      ["nan", Number.NaN],
+      ["negative", -1],
+    ] as const) {
+      const caption = buildPlatformTransparencyShareCaption({
+        stats: {
+          ...baseStats,
+          totalUnexplainedOutCount: unexplainedCount,
+        },
+      })
+      expect(caption, label).not.toContain("Chi tiêu đã giải trình")
+      expect(caption, label).not.toContain("100%")
+      assertCleanCaption(caption)
+    }
+
+    // Explicit totalUnexplainedOutCount: 0 with omitted disbursementsExplainedPercent allows verified 100% ledger fallback.
+    const verifiedFallback = buildPlatformTransparencyShareCaption({
+      stats: {
+        ...baseStats,
+        totalUnexplainedOutCount: 0,
+      },
+    })
+    expect(verifiedFallback).toContain("Chi tiêu đã giải trình: 100%")
+    assertCleanCaption(verifiedFallback)
+
+    // Explicit totalUnexplainedOutCount > 0 with omitted percent caps at <= 99% and appends caveat.
+    const cappedFallback = buildPlatformTransparencyShareCaption({
+      stats: {
+        ...baseStats,
+        totalUnexplainedOutCount: 2,
+      },
+    })
+    expect(cappedFallback).toContain("Chi tiêu đã giải trình: 99%")
+    expect(cappedFallback).not.toContain("100%")
+    expect(cappedFallback).toContain("Lưu ý: còn 2 khoản chi chưa giải trình công khai.")
+    assertCleanCaption(cappedFallback)
+  })
+
   it("discloses isTruncated scan cap and excludedNonVndCampaignCount > 0 honestly", () => {
     const caption = buildPlatformTransparencyShareCaption({
       stats: {

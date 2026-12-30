@@ -161,6 +161,41 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     }
   })
 
+  it("detects plain typographic-dash phones, CCCDs, and labeled accounts with no emoji anywhere while preserving date-range, year-range, and currency exemptions (DOS/Give#1513)", () => {
+    for (const dash of ["\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212"]) {
+      const phone = `Liên hệ 0912${dash}345${dash}678`
+      expect(detectTextPiiKinds(phone), phone).toEqual(["phone"])
+      const cccd = `CCCD 0012${dash}0304${dash}5678`
+      expect(detectTextPiiKinds(cccd), cccd).toEqual(["cccd"])
+    }
+    expect(detectTextPiiKinds("Gọi +84\u2013912\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Gọi (0912) 345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Gọi 024\u20133812\u20133456")).toEqual(["phone"])
+    expect(detectTextPiiKinds("0012\u20130304\u20135678")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("STK 1903\u20134567\u20138901\u201323")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Cảm ơn 🌸 Liên hệ 0912\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Đợt 1 🌱 2: Liên hệ 0912\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("2025\u20132026: Liên hệ 0912\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("SĐT 09\u201312.03.2026")).toEqual(["phone"])
+
+    for (const benign of [
+      "Năm học 2025\u20132026",
+      "Thời gian 08.03.2026\u201320.10.2026",
+      "Thời gian 08.03.2026\u201420.10.2026",
+      "Từ 05\u201309\u20132026\u201330\u201309\u20132026",
+      "Tết 2026: 100 phần quà (01.01\u201315.01.2026)",
+      "Quyên góp 01.03\u201308.03.2026",
+      "Ngày 09\u201320.10.2026 trao quà",
+      "Giai đoạn 01.2025\u201312.2026",
+      "Mục tiêu 50.000.000\u2013100.000.000 đ",
+      "Gói 100\u2013200 MB 150000000 đ",
+      "Ngân sách 84900000000 đ (2025\u20132026)",
+      "Giờ làm việc 08:00\u201317:30",
+    ]) {
+      expect(detectTextPiiKinds(benign), benign).toEqual([])
+    }
+  })
+
   it("stays linear-time on long digit, dash, and emoji runs (DOS/Give#1482)", () => {
     const start = performance.now()
     detectTextPiiKinds(`1${"\u2013".repeat(50_000)}`)
