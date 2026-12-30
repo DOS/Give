@@ -283,9 +283,28 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
           <ShareButtons
             path={organizerReportHref(organizer.handle)}
             title={`Hồ sơ minh bạch: ${organizer.displayName}`}
-            origin={siteOrigin()}
+            origin={origin}
             surface="organizer_profile"
             shareText={`Xem hồ sơ minh bạch danh mục công khai của ${organizer.displayName} (@${organizer.handle}) trên Give.`}
+            organizerCaption={{
+              displayName: organizer.displayName,
+              handle: organizer.handle,
+              isVerified: organizer.isVerified,
+              publicCampaignCount: scorecard.publicCampaignCount,
+              liveCampaignCount: scorecard.liveCampaignCount,
+              completedCampaignCount: scorecard.completedCampaignCount,
+              publishedImpactReportCount: scorecard.publishedImpactReportCount,
+              totalVerifiedRaisedVnd: scorecard.totalVerifiedRaisedVnd,
+              totalDisbursedVnd: scorecard.totalDisbursedVnd,
+              totalUnexplainedOutCount: scorecard.totalUnexplainedOutCount,
+              totalUnexplainedOutVnd: totals.totalUnexplainedOutVnd,
+              disbursementsExplainedPercent: scorecard.disbursementsExplainedPercent,
+              excludedNonVndCampaignCount: scorecard.excludedNonVndCampaignCount,
+              isTruncated: dossier.isTruncated,
+              limit: dossier.limit,
+              variant: "report",
+              origin,
+            }}
           />
         </div>
 

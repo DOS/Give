@@ -464,6 +464,11 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     expect(shareWrapper?.querySelector('[data-share-action="zalo"]')).not.toBeNull()
     expect(shareWrapper?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
     expect(shareWrapper?.querySelector('[data-share-action="copy"]')).not.toBeNull()
+    const captionBtn = shareWrapper?.querySelector('[data-share-action="organizer-caption"]')
+    expect(captionBtn).not.toBeNull()
+    expect(captionBtn?.textContent?.trim()).toBe("Chép tóm tắt hồ sơ minh bạch A4")
+    expect(captionBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(captionBtn?.getAttribute("class")).toContain("print:hidden")
 
     const loadingHtml = renderToStaticMarkup(OrganizerReportLoading())
     expect(loadingHtml).toContain('role="status"')

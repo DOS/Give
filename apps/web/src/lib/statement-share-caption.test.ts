@@ -393,6 +393,105 @@ describe("buildStatementShareCaption (Give v110B, DOS/Give#1492)", () => {
     expect(malformed).not.toContain("₫")
     expect(malformed).not.toContain("Giải trình chi:")
     expect(malformed).toContain("Sao kê thu chi công khai từ tài khoản nhận, ẩn thông tin cá nhân theo NĐ 13.")
+    expect(malformed).toContain("Lưu ý đối chiếu: số liệu tổng hợp thu chi hiện cần đối chiếu bổ sung trên sao kê gốc.")
+  })
+
+  it("never infers 100% explained when unexplainedOutVnd or unexplainedOutCount is omitted and flags malformed VND totals as unreconciled (DOS/Give#1502)", () => {
+    const base = {
+      title: "Xây trường Bản Mây",
+      slug: "xay-truong-ban-may",
+      variant: "statement" as const,
+      asset: "VND",
+      paidVnd: 10_000_000n,
+      disbursedVnd: 5_000_000n,
+      remainingVnd: 5_000_000n,
+    }
+
+    // Omitting both unexplained inputs must omit explained % rather than inferring 100%.
+    const bothOmitted = buildStatementShareCaption(base)
+    expect(bothOmitted).not.toBeNull()
+    expect(bothOmitted).not.toContain("Giải trình chi:")
+    expect(bothOmitted).not.toContain("100%")
+
+    // Omitting either unexplained input (or passing null) also never infers explained %.
+    for (const [label, partial] of [
+      ["count-only", { unexplainedOutCount: 0 }],
+      ["vnd-only", { unexplainedOutVnd: 0n }],
+      ["both-null", { unexplainedOutCount: null, unexplainedOutVnd: null }],
+      ["count-zero-vnd-null", { unexplainedOutCount: 0, unexplainedOutVnd: null }],
+      ["count-null-vnd-zero", { unexplainedOutCount: null, unexplainedOutVnd: 0n }],
+    ] as const) {
+      const cap = buildStatementShareCaption({ ...base, ...partial })
+      expect(cap, label).not.toBeNull()
+      expect(cap, label).not.toContain("Giải trình chi:")
+    }
+
+    // Explicitly providing both unexplainedOutCount: 0 and unexplainedOutVnd: 0n allows computed 100%.
+    const bothExplicitZero = buildStatementShareCaption({
+      ...base,
+      unexplainedOutCount: 0,
+      unexplainedOutVnd: 0n,
+    })
+    expect(bothExplicitZero).toContain("Giải trình chi: 100%")
+
+    // Malformed unexplainedOutVnd with omitted explainedPercent must omit explained % and warn.
+    const malformedUnexplainedNoPct = buildStatementShareCaption({
+      ...base,
+      unexplainedOutCount: 0,
+      unexplainedOutVnd: -1,
+    })
+    expect(malformedUnexplainedNoPct).not.toContain("Giải trình chi:")
+    expect(malformedUnexplainedNoPct).toContain("Lưu ý đối chiếu:")
+
+    // Every malformed non-nullish VND total propagates into isReconciled = false.
+    const reconciliationCaveat = "Lưu ý đối chiếu: số liệu tổng hợp thu chi hiện cần đối chiếu bổ sung trên sao kê gốc."
+    for (const [field, badValue] of [
+      ["paidVnd", Number.NaN],
+      ["disbursedVnd", -500],
+      ["refundedVnd", 12.5],
+      ["remainingVnd", "not-a-number"],
+      ["paidVnd", 2_000_000_000_000_000_000n],
+    ] as const) {
+      const cap = buildStatementShareCaption({
+        ...base,
+        unexplainedOutCount: 0,
+        unexplainedOutVnd: 0n,
+        isReconciled: true,
+        [field]: badValue,
+      })
+      expect(cap, `${field}=${String(badValue)}`).not.toBeNull()
+      expect(cap, `${field}=${String(badValue)}`).toContain(reconciliationCaveat)
+    }
+  })
+
+  it("accepts dated slugs across statement and dossier variants without false-positive URL drops (DOS/Give#1502)", () => {
+    for (const slug of ["quyen-gop-05-09-2026-30-09-2026-ab1cd", "trao-qua-05-09-2026-10-suat-ab1cd"]) {
+      for (const variant of ["statement", "dossier"] as const) {
+        const cap = buildStatementShareCaption({
+          title: "Quyên góp vùng cao - SĐT 0912345678",
+          slug,
+          variant,
+          asset: "VND",
+          paidVnd: 10_000_000n,
+          disbursedVnd: 4_000_000n,
+          remainingVnd: 6_000_000n,
+          unexplainedOutCount: 0,
+          unexplainedOutVnd: 0n,
+          explainedPercent: 100,
+          origin: "https://give.vn",
+        })
+        const expectedPath = variant === "dossier" ? `/chien-dich/${slug}/bao-cao` : `/chien-dich/${slug}/sao-ke`
+        expect(cap, `${variant}:${slug}`).not.toBeNull()
+        expect(cap, `${variant}:${slug}`).toContain(`https://give.vn${expectedPath}`)
+        expect(cap, `${variant}:${slug}`).toContain('"Quyên góp vùng cao"')
+        expect(cap, `${variant}:${slug}`).not.toContain("0912345678")
+
+        const withoutValidatedUrls = cap!
+          .replaceAll(`https://give.vn/chien-dich/${slug}/sao-ke`, "https://give.vn")
+          .replaceAll(`https://give.vn/chien-dich/${slug}/bao-cao`, "https://give.vn")
+        expect(detectTextPiiKinds(withoutValidatedUrls), `${variant}:${slug}`).toEqual([])
+      }
+    }
   })
 
   it("scrubs PII, GV codes, raw URLs, and vendor jargon from titles, sanitizes untrusted/preview origins, and fails closed on invalid/PII/GV slugs", () => {

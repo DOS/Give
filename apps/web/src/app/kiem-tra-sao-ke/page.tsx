@@ -9,7 +9,8 @@ import { ImageIcon, LockIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, buildWebApplicationJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { StatementCheckerClient } from "./StatementCheckerClient"
 
@@ -101,11 +102,28 @@ const STATEMENT_CHECKER_FAQS: readonly {
  *   strictly 1 primary CTA per screen region, sequential headings (`h1` -> `h2` -> `h3`).
  */
 export default function StatementCheckerPage() {
-  const faqJsonLd = buildFaqPageJsonLd(STATEMENT_CHECKER_FAQS)
   const origin = siteOrigin()
+  const canonicalOrigin = sanitizeGiveShareOrigin(origin)
+  const webAppJsonLd = buildWebApplicationJsonLd({
+    origin: canonicalOrigin,
+    path: "/kiem-tra-sao-ke",
+    name: PAGE_TITLE,
+    alternateName: "Kiểm tra sao kê ngân hàng Give.vn",
+    description: PAGE_DESCRIPTION,
+    applicationCategory: "FinanceApplication",
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(canonicalOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Kiểm tra sao kê ngân hàng", path: "/kiem-tra-sao-ke" },
+  ])
+  const faqJsonLd = buildFaqPageJsonLd(STATEMENT_CHECKER_FAQS)
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webAppJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Compact workspace header + above-the-fold interactive statement checker */}

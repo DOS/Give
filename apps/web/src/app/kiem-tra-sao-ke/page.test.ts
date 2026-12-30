@@ -3,6 +3,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
 import StatementCheckerPage, { metadata } from "./page"
@@ -302,17 +303,53 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(faqSection.textContent).toContain("tổng tối đa 15 dòng")
     expect(faqSection.textContent).toContain("8 KB")
 
-    const jsonLdScripts = doc.querySelectorAll('script[type="application/ld+json"]')
-    expect(jsonLdScripts).toHaveLength(1)
-    const jsonLd = JSON.parse(jsonLdScripts[0].textContent ?? "{}") as {
-      "@context"?: string
-      "@type"?: string
-      mainEntity?: { "@type"?: string; name: string; acceptedAnswer?: { text: string } }[]
-    }
-    expect(jsonLd["@context"]).toBe("https://schema.org")
-    expect(jsonLd["@type"]).toBe("FAQPage")
-    expect(jsonLd.mainEntity).toHaveLength(4)
-    const combinedFaqLdText = jsonLd.mainEntity
+    const jsonLdScripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+    expect(jsonLdScripts).toHaveLength(3)
+    const parsedJsonLds = jsonLdScripts.map((script) => {
+      const raw = script.textContent ?? "{}"
+      expect(detectTextPiiKinds(raw)).toEqual([])
+      return JSON.parse(raw) as Record<string, unknown>
+    })
+
+    const webAppLd = parsedJsonLds.find((item) => item["@type"] === "WebApplication")
+    expect(webAppLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      url: "https://give.vn/kiem-tra-sao-ke",
+      operatingSystem: "Any",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "VND" },
+      publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+    })
+
+    const breadcrumbLd = parsedJsonLds.find((item) => item["@type"] === "BreadcrumbList")
+    expect(breadcrumbLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "Kiểm tra sao kê ngân hàng",
+          item: "https://give.vn/kiem-tra-sao-ke",
+        },
+      ],
+    })
+
+    const jsonLd = parsedJsonLds.find((item) => item["@type"] === "FAQPage") as
+      | {
+          "@context"?: string
+          "@type"?: string
+          mainEntity?: { "@type"?: string; name: string; acceptedAnswer?: { text: string } }[]
+        }
+      | undefined
+    expect(jsonLd).toBeDefined()
+    expect(jsonLd?.["@context"]).toBe("https://schema.org")
+    expect(jsonLd?.["@type"]).toBe("FAQPage")
+    expect(jsonLd?.mainEntity).toHaveLength(4)
+    const combinedFaqLdText = jsonLd?.mainEntity
       ?.map((item) => `${item.name} ${item.acceptedAnswer?.text ?? ""}`)
       .join(" ")
     expect(combinedFaqLdText).toContain("Nghị định 13/2023/NĐ-CP")
@@ -418,7 +455,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
       String(metadata.title ?? ""),
       String(metadata.description ?? ""),
       JSON.stringify(metadata.openGraph ?? {}),
-      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+      ...Array.from(doc.querySelectorAll('script[type="application/ld+json"]')).map((s) => s.textContent ?? ""),
     ]) {
       expect(surface).not.toMatch(ENGINEERING_JARGON_REGEX)
     }

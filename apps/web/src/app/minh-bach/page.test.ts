@@ -1,11 +1,17 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
+import { containsGvCode } from "@/lib/give-share-origin"
 import type { OpenLedgerRealtimeCoverage, OpenTransparencyLedger } from "@/lib/open-transparency-ledger"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import type { PlatformStats } from "@/lib/platform-stats"
+import { PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL } from "@/lib/platform-transparency-share"
 import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
@@ -275,7 +281,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       "Thử hồ sơ bị sửa 1 ký tự"
     )
     expect(dossierSection?.querySelectorAll("details")).toHaveLength(1)
-    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 1)
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 2)
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
     const decree93Link = mechanismSection?.querySelector('a[href="/nghi-dinh-93"]')
     expect(decree93Link).not.toBeNull()
@@ -345,26 +351,60 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     const ariaLabels = Array.from(doc.querySelectorAll("[aria-label]"))
       .map((el) => el.getAttribute("aria-label") ?? "")
       .join(" ")
+    const allJsonLdText = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+      .map((script) => script.textContent ?? "")
+      .join("\n")
     for (const copy of [
       doc.body.textContent ?? "",
       ariaLabels,
       String(metadata.title ?? ""),
       String(metadata.description ?? ""),
-      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+      allJsonLdText,
     ]) {
       expect(copy).not.toMatch(
         /\bNAPAS\b|DOSafe|zero-custody|append-only|all-or-nothing|zero-PII|Web\s*Crypto|UTF-8\s*BOM|webhook|HMAC-SHA512|sub-merchant|Master Merchant|(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])/iu
       )
     }
 
-    // FAQPage JSON-LD matches visible FAQs
-    const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-    expect(scripts).toHaveLength(1)
-    const parsed = JSON.parse(scripts[0].textContent ?? "")
-    expect(parsed["@context"]).toBe("https://schema.org")
-    expect(parsed["@type"]).toBe("FAQPage")
-    expect(parsed.mainEntity).toHaveLength(expectedFaqs.length)
-    expect(parsed.mainEntity[0]).toEqual({
+    // Dataset + BreadcrumbList + FAQPage JSON-LD scripts
+    const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+    expect(scripts).toHaveLength(3)
+    const parsedScripts = scripts.map((script) => JSON.parse(script.textContent ?? ""))
+    const datasetLd = parsedScripts.find((item) => item["@type"] === "Dataset")
+    const breadcrumbLd = parsedScripts.find((item) => item["@type"] === "BreadcrumbList")
+    const faqLd = parsedScripts.find((item) => item["@type"] === "FAQPage")
+
+    expect(datasetLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "Dataset",
+      url: "https://give.vn/minh-bach",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+      distribution: [
+        { "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: "https://give.vn/minh-bach/export" },
+        {
+          "@type": "DataDownload",
+          encodingFormat: "application/json",
+          contentUrl: "https://give.vn/minh-bach/ledger.json",
+        },
+      ],
+    })
+    expect("dateModified" in datasetLd).toBe(false)
+
+    expect(breadcrumbLd).toEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Minh bạch & Sổ cái công khai", item: "https://give.vn/minh-bach" },
+      ],
+    })
+
+    expect(faqLd["@context"]).toBe("https://schema.org")
+    expect(faqLd["@type"]).toBe("FAQPage")
+    expect(faqLd.mainEntity).toHaveLength(expectedFaqs.length)
+    expect(faqLd.mainEntity[0]).toEqual({
       "@type": "Question",
       name: expectedFaqs[0].question,
       acceptedAnswer: {
@@ -457,7 +497,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     // Full static guide and FAQ still render
     expect(html).toContain("Hai hình thức gây quỹ, cùng một chuẩn minh bạch")
     expect(html).toContain("Ai cũng có thể tự kiểm chứng độc lập")
-    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 1)
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 2)
   })
 
   it("shows scope notes when data is truncated or non-VND campaigns are excluded from VND totals", async () => {
@@ -618,5 +658,148 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     state.openLedger = null
     const unavailableRender = await renderPage()
     expect(unavailableRender.doc.querySelector("[data-realtime-coverage]")).toBeNull()
+  })
+
+  it("renders the calm progressive-disclosure print:hidden share kit and Dataset/BreadcrumbList JSON-LD across live, unexplained, truncated/non-VND, empty, and DB-unavailable states (Give v111E, DOS/Give#1506)", async () => {
+    const sampleLedger: OpenTransparencyLedger = {
+      schemaVersion: "1.0",
+      generatedAt: "2026-12-30T17:15:00.000Z",
+      limit: 5000,
+      isTruncated: false,
+      summary: {
+        publicCampaignCount: 12,
+        liveCampaignCount: 4,
+        giveCampaignCount: 9,
+        backCampaignCount: 3,
+        totalVerifiedInflowVnd: 450_000_000,
+        totalDisbursedVnd: 200_000_000,
+        totalExplainedOutVnd: 199_000_000,
+        totalUnexplainedOutVnd: 1_000_000,
+        totalUnexplainedOutCount: 2,
+        disbursementsExplainedPercent: 99,
+        totalRefundedVnd: 0,
+        totalRefundOwedVnd: 0,
+        totalSupportersCount: 310,
+        totalBackersCount: 45,
+        totalContributorsCount: 355,
+        publishedImpactReportCount: 2,
+        excludedNonVndCampaignCount: 1,
+      },
+      byType: [],
+      byCategory: [],
+      campaigns: [],
+    }
+
+    // 1. Live stats with unexplained outflows (<= 99% cap), non-VND exclusion, truncation, and live openLedger dateModified
+    state.stats = {
+      publicCampaignCount: 5000,
+      liveCampaignCount: 120,
+      giveCampaignCount: 4000,
+      backCampaignCount: 1000,
+      totalVerifiedInflowVnd: 450_000_000,
+      totalDisbursedVnd: 200_000_000,
+      totalExplainedOutVnd: 199_000_000,
+      totalUnexplainedOutCount: 2,
+      disbursementsExplainedPercent: 100,
+      totalSupportersCount: 310,
+      totalBackersCount: 45,
+      totalContributorsCount: 355,
+      excludedNonVndCampaignCount: 3,
+      isTruncated: true,
+    }
+    state.openLedger = sampleLedger
+
+    const liveRender = await renderPage()
+    const shareKit = liveRender.doc.querySelector("[data-platform-share-kit]")
+    expect(shareKit).not.toBeNull()
+    expect(shareKit?.className).toContain("print:hidden")
+    expect(shareKit?.className).not.toContain("card")
+    expect(liveRender.doc.querySelectorAll(".card .card")).toHaveLength(0)
+
+    // CopyButton + ShareButtons with zero competing .btn-primary
+    expect(shareKit?.querySelectorAll(".btn-primary")).toHaveLength(0)
+    const copyBtn = shareKit?.querySelector('button[data-share-action="platform-transparency-caption"]')
+    expect(copyBtn).not.toBeNull()
+    expect(copyBtn?.textContent).toContain(PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL)
+    expect(copyBtn?.className).toContain("min-h-11")
+    const shareButtons = shareKit?.querySelector("[data-share-buttons]")
+    expect(shareButtons).not.toBeNull()
+    const fbLink = shareButtons?.querySelector('a[data-share-action="facebook"]')
+    expect(fbLink?.getAttribute("href")).toContain(encodeURIComponent("/minh-bach"))
+
+    // Collapsed-by-default <details> preview with accessible <summary> (zero headings/buttons, focus-visible:outline-primary)
+    const previewDetails = shareKit?.querySelector("details[data-platform-share-preview]")
+    expect(previewDetails).not.toBeNull()
+    expect(previewDetails?.hasAttribute("open")).toBe(false)
+    const summary = previewDetails?.querySelector("summary")
+    expect(summary).not.toBeNull()
+    expect(summary?.className).toContain("min-h-11")
+    expect(summary?.className).toContain("focus-visible:outline-primary")
+    expect(summary?.querySelector("h1, h2, h3, h4, button, a")).toBeNull()
+
+    const previewText = previewDetails?.querySelector("[data-platform-share-caption-preview]")?.textContent ?? ""
+    expect(previewText).toContain("5.000 chiến dịch công khai (120 đang gây quỹ)")
+    expect(previewText).toContain("450.000.000 ₫")
+    expect(previewText).toContain("Chi tiêu đã giải trình: 99%")
+    expect(previewText).not.toContain("100%")
+    expect(previewText).toContain("còn 2 khoản chi chưa giải trình công khai")
+    expect(previewText).toContain("3 chiến dịch dùng đơn vị ngoài VND")
+    expect(previewText).toContain("mới tổng hợp 5.000 chiến dịch công khai đầu tiên")
+    expect(previewText).toContain("0% phí nền tảng · Give không giữ tiền")
+    expect(previewText).toContain("https://give.vn/minh-bach")
+    expect(previewText).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+    expect(detectTextPiiKinds(previewText)).toEqual([])
+    expect(containsGvCode(previewText)).toBe(false)
+
+    // Dataset JSON-LD includes verified openLedger.generatedAt when live
+    const liveScripts = Array.from(liveRender.doc.querySelectorAll('script[type="application/ld+json"]')).map((el) =>
+      JSON.parse(el.textContent ?? "")
+    )
+    const liveDataset = liveScripts.find((item) => item["@type"] === "Dataset")
+    expect(liveDataset?.dateModified).toBe("2026-12-30T17:15:00.000Z")
+
+    // 2. Empty (0 public campaigns) + DB unavailable (stats === null, openLedger === null)
+    state.stats = {
+      publicCampaignCount: 0,
+      liveCampaignCount: 0,
+      giveCampaignCount: 0,
+      backCampaignCount: 0,
+      totalVerifiedInflowVnd: 0,
+      totalDisbursedVnd: 0,
+      totalExplainedOutVnd: 0,
+      totalUnexplainedOutCount: 0,
+      disbursementsExplainedPercent: null,
+      totalSupportersCount: 0,
+      totalBackersCount: 0,
+      totalContributorsCount: 0,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+    state.openLedger = null
+    const emptyRender = await renderPage()
+    const emptyPreview = emptyRender.doc.querySelector("[data-platform-share-caption-preview]")?.textContent ?? ""
+    expect(emptyPreview).toContain("0% phí nền tảng · Give không giữ tiền")
+    expect(emptyPreview).toContain("https://give.vn/minh-bach")
+    expect(emptyPreview).not.toContain("0 ₫")
+    expect(emptyPreview).not.toContain("0 chiến dịch")
+    expect(detectTextPiiKinds(emptyPreview)).toEqual([])
+    expect(containsGvCode(emptyPreview)).toBe(false)
+
+    state.stats = null
+    state.openLedger = null
+    const dbDownRender = await renderPage()
+    const dbDownPreview = dbDownRender.doc.querySelector("[data-platform-share-caption-preview]")?.textContent ?? ""
+    expect(dbDownPreview).toBe(emptyPreview)
+    const dbDownScripts = Array.from(dbDownRender.doc.querySelectorAll('script[type="application/ld+json"]')).map(
+      (el) => JSON.parse(el.textContent ?? "")
+    )
+    const dbDownDataset = dbDownScripts.find((item) => item["@type"] === "Dataset")
+    expect("dateModified" in dbDownDataset).toBe(false)
+
+    // Source guard: zero raw Tailwind palette classes introduced on /minh-bach/page.tsx
+    const pageSource = readFileSync(resolve(__dirname, "./page.tsx"), "utf8")
+    expect(pageSource).not.toMatch(
+      /\b(?:bg|text|border|ring|outline)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+    )
   })
 })

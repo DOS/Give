@@ -7,6 +7,7 @@ vi.mock("@/app/actions/ai-checker", () => ({
 }))
 
 import { KIEM_TRA_FAQ_ITEMS, KIEM_TRA_QUICK_TEST_PRESETS } from "@/lib/ai-screening/checker-presets"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
 import { AI_CHECKER_FAQS } from "./checker-shared"
@@ -165,22 +166,41 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
 
     const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
     expect(jsonLdScript).not.toBeNull()
+    expect(detectTextPiiKinds(jsonLdScript!.textContent ?? "")).toEqual([])
     const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
       "@context"?: string
       "@graph"?: Array<{
         "@type"?: string
+        "@id"?: string
         url?: string
+        operatingSystem?: string
+        inLanguage?: string
         isAccessibleForFree?: boolean
+        offers?: { "@type": string; price: string; priceCurrency: string }
+        publisher?: { "@type": string; name: string; url: string }
+        itemListElement?: { "@type": string; position: number; name: string; item: string }[]
         mainEntity?: { name: string; acceptedAnswer?: { text: string } }[]
       }>
     }
     expect(jsonLd["@context"]).toBe("https://schema.org")
-    expect(jsonLd["@graph"]).toHaveLength(2)
+    expect(jsonLd["@graph"]).toHaveLength(3)
 
     const webAppLd = jsonLd["@graph"]?.find((node) => node["@type"] === "WebApplication")
     expect(webAppLd).toBeDefined()
     expect(webAppLd?.url).toBe("https://give.vn/kiem-tra")
+    expect(webAppLd?.operatingSystem).toBe("Any")
+    expect(webAppLd?.inLanguage).toBe("vi")
     expect(webAppLd?.isAccessibleForFree).toBe(true)
+    expect(webAppLd?.offers).toEqual({ "@type": "Offer", price: "0", priceCurrency: "VND" })
+    expect(webAppLd?.publisher).toEqual({ "@type": "Organization", name: "Give", url: "https://give.vn" })
+
+    const breadcrumbLd = jsonLd["@graph"]?.find((node) => node["@type"] === "BreadcrumbList")
+    expect(breadcrumbLd).toBeDefined()
+    expect(breadcrumbLd?.["@id"]).toBe("https://give.vn/kiem-tra#breadcrumb")
+    expect(breadcrumbLd?.itemListElement).toEqual([
+      { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+      { "@type": "ListItem", position: 2, name: "Kiểm tra bài kêu gọi thiện nguyện", item: "https://give.vn/kiem-tra" },
+    ])
 
     const faqPageLd = jsonLd["@graph"]?.find((node) => node["@type"] === "FAQPage")
     expect(faqPageLd).toBeDefined()

@@ -96,18 +96,39 @@ const SLUG_BENIGN_20XX_YEAR_RANGE_RE = new RegExp(
   "g"
 )
 const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
-const SLUG_BENIGN_DATE_RE =
-  /(?<=^|[a-z]-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=$|-[a-z])/g
+const SLUG_QUANTITY_UNIT_WORDS_SRC =
+  "suat|phan|goi|bo|em|ho|nguoi|chiec|cay|lop|truong|can|cuon|thung|trieu|ty|qua|bua|com|ao|sach|xe|nha|cau|be|chau|tre|gia|dinh|ban|lang|xa|thon|hoc|sinh|vien|tui|hop|kg|lit|met"
+const SLUG_BASE36_SUFFIX_SRC = "-(?=[a-z0-9]*[a-z])[a-z0-9]{5}$"
+const SLUG_DATE_PART_SRC =
+  "(?:(?:0?[1-9]|[12]\\d|3[01])-(?:0?[1-9]|1[0-2])-(?:19|20)\\d{2}|(?:19|20)\\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\\d|3[01]))"
+const SLUG_DATE_20XX_PART_SRC =
+  "(?:(?:0?[1-9]|[12]\\d|3[01])-(?:0?[1-9]|1[0-2])-20\\d{2}|20\\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\\d|3[01]))"
+const SLUG_BENIGN_ORDINAL_DATE_RANGE_RE = new RegExp(
+  `(?<=^|-)(?:dot|lan|ky|khoa)-[1-9]\\d?-${SLUG_DATE_20XX_PART_SRC}-${SLUG_DATE_20XX_PART_SRC}(?:${SLUG_BASE36_SUFFIX_SRC}|(?=$|-[a-z]))`,
+  "g"
+)
+const SLUG_BENIGN_DATE_RANGE_RE = new RegExp(
+  `(?<=^|[a-z]-)${SLUG_DATE_PART_SRC}-${SLUG_DATE_PART_SRC}(?:-(?:[1-9]\\d{0,2}-\\d{3}|[1-9]\\d{0,4})(?=-(?:${SLUG_QUANTITY_UNIT_WORDS_SRC})(?:-|$))|${SLUG_BASE36_SUFFIX_SRC}|(?=$|-[a-z]))`,
+  "g"
+)
+const SLUG_BENIGN_DATE_WITH_COUNT_RE = new RegExp(
+  `(?<=^|[a-z]-)${SLUG_DATE_20XX_PART_SRC}-(?:[1-9]\\d{0,2}-\\d{3}|[1-9]\\d{0,4})(?=-(?:${SLUG_QUANTITY_UNIT_WORDS_SRC})(?:-|$))`,
+  "g"
+)
+const SLUG_BENIGN_DATE_RE = new RegExp(
+  `(?<=^|[a-z]-)${SLUG_DATE_PART_SRC}(?:${SLUG_BASE36_SUFFIX_SRC}|(?=$|-[a-z]))`,
+  "g"
+)
 const SLUG_BENIGN_VND_ROUND_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
 const SLUG_BENIGN_VND_CURRENCY_RE = /(?<=^|-)[1-9]\d{0,2}(?:-\d{3})+-000-?(?:d|vnd|dong)(?=-|$)/g
 // Only shield round million-VND multiples (ending in 000000) with explicit vnd or terminal -dong/-d
 // so arbitrary 8–12 digit bank accounts before Vietnamese words like `-dong-bao` / `-d-abc12` are never shielded.
 const SLUG_UNFORMATTED_VND_RE = /(?<=^|-)([1-9]\d{1,5}000000)(?:-?vnd(?=-|$)|-(?:dong|d)$)/g
 const SLUG_PII_DISQUALIFYING_PREFIX_RE =
-  /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
+  /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|lien-he|lh|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
 const SLUG_BENIGN_YEAR_COUNT_RE =
   /(?<=^|[a-z]-)(?:(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})|(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})-(?:(?:0?[1-9]|1[0-2])-)?20\d{2})(?=$|-[a-z])/g
-const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-[a-z0-9]{5}$/
+const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-(?=[a-z0-9]*[a-z])[a-z0-9]{5}$/
 
 const UNLABELED_CURRENCY_AMOUNT_RE =
   /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
@@ -254,6 +275,9 @@ function shieldBenignSlugTokens(slug: string): string {
     SLUG_BENIGN_MONTH_YEAR_RANGE_RE,
     SLUG_BENIGN_20XX_YEAR_RANGE_RE,
     SLUG_BENIGN_YEAR_RANGE_RE,
+    SLUG_BENIGN_ORDINAL_DATE_RANGE_RE,
+    SLUG_BENIGN_DATE_RANGE_RE,
+    SLUG_BENIGN_DATE_WITH_COUNT_RE,
     SLUG_BENIGN_DATE_RE,
     SLUG_BENIGN_VND_ROUND_RE,
     SLUG_BENIGN_VND_CURRENCY_RE,
@@ -587,6 +611,23 @@ export function buildCampaignShareCaption({
   const cleanTitle = scrubCampaignShareTitle(rawTitle)
   const progressSnippet = buildProgressSnippet(resolvedType, isDemo, showProgress, goalVnd, raisedVnd)
 
+  const campaignUrl = `${safeOrigin}/chien-dich/${safeSlug}`
+  const statementUrl = `${campaignUrl}/sao-ke`
+  const demoUrl = `${safeOrigin}/trai-nghiem/${safeSlug}`
+
+  // Neutralize the already-validated canonical URLs before running
+  // `detectTextPiiKinds` (matching `checkReplyPii` in `organizer-faq-replies.ts`)
+  // so benign dated slugs like `quyen-gop-05-09-2026-30-09-2026-ab1cd` are not
+  // misclassified as hyphenated phones inside the URL.
+  const isCaptionClean = (caption: string): boolean => {
+    const withoutValidatedUrls = isDemo
+      ? caption.replaceAll(demoUrl, CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN)
+      : caption
+          .replaceAll(statementUrl, CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN)
+          .replaceAll(campaignUrl, CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN)
+    return detectTextPiiKinds(withoutValidatedUrls).length === 0 && !containsGvCode(withoutValidatedUrls)
+  }
+
   const candidate = assembleFourLineCaption({
     cleanTitle,
     campaignType: resolvedType,
@@ -596,7 +637,7 @@ export function buildCampaignShareCaption({
     progressSnippet,
   })
 
-  if (detectTextPiiKinds(candidate).length === 0 && !containsGvCode(candidate)) {
+  if (isCaptionClean(candidate)) {
     return candidate
   }
 
@@ -609,7 +650,7 @@ export function buildCampaignShareCaption({
       slug: safeSlug,
       progressSnippet,
     })
-    if (detectTextPiiKinds(fallback).length === 0 && !containsGvCode(fallback)) {
+    if (isCaptionClean(fallback)) {
       return fallback
     }
   }

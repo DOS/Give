@@ -226,6 +226,13 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
     const oversized = await parse(`a${"🌱".repeat(5_000)}`, `b${"🌱".repeat(5_000)}`)
     expect(oversized.updateTitle).toBe(`a${"🌱".repeat(199)}`)
     expect(oversized.updateExcerpt).toBe(`b${"🌱".repeat(499)}`)
+
+    // Crafted unpaired lone surrogates are sanitized to U+FFFD for well-formed UTF-16 output (DOS/Give#1502).
+    const loneSurrogates = await parse("Đợt 1 \uD83D báo cáo 🌱", "\uDC00nội dung \uD800 cuối 🌱")
+    expect(loneSurrogates.updateTitle).toBe("Đợt 1 \uFFFD báo cáo 🌱")
+    expect(loneSurrogates.updateExcerpt).toBe("\uFFFDnội dung \uFFFD cuối 🌱")
+    expect(loneSurrogates.updateTitle.isWellFormed()).toBe(true)
+    expect(loneSurrogates.updateExcerpt.isWellFormed()).toBe(true)
   })
 
   it("hands off remainingCampaignIds with a fresh hop=1 counter after finishing the current campaign", async () => {

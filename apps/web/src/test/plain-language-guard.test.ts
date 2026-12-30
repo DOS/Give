@@ -143,6 +143,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "components/organizer/OrganizerFaqReplyKit.tsx",
   "lib/campaign-share-caption.ts",
   "lib/statement-share-caption.ts",
+  "lib/llms-txt.ts",
+  "lib/organizer-share-caption.ts",
+  "lib/platform-transparency-share.ts",
   "components/ShareButtons.tsx",
 ] as const
 

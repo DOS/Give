@@ -2,6 +2,7 @@ import { maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
 
 import type { OrganizerKind } from "./campaigns"
 import { GIVE_CONTACT_EMAIL } from "./contact"
+import { sanitizeGiveShareOrigin } from "./give-share-origin"
 import { isNavigableOrganizerHandle, safeAvatarUrl } from "./organizer-handle"
 
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]+/g
@@ -518,6 +519,59 @@ export function buildOrganizerReportJsonLd({
       alternateName: `@${handle}`,
       url: toJsonLdUrl(profilePath, baseUrl),
     },
+    publisher: buildGivePublisher(baseUrl),
+  }
+}
+
+export interface WebApplicationJsonLdInput {
+  origin?: string | null
+  path: string
+  name: string
+  alternateName?: string | null
+  description?: string | null
+  applicationCategory?: string | null
+}
+
+/**
+ * Schema.org `WebApplication` structured data for Give.vn's free public tools.
+ * Sanitizes all text fields via Decree-13 `sanitizePublicJsonLdText` and locks
+ * the canonical origin via `sanitizeGiveShareOrigin` (defaulting to `https://give.vn`).
+ */
+export function buildWebApplicationJsonLd({
+  origin,
+  path,
+  name,
+  alternateName,
+  description,
+  applicationCategory,
+}: WebApplicationJsonLdInput) {
+  const baseUrl = sanitizeGiveShareOrigin(origin)
+  const rawPath = path.replace(CONTROL_CHARS_RE, "").split(/[?#]/)[0]?.trim() ?? ""
+  const strippedPath = rawPath.replace(/^\/+/, "").replace(/\/+$/, "")
+  const canonicalPath = strippedPath ? `/${strippedPath}` : "/"
+  const pageUrl = `${baseUrl}${canonicalPath}`
+  const safeName = sanitizePublicJsonLdText(name) || "Công cụ miễn phí trên Give.vn"
+  const safeAlternateName = sanitizePublicJsonLdText(alternateName)
+  const safeDescription = sanitizePublicJsonLdText(description)
+  const safeCategory = sanitizePublicJsonLdText(applicationCategory) || "UtilitiesApplication"
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication" as const,
+    "@id": `${pageUrl}#webapp`,
+    name: safeName,
+    ...(safeAlternateName ? { alternateName: safeAlternateName } : {}),
+    url: pageUrl,
+    applicationCategory: safeCategory,
+    operatingSystem: "Any",
+    inLanguage: "vi",
+    isAccessibleForFree: true,
+    offers: {
+      "@type": "Offer" as const,
+      price: "0",
+      priceCurrency: "VND",
+    },
+    ...(safeDescription ? { description: safeDescription } : {}),
     publisher: buildGivePublisher(baseUrl),
   }
 }

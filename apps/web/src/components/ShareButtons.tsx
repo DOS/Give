@@ -17,6 +17,14 @@ import {
   type CampaignShareCaptionInput,
 } from "@/lib/campaign-share-caption"
 import {
+  buildOrganizerShareCaption,
+  ORGANIZER_PROFILE_SHARE_CAPTION_COPY_LABEL,
+  ORGANIZER_PROFILE_SHARE_CAPTION_TOAST_LABEL,
+  ORGANIZER_REPORT_SHARE_CAPTION_COPY_LABEL,
+  ORGANIZER_REPORT_SHARE_CAPTION_TOAST_LABEL,
+  type OrganizerShareCaptionInput,
+} from "@/lib/organizer-share-caption"
+import {
   buildStatementShareCaption,
   DOSSIER_SHARE_CAPTION_COPY_LABEL,
   DOSSIER_SHARE_CAPTION_TOAST_LABEL,
@@ -102,6 +110,7 @@ export function ShareButtons({
   surface,
   campaignCaption,
   statementCaption,
+  organizerCaption,
   proofCard,
   compact,
   className,
@@ -119,6 +128,8 @@ export function ShareButtons({
   campaignCaption?: CampaignShareCaptionInput | null
   /** Optional 1-click Zalo/Facebook public statement or Decree-93 dossier summary caption (Give v110B, DOS/Give#1492). */
   statementCaption?: StatementShareCaptionInput | null
+  /** Optional 1-click Zalo/Facebook organizer portfolio transparency summary caption (Give v111B, DOS/Give#1503). */
+  organizerCaption?: OrganizerShareCaptionInput | null
   /** Optional 1-click Transparency Proof Card data (Give v103D, DOS/Give#1414). */
   proofCard?: TransparencyProofCardInput | null
   /** One 52px icon button (the phone action bar); the copy status shows above it. */
@@ -292,6 +303,12 @@ export function ShareButtons({
         origin: resolveDisplayOrigin(statementCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
       })
     : null
+  const resolvedOrganizerCaption = organizerCaption
+    ? buildOrganizerShareCaption({
+        ...organizerCaption,
+        origin: resolveDisplayOrigin(organizerCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
+      })
+    : null
 
   return (
     <div data-share-buttons className={cn("space-y-2", className)}>
@@ -367,6 +384,28 @@ export function ShareButtons({
               : STATEMENT_SHARE_CAPTION_TOAST_LABEL
           }
           data-share-action="statement-caption"
+          className="min-h-11 w-full print:hidden"
+          onCopy={() => {
+            if (campaignId) trackShareClick(campaignId)
+            recordGaPublicEvent("share_click", { channel: "copy", surface: resolvedSurface })
+          }}
+        />
+      )}
+      {resolvedOrganizerCaption && organizerCaption && (
+        <CopyButton
+          key={`organizer-caption-${organizerCaption.variant}`}
+          value={resolvedOrganizerCaption}
+          label={
+            organizerCaption.variant === "report"
+              ? ORGANIZER_REPORT_SHARE_CAPTION_COPY_LABEL
+              : ORGANIZER_PROFILE_SHARE_CAPTION_COPY_LABEL
+          }
+          toastLabel={
+            organizerCaption.variant === "report"
+              ? ORGANIZER_REPORT_SHARE_CAPTION_TOAST_LABEL
+              : ORGANIZER_PROFILE_SHARE_CAPTION_TOAST_LABEL
+          }
+          data-share-action="organizer-caption"
           className="min-h-11 w-full print:hidden"
           onCopy={() => {
             if (campaignId) trackShareClick(campaignId)

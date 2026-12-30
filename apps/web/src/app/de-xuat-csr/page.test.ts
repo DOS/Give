@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
 import CsrProposalPage, { metadata } from "./page"
@@ -149,19 +150,51 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(doc.body.textContent ?? "").not.toMatch(/zero-custody/i)
     expect(doc.body.textContent ?? "").not.toContain("≤ 90 ngày NĐ 93")
 
-    // FAQ accordion keeps all answers in SSR HTML and emits valid FAQPage JSON-LD via safeJsonLd
+    // FAQ accordion keeps all answers in SSR HTML and emits valid WebApplication + BreadcrumbList + FAQPage JSON-LD via safeJsonLd
     for (const faq of CSR_PROPOSAL_FAQS) {
       expect(html).toContain(faq.question)
       expect(html).toContain(faq.answer)
     }
-    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
-    expect(jsonLdScript).not.toBeNull()
-    const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
-      "@type"?: string
-      mainEntity?: { name: string }[]
-    }
-    expect(jsonLd["@type"]).toBe("FAQPage")
-    expect(jsonLd.mainEntity).toHaveLength(CSR_PROPOSAL_FAQS.length)
+    const jsonLdScripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+    expect(jsonLdScripts).toHaveLength(3)
+    const parsedJsonLds = jsonLdScripts.map((script) => {
+      const raw = script.textContent ?? "{}"
+      expect(detectTextPiiKinds(raw)).toEqual([])
+      expect(raw).not.toMatch(/20%|TT\s*96\/2015|Thông tư 96|thuế\s*TNDN|\bCIT\b|DOS\s*Claw|DOSafe|\bNAPAS\b|\bAER\b/i)
+      return JSON.parse(raw) as Record<string, unknown>
+    })
+
+    const webAppLd = parsedJsonLds.find((item) => item["@type"] === "WebApplication")
+    expect(webAppLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      url: "https://give.vn/de-xuat-csr",
+      operatingSystem: "Any",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "VND" },
+      publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+    })
+
+    const breadcrumbLd = parsedJsonLds.find((item) => item["@type"] === "BreadcrumbList")
+    expect(breadcrumbLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Tạo đề xuất tài trợ CSR 1:1", item: "https://give.vn/de-xuat-csr" },
+      ],
+    })
+
+    const jsonLd = parsedJsonLds.find((item) => item["@type"] === "FAQPage") as
+      | {
+          "@type"?: string
+          mainEntity?: { name: string }[]
+        }
+      | undefined
+    expect(jsonLd).toBeDefined()
+    expect(jsonLd?.["@type"]).toBe("FAQPage")
+    expect(jsonLd?.mainEntity).toHaveLength(CSR_PROPOSAL_FAQS.length)
 
     // Bottom conversion strip has strictly 1 .btn-primary (/tao-chien-dich) + canonical links
     const bottomSection = topSections[topSections.length - 1]

@@ -60,11 +60,12 @@ interface ParsedContinuationBody {
   backoffMs: number
 }
 
-/** Keeps at most `max` code points without splitting an emoji; the UTF-16 pre-cap bounds work on oversized input. */
+/** Keeps at most `max` code points without splitting an emoji and guarantees well-formed UTF-16 output; the UTF-16 pre-cap bounds work on oversized input. */
 function sliceCodePoints(value: string, max: number): string {
   return Array.from(value.slice(0, max * 2))
     .slice(0, max)
     .join("")
+    .toWellFormed()
 }
 
 function parseBody(raw: unknown): ParsedContinuationBody | null {
