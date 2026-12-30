@@ -113,6 +113,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/huong-dan/error.tsx",
   "app/huong-dan/loading.tsx",
   "app/huong-dan/[slug]/page.tsx",
+  "app/huong-dan/[slug]/opengraph-image.tsx",
   "app/huong-dan/[slug]/error.tsx",
   "app/huong-dan/[slug]/loading.tsx",
   "lib/organizer-faq-replies.ts",
