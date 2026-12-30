@@ -1,5 +1,5 @@
 import { isNavigableOrganizerHandle, normalizeOrganizerHandle, organizerProfileHref } from "./organizer-handle"
-import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds } from "./pii-guard"
+import { BRACKETED_VN_MOBILE_RE, INVISIBLE_CHARS_RE, detectTextPiiKinds } from "./pii-guard"
 import { truncateCodePoints } from "./viral-sharing"
 
 /**
@@ -33,8 +33,6 @@ export const ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX = 80
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
 
-const INVISIBLE_CHARS_RE =
-  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic})/gu
 const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
 const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const MAILTO_EMAIL_RE = /\bmailto:\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/gi
@@ -266,10 +264,11 @@ function stripSpoofedVerifiedClaims(name: string): string {
   let previous: string
   do {
     previous = out
-    out = cleanDanglingPunctuation(out.replace(SPOOFED_VERIFIED_CLAIM_RE, " "))
+    // Scrubbing can in turn remove digits and rebuild a claim, so both repeat
+    // until stable. The full scrubber also catches grouped digits.
+    out = scrubTrustBadgeDisplayName(cleanDanglingPunctuation(out.replace(SPOOFED_VERIFIED_CLAIM_RE, " ")))
   } while (out !== previous)
-  // The full scrubber also catches grouped digits the detector alone lets through.
-  return scrubTrustBadgeDisplayName(out)
+  return out
 }
 
 /**

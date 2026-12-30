@@ -1,5 +1,10 @@
 import type { CampaignType } from "./campaigns"
-import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, stripUnlabeledCurrencyAmounts } from "./pii-guard"
+import {
+  BRACKETED_VN_MOBILE_RE,
+  INVISIBLE_CHARS_RE,
+  detectTextPiiKinds,
+  stripUnlabeledCurrencyAmounts,
+} from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { maskStatementDescription } from "./statement-checker/privacy-masker"
 
@@ -161,6 +166,7 @@ export function scrubCampaignTitleForShare(
 ): string {
   const bounded = rawTitle.slice(0, maxInputChars)
   const normalized = bounded
+    .replace(INVISIBLE_CHARS_RE, "")
     .replace(ZERO_WIDTH_AND_PUA_RE, "")
     .replace(CONTROL_AND_BIDI_RE, " ")
     .replace(/\s+/g, " ")

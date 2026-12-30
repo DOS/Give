@@ -54,6 +54,19 @@ describe("Give v106A hardening (#1446)", () => {
     expect(kit?.displayName).not.toContain("4567")
   })
 
+  it("does not rebuild a verified claim from the digits it removes", () => {
+    const kit = buildOrganizerTrustBadgeKit({
+      handle: "quy-an-vui",
+      displayName: "Quỹ An Vui đã 0912 đã xác minh 345 678 xác minh",
+      isVerified: false,
+    })
+    expect(JSON.stringify(kit)).not.toMatch(/đã xác minh/iu)
+  })
+
+  it.each(["\u202A", "\u0001", "\u009F"])("cannot split an account number with U+%j in a caption", (mark) => {
+    expect(scrubCampaignTitleForShare(`Quỹ 1903456${mark}7890123`)).not.toMatch(/1903456|7890123/)
+  })
+
   it("does not treat a bracketed quantity as a phone", () => {
     expect(detectTextPiiKinds("Trao (500) 000 suất quà")).toEqual([])
   })
@@ -67,16 +80,27 @@ describe("Give v106A hardening (#1446)", () => {
     expect(kit?.displayName).toBe("")
   })
 
-  it.each(["\u200B", "\u200D", "\u200F", "\u2060", "\u2064", "\u009F", "\u0001", "\u202A", "\u2066"])(
-    "cannot hide a phone behind U+%j",
-    (mark) => {
-      const title = `Quỹ 0912${mark}345678`
-      expect(scrubTrustBadgeDisplayName(title)).not.toContain("345678")
-      expect(scrubCampaignTitleForShare(title)).not.toContain("345678")
-      const payload = buildPrelaunchInviteSharePayload({ campaignTitle: title, campaignSlug: "quy-an-vui" })
-      expect(JSON.stringify(payload)).not.toContain("345678")
-    }
-  )
+  it.each([
+    "\u200B",
+    "\u200D",
+    "\u200F",
+    "\u2060",
+    "\u2064",
+    "\u009F",
+    "\u0001",
+    "\u202A",
+    "\u2066",
+    "\u034F",
+    "\u061C",
+    "\u180E",
+    "\uFE0F",
+  ])("cannot hide a phone behind U+%j", (mark) => {
+    const title = `Quỹ 0912${mark}345678`
+    expect(scrubTrustBadgeDisplayName(title)).not.toContain("345678")
+    expect(scrubCampaignTitleForShare(title)).not.toContain("345678")
+    const payload = buildPrelaunchInviteSharePayload({ campaignTitle: title, campaignSlug: "quy-an-vui" })
+    expect(JSON.stringify(payload)).not.toContain("345678")
+  })
 
   it("truncates invite titles without splitting a surrogate pair", () => {
     const payload = buildPrelaunchInviteSharePayload({

@@ -1,5 +1,5 @@
 import { sanitizeDonorShareOrigin, scrubCampaignTitleForShare } from "./donor-share-caption"
-import { detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
+import { INVISIBLE_CHARS_RE, detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 
 /**
  * Pure browser-local Corporate 1:1 Sponsor Matching Proposal Engine
@@ -910,6 +910,7 @@ function scrubCsrExecutiveText(raw: string | undefined, maxLength = 120): string
   if (typeof raw !== "string") return ""
   const preNormalized = raw
     .slice(0, 1000)
+    .replace(INVISIBLE_CHARS_RE, "")
     .replace(EXEC_ZERO_WIDTH_RE, "")
     .replace(EXEC_CONTROL_BIDI_RE, " ")
     .replace(/[<>]/g, "")

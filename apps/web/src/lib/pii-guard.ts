@@ -17,6 +17,15 @@ const UNLABELED_VN_LANDLINE_RE =
   /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
 const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
 /**
+ * Zero-width, bidi and non-whitespace control characters, plus variation
+ * selectors after a digit. They are invisible and are deleted (not spaced) so
+ * they cannot split a phone or account number. ZWJ and variation selectors that
+ * shape an emoji are kept.
+ */
+export const INVISIBLE_CHARS_RE =
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic})|(?<=\d)[\ufe00-\ufe0f]+(?![\ufe00-\ufe0f\u20e3])/gu
+
+/**
  * Vietnamese mobile numbers with a bracketed prefix, such as `(0912) 345 678`,
  * `(+84) 912 345 678` or `(+84) (912) 345 678`. A `0` or `84` is required so a
  * bare bracketed quantity is never treated as a phone.
@@ -162,7 +171,7 @@ function stripProtectedNonPii(text: string): string {
  * for sentence-punctuated or grouped CCCD/account numbers.
  */
 export function detectTextPiiKinds(raw: string): PiiKind[] {
-  const text = raw.trim()
+  const text = raw.replace(INVISIBLE_CHARS_RE, "").trim()
   if (!text) return []
 
   const kinds = new Set<PiiKind>()
