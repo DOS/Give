@@ -5,6 +5,7 @@ import { notFound } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { AccountStatusBadge, StatusBadge, TypeBadge } from "@/components/badges"
+import { OrganizerSocialDigestCard } from "@/components/campaign/OrganizerSocialDigestCard"
 import {
   listStatusEventsByCampaign,
   StatusHistory,
@@ -98,6 +99,7 @@ import {
   type OrganizerLaunchKitCampaignInput,
   type OrganizerLaunchKitTotalsInput,
 } from "@/lib/organizer-launch-kit"
+import { isOrganizerSocialDigestEligible } from "@/lib/organizer-social-digest"
 import { resolvePayableBankAccount } from "@/lib/payable-account"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
@@ -551,6 +553,15 @@ export default async function EditCampaignPage({
     isRealtimeReconciled,
   }
   const showLaunchKit = isOrganizerLaunchKitEligible(launchKitCampaign, now)
+  const showSocialDigest = isOrganizerSocialDigestEligible(campaign.status, campaign.slug)
+  const socialDigestRaisedVnd = isOwner && totals ? honestRaisedVnd(campaign, totals) : null
+  const socialDigestSupportersCount =
+    isOwner && totals && campaign.display_options.backers_count !== false
+      ? isGive
+        ? totals.supporters_count
+        : totals.backers_count
+      : null
+  const socialDigestDisbursedVnd = isOwner && totals && totals.disbursed_amount > 0 ? totals.disbursed_amount : null
   const launchKitTotals: OrganizerLaunchKitTotalsInput | null =
     isOwner && totals
       ? {
@@ -723,6 +734,21 @@ export default async function EditCampaignPage({
               isOwner={isOwner}
               origin={siteOrigin()}
               nowIso={now.toISOString()}
+            />
+          )}
+
+          {showSocialDigest && (
+            <OrganizerSocialDigestCard
+              title={campaign.title}
+              slug={campaign.slug}
+              type={campaign.type}
+              status={campaign.status}
+              raisedVnd={socialDigestRaisedVnd}
+              goalVnd={campaign.goal_amount}
+              supportersCount={socialDigestSupportersCount}
+              disbursedVnd={socialDigestDisbursedVnd}
+              origin={siteOrigin()}
+              isCoOrganizer={isEditor}
             />
           )}
 
