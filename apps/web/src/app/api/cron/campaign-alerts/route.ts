@@ -13,16 +13,38 @@ import {
   isContinuableStopReason,
   MAX_ALERT_CONTINUATION_HOPS,
   type CampaignAlertBroadcastKind,
+  type CampaignAlertContinuationPayload,
   type FanOutStopReason,
 } from "@/server/email/campaign-alerts"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" }
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store",
+  "X-Give-Continuation-Handled": "1",
+}
 const RPC_TIMEOUT_MS = 5_000
 const MAX_BACKOFF_MS = 5_000
 const CONTINUATION_THROTTLE_BACKOFF_MS = 2_000
+
+async function dispatchContinuationChecked(
+  payload: CampaignAlertContinuationPayload,
+  requestOrigin: string,
+  source: string
+): Promise<void> {
+  const dispatched = await dispatchCampaignAlertContinuation(payload, { requestOrigin })
+  if (!dispatched) {
+    console.error("campaign_alerts.continuation_handoff_failed", {
+      source,
+      campaignId: payload.campaignId,
+      kind: payload.kind,
+      hop: payload.hop,
+      nextCursor: payload.startAfterId,
+      remainingCount: payload.remainingCampaignIds?.length ?? 0,
+    })
+  }
+}
 
 interface ParsedContinuationBody {
   campaignId: string
@@ -156,7 +178,7 @@ export async function POST(request: NextRequest) {
     const retryScheduled = stalledNextHop <= MAX_ALERT_CONTINUATION_HOPS
     if (retryScheduled) {
       after(async () => {
-        await dispatchCampaignAlertContinuation(
+        await dispatchContinuationChecked(
           {
             campaignId: parsed.campaignId,
             kind: parsed.kind,
@@ -169,7 +191,8 @@ export async function POST(request: NextRequest) {
             remainingCampaignIds: parsed.remainingCampaignIds,
             backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
           },
-          { requestOrigin: request.nextUrl.origin }
+          request.nextUrl.origin,
+          "continuation_campaign_lookup"
         )
       })
     } else {
@@ -215,7 +238,7 @@ export async function POST(request: NextRequest) {
       const retryScheduled = stalledNextHop <= MAX_ALERT_CONTINUATION_HOPS
       if (retryScheduled) {
         after(async () => {
-          await dispatchCampaignAlertContinuation(
+          await dispatchContinuationChecked(
             {
               campaignId: parsed.campaignId,
               kind: parsed.kind,
@@ -226,7 +249,8 @@ export async function POST(request: NextRequest) {
               remainingCampaignIds: parsed.remainingCampaignIds,
               backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
             },
-            { requestOrigin: request.nextUrl.origin }
+            request.nextUrl.origin,
+            "continuation_update_lookup"
           )
         })
       } else {
@@ -291,7 +315,7 @@ export async function POST(request: NextRequest) {
     if (nextSameCampaignHop <= MAX_ALERT_CONTINUATION_HOPS) {
       continuationScheduled = true
       after(async () => {
-        await dispatchCampaignAlertContinuation(
+        await dispatchContinuationChecked(
           {
             campaignId: parsed.campaignId,
             kind: parsed.kind,
@@ -307,7 +331,8 @@ export async function POST(request: NextRequest) {
                 ? CONTINUATION_THROTTLE_BACKOFF_MS
                 : 0,
           },
-          { requestOrigin: request.nextUrl.origin }
+          request.nextUrl.origin,
+          "continuation_fanout_resume"
         )
       })
     } else {
@@ -327,7 +352,7 @@ export async function POST(request: NextRequest) {
     const [nextCampaignId, ...restIds] = parsed.remainingCampaignIds
     continuationScheduled = true
     after(async () => {
-      await dispatchCampaignAlertContinuation(
+      await dispatchContinuationChecked(
         {
           campaignId: nextCampaignId,
           kind: "campaign_launched",
@@ -336,7 +361,8 @@ export async function POST(request: NextRequest) {
           hop: 1,
           remainingCampaignIds: restIds,
         },
-        { requestOrigin: request.nextUrl.origin }
+        request.nextUrl.origin,
+        "continuation_next_campaign"
       )
     })
   }

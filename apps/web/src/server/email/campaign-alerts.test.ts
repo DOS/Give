@@ -834,9 +834,9 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
     })
     expect(maxPagesRes).toMatchObject({ stoppedReason: "budget_exhausted", nextCursor: SUBSCRIBER_ID_2, sent: 2 })
 
-    // 7. dispatchCampaignAlertContinuation checks response.ok and returns false on HTTP 500
-    const badFetch = vi.fn(async () => new Response("error", { status: 500 })) as unknown as typeof fetch
-    const dispatched = await dispatchCampaignAlertContinuation(
+    // 7. dispatchCampaignAlertContinuation NEVER retries HTTP 500 (deliberate route 500s may have already executed work or scheduled hop+1)
+    const bad500Fetch = vi.fn(async () => new Response("error", { status: 500 })) as unknown as typeof fetch
+    const dispatched500 = await dispatchCampaignAlertContinuation(
       {
         campaignId: CAMPAIGN_ID,
         kind: "campaign_update",
@@ -846,14 +846,154 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       },
       {
         env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
-        fetchImpl: badFetch,
+        fetchImpl: bad500Fetch,
+        retryDelayMs: 0,
       }
     )
-    expect(dispatched).toBe(false)
+    expect(dispatched500).toBe(false)
+    expect(bad500Fetch).toHaveBeenCalledTimes(1)
     expect(console.error).toHaveBeenCalledWith(
       "campaign_alerts.continuation_dispatch_rejected",
-      expect.objectContaining({ campaignId: CAMPAIGN_ID, hop: 1, status: 500 })
+      expect.objectContaining({ campaignId: CAMPAIGN_ID, kind: "campaign_update", hop: 1, status: 500, attempts: 1 })
     )
+
+    // 7a. Route 500 responses for campaign_lookup_failed, update_lookup_failed, error (with handoff), and held are dispatched ONCE;
+    //     continuationScheduled: true is treated as accepted handoff while held (continuationScheduled: false) returns false.
+    const route500Cases: Array<{ label: string; body: Record<string, unknown>; expected: boolean }> = [
+      {
+        label: "campaign_lookup_failed",
+        body: { error: "campaign_lookup_failed", hop: 1, continuationScheduled: true },
+        expected: true,
+      },
+      {
+        label: "update_lookup_failed",
+        body: { error: "update_lookup_failed", hop: 1, continuationScheduled: true },
+        expected: true,
+      },
+      {
+        label: "error_with_remaining_handoff",
+        body: { ok: false, hop: 1, continuationScheduled: true, stoppedReason: "error" },
+        expected: true,
+      },
+      {
+        label: "held_daily_quota",
+        body: { ok: false, hop: 1, continuationScheduled: false, stoppedReason: "held" },
+        expected: false,
+      },
+    ]
+    for (const tc of route500Cases) {
+      const routeFetch = vi.fn(
+        async () =>
+          new Response(JSON.stringify(tc.body), {
+            status: 500,
+            headers: { "Content-Type": "application/json", "X-Give-Continuation-Handled": "1" },
+          })
+      ) as unknown as typeof fetch
+      const ok = await dispatchCampaignAlertContinuation(
+        {
+          campaignId: CAMPAIGN_ID,
+          kind: "campaign_launched",
+          eventKey: `launch-${tc.label}`,
+          startAfterId: SUBSCRIBER_ID,
+          hop: 1,
+        },
+        {
+          env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+          fetchImpl: routeFetch,
+          retryDelayMs: 0,
+        }
+      )
+      expect(ok, tc.label).toBe(tc.expected)
+      expect(routeFetch, tc.label).toHaveBeenCalledTimes(1)
+    }
+
+    // 7b. Transient pre-handler gateway/rate-limit rejections (503/502/504/429) and network failures retry up to bounded cap
+    const bad503Fetch = vi.fn(async () => new Response("unavailable", { status: 503 })) as unknown as typeof fetch
+    const dispatched503 = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_update",
+        eventKey: "upd-503",
+        startAfterId: SUBSCRIBER_ID,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: bad503Fetch,
+        retryDelayMs: 0,
+      }
+    )
+    expect(dispatched503).toBe(false)
+    expect(bad503Fetch).toHaveBeenCalledTimes(3)
+    expect(console.error).toHaveBeenCalledWith(
+      "campaign_alerts.continuation_dispatch_rejected",
+      expect.objectContaining({ campaignId: CAMPAIGN_ID, kind: "campaign_update", hop: 1, status: 503, attempts: 3 })
+    )
+
+    let flakyAttempt = 0
+    const flakyFetch = vi.fn(async () => {
+      flakyAttempt += 1
+      if (flakyAttempt === 1) throw new TypeError("fetch failed")
+      if (flakyAttempt === 2) return new Response("unavailable", { status: 503 })
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as unknown as typeof fetch
+    const recovered = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_launched",
+        eventKey: "launch-retry",
+        startAfterId: SUBSCRIBER_ID,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: flakyFetch,
+        retryDelayMs: 0,
+      }
+    )
+    expect(recovered).toBe(true)
+    expect(flakyFetch).toHaveBeenCalledTimes(3)
+
+    // 7c. dispatchCampaignAlertContinuation does NOT retry non-retryable 401/400 client rejections or timeouts
+    const authFailFetch = vi.fn(async () => new Response("unauthorized", { status: 401 })) as unknown as typeof fetch
+    const authRejected = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_update",
+        eventKey: "upd-401",
+        startAfterId: null,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: authFailFetch,
+        retryDelayMs: 0,
+      }
+    )
+    expect(authRejected).toBe(false)
+    expect(authFailFetch).toHaveBeenCalledTimes(1)
+
+    const timeoutFetch = vi.fn(async () => {
+      const err = new Error("timed out")
+      err.name = "TimeoutError"
+      throw err
+    }) as unknown as typeof fetch
+    const timedOutOk = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_update",
+        eventKey: "upd-timeout",
+        startAfterId: null,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: timeoutFetch,
+        retryDelayMs: 0,
+      }
+    )
+    expect(timedOutOk).toBe(true)
+    expect(timeoutFetch).toHaveBeenCalledTimes(1)
 
     // 8. Two fast pre-envelope failures (e.g. short SES outage) stop without advancing cursor or attempting row 2
     const preEnvSend = vi.fn(async () => ({ ok: false as const, permanent: false, error: "421 connect failed" }))
@@ -1016,5 +1156,45 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
         updateTitle: "Cập nhật 2",
       })
     ).not.toThrow()
+  })
+
+  it("logs structured PII-free handoff diagnostics when scheduler continuation dispatch fails (DOS/Give#1424)", async () => {
+    vi.stubEnv("CRON_SECRET", "cron-secret-1234567890")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("unauthorized", { status: 401 }))
+    try {
+      serviceState.handler = () => ({ error: { code: "57014", message: "timeout" } })
+
+      scheduleCampaignUpdateEmailAlert({
+        campaignId: CAMPAIGN_ID,
+        campaignSlug: "xay-truong-ban-may",
+        eventKey: "post-handoff-fail",
+        updateTitle: "Tiêu đề nhạy cảm 0901234567",
+        updateExcerpt: "Nội dung nhạy cảm secret@example.com",
+      })
+
+      expect(afterTasks).toHaveLength(1)
+      await afterTasks[0]()
+      expect(console.error).toHaveBeenCalledWith(
+        "campaign_alerts.continuation_handoff_failed",
+        expect.objectContaining({
+          source: "schedule_update_campaign_lookup",
+          campaignId: CAMPAIGN_ID,
+          kind: "campaign_update",
+          hop: 1,
+          nextCursor: null,
+          remainingCount: 0,
+        })
+      )
+      const handoffCall = vi
+        .mocked(console.error)
+        .mock.calls.find(([event]) => event === "campaign_alerts.continuation_handoff_failed")
+      const serialized = JSON.stringify(handoffCall)
+      expect(serialized).not.toContain("0901234567")
+      expect(serialized).not.toContain("secret@example.com")
+    } finally {
+      fetchSpy.mockRestore()
+      vi.unstubAllEnvs()
+    }
   })
 })

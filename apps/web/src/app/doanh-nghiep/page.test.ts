@@ -1286,4 +1286,70 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       "print:hidden"
     )
   })
+
+  it("hides remaining cap and avoids 'Đã chạm trần đối ứng' when RPC returns null/unknown remaining_cap_vnd (DOS/Give#1424)", async () => {
+    const unknownCapId = "40000000-0000-4000-8000-000000000099"
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") return { data: [{ campaign_id: unknownCapId, total_count: 1 }] }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: unknownCapId,
+              slug: "nuoc-sach-chua-ro-tran",
+              type: "give",
+              title: "Nước sạch chưa rõ hạn mức còn lại",
+              goal_amount: 100_000_000,
+              starts_at: "2026-01-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "m-unknown-cap-1",
+              campaign_id: unknownCapId,
+              sponsor_name: "Quỹ Đối Ứng Minh Bạch",
+              sponsor_tagline: "Đồng hành vùng cao",
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: "50000000",
+              starts_at: "2026-01-01T00:00:00.000Z",
+              ends_at: "2099-12-31T23:59:59.000Z",
+              status: "active",
+              eligible_community_vnd: "15000000",
+              matched_commitment_vnd: "15000000",
+              remaining_cap_vnd: null,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const { doc } = await renderSponsorsPage()
+    const card = doc.querySelector("[data-csr-showcase-card]")
+    expect(card).not.toBeNull()
+    const text = (card?.textContent ?? "").replace(/\u00a0/g, " ")
+    expect(text).toContain("Đang mở đối ứng")
+    expect(text).toContain("Hạn mức 50.000.000 ₫")
+    expect(text).not.toContain("Đã chạm trần đối ứng")
+    expect(text).not.toContain("đã chạm trần đối ứng")
+    expect(text).not.toContain("Còn lại 0 ₫")
+    expect(text).not.toContain("Còn lại")
+  })
 })

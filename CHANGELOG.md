@@ -12,13 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development Resumed.** Active feature
-> development on `DOS/Give` resumed per owner directive (max 3 concurrent
-> sub-sessions) following 4 live Production hotfixes (**Give v102.1**–**v102.4**
-> LIVE at `https://give.vn`, `$0` Vercel AI Gateway spend). In addition,
-> `DOS/DOS.Me` Production `main` now includes
-> `20270120939950_prod_carrier_3269_give_campaign_email_subscribers.sql`
-> (unblocking `#1178`).
+> **Status (2026-12-30): Active Development (Give v103 LIVE → Give v104 on
+> `dev`).** **Give v103** is LIVE on Production (`https://give.vn`, `PR #1423`,
+> `365763f0399cb2052b847ed4d6dc64dd96b5f66a`, Vercel
+> `dpl_8fGASjvvdasQshsndCvegtt6JYi9`, `● Ready`, 10/10 live routes HTTP `200`,
+> `$0` Vercel AI Gateway spend) alongside `DOS/DOS.Me` Production `main`
+> migration `20270120939950_prod_carrier_3269_give_campaign_email_subscribers.sql`.
+> Active Development continues on `dev` for Give v104 (max 3 concurrent
+> sub-sessions).
+
+### Give v103 (2026-12-30)
+
+Changes on `dev` since Give v102.4 (`ff754882`), promoted to Production via
+`PR #1423` (`365763f0399cb2052b847ed4d6dc64dd96b5f66a`, `dev`
+`f8bdacddbe852e974f83be56cc87fbcfebf4a563`, Vercel
+`dpl_8fGASjvvdasQshsndCvegtt6JYi9` / `give-r3yp2k70v-metados.vercel.app`,
+`● Ready`, `sin1`, aliased to `https://give.vn`, 10/10 live routes HTTP `200`;
+rollback target Give v102.4 `dpl_2KxV9HYTSDeB1viVkhNezqte1NN1` / `5aec78ae`,
+`PR #1409`) — milestone release shipping all `7/7` planned items (`0` new
+database migrations — consumes `give.campaign_email_subscribers` already LIVE
+via `20270120939950_prod_carrier_3269_give_campaign_email_subscribers.sql`, `0`
+new required environment variables, `$0` Vercel AI Gateway spend):
+
+- Enforce sponsor-match `starts_at`/`ends_at` time windows across campaign,
+  donate, CSR & embed surfaces (`#1410` / `#1417`, `07c94996`): introduces
+  `getSponsorMatchWindowState` / `isSponsorMatchOpen` in
+  `apps/web/src/lib/sponsor-matching.ts` and enforces honest active/scheduled/
+  ended states across `SponsorMatchCard`, `/doanh-nghiep`, `/embed/doi-ung/[slug]`,
+  and `/chien-dich/[slug]/doi-ung`.
+- Zero-login pre-launch & campaign update email alerts — Step 2 (`#1178` /
+  `#1418`, `57ba8545`): ships double opt-in zero-login campaign email alerts,
+  HMAC-verified RFC 8058 1-click unsubscribe, `/api/cron/campaign-alerts`
+  bounded continuation fan-out, and hooks for campaign launch, public updates,
+  and closing impact reports.
+- Give v103A — VND truncation double-scrub fix & docs sync for Give
+  v102.1–v102.4 LIVE (`#1411` / `#1421`, `62051943`): prevents double-scrubbing
+  when truncating VND figures and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` through Give v102.4 LIVE.
+- Give v103B — Organic SEO FAQ (JSON-LD) & 3-second Quick-Test demos on
+  `/kiem-tra` (`#1412` / `#1416`, `161f26c6`): adds curated plain-Vietnamese
+  `FAQPage` JSON-LD and 1-click 3-second Quick-Test demo presets on `/kiem-tra`.
+- Give v103C — 1-click 5-minute starter templates on `/tao-chien-dich` (`#1413`
+  / `#1419`, `b5408e36`): adds 1-click Give/Back starter templates with instant
+  preview and zero-friction launch flow on `/tao-chien-dich`.
+- Give v103D — 1-click Live Transparency Proof Card (`1:1` & `9:16` PNG/SVG)
+  with `give.vn/kiem-tra` loop (`#1414` / `#1420`, `e4d26c8b`): generates
+  browser-local Decree-13-safe live transparency proof cards in `1:1` and
+  `9:16` formats linking back to `give.vn/kiem-tra`.
+- Give v103E — Community Mod Toolkit: `/embed/kiem-tra` mini widget & 1-click
+  Bookmarklet (`#1415` / `#1422`, `f8bdacdd`): adds read-only `/embed/kiem-tra`
+  embeddable trust checker widget, `<iframe>` snippet builder, and 1-click
+  browser bookmarklet on `/kiem-tra`.
 
 ### Give v102.4 (2026-12-29)
 

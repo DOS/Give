@@ -71,6 +71,8 @@ export const FANOUT_DEFAULT_BUDGET_MS = 40_000
 export const ALERT_SEND_TIMEOUT_MS = 15_000
 export const MAX_ALERT_CONTINUATION_HOPS = 10
 const CONTINUATION_DISPATCH_TIMEOUT_MS = 8_000
+const CONTINUATION_DISPATCH_MAX_ATTEMPTS = 3
+const CONTINUATION_DISPATCH_RETRY_BASE_MS = 250
 const RPC_TIMEOUT_MS = 5_000
 const TRANSIENT_SEND_RETRY_MS = 250
 const THROTTLE_STOP_BACKOFF_MS = 1_500
@@ -1255,49 +1257,141 @@ export function resolveAlertContinuationOrigin(env: Env = process.env, requestOr
  * Dispatches a `CRON_SECRET`-authenticated continuation hop to
  * `/api/cron/campaign-alerts` so large or throttled fan-outs resume from
  * `startAfterId` (and process any remaining campaigns) without schema changes.
+ *
+ * Performs bounded retries with short linear backoff ONLY on transient network
+ * failures or pre-handler gateway/overload rejections (`408`, `429`, `502`,
+ * `503`, `504` without `X-Give-Continuation-Handled: 1`). Never retries HTTP
+ * `500` or handler-processed responses (which may have already sent emails or
+ * scheduled their own next hop), and treats JSON `continuationScheduled: true`
+ * responses as an accepted handoff.
  */
 export async function dispatchCampaignAlertContinuation(
   payload: CampaignAlertContinuationPayload,
-  options: { env?: Env; requestOrigin?: string; fetchImpl?: typeof fetch } = {}
+  options: {
+    env?: Env
+    requestOrigin?: string
+    fetchImpl?: typeof fetch
+    retryDelayMs?: number
+    maxAttempts?: number
+  } = {}
 ): Promise<boolean> {
   const env = options.env ?? process.env
   if (payload.hop < 1 || payload.hop > MAX_ALERT_CONTINUATION_HOPS) return false
   const cronSecret = env.CRON_SECRET?.trim() ?? ""
   const origin = resolveAlertContinuationOrigin(env, options.requestOrigin)
-  if (!cronSecret || !origin) return false
+  if (!cronSecret || !origin) {
+    console.error("campaign_alerts.continuation_dispatch_unconfigured", {
+      campaignId: payload.campaignId,
+      kind: payload.kind,
+      hop: payload.hop,
+      hasCronSecret: Boolean(cronSecret),
+      hasOrigin: Boolean(origin),
+    })
+    return false
+  }
 
   const url = new URL("/api/cron/campaign-alerts", origin).toString()
   const fetchFn = options.fetchImpl ?? fetch
-  try {
-    const response = await fetchFn(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${cronSecret}`,
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
-    })
-    if (!response.ok) {
-      console.error("campaign_alerts.continuation_dispatch_rejected", {
-        campaignId: payload.campaignId,
-        hop: payload.hop,
-        status: response.status,
+  const maxAttempts = Math.min(Math.max(1, Math.trunc(options.maxAttempts ?? CONTINUATION_DISPATCH_MAX_ATTEMPTS)), 5)
+  const retryDelayMs = Math.max(0, Math.trunc(options.retryDelayMs ?? CONTINUATION_DISPATCH_RETRY_BASE_MS))
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetchFn(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${cronSecret}`,
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
       })
-      return false
+      if (response.ok) {
+        void response.body?.cancel().catch(() => {})
+        return true
+      }
+
+      const handledByRoute = response.headers.get("x-give-continuation-handled") === "1"
+      // Never retry HTTP 500 or handler-tagged responses: the continuation route
+      // returns deliberate 500s after executing fan-out or scheduling hop+1.
+      const retryableStatus =
+        !handledByRoute &&
+        (response.status === 408 ||
+          response.status === 429 ||
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504)
+
+      if (!retryableStatus || attempt === maxAttempts) {
+        // If the route itself returned a 500 JSON payload indicating it already
+        // scheduled the next continuation hop, treat the handoff as accepted.
+        let continuationScheduled = false
+        try {
+          const parsedBody: unknown = await response.json()
+          if (
+            parsedBody &&
+            typeof parsedBody === "object" &&
+            (parsedBody as { continuationScheduled?: unknown }).continuationScheduled === true
+          ) {
+            continuationScheduled = true
+          }
+        } catch {
+          // Non-JSON or unreadable body — handled as rejected below.
+        }
+        if (continuationScheduled) {
+          return true
+        }
+        console.error("campaign_alerts.continuation_dispatch_rejected", {
+          campaignId: payload.campaignId,
+          kind: payload.kind,
+          hop: payload.hop,
+          status: response.status,
+          attempts: attempt,
+        })
+        return false
+      }
+      void response.body?.cancel().catch(() => {})
+    } catch (error) {
+      const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+      if (isTimeout) {
+        // Remote route runs synchronously for up to 40 s; do not duplicate-dispatch on client timeout.
+        return true
+      }
+      if (attempt === maxAttempts) {
+        console.error("campaign_alerts.continuation_dispatch_failed", {
+          campaignId: payload.campaignId,
+          kind: payload.kind,
+          hop: payload.hop,
+          error: error instanceof Error ? error.name : "UnknownError",
+          attempts: attempt,
+        })
+        return false
+      }
     }
-    return true
-  } catch (error) {
-    const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
-    if (!isTimeout) {
-      console.error("campaign_alerts.continuation_dispatch_failed", {
-        campaignId: payload.campaignId,
-        hop: payload.hop,
-        error: error instanceof Error ? error.name : "UnknownError",
-      })
-    }
-    return isTimeout
+
+    const delayMs = retryDelayMs * attempt
+    if (delayMs > 0) await pause(delayMs)
   }
+
+  return false
+}
+
+async function dispatchContinuationChecked(
+  payload: CampaignAlertContinuationPayload,
+  source: string
+): Promise<boolean> {
+  const dispatched = await dispatchCampaignAlertContinuation(payload)
+  if (!dispatched) {
+    console.error("campaign_alerts.continuation_handoff_failed", {
+      source,
+      campaignId: payload.campaignId,
+      kind: payload.kind,
+      hop: payload.hop,
+      nextCursor: payload.startAfterId,
+      remainingCount: payload.remainingCampaignIds?.length ?? 0,
+    })
+  }
+  return dispatched
 }
 
 export interface ScheduleCampaignUpdateAlertInput {
@@ -1333,17 +1427,20 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
             campaignId: input.campaignId,
             code: sanitizeCode(campErr.code),
           })
-          await dispatchCampaignAlertContinuation({
-            campaignId: input.campaignId,
-            kind: "campaign_update",
-            eventKey: input.eventKey,
-            startAfterId: null,
-            hop: 1,
-            updateTitle: input.updateTitle ?? null,
-            updateExcerpt: summarizeExcerpt(input.updateExcerpt),
-            updateId: input.updateId && isUuid(input.updateId) ? input.updateId : null,
-            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
-          })
+          await dispatchContinuationChecked(
+            {
+              campaignId: input.campaignId,
+              kind: "campaign_update",
+              eventKey: input.eventKey,
+              startAfterId: null,
+              hop: 1,
+              updateTitle: input.updateTitle ?? null,
+              updateExcerpt: summarizeExcerpt(input.updateExcerpt),
+              updateId: input.updateId && isUuid(input.updateId) ? input.updateId : null,
+              backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+            },
+            "schedule_update_campaign_lookup"
+          )
           return
         }
         if (!campData) return
@@ -1381,15 +1478,18 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
               campaignId: input.campaignId,
               code: sanitizeCode(updErr.code),
             })
-            await dispatchCampaignAlertContinuation({
-              campaignId: campaign.id,
-              kind: "campaign_update",
-              eventKey: input.eventKey,
-              startAfterId: null,
-              hop: 1,
-              updateId: input.updateId,
-              backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
-            })
+            await dispatchContinuationChecked(
+              {
+                campaignId: campaign.id,
+                kind: "campaign_update",
+                eventKey: input.eventKey,
+                startAfterId: null,
+                hop: 1,
+                updateId: input.updateId,
+                backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+              },
+              "schedule_update_row_lookup"
+            )
             return
           }
           const upd = updData as { title?: string; body?: string; visibility?: string } | null
@@ -1409,19 +1509,22 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
           db,
         })
         if (isContinuableStopReason(fanout.stoppedReason)) {
-          await dispatchCampaignAlertContinuation({
-            campaignId: campaign.id,
-            kind: "campaign_update",
-            eventKey: input.eventKey,
-            startAfterId: fanout.nextCursor,
-            hop: 1,
-            updateTitle,
-            updateExcerpt: summarizeExcerpt(updateExcerpt),
-            backoffMs:
-              fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
-                ? CONTINUATION_THROTTLE_BACKOFF_MS
-                : 0,
-          })
+          await dispatchContinuationChecked(
+            {
+              campaignId: campaign.id,
+              kind: "campaign_update",
+              eventKey: input.eventKey,
+              startAfterId: fanout.nextCursor,
+              hop: 1,
+              updateTitle,
+              updateExcerpt: summarizeExcerpt(updateExcerpt),
+              backoffMs:
+                fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                  ? CONTINUATION_THROTTLE_BACKOFF_MS
+                  : 0,
+            },
+            "schedule_update_fanout"
+          )
         }
       } catch (error) {
         console.warn("campaign_alerts.schedule_update_failed", {
@@ -1460,14 +1563,17 @@ export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; 
             campaignId: input.campaignId,
             code: sanitizeCode(campErr.code),
           })
-          await dispatchCampaignAlertContinuation({
-            campaignId: input.campaignId,
-            kind: "campaign_launched",
-            eventKey: `launch-${input.campaignId}`,
-            startAfterId: null,
-            hop: 1,
-            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
-          })
+          await dispatchContinuationChecked(
+            {
+              campaignId: input.campaignId,
+              kind: "campaign_launched",
+              eventKey: `launch-${input.campaignId}`,
+              startAfterId: null,
+              hop: 1,
+              backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+            },
+            "schedule_launch_campaign_lookup"
+          )
           return
         }
         if (!campData) return
@@ -1484,17 +1590,20 @@ export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; 
           db,
         })
         if (isContinuableStopReason(fanout.stoppedReason)) {
-          await dispatchCampaignAlertContinuation({
-            campaignId: campaign.id,
-            kind: "campaign_launched",
-            eventKey,
-            startAfterId: fanout.nextCursor,
-            hop: 1,
-            backoffMs:
-              fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
-                ? CONTINUATION_THROTTLE_BACKOFF_MS
-                : 0,
-          })
+          await dispatchContinuationChecked(
+            {
+              campaignId: campaign.id,
+              kind: "campaign_launched",
+              eventKey,
+              startAfterId: fanout.nextCursor,
+              hop: 1,
+              backoffMs:
+                fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                  ? CONTINUATION_THROTTLE_BACKOFF_MS
+                  : 0,
+            },
+            "schedule_launch_fanout"
+          )
         }
       } catch (error) {
         console.warn("campaign_alerts.schedule_launch_failed", {
@@ -1537,15 +1646,18 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
             code: sanitizeCode(error.code),
             candidateCount: validIds.length,
           })
-          await dispatchCampaignAlertContinuation({
-            campaignId: validIds[0],
-            kind: "campaign_launched",
-            eventKey: `launch-${validIds[0]}`,
-            startAfterId: null,
-            hop: 1,
-            remainingCampaignIds: validIds.slice(1),
-            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
-          })
+          await dispatchContinuationChecked(
+            {
+              campaignId: validIds[0],
+              kind: "campaign_launched",
+              eventKey: `launch-${validIds[0]}`,
+              startAfterId: null,
+              hop: 1,
+              remainingCampaignIds: validIds.slice(1),
+              backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+            },
+            "schedule_activated_lookup"
+          )
           return
         }
         if (!Array.isArray(data)) return
@@ -1559,14 +1671,17 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
           const remainingIds = liveRows.slice(i + 1).map((item) => item.id)
           const remainingMs = FANOUT_DEFAULT_BUDGET_MS - (Date.now() - sweepStartedAt)
           if (remainingMs < ALERT_SEND_TIMEOUT_MS) {
-            await dispatchCampaignAlertContinuation({
-              campaignId: row.id,
-              kind: "campaign_launched",
-              eventKey: `launch-${row.id}`,
-              startAfterId: null,
-              hop: 1,
-              remainingCampaignIds: remainingIds,
-            })
+            await dispatchContinuationChecked(
+              {
+                campaignId: row.id,
+                kind: "campaign_launched",
+                eventKey: `launch-${row.id}`,
+                startAfterId: null,
+                hop: 1,
+                remainingCampaignIds: remainingIds,
+              },
+              "schedule_activated_budget"
+            )
             break
           }
           const slug = typeof row.slug === "string" ? row.slug : ""
@@ -1580,18 +1695,21 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
             db,
           })
           if (isContinuableStopReason(fanout.stoppedReason)) {
-            await dispatchCampaignAlertContinuation({
-              campaignId: row.id,
-              kind: "campaign_launched",
-              eventKey: `launch-${row.id}`,
-              startAfterId: fanout.nextCursor,
-              hop: 1,
-              remainingCampaignIds: remainingIds,
-              backoffMs:
-                fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
-                  ? CONTINUATION_THROTTLE_BACKOFF_MS
-                  : 0,
-            })
+            await dispatchContinuationChecked(
+              {
+                campaignId: row.id,
+                kind: "campaign_launched",
+                eventKey: `launch-${row.id}`,
+                startAfterId: fanout.nextCursor,
+                hop: 1,
+                remainingCampaignIds: remainingIds,
+                backoffMs:
+                  fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                    ? CONTINUATION_THROTTLE_BACKOFF_MS
+                    : 0,
+              },
+              "schedule_activated_fanout"
+            )
             break
           }
           if (fanout.stoppedReason === "held") {
@@ -1638,15 +1756,18 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
             campaignId: input.campaignId,
             code: sanitizeCode(campErr.code),
           })
-          await dispatchCampaignAlertContinuation({
-            campaignId: input.campaignId,
-            kind: "campaign_impact_report",
-            eventKey: `impact-report-${input.campaignId}`,
-            startAfterId: null,
-            hop: 1,
-            updateExcerpt: summarizeExcerpt(input.summary),
-            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
-          })
+          await dispatchContinuationChecked(
+            {
+              campaignId: input.campaignId,
+              kind: "campaign_impact_report",
+              eventKey: `impact-report-${input.campaignId}`,
+              startAfterId: null,
+              hop: 1,
+              updateExcerpt: summarizeExcerpt(input.summary),
+              backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+            },
+            "schedule_impact_report_lookup"
+          )
           return
         }
         if (!campData) return
@@ -1663,18 +1784,21 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
           db,
         })
         if (isContinuableStopReason(fanout.stoppedReason)) {
-          await dispatchCampaignAlertContinuation({
-            campaignId: campaign.id,
-            kind: "campaign_impact_report",
-            eventKey,
-            startAfterId: fanout.nextCursor,
-            hop: 1,
-            updateExcerpt: summarizeExcerpt(input.summary),
-            backoffMs:
-              fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
-                ? CONTINUATION_THROTTLE_BACKOFF_MS
-                : 0,
-          })
+          await dispatchContinuationChecked(
+            {
+              campaignId: campaign.id,
+              kind: "campaign_impact_report",
+              eventKey,
+              startAfterId: fanout.nextCursor,
+              hop: 1,
+              updateExcerpt: summarizeExcerpt(input.summary),
+              backoffMs:
+                fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                  ? CONTINUATION_THROTTLE_BACKOFF_MS
+                  : 0,
+            },
+            "schedule_impact_report_fanout"
+          )
         }
       } catch (error) {
         console.warn("campaign_alerts.schedule_impact_report_failed", {

@@ -334,4 +334,56 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
       expect.anything()
     )
   })
+
+  it("checks dispatchCampaignAlertContinuation boolean return value and logs structured PII-free diagnostics on failure (DOS/Give#1424)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      state.dispatchMock.mockResolvedValueOnce(false)
+      state.fanOutResult = {
+        sent: 3,
+        failed: 1,
+        skipped: 0,
+        pages: 1,
+        stoppedReason: "throttled",
+        nextCursor: SUB_2,
+      }
+
+      const res = await POST(
+        req(
+          {
+            campaignId: CAMPAIGN_1,
+            kind: "campaign_update",
+            eventKey: "upd-handoff-fail",
+            startAfterId: SUB_1,
+            hop: 1,
+            updateTitle: "Báo cáo 0901234567",
+            updateExcerpt: "Liên hệ test@example.com",
+            remainingCampaignIds: [CAMPAIGN_2],
+          },
+          `Bearer ${SECRET}`
+        )
+      )
+      expect(res.status).toBe(200)
+      expect(res.headers.get("x-give-continuation-handled")).toBe("1")
+      expect(afterTasks).toHaveLength(1)
+      await afterTasks[0]()
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        "campaign_alerts.continuation_handoff_failed",
+        expect.objectContaining({
+          source: "continuation_fanout_resume",
+          campaignId: CAMPAIGN_1,
+          kind: "campaign_update",
+          hop: 1,
+          nextCursor: SUB_2,
+          remainingCount: 1,
+        })
+      )
+      const serialized = JSON.stringify(errorSpy.mock.calls)
+      expect(serialized).not.toContain("0901234567")
+      expect(serialized).not.toContain("test@example.com")
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
 })

@@ -203,22 +203,70 @@ describe("saveImpactReport (DOS/Give#314)", () => {
     expect(editPub?.ok).toBe(true)
     expect(scheduleImpactAlertMock).not.toHaveBeenCalled()
 
-    // Failed pre-read of campaign_impact_reports fails safe -> does NOT send duplicate alert
+    // Transient pre-read failure recovers on retry and still schedules first-publish alert once (DOS/Give#1424)
     scheduleImpactAlertMock.mockReset()
+    let readAttempt = 0
     state.userHandler = (call) => {
       if (call.target === "rpc:managed_campaigns") {
         return { data: { id: CAMPAIGN, slug: "xay-truong", status: "closed", organizer_id: OWNER } }
       }
       if (call.target === "campaign_impact_reports") {
-        return { error: { code: "57014", message: "statement timeout" } }
+        readAttempt += 1
+        if (readAttempt === 1) return { error: { code: "57014", message: "statement timeout" } }
+        return { data: { published_at: null } }
       }
       if (call.target === "rpc:upsert_campaign_impact_report") {
         return { data: { campaign_id: CAMPAIGN, published_at: "2026-12-30T00:00:00Z" } }
       }
       return undefined
     }
-    const readErrPub = await saveImpactReport(CAMPAIGN, null, makeForm({ intent: "publish" }))
-    expect(readErrPub?.ok).toBe(true)
-    expect(scheduleImpactAlertMock).not.toHaveBeenCalled()
+    const recoveredPub = await saveImpactReport(CAMPAIGN, null, makeForm({ intent: "publish" }))
+    expect(recoveredPub?.ok).toBe(true)
+    expect(readAttempt).toBe(2)
+    expect(scheduleImpactAlertMock).toHaveBeenCalledTimes(1)
+
+    // Persistent DB error on pre-read stays distinct from already-published: returns retryable failure BEFORE upsert
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      scheduleImpactAlertMock.mockReset()
+      state.userCalls.length = 0
+      state.userHandler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: { id: CAMPAIGN, slug: "xay-truong", status: "closed", organizer_id: OWNER } }
+        }
+        if (call.target === "campaign_impact_reports") {
+          return { error: { code: "57014", message: "statement timeout" } }
+        }
+        if (call.target === "rpc:upsert_campaign_impact_report") {
+          return { data: { campaign_id: CAMPAIGN, published_at: "2026-12-30T00:00:00Z" } }
+        }
+        return undefined
+      }
+      const readErrPub = await saveImpactReport(CAMPAIGN, null, makeForm({ intent: "publish" }))
+      expect(readErrPub?.ok).toBe(false)
+      expect(state.userCalls.some((c) => c.target === "rpc:upsert_campaign_impact_report")).toBe(false)
+      expect(scheduleImpactAlertMock).not.toHaveBeenCalled()
+
+      // Persistent thrown error on pre-read also returns retryable failure BEFORE upsert
+      state.userCalls.length = 0
+      state.userHandler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: { id: CAMPAIGN, slug: "xay-truong", status: "closed", organizer_id: OWNER } }
+        }
+        if (call.target === "campaign_impact_reports") {
+          throw new Error("socket hang up")
+        }
+        if (call.target === "rpc:upsert_campaign_impact_report") {
+          return { data: { campaign_id: CAMPAIGN, published_at: "2026-12-30T00:00:00Z" } }
+        }
+        return undefined
+      }
+      const readThrownPub = await saveImpactReport(CAMPAIGN, null, makeForm({ intent: "publish" }))
+      expect(readThrownPub?.ok).toBe(false)
+      expect(state.userCalls.some((c) => c.target === "rpc:upsert_campaign_impact_report")).toBe(false)
+      expect(scheduleImpactAlertMock).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })
