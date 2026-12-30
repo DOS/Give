@@ -49,7 +49,12 @@ export function generateStaticParams(): Array<{ slug: DemoProjectSlug }> {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
   const dataset = findDemoCampaignBySlug(slug)
-  if (!dataset) return {}
+  if (!dataset) {
+    return {
+      title: "Không tìm thấy",
+      robots: { index: false, follow: false },
+    }
+  }
 
   const { overview } = dataset
   const isDefault = overview.slug === DEMO_CAMPAIGN.overview.slug

@@ -140,12 +140,14 @@ function resolveExplainedPercent({
   hasMalformedDisbursed,
   unexplainedOutVnd,
   hasUnexplained,
+  canFallbackToLedger,
 }: {
   explainedPercent: number | null | undefined
   disbursedVnd: bigint | null
   hasMalformedDisbursed: boolean
   unexplainedOutVnd: bigint
   hasUnexplained: boolean
+  canFallbackToLedger: boolean
 }): number | null {
   if (explainedPercent === null || disbursedVnd === 0n || hasMalformedDisbursed) return null
 
@@ -160,7 +162,7 @@ function resolveExplainedPercent({
   if (typeof explainedPercent === "number" && Number.isFinite(explainedPercent)) {
     const callerPercent = Math.max(0, Math.min(100, Math.floor(explainedPercent)))
     rawPercent = computedFromLedger !== null ? Math.min(callerPercent, computedFromLedger) : callerPercent
-  } else if (computedFromLedger !== null) {
+  } else if (explainedPercent === undefined && canFallbackToLedger && computedFromLedger !== null) {
     rawPercent = computedFromLedger
   }
 
@@ -321,6 +323,12 @@ export function buildStatementShareCaption(input: StatementShareCaptionInput): s
   const refundedVnd = parseNonNegativeBigIntOrNull(input.refundedVnd)
   const remainingVnd = parseNonNegativeBigIntOrNull(input.remainingVnd)
   const hasMalformedDisbursed = isMalformedNonNullishAmount(input.disbursedVnd)
+  const hasMalformedVndTotal =
+    assetInfo.isVnd &&
+    (isMalformedNonNullishAmount(input.paidVnd) ||
+      hasMalformedDisbursed ||
+      isMalformedNonNullishAmount(input.refundedVnd) ||
+      isMalformedNonNullishAmount(input.remainingVnd))
   const unexplainedOutCount = parseNonNegativeCount(input.unexplainedOutCount)
   const unexplainedOutVnd = parseNonNegativeBigIntOrNull(input.unexplainedOutVnd) ?? 0n
   const hasUncertainUnexplained =
@@ -328,6 +336,12 @@ export function buildStatementShareCaption(input: StatementShareCaptionInput): s
     (assetInfo.isVnd && isMalformedNonNullishAmount(input.unexplainedOutVnd))
   const hasUnexplained =
     unexplainedOutCount > 0 || (assetInfo.isVnd && unexplainedOutVnd > 0n) || hasUncertainUnexplained
+  const canFallbackToLedger =
+    input.unexplainedOutVnd !== undefined &&
+    input.unexplainedOutVnd !== null &&
+    input.unexplainedOutCount !== undefined &&
+    input.unexplainedOutCount !== null &&
+    !hasUncertainUnexplained
   const explainedPercent = assetInfo.isVnd
     ? resolveExplainedPercent({
         explainedPercent: input.explainedPercent,
@@ -335,10 +349,11 @@ export function buildStatementShareCaption(input: StatementShareCaptionInput): s
         hasMalformedDisbursed,
         unexplainedOutVnd,
         hasUnexplained,
+        canFallbackToLedger,
       })
     : null
   const isInterim = Boolean(input.isInterim)
-  const isReconciled = input.isReconciled !== false && !hasUncertainUnexplained
+  const isReconciled = input.isReconciled !== false && !hasUncertainUnexplained && !hasMalformedVndTotal
 
   const cleanTitle = scrubCampaignShareTitle(rawTitle)
 
@@ -359,14 +374,28 @@ export function buildStatementShareCaption(input: StatementShareCaptionInput): s
     isReconciled,
   }
 
+  const statementUrl = `${safeOrigin}/chien-dich/${safeSlug}/sao-ke`
+  const dossierUrl = `${safeOrigin}/chien-dich/${safeSlug}/bao-cao`
+
+  // Neutralize the already-validated canonical URLs before running
+  // `detectTextPiiKinds` (matching `checkReplyPii` in `organizer-faq-replies.ts`)
+  // so benign dated slugs like `quyen-gop-05-09-2026-30-09-2026-ab1cd` are not
+  // misclassified as hyphenated phones inside the URL.
+  const isCaptionClean = (caption: string): boolean => {
+    const withoutValidatedUrls = caption
+      .replaceAll(statementUrl, STATEMENT_SHARE_CAPTION_CANONICAL_ORIGIN)
+      .replaceAll(dossierUrl, STATEMENT_SHARE_CAPTION_CANONICAL_ORIGIN)
+    return detectTextPiiKinds(withoutValidatedUrls).length === 0 && !containsGvCode(withoutValidatedUrls)
+  }
+
   const candidate = assembleStatementCaption({ ...sharedParams, cleanTitle })
-  if (detectTextPiiKinds(candidate).length === 0 && !containsGvCode(candidate)) {
+  if (isCaptionClean(candidate)) {
     return candidate
   }
 
   if (cleanTitle) {
     const fallback = assembleStatementCaption({ ...sharedParams, cleanTitle: "" })
-    if (detectTextPiiKinds(fallback).length === 0 && !containsGvCode(fallback)) {
+    if (isCaptionClean(fallback)) {
       return fallback
     }
   }
