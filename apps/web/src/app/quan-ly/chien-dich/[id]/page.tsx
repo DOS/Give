@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import { AccountStatusBadge, StatusBadge, TypeBadge } from "@/components/badges"
 import { OrganizerSocialDigestCard } from "@/components/campaign/OrganizerSocialDigestCard"
+import { OrganizerFaqReplyKit } from "@/components/organizer/OrganizerFaqReplyKit"
 import {
   listStatusEventsByCampaign,
   StatusHistory,
@@ -99,6 +100,7 @@ import {
   type OrganizerLaunchKitCampaignInput,
   type OrganizerLaunchKitTotalsInput,
 } from "@/lib/organizer-launch-kit"
+import { isOrganizerFaqReplyEligible } from "@/lib/organizer-faq-replies"
 import { isOrganizerSocialDigestEligible } from "@/lib/organizer-social-digest"
 import { resolvePayableBankAccount } from "@/lib/payable-account"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
@@ -554,6 +556,7 @@ export default async function EditCampaignPage({
   }
   const showLaunchKit = isOrganizerLaunchKitEligible(launchKitCampaign, now)
   const showSocialDigest = isOrganizerSocialDigestEligible(campaign.status, campaign.slug)
+  const showFaqReplyKit = isOrganizerFaqReplyEligible(campaign.status, campaign.slug)
   const socialDigestRaisedVnd = isOwner && totals ? honestRaisedVnd(campaign, totals) : null
   const socialDigestSupportersCount =
     isOwner && totals && campaign.display_options.backers_count !== false
@@ -753,6 +756,17 @@ export default async function EditCampaignPage({
               disbursedVnd={socialDigestDisbursedVnd}
               unexplainedOutVnd={socialDigestUnexplainedOutVnd}
               unexplainedOutCount={socialDigestUnexplainedOutCount}
+              origin={siteOrigin()}
+              isCoOrganizer={isEditor}
+            />
+          )}
+
+          {showFaqReplyKit && (
+            <OrganizerFaqReplyKit
+              slug={campaign.slug}
+              campaignTitle={campaign.title}
+              campaignType={campaign.type}
+              status={campaign.status}
               origin={siteOrigin()}
               isCoOrganizer={isEditor}
             />
