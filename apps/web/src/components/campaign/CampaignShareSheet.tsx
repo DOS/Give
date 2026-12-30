@@ -13,6 +13,7 @@ import { buttonClass } from "@/components/ui/Button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog"
 import { ShareIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
 import type { MyCampaignAmbassador } from "@/lib/ambassadors"
+import type { CampaignShareCaptionInput } from "@/lib/campaign-share-caption"
 import type { TransparencyProofCardInput } from "@/lib/transparency-proof-card"
 import { cn } from "@/lib/utils"
 import type { CampaignPosterData } from "@/lib/viral-sharing"
@@ -38,6 +39,8 @@ export interface CampaignShareSheetProps {
   posterData?: CampaignPosterData | null
   /** Optional explicit Transparency Proof Card input; derived automatically from `posterData` when omitted. */
   proofCard?: TransparencyProofCardInput | null
+  /** Optional explicit 1-click Zalo/Facebook invite caption metadata; derived automatically when omitted (Give v108C, DOS/Give#1470). */
+  campaignCaption?: CampaignShareCaptionInput | null
   showEmbed?: boolean
   ambassador?: CampaignShareAmbassadorConfig
   /** Prefilled zero-PII `/de-xuat-csr` href for live public `give` campaigns without an active sponsor match. */
@@ -84,6 +87,7 @@ export function CampaignShareSheet({
   ambassadorRef,
   posterData,
   proofCard,
+  campaignCaption,
   showEmbed = false,
   ambassador,
   csrProposalHref,
@@ -116,6 +120,21 @@ export function CampaignShareSheet({
         }
       : null)
 
+  const resolvedCampaignCaption: CampaignShareCaptionInput | null =
+    campaignCaption !== undefined
+      ? campaignCaption
+      : posterData
+        ? {
+            title: posterData.title,
+            slug: posterData.slug,
+            campaignType: posterData.type,
+            isDemo: false,
+            goalVnd: posterData.goalVnd ?? null,
+            raisedVnd: posterData.raisedVnd ?? null,
+            origin: posterData.origin ?? origin,
+          }
+        : null
+
   const hasTools = Boolean(posterData) || Boolean(resolvedProofCard) || Boolean(ambassador?.eligible) || showEmbed
   const safeCsrProposalHref =
     typeof csrProposalHref === "string" &&
@@ -143,7 +162,13 @@ export function CampaignShareSheet({
           </DialogHeader>
 
           <div className="mt-6 space-y-6">
-            <ShareButtons path={path} title={title} origin={origin} campaignId={campaignId} />
+            <ShareButtons
+              path={path}
+              title={title}
+              origin={origin}
+              campaignId={campaignId}
+              campaignCaption={resolvedCampaignCaption}
+            />
 
             {hasTools && (
               <div className="space-y-3 border-t border-border pt-4">

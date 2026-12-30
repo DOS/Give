@@ -674,4 +674,108 @@ describe("ShareButtons (DOS/Give#270)", () => {
       expect(latestToast?.description).not.toContain("thanh địa chỉ")
     }
   })
+
+  it("renders a secondary 'Chép lời mời Zalo / FB' CopyButton when campaignCaption is provided, copies the 4-line caption, fires zero-PII analytics, and fails closed on invalid slugs (Give v108C, DOS/Give#1470)", async () => {
+    const campaignId = "33333333-3333-4333-8333-333333333333"
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    const gtagSpy = vi.fn()
+    const sendBeacon = vi.fn().mockReturnValue(true)
+    const originalBeacon = Object.getOwnPropertyDescriptor(navigator, "sendBeacon")
+    setClipboardWriteText(writeTextMock)
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/chien-dich/xay-truong-ban-may"
+    Object.defineProperty(navigator, "sendBeacon", { value: sendBeacon, configurable: true, writable: true })
+
+    try {
+      // 1. Live give campaign
+      renderShareButtons({
+        path: "/chien-dich/xay-truong-ban-may",
+        title: "Xây trường Bản Mây",
+        origin: "https://give.vn",
+        campaignId,
+        campaignCaption: {
+          title: "Xây trường Bản Mây",
+          slug: "xay-truong-ban-may",
+          campaignType: "give",
+          isDemo: false,
+          goalVnd: 100_000_000,
+          raisedVnd: 45_000_000,
+        },
+      })
+
+      const captionBtn = container.querySelector<HTMLButtonElement>('[data-share-action="campaign-caption"]')!
+      expect(captionBtn).not.toBeNull()
+      expect(captionBtn.textContent?.trim()).toBe("Chép lời mời Zalo / FB")
+      expect(captionBtn.className).toContain("btn-secondary")
+      expect(captionBtn.className).not.toContain("btn-primary")
+      expect(captionBtn.className).toContain("min-h-11")
+      expect(captionBtn.className).toContain("print:hidden")
+      expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
+
+      await act(async () => {
+        captionBtn.click()
+      })
+
+      expect(writeTextMock).toHaveBeenCalledTimes(1)
+      const copiedText = writeTextMock.mock.calls[0][0] as string
+      expect(copiedText.split("\n")).toHaveLength(4)
+      expect(copiedText).toContain("Xây trường Bản Mây")
+      expect(copiedText).toContain("0% phí nền tảng")
+      expect(copiedText).toContain("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
+      expect(copiedText).toContain("https://give.vn/chien-dich/xay-truong-ban-may")
+      expect(copiedText).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+      expect(getToastsSnapshot().at(-1)).toMatchObject({
+        title: "Đã sao chép lời mời gửi Zalo / Facebook",
+        tone: "success",
+      })
+      expect(sendBeacon).toHaveBeenCalledTimes(1)
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "campaign" })
+
+      // 2. Interactive demo campaign
+      writeTextMock.mockClear()
+      renderShareButtons({
+        path: "/trai-nghiem/nuoc-sach-ban-may",
+        title: "Nước sạch Vùng cao Bản Mây (Dự án mẫu)",
+        origin: "https://give.vn",
+        campaignCaption: {
+          title: "Nước sạch Vùng cao Bản Mây (Dự án mẫu)",
+          slug: "nuoc-sach-ban-may",
+          campaignType: "give",
+          isDemo: true,
+          goalVnd: 300_000_000,
+          raisedVnd: 300_000_000,
+        },
+      })
+
+      const demoBtn = container.querySelector<HTMLButtonElement>('[data-share-action="campaign-caption"]')!
+      expect(demoBtn).not.toBeNull()
+      await act(async () => {
+        demoBtn.click()
+      })
+      const demoCopied = writeTextMock.mock.calls[0][0] as string
+      expect(demoCopied.split("\n")).toHaveLength(4)
+      expect(demoCopied).toContain("(Dự án mẫu tham khảo)")
+      expect(demoCopied).toContain("https://give.vn/trai-nghiem/nuoc-sach-ban-may")
+      expect(demoCopied).not.toContain("/chien-dich/")
+
+      // 3. Invalid / PII slug fails closed (omits button cleanly)
+      renderShareButtons({
+        path: "/chien-dich/xay-truong",
+        title: "Xây trường",
+        origin: "https://give.vn",
+        campaignCaption: {
+          title: "Xây trường",
+          slug: "ho-tro-0912345678",
+          campaignType: "give",
+        },
+      })
+      expect(container.querySelector('[data-share-action="campaign-caption"]')).toBeNull()
+    } finally {
+      if (originalBeacon) {
+        Object.defineProperty(navigator, "sendBeacon", originalBeacon)
+      } else {
+        Reflect.deleteProperty(navigator, "sendBeacon")
+      }
+    }
+  })
 })

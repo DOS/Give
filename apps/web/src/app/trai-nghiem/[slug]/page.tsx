@@ -6,6 +6,7 @@ import { ViewTransition } from "react"
 import { TypeBadge } from "@/components/badges"
 import { LazyTransparencyProofCardButton } from "@/components/campaign/LazyTransparencyProofCardButton"
 import { StickyAside } from "@/components/campaign/StickyAside"
+import { CopyButton } from "@/components/CopyButton"
 import { DemoRecentDonorsCard } from "@/components/demo/DemoRecentDonorsCard"
 import { sampleCoverTransitionName } from "@/components/demo/SampleCampaignCard"
 import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
@@ -16,6 +17,11 @@ import { CheckBadgeIcon, ClockIcon, ShieldIcon, SparkIcon } from "@/components/u
 import { InfoTip } from "@/components/ui/InfoTip"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { siteOrigin } from "@/lib/auth/origin"
+import {
+  buildCampaignShareCaption,
+  CAMPAIGN_SHARE_CAPTION_COPY_LABEL,
+  CAMPAIGN_SHARE_CAPTION_TOAST_LABEL,
+} from "@/lib/campaign-share-caption"
 import { buildCreateFromDemoHref } from "@/lib/campaign-starter-templates"
 import {
   DEMO_CAMPAIGN,
@@ -120,6 +126,15 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
   const origin = siteOrigin()
   const canonicalPath = demoCampaignHref(overview.slug)
   const createFromDemoHref = buildCreateFromDemoHref(overview.slug)
+  const demoShareCaption = buildCampaignShareCaption({
+    title: overview.title,
+    slug: overview.slug,
+    campaignType: overview.type,
+    isDemo: true,
+    goalVnd: overview.goalVnd,
+    raisedVnd: overview.totalResourcesVnd,
+    origin,
+  })
   const demoOrganizerKind = overview.organizerKindLabel.toLowerCase().includes("cá nhân")
     ? "individual"
     : "organization"
@@ -292,6 +307,15 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                       variant="secondary"
                       full
                     />
+                    {demoShareCaption && (
+                      <CopyButton
+                        value={demoShareCaption}
+                        label={CAMPAIGN_SHARE_CAPTION_COPY_LABEL}
+                        toastLabel={CAMPAIGN_SHARE_CAPTION_TOAST_LABEL}
+                        data-share-action="campaign-caption"
+                        className="min-h-11 w-full print:hidden"
+                      />
+                    )}
                     <div className="flex flex-col pt-1 text-sm">
                       <Link
                         href={createFromDemoHref}
