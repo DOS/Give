@@ -46,6 +46,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/kiem-tra-sao-ke/page.tsx",
   "app/kiem-tra-sao-ke/opengraph-image.tsx",
   "app/don-vi-to-chuc/page.tsx",
+  "app/don-vi-to-chuc/OrganizerCommitteePitchCard.tsx",
+  "lib/organizer-committee-pitch.ts",
   "app/de-xuat-csr/page.tsx",
   "app/de-xuat-csr/opengraph-image.tsx",
   "components/partners/PartnerFaqAccordion.tsx",

@@ -94,6 +94,31 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(heroDemoLink?.className).not.toContain("btn-primary")
     expect(hero.querySelector('a[href="#dang-ky"]')?.textContent?.trim()).toBe("Đăng ký gói đồng hành xác minh")
 
+    // Compact 1-click Organizer Committee Pitch mounted in Hero (Give v108D, DOS/Give#1471).
+    const pitchPanel = hero.querySelector("[data-organizer-committee-pitch]")
+    expect(pitchPanel).not.toBeNull()
+    expect(pitchPanel?.getAttribute("class")).toContain("print:hidden")
+    const pitchCopyBtn = pitchPanel?.querySelector<HTMLButtonElement>(
+      "[data-organizer-committee-pitch-copy-wrap] button"
+    )
+    expect(pitchCopyBtn?.textContent?.trim()).toBe("Chép tóm tắt gửi Ban điều hành / CLB")
+    expect(pitchCopyBtn?.className).toContain("btn-secondary")
+    expect(pitchCopyBtn?.className).toContain("min-h-11")
+    const pitchDetails = pitchPanel?.querySelector<HTMLDetailsElement>(
+      "details[data-organizer-committee-pitch-details]"
+    )
+    expect(pitchDetails).not.toBeNull()
+    expect(pitchDetails?.hasAttribute("open")).toBe(false)
+    expect(
+      pitchDetails?.querySelector("summary h1, summary h2, summary h3, summary h4, summary h5, summary h6")
+    ).toBeNull()
+    const pitchPreview = pitchPanel?.querySelector("[data-organizer-committee-pitch-preview]")?.textContent ?? ""
+    expect(pitchPreview.split("\n")).toHaveLength(6)
+    expect(pitchPreview).toContain("< 60 giây")
+    expect(pitchPreview).toContain("https://give.vn/nghi-dinh-93")
+    expect(pitchPreview).toContain("https://give.vn/tao-chien-dich")
+    expect(hero.querySelector(".card .card")).toBeNull()
+
     // Strictly at most 1 primary CTA per page section across the entire page (DESIGN.md 6).
     for (const section of Array.from(doc.querySelectorAll("section"))) {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
@@ -336,7 +361,12 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(safe.doc.querySelector("#pillar-realtime-banks-info")).toBeNull()
     expect(safe.html).toContain("47 ngân hàng Việt Nam")
     expect(safe.html).not.toContain("dưới 60 giây")
+    expect(safe.html).not.toContain("< 60 giây")
     expect(safe.html).not.toContain("15 ngân hàng")
+    const safePitchPreview = safe.doc.querySelector("[data-organizer-committee-pitch-preview]")?.textContent ?? ""
+    expect(safePitchPreview.split("\n")).toHaveLength(6)
+    expect(safePitchPreview).toContain("47 ngân hàng Việt Nam")
+    expect(safePitchPreview).not.toContain("< 60 giây")
     const safeRoadmap = safe.doc.querySelector("#lo-trinh")!
     expect(safeRoadmap.textContent).toContain("Xác minh tài khoản nhận & đối soát sao kê 47 ngân hàng")
     expect(safeRoadmap.textContent).toContain("47 ngân hàng Việt Nam")
@@ -452,8 +482,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(css).toContain("grid-row: auto !important;")
     expect(css).toContain('[data-organizers-page-root] [data-organizer-fee-comparison] [role="group"]')
 
-    // Interactive hero CTAs, pillar links, roadmap step links, toolkit links, and inquiry form carry print:hidden
+    // Interactive hero CTAs, committee pitch strip, pillar links, roadmap step links, toolkit links, and inquiry form carry print:hidden
     expect(doc.querySelector("[data-organizers-hero-actions]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-organizer-committee-pitch]")?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector("[data-organizers-pillar-links]")?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector("section#dang-ky")?.getAttribute("class")).toContain("print:hidden")
     for (const stepLink of Array.from(doc.querySelectorAll("#lo-trinh ol > li a.link"))) {

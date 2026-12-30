@@ -23,6 +23,8 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import type { PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
+import { OrganizerCommitteePitchCard } from "./OrganizerCommitteePitchCard"
+
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
 
 /**
@@ -334,6 +336,7 @@ export default function ForOrganizersPage() {
                 Đăng ký gói đồng hành xác minh
               </Link>
             </div>
+            <OrganizerCommitteePitchCard realtimeEnabled={realtime.isRealtimeEnabled} />
           </div>
         </div>
       </section>
