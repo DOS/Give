@@ -433,7 +433,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "use-clean-gv-code",
         title: "Giữ đúng mã chuyển khoản GV, không ghi thêm dữ liệu riêng tư",
         summary:
-          "Quét mã VietQR hoặc giữ nguyên mã tham chiếu bắt đầu bằng GV trong nội dung chuyển khoản; tránh ghi số điện thoại hay căn cước công dân lên sao kê công khai.",
+          "Quét mã VietQR hoặc giữ nguyên mã tham chiếu bắt đầu bằng GV trong nội dung chuyển khoản; tránh ghi số điện thoại hay căn cước công dân vì ngân hàng và người tổ chức vẫn đọc được khi đối chiếu sao kê.",
       },
       {
         id: "verify-receipt-page",
@@ -452,7 +452,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
     checklistItems: [
       "Không đăng công khai ảnh chụp màn hình biên lai còn lộ số tài khoản nguồn, số dư cá nhân hoặc số điện thoại lên mạng xã hội.",
       "Mọi khoản đóng góp trên Give.vn chuyển thẳng vào tài khoản riêng của chiến dịch với 0% phí nền tảng. Give.vn không giữ hộ tiền.",
-      "Đăng nhập hoặc sao chép đường dẫn theo dõi từ trang biên nhận (hiệu lực 7 ngày trên thiết bị khác) để xem lại trạng thái đối chiếu mã GV trên bảng sao kê công khai.",
+      "Đăng nhập hoặc sao chép đường dẫn theo dõi từ trang biên nhận (hiệu lực 7 ngày trên thiết bị khác) để xem lại trạng thái đối soát khoản ủng hộ trên trang biên nhận.",
     ],
     toolAction: {
       href: "/chien-dich",
@@ -489,7 +489,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "ung-ho-protect-privacy",
         question: "Tôi có thể ẩn tên trên danh sách ủng hộ và bảo vệ thông tin cá nhân theo Nghị định 13/2023 không?",
         answer:
-          "Có. Khi tạo lượt ủng hộ bạn có thể chọn ẩn danh hiển thị công khai, đồng thời chỉ nên giữ nguyên mã chuyển khoản GV mà không ghi thêm số điện thoại hay thông tin cá nhân vào lời nhắn ngân hàng để tránh lộ dữ liệu trên sao kê.",
+          "Có. Khi tạo lượt ủng hộ bạn có thể chọn ẩn danh hiển thị công khai. Give.vn không công khai nội dung chuyển khoản trên trang sao kê, nhưng bạn vẫn chỉ nên giữ nguyên mã GV và không ghi thêm số điện thoại hay thông tin cá nhân vào lời nhắn ngân hàng để tránh lộ dữ liệu cho người nhận sao kê.",
       },
     ],
     relatedIds: ["kiem-tra-tu-thien", "sao-ke-cong-khai", "tao-chien-dich-minh-bach"],
