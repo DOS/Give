@@ -204,6 +204,30 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
     expect(state.dispatchMock.mock.calls[0]?.[0]).toMatchObject({ updateTitle: "Đợt 1", updateExcerpt: plain })
   })
 
+  it("caps updateTitle and updateExcerpt by code points without splitting an emoji (DOS/Give#1491)", async () => {
+    const parse = async (updateTitle: string, updateExcerpt: string) => {
+      state.fanOutMock.mockClear()
+      const res = await POST(
+        req(
+          { campaignId: CAMPAIGN_1, kind: "campaign_update", eventKey: "upd-1", hop: 1, updateTitle, updateExcerpt },
+          `Bearer ${SECRET}`
+        )
+      )
+      expect(res.status).toBe(200)
+      return state.fanOutMock.mock.calls[0]?.[0] as { updateTitle: string; updateExcerpt: string }
+    }
+
+    // The emoji's surrogate pair straddles UTF-16 index 200 / 500.
+    const straddling = await parse(`${"a".repeat(199)}🌱tail`, `${"b".repeat(499)}🌱tail`)
+    expect(straddling.updateTitle).toBe(`${"a".repeat(199)}🌱`)
+    expect(straddling.updateExcerpt).toBe(`${"b".repeat(499)}🌱`)
+
+    // The odd offset makes the UTF-16 pre-cap itself cut a pair in half.
+    const oversized = await parse(`a${"🌱".repeat(5_000)}`, `b${"🌱".repeat(5_000)}`)
+    expect(oversized.updateTitle).toBe(`a${"🌱".repeat(199)}`)
+    expect(oversized.updateExcerpt).toBe(`b${"🌱".repeat(499)}`)
+  })
+
   it("hands off remainingCampaignIds with a fresh hop=1 counter after finishing the current campaign", async () => {
     const res = await POST(
       req(
