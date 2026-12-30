@@ -7,9 +7,11 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { siteOrigin } from "@/lib/auth/origin"
 import { BUDGET_PLANNER_FAQS } from "@/lib/budget-planner"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, buildWebApplicationJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { BudgetPlannerClient } from "./BudgetPlannerClient"
 
@@ -96,10 +98,27 @@ const BUDGET_PILLARS: readonly {
  * - Canonical Vietnamese links only (`/tao-chien-dich`, `/nghi-dinh-93`, `/minh-bach`, `/kiem-tra`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`).
  */
 export default function BudgetPlannerPage() {
+  const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
+  const webAppJsonLd = buildWebApplicationJsonLd({
+    origin: canonicalOrigin,
+    path: "/du-toan",
+    name: PAGE_TITLE,
+    alternateName: "Công cụ lập dự toán chiến dịch Give.vn",
+    description: PAGE_DESCRIPTION,
+    applicationCategory: "FinanceApplication",
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(canonicalOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Lập dự toán chiến dịch", path: "/du-toan" },
+  ])
   const faqJsonLd = buildFaqPageJsonLd(BUDGET_PLANNER_FAQS)
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webAppJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Editorial Hero */}

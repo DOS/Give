@@ -77,7 +77,7 @@ describe("checker-presets (Give v103B, DOS/Give#1412)", () => {
     }
   })
 
-  it("builds valid Decree-13-safe FAQPage + WebApplication JSON-LD graph serializable via safeJsonLd", () => {
+  it("builds valid Decree-13-safe WebApplication + BreadcrumbList + FAQPage JSON-LD graph serializable via safeJsonLd", () => {
     const graphDoc = buildKiemTraJsonLd()
     const serialized = safeJsonLd(graphDoc)
     expect(serialized).not.toContain("<")
@@ -89,11 +89,12 @@ describe("checker-presets (Give v103B, DOS/Give#1412)", () => {
       "@graph": Array<Record<string, unknown>>
     }
     expect(parsed["@context"]).toBe("https://schema.org")
-    expect(parsed["@graph"]).toHaveLength(2)
+    expect(parsed["@graph"]).toHaveLength(3)
 
     const webApp = parsed["@graph"].find((node) => node["@type"] === "WebApplication")
     expect(webApp).toBeDefined()
     expect(webApp?.url).toBe(CANONICAL_KIEM_TRA_URL)
+    expect(webApp?.operatingSystem).toBe("Any")
     expect(webApp?.inLanguage).toBe("vi")
     expect(webApp?.isAccessibleForFree).toBe(true)
     expect(webApp?.offers).toEqual({
@@ -101,6 +102,25 @@ describe("checker-presets (Give v103B, DOS/Give#1412)", () => {
       price: "0",
       priceCurrency: "VND",
     })
+    expect(webApp?.publisher).toEqual({
+      "@type": "Organization",
+      name: "Give",
+      url: "https://give.vn",
+    })
+
+    const breadcrumb = parsed["@graph"].find((node) => node["@type"] === "BreadcrumbList") as
+      | {
+          "@type": string
+          "@id": string
+          itemListElement: Array<{ "@type": string; position: number; name: string; item: string }>
+        }
+      | undefined
+    expect(breadcrumb).toBeDefined()
+    expect(breadcrumb?.["@id"]).toBe(`${CANONICAL_KIEM_TRA_URL}#breadcrumb`)
+    expect(breadcrumb?.itemListElement).toEqual([
+      { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+      { "@type": "ListItem", position: 2, name: "Kiểm tra bài kêu gọi thiện nguyện", item: CANONICAL_KIEM_TRA_URL },
+    ])
 
     const faqPage = parsed["@graph"].find((node) => node["@type"] === "FAQPage") as
       | {
@@ -117,10 +137,26 @@ describe("checker-presets (Give v103B, DOS/Give#1412)", () => {
       KIEM_TRA_FAQ_ITEMS.map((item) => item.answer)
     )
 
-    // Invalid custom origins fall back cleanly to canonical https://give.vn
-    const fallbackDoc = buildKiemTraJsonLd("javascript:alert(1)")
-    const fallbackWebApp = fallbackDoc["@graph"].find((node) => node["@type"] === "WebApplication")
-    expect(fallbackWebApp?.url).toBe("https://give.vn/kiem-tra")
+    // Invalid/third-party origins fall back cleanly to canonical https://give.vn across all graph nodes
+    for (const badOrigin of ["javascript:alert(1)", "https://evil.example", "https://give-git-pr-metados.vercel.app"]) {
+      const fallbackDoc = buildKiemTraJsonLd(badOrigin)
+      const fallbackWebApp = fallbackDoc["@graph"].find((node) => node["@type"] === "WebApplication")
+      const fallbackBreadcrumb = fallbackDoc["@graph"].find((node) => node["@type"] === "BreadcrumbList") as
+        { itemListElement: Array<{ item: string }> } | undefined
+      expect(fallbackWebApp?.url, badOrigin).toBe("https://give.vn/kiem-tra")
+      expect(fallbackBreadcrumb?.itemListElement[0]?.item, badOrigin).toBe("https://give.vn/")
+      expect(fallbackBreadcrumb?.itemListElement[1]?.item, badOrigin).toBe("https://give.vn/kiem-tra")
+    }
+
+    // Safe *.give.vn subdomain is preserved across all graph nodes
+    const betaDoc = buildKiemTraJsonLd("https://beta.give.vn")
+    const betaBreadcrumb = betaDoc["@graph"].find((node) => node["@type"] === "BreadcrumbList") as
+      { itemListElement: Array<{ item: string }> } | undefined
+    expect(betaDoc["@graph"].find((node) => node["@type"] === "WebApplication")?.url).toBe(
+      "https://beta.give.vn/kiem-tra"
+    )
+    expect(betaBreadcrumb?.itemListElement[0]?.item).toBe("https://beta.give.vn/")
+    expect(betaBreadcrumb?.itemListElement[1]?.item).toBe("https://beta.give.vn/kiem-tra")
   })
 
   it("exposes a clean canonical share payload pointing strictly to https://give.vn/kiem-tra", () => {

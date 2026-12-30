@@ -10,7 +10,8 @@ import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, buildWebApplicationJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { CsrProposalClient } from "./CsrProposalClient"
 
@@ -118,10 +119,28 @@ const CSR_TRUST_PILLARS: readonly {
  *   `/nghi-dinh-93`, `/don-vi-to-chuc`, `/tao-chien-dich`, `/du-toan`, `/tro-ly`).
  */
 export default function CsrProposalPage() {
+  const origin = siteOrigin()
+  const canonicalOrigin = sanitizeGiveShareOrigin(origin)
+  const webAppJsonLd = buildWebApplicationJsonLd({
+    origin: canonicalOrigin,
+    path: "/de-xuat-csr",
+    name: PAGE_TITLE,
+    alternateName: "Công cụ tạo đề xuất CSR 1:1 Give.vn",
+    description: PAGE_DESCRIPTION,
+    applicationCategory: "BusinessApplication",
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(canonicalOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Tạo đề xuất tài trợ CSR 1:1", path: "/de-xuat-csr" },
+  ])
   const faqJsonLd = buildFaqPageJsonLd(CSR_PROPOSAL_FAQS)
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webAppJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Editorial Hero (hidden in print so PDF output is a clean 1-page A4 sheet) */}
@@ -174,7 +193,7 @@ export default function CsrProposalPage() {
         </div>
 
         <div className="mt-6 print:mt-0">
-          <CsrProposalClient origin={siteOrigin()} />
+          <CsrProposalClient origin={origin} />
         </div>
       </section>
 

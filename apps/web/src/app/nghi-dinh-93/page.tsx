@@ -7,9 +7,11 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { siteOrigin } from "@/lib/auth/origin"
 import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, buildWebApplicationJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { Decree93ChecklistClient } from "./Decree93ChecklistClient"
 
@@ -105,10 +107,27 @@ const PRACTICAL_PILLARS: readonly {
  *   `/du-toan`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`, `/trai-nghiem`, `/minh-bach`, `/don-vi-to-chuc`).
  */
 export default function Decree93ChecklistPage() {
+  const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
+  const webAppJsonLd = buildWebApplicationJsonLd({
+    origin: canonicalOrigin,
+    path: "/nghi-dinh-93",
+    name: PAGE_TITLE,
+    alternateName: "Công cụ tự kiểm tra Nghị định 93/2021 Give.vn",
+    description: PAGE_DESCRIPTION,
+    applicationCategory: "UtilitiesApplication",
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(canonicalOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Tự kiểm tra Nghị định 93/2021", path: "/nghi-dinh-93" },
+  ])
   const faqJsonLd = buildFaqPageJsonLd(DECREE_93_FAQS)
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webAppJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Editorial Hero */}

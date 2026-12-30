@@ -7,7 +7,9 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, LockIcon, QrCodeIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { siteOrigin } from "@/lib/auth/origin"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, buildWebApplicationJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { PosterStudioClient } from "./PosterStudioClient"
 
@@ -140,10 +142,27 @@ const POSTER_STUDIO_FAQS: readonly { readonly id: string; readonly question: str
  *   max 1 `.btn-primary` per top-level section, sequential headings, FAQPage JSON-LD.
  */
 export default function VietQrPosterStudioPage() {
+  const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
+  const webAppJsonLd = buildWebApplicationJsonLd({
+    origin: canonicalOrigin,
+    path: "/tao-poster-qr",
+    name: PAGE_TITLE,
+    alternateName: "Studio tạo Poster VietQR minh bạch Give.vn",
+    description: PAGE_DESCRIPTION,
+    applicationCategory: "DesignApplication",
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(canonicalOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Tạo Poster VietQR minh bạch", path: "/tao-poster-qr" },
+  ])
   const faqJsonLd = buildFaqPageJsonLd(POSTER_STUDIO_FAQS)
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webAppJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Editorial Hero (hidden in print so A4 printout contains only the clean poster) */}

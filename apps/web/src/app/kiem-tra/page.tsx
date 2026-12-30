@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, ChevronDownIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
 import { buildKiemTraJsonLd, KIEM_TRA_FAQ_ITEMS } from "@/lib/ai-screening/checker-presets"
+import { siteOrigin } from "@/lib/auth/origin"
 import { safeJsonLd } from "@/lib/jsonld"
 
 import { AiCheckerClient } from "./AiCheckerClient"
@@ -145,7 +146,7 @@ export interface PublicAiCheckerPageProps {
 export default async function PublicAiCheckerPage({ searchParams }: PublicAiCheckerPageProps = {}) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined
   const initialQuery = resolveInitialCheckerQuery(resolvedSearchParams)
-  const kiemTraJsonLd = buildKiemTraJsonLd()
+  const kiemTraJsonLd = buildKiemTraJsonLd(siteOrigin())
 
   return (
     <>

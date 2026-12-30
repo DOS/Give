@@ -10,6 +10,7 @@ import {
   buildOrganizerReportJsonLd,
   buildProfilePageJsonLd,
   buildStatementDatasetJsonLd,
+  buildWebApplicationJsonLd,
   buildWebsiteJsonLd,
   safeJsonLd,
 } from "./jsonld"
@@ -535,5 +536,114 @@ describe("buildOrganizerReportJsonLd", () => {
         url: "https://give.vn",
       },
     })
+  })
+})
+
+describe("buildWebApplicationJsonLd", () => {
+  it("builds Schema.org WebApplication for free Vietnamese tools with VND 0 offer and Give publisher", () => {
+    const result = buildWebApplicationJsonLd({
+      origin: "https://give.vn/",
+      path: "/kiem-tra-sao-ke",
+      name: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
+      alternateName: "Kiểm tra sao kê ngân hàng Give.vn",
+      description: "Công cụ đọc & đối soát sao kê ngân hàng 100% trên trình duyệt.",
+      applicationCategory: "FinanceApplication",
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "@id": "https://give.vn/kiem-tra-sao-ke#webapp",
+      name: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
+      alternateName: "Kiểm tra sao kê ngân hàng Give.vn",
+      url: "https://give.vn/kiem-tra-sao-ke",
+      applicationCategory: "FinanceApplication",
+      operatingSystem: "Any",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "VND",
+      },
+      description: "Công cụ đọc & đối soát sao kê ngân hàng 100% trên trình duyệt.",
+      publisher: {
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+      },
+    })
+  })
+
+  it("masks Decree-13 PII, strips path queries/hashes, escapes via safeJsonLd, and defaults optional fields cleanly", () => {
+    const result = buildWebApplicationJsonLd({
+      path: "du-toan/?phone=0912345678#section",
+      name: '  Lập dự toán 0912345678 </script><script>alert("xss")</script>  ',
+      alternateName: "   ",
+      description: "Liên hệ donor@example.com hoặc STK 19036888999012, CCCD 079203001234.",
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "@id": "https://give.vn/du-toan#webapp",
+      name: 'Lập dự toán ••••678 </script><script>alert("xss")</script>',
+      url: "https://give.vn/du-toan",
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: "Any",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "VND",
+      },
+      description: "Liên hệ [đã ẩn email theo NĐ 13] hoặc STK ••••9012, CCCD ••••1234.",
+      publisher: {
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+      },
+    })
+
+    const serialized = safeJsonLd(result)
+    expect(serialized).not.toContain("<script>")
+    expect(serialized).not.toContain("0912345678")
+    expect(serialized).not.toContain("donor@example.com")
+    expect(serialized).not.toContain("19036888999012")
+    expect(serialized).not.toContain("079203001234")
+    expect(JSON.parse(serialized)).toStrictEqual(result)
+  })
+
+  it("locks origin via sanitizeGiveShareOrigin (falls back to https://give.vn for unsafe/preview/third-party origins while allowing safe *.give.vn)", () => {
+    for (const badOrigin of [
+      undefined,
+      null,
+      "",
+      "https://www.give.vn",
+      "http://localhost:3000",
+      "javascript:alert(1)",
+      "https://evil.example",
+      "https://give-git-feat-metados.vercel.app",
+    ]) {
+      const result = buildWebApplicationJsonLd({
+        origin: badOrigin,
+        path: "//nghi-dinh-93/",
+        name: "   ",
+      })
+      expect(result.url, String(badOrigin)).toBe("https://give.vn/nghi-dinh-93")
+      expect(result["@id"], String(badOrigin)).toBe("https://give.vn/nghi-dinh-93#webapp")
+      expect(result.publisher.url, String(badOrigin)).toBe("https://give.vn")
+      expect(result.name, String(badOrigin)).toBe("Công cụ miễn phí trên Give.vn")
+    }
+
+    const betaResult = buildWebApplicationJsonLd({
+      origin: "https://beta.give.vn",
+      path: "/tro-ly",
+      name: "Trợ lý AI Give",
+    })
+    expect(betaResult.url).toBe("https://beta.give.vn/tro-ly")
+    expect(betaResult["@id"]).toBe("https://beta.give.vn/tro-ly#webapp")
+    expect(betaResult.publisher.url).toBe("https://beta.give.vn")
   })
 })

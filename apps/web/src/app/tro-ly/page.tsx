@@ -7,7 +7,9 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { siteOrigin } from "@/lib/auth/origin"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, buildWebApplicationJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
@@ -38,11 +40,15 @@ function toPlainVietnameseBankCopy(text: string): string {
   return text.replace(/\b47 ngân hàng NAPAS\b/gi, "47 ngân hàng tại Việt Nam").replace(/\s+NAPAS\b/gi, "")
 }
 
-export function generateMetadata(): Metadata {
-  const realtime = getPublicTingeeRealtimeSummary()
-  const description = realtime.isRealtimeEnabled
+function buildAssistantPageDescription(realtime: PublicTingeeRealtimeSummary): string {
+  return realtime.isRealtimeEnabled
     ? `Trợ lý AI tiếng Việt của Give giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng tại Việt Nam, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện chiến dịch rủi ro.`
     : "Trợ lý AI tiếng Việt của Give giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát sao kê 47 ngân hàng tại Việt Nam, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện chiến dịch rủi ro."
+}
+
+export function generateMetadata(): Metadata {
+  const realtime = getPublicTingeeRealtimeSummary()
+  const description = buildAssistantPageDescription(realtime)
 
   return {
     title: PAGE_TITLE,
@@ -179,6 +185,19 @@ export default async function PublicAssistantPage({ searchParams }: PublicAssist
   const resolvedSearchParams = searchParams ? await searchParams : undefined
   const initialRole = resolveInitialAssistantRole(resolvedSearchParams?.role)
   const realtime = getPublicTingeeRealtimeSummary()
+  const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
+  const webAppJsonLd = buildWebApplicationJsonLd({
+    origin: canonicalOrigin,
+    path: "/tro-ly",
+    name: PAGE_TITLE,
+    alternateName: "Trợ lý AI Give",
+    description: buildAssistantPageDescription(realtime),
+    applicationCategory: "UtilitiesApplication",
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(canonicalOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Trợ lý AI Give", path: "/tro-ly" },
+  ])
   const assistantFaqs = buildAssistantPageFaqs(realtime)
   const assistantTopics = buildAssistantTopics(realtime)
   const faqJsonLd = buildFaqPageJsonLd(assistantFaqs)
@@ -192,6 +211,10 @@ export default async function PublicAssistantPage({ searchParams }: PublicAssist
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webAppJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Chat-First Workspace above the fold (strictly 1 .btn-primary inside DosClawChatPanel) */}
