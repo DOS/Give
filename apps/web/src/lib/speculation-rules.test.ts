@@ -115,6 +115,8 @@ describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
     "/huong-dan/gay-quy-nghi-dinh-93",
     "/huong-dan/sao-ke-cong-khai",
     "/huong-dan/tai-tro-doi-ung-csr",
+    "/huong-dan/ung-ho-an-toan",
+    "/huong-dan/tao-chien-dich-minh-bach",
   ])("allows conservative prefetch on public read-only route %s", (href) => {
     expect(matchesHrefRule(href, RULESET_BASE_URL)).toBe(true)
     expect(matchesHrefRule(href, ORIGIN)).toBe(true)
@@ -160,6 +162,8 @@ describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
     "/trai-nghiem/opengraph-image",
     "/huong-dan/opengraph-image",
     "/huong-dan/kiem-tra-tu-thien/opengraph-image",
+    "/huong-dan/ung-ho-an-toan/opengraph-image",
+    "/huong-dan/tao-chien-dich-minh-bach/opengraph-image",
     "/huong-dan/kiem-tra-tu-thien?logout=1",
     "/huong-dan/kiem-tra-tu-thien?action=hide",
     "/huong-dan/kiem-tra-tu-thien?token=secret",

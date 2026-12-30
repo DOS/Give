@@ -2,7 +2,7 @@
  * Pure client-safe Vietnamese Organic SEO Guide Hub & Detail content and
  * Schema.org `@graph` (`BreadcrumbList` + `HowTo` + `FAQPage`) JSON-LD builders
  * for `/huong-dan` (Give v104B, DOS/Give#1425) and `/huong-dan/[slug]`
- * (Give v106B, DOS/Give#1447).
+ * (Give v106B, DOS/Give#1447; expanded to 6 guides in Give v108B, DOS/Give#1469).
  *
  * STRICT INVARIANTS:
  * - Zero imports from `server-only`, `@/server/*`, `node:*`, `@/lib/supabase`,
@@ -17,16 +17,24 @@
 export const CANONICAL_HUONG_DAN_ORIGIN = "https://give.vn"
 export const CANONICAL_HUONG_DAN_URL = `${CANONICAL_HUONG_DAN_ORIGIN}/huong-dan`
 
-export type PublicGuideId = "kiem-tra-tu-thien" | "gay-quy-nghi-dinh-93" | "sao-ke-cong-khai" | "tai-tro-doi-ung-csr"
+export type PublicGuideId =
+  | "kiem-tra-tu-thien"
+  | "gay-quy-nghi-dinh-93"
+  | "sao-ke-cong-khai"
+  | "tai-tro-doi-ung-csr"
+  | "ung-ho-an-toan"
+  | "tao-chien-dich-minh-bach"
 
 export const PUBLIC_GUIDE_SLUGS = [
   "kiem-tra-tu-thien",
   "gay-quy-nghi-dinh-93",
   "sao-ke-cong-khai",
   "tai-tro-doi-ung-csr",
+  "ung-ho-an-toan",
+  "tao-chien-dich-minh-bach",
 ] as const satisfies readonly PublicGuideId[]
 
-export type PublicGuideIconKey = "shield" | "bank" | "ledger" | "users"
+export type PublicGuideIconKey = "shield" | "bank" | "ledger" | "users" | "heart" | "spark"
 
 export interface PublicGuideStep {
   readonly id: string
@@ -67,8 +75,9 @@ export interface PublicGuide {
 }
 
 /**
- * 4 scannable, plain-Vietnamese step-by-step guides targeting Give.vn's
- * highest-intent donor, organizer, bank statement, and CSR matching queries.
+ * 6 scannable, plain-Vietnamese step-by-step guides targeting Give.vn's
+ * highest-intent donor, organizer, bank statement, CSR matching, safe-giving,
+ * and quick-launch queries.
  */
 export const PUBLIC_GUIDES: readonly PublicGuide[] = [
   {
@@ -150,7 +159,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Bạn không nên chuyển khoản vội, hãy lưu lại đường dẫn bài đăng gốc, cảnh báo nhẹ nhàng với người thân trong nhóm chia sẻ và gửi phản ánh tại mục Báo cáo vi phạm trên Give.vn hoặc cơ quan chức năng địa phương.",
       },
     ],
-    relatedIds: ["sao-ke-cong-khai", "gay-quy-nghi-dinh-93", "tai-tro-doi-ung-csr"],
+    relatedIds: ["ung-ho-an-toan", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"],
   },
   {
     id: "gay-quy-nghi-dinh-93",
@@ -235,7 +244,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Hoàn toàn miễn phí. Give.vn không thu phí nền tảng và không giữ tiền trung gian, nên 100% khoản đóng góp chuyển thẳng vào tài khoản riêng do người tổ chức công khai.",
       },
     ],
-    relatedIds: ["sao-ke-cong-khai", "kiem-tra-tu-thien", "tai-tro-doi-ung-csr"],
+    relatedIds: ["tao-chien-dich-minh-bach", "tai-tro-doi-ung-csr", "kiem-tra-tu-thien"],
   },
   {
     id: "sao-ke-cong-khai",
@@ -317,7 +326,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Bạn nên che số điện thoại, số căn cước công dân, email, địa chỉ nhà riêng hoặc thông tin bệnh án trong nội dung chuyển khoản, đồng thời giữ nguyên ngày giao dịch, số tiền VNĐ và mã đối chiếu để mọi người tự cộng kiểm tra số dư.",
       },
     ],
-    relatedIds: ["gay-quy-nghi-dinh-93", "kiem-tra-tu-thien", "tai-tro-doi-ung-csr"],
+    relatedIds: ["gay-quy-nghi-dinh-93", "ung-ho-an-toan", "kiem-tra-tu-thien"],
   },
   {
     id: "tai-tro-doi-ung-csr",
@@ -398,7 +407,177 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Không. Give.vn áp dụng 0% phí nền tảng và không giữ tiền trung gian, đảm bảo toàn bộ ngân sách tài trợ đối ứng đi thẳng vào tài khoản nhận công khai của chiến dịch.",
       },
     ],
-    relatedIds: ["sao-ke-cong-khai", "gay-quy-nghi-dinh-93", "kiem-tra-tu-thien"],
+    relatedIds: ["gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach", "ung-ho-an-toan"],
+  },
+  {
+    id: "ung-ho-an-toan",
+    icon: "heart",
+    audienceLabel: "Người ủng hộ",
+    shortLabel: "Ủng hộ an toàn & biên nhận",
+    title: "Cách ủng hộ từ thiện an toàn & tra cứu biên nhận",
+    summary:
+      "4 bước chọn chiến dịch có sao kê công khai, giữ nguyên mã chuyển khoản GV, tra cứu biên nhận đối soát và bảo vệ thông tin cá nhân.",
+    seoTitle: "Cách ủng hộ từ thiện an toàn & tra cứu biên nhận trên Give.vn",
+    seoDescription:
+      "Hướng dẫn 4 bước ủng hộ từ thiện an toàn: xem sao kê công khai, ghi đúng mã chuyển khoản GV, tra cứu biên nhận và rà soát bài kêu gọi.",
+    estimatedTimeVi: "Khoảng 3 phút",
+    totalTimeIso: "PT3M",
+    steps: [
+      {
+        id: "check-public-statement",
+        title: "Xem hồ sơ người tổ chức và sao kê công khai",
+        summary:
+          "Kiểm tra mục tiêu, tài khoản ngân hàng nhận riêng và lịch sử thu – chi công khai của chiến dịch trước khi chuyển tiền.",
+      },
+      {
+        id: "use-clean-gv-code",
+        title: "Giữ đúng mã chuyển khoản GV, không ghi thêm dữ liệu riêng tư",
+        summary:
+          "Quét mã VietQR hoặc giữ nguyên mã tham chiếu bắt đầu bằng GV trong nội dung chuyển khoản; tránh ghi số điện thoại hay căn cước công dân lên sao kê công khai.",
+      },
+      {
+        id: "verify-receipt-page",
+        title: "Tra cứu biên nhận đối soát tại trang /donations/[code]",
+        summary:
+          "Mở lại đường dẫn biên nhận theo mã GV của bạn để theo dõi trạng thái đối chiếu sao kê (tự động dưới 60 giây với tài khoản có bật đối soát trực tiếp, hỗ trợ 47 ngân hàng tại Việt Nam).",
+      },
+      {
+        id: "verify-external-links",
+        title: "Kiểm tra trước các đường dẫn kêu gọi từ bên ngoài",
+        summary:
+          "Nếu thấy bài kêu gọi chia sẻ qua Facebook, Zalo hay TikTok, hãy dán đường dẫn hoặc ảnh chụp vào công cụ /kiem-tra miễn phí trước khi quyết định chuyển khoản.",
+      },
+    ],
+    checklistSummary: "Xem lưu ý an toàn & bảo vệ thông tin cho người ủng hộ",
+    checklistItems: [
+      "Không đăng công khai ảnh chụp màn hình biên lai còn lộ số tài khoản nguồn, số dư cá nhân hoặc số điện thoại lên mạng xã hội.",
+      "Mọi khoản đóng góp trên Give.vn chuyển thẳng vào tài khoản riêng của chiến dịch với 0% phí nền tảng — Give.vn không giữ hộ tiền.",
+      "Lưu lại đường dẫn biên nhận theo mã GV để đối chiếu trực tiếp khoản ủng hộ trên bảng sao kê công khai bất cứ lúc nào.",
+    ],
+    toolAction: {
+      href: "/chien-dich",
+      label: "Khám phá chiến dịch minh bạch",
+    },
+    primaryAction: {
+      href: "/chien-dich",
+      label: "Khám phá chiến dịch minh bạch",
+    },
+    secondaryActions: [
+      {
+        href: "/kiem-tra",
+        label: "Kiểm tra bài kêu gọi trước khi chuyển",
+      },
+      {
+        href: "/minh-bach",
+        label: "Xem sổ cái minh bạch",
+      },
+    ],
+    faqs: [
+      {
+        id: "ung-ho-receipt-time",
+        question: "Sau khi chuyển khoản ủng hộ, bao lâu thì biên nhận của tôi hiển thị đã đối soát?",
+        answer:
+          "Với các chiến dịch sử dụng tài khoản có bật đối soát tự động (hỗ trợ 47 ngân hàng tại Việt Nam), hệ thống thường đối chiếu mã GV và cập nhật biên nhận dưới 60 giây. Với chiến dịch đối chiếu qua sao kê định kỳ do người tổ chức tải lên, trạng thái sẽ cập nhật ngay sau lần nhập sao kê kế tiếp.",
+      },
+      {
+        id: "ung-ho-wrong-code",
+        question: "Nếu lỡ ghi thiếu hoặc sai mã chuyển khoản GV thì tiền ủng hộ có bị mất không?",
+        answer:
+          "Không. Tiền vẫn vào thẳng tài khoản nhận riêng của chiến dịch và hiển thị trên bảng sao kê công khai của chiến dịch đó. Bạn có thể liên hệ người tổ chức kèm thời điểm và số tiền chuyển khoản để được hỗ trợ đối chiếu thủ công.",
+      },
+      {
+        id: "ung-ho-protect-privacy",
+        question: "Tôi có thể ẩn tên trên danh sách ủng hộ và bảo vệ thông tin cá nhân theo Nghị định 13/2023 không?",
+        answer:
+          "Có. Khi tạo lượt ủng hộ bạn có thể chọn ẩn danh hiển thị công khai, đồng thời chỉ nên giữ nguyên mã chuyển khoản GV mà không ghi thêm số điện thoại hay thông tin cá nhân vào lời nhắn ngân hàng để tránh lộ dữ liệu trên sao kê.",
+      },
+    ],
+    relatedIds: ["kiem-tra-tu-thien", "sao-ke-cong-khai", "tao-chien-dich-minh-bach"],
+  },
+  {
+    id: "tao-chien-dich-minh-bach",
+    icon: "spark",
+    audienceLabel: "Người tổ chức mới",
+    shortLabel: "Tạo chiến dịch trong 5 phút",
+    title: "Cách tạo chiến dịch gây quỹ minh bạch trong 5 phút",
+    summary:
+      "4 bước mở tài khoản nhận riêng, chọn mẫu khởi tạo sẵn, nhận tiền trực tiếp 0% phí nền tảng và công khai sao kê chuẩn Nghị định 13.",
+    seoTitle: "Cách tạo chiến dịch gây quỹ minh bạch trong 5 phút (0% phí nền tảng)",
+    seoDescription:
+      "Hướng dẫn 4 bước tạo chiến dịch gây quỹ minh bạch trong 5 phút: mở tài khoản ngân hàng riêng, chọn mẫu có sẵn, nhận tiền thẳng 0% phí và công khai sao kê.",
+    estimatedTimeVi: "Khoảng 5 phút",
+    totalTimeIso: "PT5M",
+    steps: [
+      {
+        id: "prepare-dedicated-bank",
+        title: "Chuẩn bị tài khoản ngân hàng riêng cho chiến dịch",
+        summary:
+          "Dùng một tài khoản ngân hàng tách biệt khỏi chi tiêu cá nhân (hỗ trợ 47 ngân hàng tại Việt Nam; hỗ trợ đối soát tự động dưới 60 giây khi bật kết nối) để mọi khoản thu – chi rõ ràng.",
+      },
+      {
+        id: "choose-starter-template",
+        title: "Chọn mẫu khởi tạo sẵn tại trang /tao-chien-dich",
+        summary:
+          "Mở trang tạo chiến dịch, chọn mẫu bố cục có sẵn theo nhu cầu giáo dục, y tế, cộng đồng hoặc dự án sáng tạo rồi điền mục tiêu và các mốc giải ngân cụ thể.",
+      },
+      {
+        id: "enable-direct-zero-fee",
+        title: "Gắn tài khoản nhận trực tiếp với 0% phí nền tảng",
+        summary:
+          "Xác nhận tài khoản nhận của chính chiến dịch để 100% khoản đóng góp từ cộng đồng chuyển thẳng tới bạn qua VietQR, không qua ví trung gian và không trừ phí nền tảng.",
+      },
+      {
+        id: "publish-clean-updates",
+        title: "Công khai sao kê và cập nhật không lộ dữ liệu cá nhân",
+        summary:
+          "Chia sẻ tiến độ, hóa đơn giải ngân và sao kê công khai định kỳ; luôn che ẩn số điện thoại, căn cước công dân và thông tin nhạy cảm theo Nghị định 13/2023 trước khi đăng.",
+      },
+    ],
+    checklistSummary: "Xem danh sách chuẩn bị trước khi mở chiến dịch mới",
+    checklistItems: [
+      "Có sẵn mục tiêu số tiền hợp lý, thời hạn tiếp nhận rõ ràng và ít nhất 2 mốc giải ngân cụ thể để người ủng hộ dễ theo dõi.",
+      "Không đưa số điện thoại, địa chỉ nhà riêng, hồ sơ bệnh án chưa che hoặc số căn cước công dân của người thụ hưởng vào bài viết hay ảnh cập nhật.",
+      "Kết hợp bảng tự kiểm tra Nghị định 93/2021 và công cụ kiểm tra sao kê miễn phí trên Give.vn để hoàn thiện hồ sơ minh bạch ngay từ ngày đầu.",
+    ],
+    toolAction: {
+      href: "/tao-chien-dich",
+      label: "Bắt đầu tạo chiến dịch ngay",
+    },
+    primaryAction: {
+      href: "/tao-chien-dich",
+      label: "Tạo chiến dịch miễn phí",
+    },
+    secondaryActions: [
+      {
+        href: "/du-toan",
+        label: "Lập dự toán trước khi mở",
+      },
+      {
+        href: "/nghi-dinh-93",
+        label: "Tự kiểm tra 10 tiêu chí NĐ 93",
+      },
+    ],
+    faqs: [
+      {
+        id: "tao-chien-dich-fee",
+        question: "Tạo chiến dịch trên Give.vn có mất phí nền tảng hoặc bị giữ tiền trung gian không?",
+        answer:
+          "Không. Give.vn thu 0% phí nền tảng và không giữ hộ tiền. Toàn bộ khoản đóng góp của cộng đồng đi thẳng vào tài khoản ngân hàng riêng mà bạn đã công khai cho chiến dịch.",
+      },
+      {
+        id: "tao-chien-dich-banks",
+        question: "Tôi có thể dùng tài khoản của những ngân hàng nào để nhận ủng hộ trên Give.vn?",
+        answer:
+          "Bạn có thể dùng tài khoản ngân hàng riêng tại 47 ngân hàng phổ biến tại Việt Nam để tạo mã VietQR và công khai sao kê; các tài khoản có bật đối soát trực tiếp còn tự động ghi nhận giao dịch dưới 60 giây.",
+      },
+      {
+        id: "tao-chien-dich-privacy",
+        question: "Khi đăng ảnh hiện trường hoặc hóa đơn giải ngân, tôi cần lưu ý gì về Nghị định 13/2023?",
+        answer:
+          "Hãy che mờ số điện thoại, số căn cước công dân, địa chỉ chi tiết và thông tin y tế nhạy cảm trước khi đăng tải công khai, đồng thời giữ rõ ngày chứng từ, hạng mục và số tiền VNĐ để cộng đồng đối chiếu minh bạch.",
+      },
+    ],
+    relatedIds: ["gay-quy-nghi-dinh-93", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"],
   },
 ] as const
 
@@ -429,7 +608,7 @@ export const PUBLIC_GUIDES_FAQS: readonly PublicGuideFaqItem[] = [
     id: "guides-where-to-start",
     question: "Người ủng hộ và người mới mở chiến dịch lần đầu nên bắt đầu từ hướng dẫn nào?",
     answer:
-      "Nếu bạn đang cân nhắc chuyển tiền ủng hộ một bài kêu gọi trên mạng xã hội, hãy xem Hướng dẫn 1 và dán thông tin vào công cụ kiểm tra trước khi chuyển khoản. Nếu bạn chuẩn bị phát động đợt quyên góp, hãy bắt đầu từ Hướng dẫn 2 và tự rà soát 10 tiêu chí Nghị định 93/2021 trước khi mở chiến dịch.",
+      "Nếu bạn đang cân nhắc ủng hộ một bài kêu gọi, hãy xem Hướng dẫn 1 (kiểm tra bài kêu gọi) và Hướng dẫn 5 (ủng hộ an toàn & tra cứu biên nhận). Nếu bạn chuẩn bị phát động đợt quyên góp mới, hãy bắt đầu từ Hướng dẫn 6 (tạo chiến dịch trong 5 phút) cùng Hướng dẫn 2 (rà soát 10 tiêu chí Nghị định 93/2021).",
   },
 ] as const
 
@@ -466,7 +645,7 @@ function normalizeOrigin(origin: string | undefined): string {
 }
 
 /**
- * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 4 `HowTo`
+ * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 6 `HowTo`
  * guides + `FAQPage`) for `https://give.vn/huong-dan`. Serialize with `safeJsonLd()`
  * before embedding in `<script type="application/ld+json">`.
  */

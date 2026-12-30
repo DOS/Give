@@ -4,7 +4,15 @@ import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { BankIcon, ChevronDownIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import {
+  BankIcon,
+  ChevronDownIcon,
+  HeartIcon,
+  LedgerIcon,
+  ShieldIcon,
+  SparkIcon,
+  UsersIcon,
+} from "@/components/ui/icons"
 import { safeJsonLd } from "@/lib/jsonld"
 import {
   buildPublicGuidesJsonLd,
@@ -16,7 +24,7 @@ import {
 
 const PAGE_TITLE = "Hướng dẫn thiện nguyện minh bạch: kiểm tra, Nghị định 93, sao kê & CSR"
 const PAGE_DESCRIPTION =
-  "4 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: kiểm tra bài kêu gọi từ thiện thật hay giả, tạo chiến dịch chuẩn Nghị định 93/2021, xuất và kiểm tra sao kê công khai không lộ thông tin cá nhân, và tài trợ đối ứng CSR 1:1."
+  "6 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, sao kê công khai và tài trợ đối ứng CSR 1:1."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -56,6 +64,10 @@ function renderGuideIcon(icon: PublicGuideIconKey): ReactNode {
       return <LedgerIcon width={24} height={24} />
     case "users":
       return <UsersIcon width={24} height={24} />
+    case "heart":
+      return <HeartIcon width={24} height={24} />
+    case "spark":
+      return <SparkIcon width={24} height={24} />
   }
 }
 
@@ -114,14 +126,14 @@ export default function PublicGuideHubPage() {
         </div>
       </section>
 
-      {/* 4 Step-by-Step Progressive-Disclosure Guides */}
+      {/* 6 Step-by-Step Progressive-Disclosure Guides */}
       <section
         id="danh-sach-huong-dan"
         aria-labelledby="huong-dan-list-heading"
         className="container-page scroll-mt-24 pt-10 sm:pt-12 lg:pt-16"
       >
         <h2 id="huong-dan-list-heading" className="text-h2 text-balance">
-          4 hướng dẫn thực hành theo đúng nhu cầu của bạn
+          {PUBLIC_GUIDES.length} hướng dẫn thực hành theo đúng nhu cầu của bạn
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
           Mỗi hướng dẫn gồm 4 bước ngắn gọn, kèm danh sách lưu ý mở rộng ngay bên dưới và lối tắt tới công cụ miễn phí.

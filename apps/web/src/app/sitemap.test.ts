@@ -243,6 +243,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/huong-dan/gay-quy-nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/sao-ke-cong-khai", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/tai-tro-doi-ung-csr", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/ung-ho-an-toan", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/tao-chien-dich-minh-bach", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra", changeFrequency: "weekly", priority: 0.85 },
       { url: "https://give.vn/du-toan", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/de-xuat-csr", changeFrequency: "weekly", priority: 0.8 },
@@ -466,6 +468,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/huong-dan/gay-quy-nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/sao-ke-cong-khai", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/tai-tro-doi-ung-csr", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/ung-ho-an-toan", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/tao-chien-dich-minh-bach", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra", changeFrequency: "weekly", priority: 0.85 },
       { url: "https://give.vn/du-toan", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/de-xuat-csr", changeFrequency: "weekly", priority: 0.8 },
@@ -501,6 +505,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/huong-dan/gay-quy-nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/sao-ke-cong-khai", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/tai-tro-doi-ung-csr", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/ung-ho-an-toan", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/tao-chien-dich-minh-bach", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra", changeFrequency: "weekly", priority: 0.85 },
       { url: "https://give.vn/du-toan", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/de-xuat-csr", changeFrequency: "weekly", priority: 0.8 },
@@ -562,6 +568,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/huong-dan/gay-quy-nghi-dinh-93",
       "https://give.vn/huong-dan/sao-ke-cong-khai",
       "https://give.vn/huong-dan/tai-tro-doi-ung-csr",
+      "https://give.vn/huong-dan/ung-ho-an-toan",
+      "https://give.vn/huong-dan/tao-chien-dich-minh-bach",
       "https://give.vn/kiem-tra",
       "https://give.vn/du-toan",
       "https://give.vn/de-xuat-csr",
@@ -609,8 +617,8 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 29 static (including 6 clean /trai-nghiem/<slug> demo routes + /huong-dan + 4 /huong-dan/<slug> guides) + 1250 campaign + 1250 updates + 1250 statement + 1250 dossier URLs
-    expect(entries).toHaveLength(29 + 1250 * 4)
+    // 31 static (including 6 clean /trai-nghiem/<slug> demo routes + /huong-dan + 6 /huong-dan/<slug> guides) + 1250 campaign + 1250 updates + 1250 statement + 1250 dossier URLs
+    expect(entries).toHaveLength(31 + 1250 * 4)
   })
 
   it("emits active /danh-muc/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
@@ -660,6 +668,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/huong-dan/gay-quy-nghi-dinh-93",
       "https://give.vn/huong-dan/sao-ke-cong-khai",
       "https://give.vn/huong-dan/tai-tro-doi-ung-csr",
+      "https://give.vn/huong-dan/ung-ho-an-toan",
+      "https://give.vn/huong-dan/tao-chien-dich-minh-bach",
       "https://give.vn/kiem-tra",
       "https://give.vn/du-toan",
       "https://give.vn/de-xuat-csr",
@@ -716,6 +726,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/huong-dan/gay-quy-nghi-dinh-93",
       "https://give.vn/huong-dan/sao-ke-cong-khai",
       "https://give.vn/huong-dan/tai-tro-doi-ung-csr",
+      "https://give.vn/huong-dan/ung-ho-an-toan",
+      "https://give.vn/huong-dan/tao-chien-dich-minh-bach",
       "https://give.vn/kiem-tra",
       "https://give.vn/du-toan",
       "https://give.vn/de-xuat-csr",

@@ -636,7 +636,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(JSON.stringify(publicGuides)).not.toContain("…")
   })
 
-  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 4 /huong-dan/[slug] guides without truncation or PII (Give v107B, DOS/Give#1458)", () => {
+  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 6 /huong-dan/[slug] guides without truncation or PII (Give v107B #1458 & v108B #1469)", () => {
     const forbiddenJargon =
       /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
     const forbiddenCsrTaxClaims = /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i
@@ -666,8 +666,8 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       ).toEqual([])
     }
 
-    expect(footers.size).toBe(4)
-    expect(headlines.size).toBe(4)
+    expect(footers.size).toBe(6)
+    expect(headlines.size).toBe(6)
 
     // Defensive fallback for unknown or prototype-key guide id at runtime
     const malformedGuide = { ...PUBLIC_GUIDES[0], id: "__proto__" } as unknown as PublicGuide

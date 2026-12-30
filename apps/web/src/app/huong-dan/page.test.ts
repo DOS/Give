@@ -75,7 +75,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     })
   })
 
-  it("renders all 4 guides, quick jump anchors, progressive-disclosure <details>, canonical CTAs, and BreadcrumbList + HowTo + FAQPage JSON-LD", () => {
+  it("renders all 6 guides, quick jump anchors, progressive-disclosure <details>, canonical CTAs, and BreadcrumbList + HowTo + FAQPage JSON-LD", () => {
     const { html, doc } = renderGuideHubPage()
 
     // Single H1 + sequential headings
@@ -104,9 +104,9 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       expect(link.className).toContain("min-h-11")
     }
 
-    // 4 guide cards with <details> checklists, dedicated sub-page links, and required target CTAs
+    // 6 guide cards with <details> checklists, dedicated sub-page links, and required target CTAs
     const guideCards = Array.from(doc.querySelectorAll("[data-guide-card]"))
-    expect(guideCards).toHaveLength(4)
+    expect(guideCards).toHaveLength(6)
     for (const guide of PUBLIC_GUIDES) {
       const card = doc.querySelector(`[data-guide-card="${guide.id}"]`)
       expect(card).not.toBeNull()
@@ -132,6 +132,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       "/kiem-tra-sao-ke",
       "/doanh-nghiep",
       "/de-xuat-csr",
+      "/chien-dich",
     ]) {
       expect(doc.querySelector(`a[href="${href}"]`), href).not.toBeNull()
     }
@@ -144,7 +145,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       expect(html).toContain(faq.answer)
     }
 
-    // Valid @graph JSON-LD with BreadcrumbList + 4 HowTo + FAQPage
+    // Valid @graph JSON-LD with BreadcrumbList + 6 HowTo + FAQPage
     const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
     expect(jsonLdScript).not.toBeNull()
     const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
@@ -153,7 +154,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     }
     expect(jsonLd["@context"]).toBe("https://schema.org")
     expect(jsonLd["@graph"].filter((n) => n["@type"] === "BreadcrumbList")).toHaveLength(1)
-    expect(jsonLd["@graph"].filter((n) => n["@type"] === "HowTo")).toHaveLength(4)
+    expect(jsonLd["@graph"].filter((n) => n["@type"] === "HowTo")).toHaveLength(6)
     expect(jsonLd["@graph"].filter((n) => n["@type"] === "FAQPage")).toHaveLength(1)
 
     // Strict DESIGN.md visual invariants
@@ -258,7 +259,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       { pageRelPath: "../de-xuat-csr/page.tsx", anchorId: "tai-tro-doi-ung-csr", requiresPrintHidden: true },
     ]
 
-    expect(toolGuideLinks).toHaveLength(PUBLIC_GUIDES.length)
+    expect(toolGuideLinks).toHaveLength(4)
     for (const { pageRelPath, anchorId, requiresPrintHidden } of toolGuideLinks) {
       expect(validGuideIds.has(anchorId), `anchor #${anchorId} must exist in PUBLIC_GUIDES`).toBe(true)
       const source = readFileSync(resolve(__dirname, pageRelPath), "utf8")
