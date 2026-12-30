@@ -32,6 +32,7 @@ interface ParsedContinuationBody {
   hop: number
   updateTitle: string | null
   updateExcerpt: string | null
+  updateId: string | null
   remainingCampaignIds: string[]
   backoffMs: number
 }
@@ -66,6 +67,12 @@ function parseBody(raw: unknown): ParsedContinuationBody | null {
   const updateExcerpt =
     typeof body.updateExcerpt === "string" && body.updateExcerpt.trim() !== "" ? body.updateExcerpt.slice(0, 500) : null
 
+  let updateId: string | null = null
+  if (body.updateId !== undefined && body.updateId !== null && body.updateId !== "") {
+    if (typeof body.updateId !== "string" || !isUuid(body.updateId)) return null
+    updateId = body.updateId
+  }
+
   const remainingCampaignIds: string[] = []
   if (body.remainingCampaignIds !== undefined) {
     if (!Array.isArray(body.remainingCampaignIds) || body.remainingCampaignIds.length > 100) return null
@@ -96,6 +103,7 @@ function parseBody(raw: unknown): ParsedContinuationBody | null {
     hop: body.hop,
     updateTitle,
     updateExcerpt,
+    updateId,
     remainingCampaignIds,
     backoffMs,
   }
@@ -138,14 +146,14 @@ export async function POST(request: NextRequest) {
     .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
     .maybeSingle()
 
-  const nextHop = parsed.hop + 1
+  const stalledNextHop = parsed.hop + 1
   if (campErr) {
     console.error("campaign_alerts.continuation_campaign_lookup_failed", {
       campaignId: parsed.campaignId,
       hop: parsed.hop,
       code: campErr.code,
     })
-    const retryScheduled = nextHop <= MAX_ALERT_CONTINUATION_HOPS
+    const retryScheduled = stalledNextHop <= MAX_ALERT_CONTINUATION_HOPS
     if (retryScheduled) {
       after(async () => {
         await dispatchCampaignAlertContinuation(
@@ -154,14 +162,22 @@ export async function POST(request: NextRequest) {
             kind: parsed.kind,
             eventKey: parsed.eventKey,
             startAfterId: parsed.startAfterId,
-            hop: nextHop,
+            hop: stalledNextHop,
             updateTitle: parsed.updateTitle,
             updateExcerpt: parsed.updateExcerpt,
+            updateId: parsed.updateId,
             remainingCampaignIds: parsed.remainingCampaignIds,
             backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
           },
           { requestOrigin: request.nextUrl.origin }
         )
+      })
+    } else {
+      console.error("campaign_alerts.continuation_hop_cap_reached", {
+        campaignId: parsed.campaignId,
+        hop: parsed.hop,
+        nextCursor: parsed.startAfterId,
+        remainingCount: parsed.remainingCampaignIds.length,
       })
     }
     return NextResponse.json(
@@ -179,6 +195,62 @@ export async function POST(request: NextRequest) {
     starts_at?: string | null
   } | null
 
+  let resolvedUpdateTitle = parsed.updateTitle
+  let resolvedUpdateExcerpt = parsed.updateExcerpt
+  let updateRowEligible = true
+  if (campaign && parsed.kind === "campaign_update" && !resolvedUpdateTitle && parsed.updateId) {
+    const { data: updData, error: updErr } = await db
+      .from("campaign_updates")
+      .select("title, body, visibility")
+      .eq("id", parsed.updateId)
+      .eq("campaign_id", parsed.campaignId)
+      .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+      .maybeSingle()
+    if (updErr) {
+      console.error("campaign_alerts.continuation_update_lookup_failed", {
+        campaignId: parsed.campaignId,
+        hop: parsed.hop,
+        code: updErr.code,
+      })
+      const retryScheduled = stalledNextHop <= MAX_ALERT_CONTINUATION_HOPS
+      if (retryScheduled) {
+        after(async () => {
+          await dispatchCampaignAlertContinuation(
+            {
+              campaignId: parsed.campaignId,
+              kind: parsed.kind,
+              eventKey: parsed.eventKey,
+              startAfterId: parsed.startAfterId,
+              hop: stalledNextHop,
+              updateId: parsed.updateId,
+              remainingCampaignIds: parsed.remainingCampaignIds,
+              backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+            },
+            { requestOrigin: request.nextUrl.origin }
+          )
+        })
+      } else {
+        console.error("campaign_alerts.continuation_hop_cap_reached", {
+          campaignId: parsed.campaignId,
+          hop: parsed.hop,
+          nextCursor: parsed.startAfterId,
+          remainingCount: parsed.remainingCampaignIds.length,
+        })
+      }
+      return NextResponse.json(
+        { error: "update_lookup_failed", hop: parsed.hop, continuationScheduled: retryScheduled },
+        { status: 500, headers: NO_STORE_HEADERS }
+      )
+    }
+    const upd = updData as { title?: string; body?: string; visibility?: string } | null
+    if (!upd || upd.visibility !== "public") {
+      updateRowEligible = false
+    } else {
+      resolvedUpdateTitle = upd.title ?? null
+      resolvedUpdateExcerpt = upd.body ?? null
+    }
+  }
+
   const remainingBudgetMs = Math.max(ALERT_SEND_TIMEOUT_MS, FANOUT_DEFAULT_BUDGET_MS - (Date.now() - startedAt))
   let fanout = {
     sent: 0,
@@ -190,6 +262,7 @@ export async function POST(request: NextRequest) {
   }
 
   const campaignEligible =
+    updateRowEligible &&
     campaign !== null &&
     (parsed.kind === "campaign_launched" ? campaign.status === "live" : isPublicCampaignVisible(campaign))
 
@@ -200,17 +273,22 @@ export async function POST(request: NextRequest) {
       campaignTitle: campaign.title,
       kind: parsed.kind,
       eventKey: parsed.eventKey,
-      updateTitle: parsed.updateTitle,
-      updateExcerpt: parsed.updateExcerpt,
+      updateTitle: resolvedUpdateTitle,
+      updateExcerpt: resolvedUpdateExcerpt,
       startAfterId: parsed.startAfterId,
       budgetMs: remainingBudgetMs,
       db,
     })
   }
 
+  // Count only consecutive hops that made zero cursor progress, and reset the
+  // counter to 1 whenever forward progress is made or handing off to the next campaign.
+  const madeCursorProgress = fanout.nextCursor !== null && fanout.nextCursor !== parsed.startAfterId
+  const nextSameCampaignHop = madeCursorProgress ? 1 : parsed.hop + 1
+
   let continuationScheduled = false
-  if (nextHop <= MAX_ALERT_CONTINUATION_HOPS) {
-    if (isContinuableStopReason(fanout.stoppedReason)) {
+  if (isContinuableStopReason(fanout.stoppedReason)) {
+    if (nextSameCampaignHop <= MAX_ALERT_CONTINUATION_HOPS) {
       continuationScheduled = true
       after(async () => {
         await dispatchCampaignAlertContinuation(
@@ -219,9 +297,10 @@ export async function POST(request: NextRequest) {
             kind: parsed.kind,
             eventKey: parsed.eventKey,
             startAfterId: fanout.nextCursor,
-            hop: nextHop,
-            updateTitle: parsed.updateTitle,
-            updateExcerpt: parsed.updateExcerpt,
+            hop: nextSameCampaignHop,
+            updateTitle: resolvedUpdateTitle,
+            updateExcerpt: resolvedUpdateExcerpt,
+            updateId: parsed.updateId,
             remainingCampaignIds: parsed.remainingCampaignIds,
             backoffMs:
               fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
@@ -231,28 +310,35 @@ export async function POST(request: NextRequest) {
           { requestOrigin: request.nextUrl.origin }
         )
       })
-    } else if (
-      (fanout.stoppedReason === "completed" || fanout.stoppedReason === "error") &&
-      parsed.remainingCampaignIds.length > 0
-    ) {
-      // Hand off remaining campaigns even if the current campaign hit a non-retryable error
-      // (never on `held`, where account-wide daily SES quota is exhausted).
-      const [nextCampaignId, ...restIds] = parsed.remainingCampaignIds
-      continuationScheduled = true
-      after(async () => {
-        await dispatchCampaignAlertContinuation(
-          {
-            campaignId: nextCampaignId,
-            kind: "campaign_launched",
-            eventKey: `launch-${nextCampaignId}`,
-            startAfterId: null,
-            hop: nextHop,
-            remainingCampaignIds: restIds,
-          },
-          { requestOrigin: request.nextUrl.origin }
-        )
+    } else {
+      console.error("campaign_alerts.continuation_hop_cap_reached", {
+        campaignId: parsed.campaignId,
+        hop: parsed.hop,
+        nextCursor: fanout.nextCursor,
+        remainingCount: parsed.remainingCampaignIds.length,
       })
     }
+  } else if (
+    (fanout.stoppedReason === "completed" || fanout.stoppedReason === "error") &&
+    parsed.remainingCampaignIds.length > 0
+  ) {
+    // Hand off remaining campaigns with a fresh hop counter (hop: 1) even if the
+    // current campaign hit a non-retryable error (never on `held`, where daily quota is exhausted).
+    const [nextCampaignId, ...restIds] = parsed.remainingCampaignIds
+    continuationScheduled = true
+    after(async () => {
+      await dispatchCampaignAlertContinuation(
+        {
+          campaignId: nextCampaignId,
+          kind: "campaign_launched",
+          eventKey: `launch-${nextCampaignId}`,
+          startAfterId: null,
+          hop: 1,
+          remainingCampaignIds: restIds,
+        },
+        { requestOrigin: request.nextUrl.origin }
+      )
+    })
   }
 
   const failedTerminal = fanout.stoppedReason === "error" || fanout.stoppedReason === "held"

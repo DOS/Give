@@ -613,6 +613,7 @@ async function sendWithTimeoutAndRetry(
       stop?: boolean
       timedOut?: boolean
       retryable?: boolean
+      preEnvelopeFailure?: boolean
     }
 > {
   const sendTimeoutMs = options.sendTimeoutMs ?? ALERT_SEND_TIMEOUT_MS
@@ -626,12 +627,15 @@ async function sendWithTimeoutAndRetry(
       // Never resend when outcomeUnknown is true (provider may have accepted after MAIL FROM),
       // on permanent refusal, or on account-wide daily quota hold.
       if (res.permanent || res.outcomeUnknown || res.hold || attempt === 2) {
+        const preEnvelopeFailure =
+          !res.permanent && !res.outcomeUnknown && !res.hold && !res.stop && transport.reachedEnvelope?.() === false
         return {
           ok: false,
           permanent: res.permanent,
           outcomeUnknown: res.outcomeUnknown,
           hold: res.hold,
           stop: res.stop,
+          preEnvelopeFailure,
         }
       }
       const waitMs = res.stop ? throttleBackoffMs : retryDelayMs
@@ -650,7 +654,13 @@ async function sendWithTimeoutAndRetry(
           outcomeUnknown: transport.reachedEnvelope?.() ?? true,
         }
       }
-      if (attempt === 2) return { ok: false, permanent: false }
+      if (attempt === 2) {
+        return {
+          ok: false,
+          permanent: false,
+          preEnvelopeFailure: transport.reachedEnvelope?.() === false,
+        }
+      }
       if (options.canFitMs && !options.canFitMs(retryDelayMs + sendTimeoutMs)) {
         return { ok: false, permanent: false, retryable: true }
       }
@@ -1171,6 +1181,14 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
           result.stoppedReason = "budget_exhausted"
           stopped = true
           break
+        } else if (sendRes.preEnvelopeFailure) {
+          // Connection / greeting failed before MAIL FROM on both attempts
+          // (e.g., short SES outage): stop without advancing cursor so a
+          // continuation hop retries with backoff instead of skipping the list.
+          result.failed += 1
+          result.stoppedReason = "transient_error"
+          stopped = true
+          break
         } else {
           // Permanent refusal, unknown outcome after send, or exhausted second attempt.
           result.failed += 1
@@ -1218,6 +1236,7 @@ export interface CampaignAlertContinuationPayload {
   hop: number
   updateTitle?: string | null
   updateExcerpt?: string | null
+  updateId?: string | null
   remainingCampaignIds?: string[]
   backoffMs?: number
 }
@@ -1309,7 +1328,25 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
           .maybeSingle()
 
-        if (campErr || !campData) return
+        if (campErr) {
+          console.warn("campaign_alerts.schedule_update_campaign_lookup_failed", {
+            campaignId: input.campaignId,
+            code: sanitizeCode(campErr.code),
+          })
+          await dispatchCampaignAlertContinuation({
+            campaignId: input.campaignId,
+            kind: "campaign_update",
+            eventKey: input.eventKey,
+            startAfterId: null,
+            hop: 1,
+            updateTitle: input.updateTitle ?? null,
+            updateExcerpt: summarizeExcerpt(input.updateExcerpt),
+            updateId: input.updateId && isUuid(input.updateId) ? input.updateId : null,
+            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+          })
+          return
+        }
+        if (!campData) return
         const campaign = campData as {
           id: string
           slug: string
@@ -1324,13 +1361,37 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
         let updateExcerpt = input.updateExcerpt ?? null
 
         if (!updateTitle && input.updateId && isUuid(input.updateId)) {
-          const { data: updData } = await db
-            .from("campaign_updates")
-            .select("title, body, visibility")
-            .eq("id", input.updateId)
-            .eq("campaign_id", input.campaignId)
-            .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
-            .maybeSingle()
+          let updData: unknown = null
+          let updErr: { code?: string } | null = null
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            const res = await db
+              .from("campaign_updates")
+              .select("title, body, visibility")
+              .eq("id", input.updateId)
+              .eq("campaign_id", input.campaignId)
+              .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+              .maybeSingle()
+            updData = res.data
+            updErr = res.error
+            if (!updErr) break
+            if (attempt === 1) await pause(TRANSIENT_SEND_RETRY_MS)
+          }
+          if (updErr) {
+            console.warn("campaign_alerts.schedule_update_row_lookup_failed", {
+              campaignId: input.campaignId,
+              code: sanitizeCode(updErr.code),
+            })
+            await dispatchCampaignAlertContinuation({
+              campaignId: campaign.id,
+              kind: "campaign_update",
+              eventKey: input.eventKey,
+              startAfterId: null,
+              hop: 1,
+              updateId: input.updateId,
+              backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+            })
+            return
+          }
           const upd = updData as { title?: string; body?: string; visibility?: string } | null
           if (!upd || upd.visibility !== "public") return
           updateTitle = upd.title ?? null
@@ -1394,7 +1455,22 @@ export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; 
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
           .maybeSingle()
 
-        if (campErr || !campData) return
+        if (campErr) {
+          console.warn("campaign_alerts.schedule_launch_campaign_lookup_failed", {
+            campaignId: input.campaignId,
+            code: sanitizeCode(campErr.code),
+          })
+          await dispatchCampaignAlertContinuation({
+            campaignId: input.campaignId,
+            kind: "campaign_launched",
+            eventKey: `launch-${input.campaignId}`,
+            startAfterId: null,
+            hop: 1,
+            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+          })
+          return
+        }
+        if (!campData) return
         const campaign = campData as { id: string; slug: string; title: string; status?: string }
         if (campaign.status !== "live") return
 
@@ -1456,7 +1532,23 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
           .eq("status", "live")
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
 
-        if (error || !Array.isArray(data)) return
+        if (error) {
+          console.warn("campaign_alerts.schedule_activated_lookup_failed", {
+            code: sanitizeCode(error.code),
+            candidateCount: validIds.length,
+          })
+          await dispatchCampaignAlertContinuation({
+            campaignId: validIds[0],
+            kind: "campaign_launched",
+            eventKey: `launch-${validIds[0]}`,
+            startAfterId: null,
+            hop: 1,
+            remainingCampaignIds: validIds.slice(1),
+            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+          })
+          return
+        }
+        if (!Array.isArray(data)) return
         const liveRows = (data as Array<{ id?: unknown; slug?: unknown; title?: unknown }>).filter(
           (row): row is { id: string; slug: string; title: string } =>
             typeof row.id === "string" && isUuid(row.id) && typeof row.title === "string"
@@ -1541,7 +1633,23 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
           .maybeSingle()
 
-        if (campErr || !campData) return
+        if (campErr) {
+          console.warn("campaign_alerts.schedule_impact_report_lookup_failed", {
+            campaignId: input.campaignId,
+            code: sanitizeCode(campErr.code),
+          })
+          await dispatchCampaignAlertContinuation({
+            campaignId: input.campaignId,
+            kind: "campaign_impact_report",
+            eventKey: `impact-report-${input.campaignId}`,
+            startAfterId: null,
+            hop: 1,
+            updateExcerpt: summarizeExcerpt(input.summary),
+            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+          })
+          return
+        }
+        if (!campData) return
         const campaign = campData as { id: string; slug: string; title: string }
         const eventKey = `impact-report-${campaign.id}`
 

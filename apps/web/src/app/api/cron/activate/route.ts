@@ -25,13 +25,13 @@ export async function GET(request: NextRequest) {
   const db = dbService()
   let prelaunchCandidateIds: string[] = []
   try {
-    // Snapshot all due `approved` campaigns (including ones whose prelaunch teaser
-    // was toggled off after visitors already subscribed) so no subscriber misses launch.
+    // Snapshot all due `approved` campaigns (+60 s clock-skew buffer; the after()
+    // sweep re-checks `status = 'live'` so campaigns not activated by this run are skipped).
     const { data: candidates, error: candidateError } = await db
       .from("campaigns")
       .select("id")
       .eq("status", "approved")
-      .lte("starts_at", new Date().toISOString())
+      .lte("starts_at", new Date(Date.now() + 60_000).toISOString())
       .limit(100)
     if (candidateError) {
       console.warn("activate_scheduled_campaigns: prelaunch candidate snapshot failed", {

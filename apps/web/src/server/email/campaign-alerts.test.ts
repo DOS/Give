@@ -854,6 +854,65 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       "campaign_alerts.continuation_dispatch_rejected",
       expect.objectContaining({ campaignId: CAMPAIGN_ID, hop: 1, status: 500 })
     )
+
+    // 8. Two fast pre-envelope failures (e.g. short SES outage) stop without advancing cursor or attempting row 2
+    const preEnvSend = vi.fn(async () => ({ ok: false as const, permanent: false, error: "421 connect failed" }))
+    const preEnvRes = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-pre-env",
+      db: twoRowDb,
+      transport: { send: preEnvSend, reachedEnvelope: () => false },
+      retryDelayMs: 0,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(preEnvSend).toHaveBeenCalledTimes(2)
+    expect(preEnvRes).toMatchObject({ stoppedReason: "transient_error", nextCursor: null, sent: 0, failed: 1 })
+  })
+
+  it("dispatches hop 1 with backoff when a scheduler hits a transient DB lookup error", async () => {
+    vi.stubEnv("CRON_SECRET", "cron-secret-1234567890")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    try {
+      serviceState.handler = () => ({ error: { code: "57014", message: "timeout" } })
+
+      scheduleCampaignUpdateEmailAlert({
+        campaignId: CAMPAIGN_ID,
+        campaignSlug: "xay-truong-ban-may",
+        eventKey: "post-err",
+        updateTitle: "Cập nhật",
+      })
+      scheduleCampaignLaunchedEmailAlert({ campaignId: CAMPAIGN_ID, campaignSlug: "xay-truong-ban-may" })
+      scheduleActivatedPrelaunchAlerts([CAMPAIGN_ID, SUBSCRIBER_ID_2])
+      scheduleCampaignImpactReportEmailAlert({
+        campaignId: CAMPAIGN_ID,
+        campaignSlug: "xay-truong-ban-may",
+        summary: "Tổng kết",
+      })
+
+      expect(afterTasks).toHaveLength(4)
+      for (const task of afterTasks) {
+        await task()
+      }
+      expect(fetchSpy).toHaveBeenCalledTimes(4)
+      const sweepBody = JSON.parse(String(fetchSpy.mock.calls[2]?.[1]?.body))
+      expect(sweepBody).toMatchObject({
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_launched",
+        startAfterId: null,
+        hop: 1,
+        remainingCampaignIds: [SUBSCRIBER_ID_2],
+        backoffMs: 2_000,
+      })
+    } finally {
+      fetchSpy.mockRestore()
+      vi.unstubAllEnvs()
+    }
   })
 
   it("skips update alert when campaign is no longer publicly visible and supports asyncDelivery confirmation via after()", async () => {

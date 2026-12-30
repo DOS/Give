@@ -165,7 +165,8 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
       expect.objectContaining({
         campaignId: CAMPAIGN_1,
         startAfterId: SUB_2,
-        hop: 2,
+        // Cursor advanced (SUB_1 -> SUB_2), so consecutive stalled hop resets to 1
+        hop: 1,
         remainingCampaignIds: [CAMPAIGN_2],
         backoffMs: 2_000,
       }),
@@ -173,7 +174,7 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
     )
   })
 
-  it("hands off remainingCampaignIds to the next hop after finishing the current campaign", async () => {
+  it("hands off remainingCampaignIds with a fresh hop=1 counter after finishing the current campaign", async () => {
     const res = await POST(
       req(
         {
@@ -196,7 +197,7 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
         campaignId: CAMPAIGN_2,
         kind: "campaign_launched",
         startAfterId: null,
-        hop: 2,
+        hop: 1,
         remainingCampaignIds: [],
       }),
       expect.anything()
@@ -206,9 +207,9 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
   it("retries transient_error and lookup errors while preserving remainingCampaignIds, hands off remainingCampaignIds on fatal error, and stops burning hops on daily quota held", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
 
-    // 1. transient_error schedules retry hop with backoff preserving nextCursor & remainingCampaignIds
+    // 1. transient_error with no cursor progress increments stalled hop (1 -> 2)
     state.fanOutResult = {
-      sent: 1,
+      sent: 0,
       failed: 1,
       skipped: 0,
       pages: 1,
@@ -221,7 +222,7 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
           campaignId: CAMPAIGN_1,
           kind: "campaign_launched",
           eventKey: `launch-${CAMPAIGN_1}`,
-          startAfterId: null,
+          startAfterId: SUB_1,
           hop: 1,
           remainingCampaignIds: [CAMPAIGN_2],
         },
@@ -242,7 +243,7 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
       expect.anything()
     )
 
-    // 2. fatal error on current campaign still hands off remainingCampaignIds
+    // 2. fatal error on current campaign still hands off remainingCampaignIds with hop=1
     afterTasks.length = 0
     state.dispatchMock.mockClear()
     state.fanOutResult = {
@@ -270,7 +271,7 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
     expect(await errRes.json()).toMatchObject({ ok: false, continuationScheduled: true })
     await afterTasks[0]()
     expect(state.dispatchMock).toHaveBeenCalledWith(
-      expect.objectContaining({ campaignId: CAMPAIGN_2, hop: 2, remainingCampaignIds: [] }),
+      expect.objectContaining({ campaignId: CAMPAIGN_2, hop: 1, remainingCampaignIds: [] }),
       expect.anything()
     )
 
