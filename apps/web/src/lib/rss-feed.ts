@@ -86,7 +86,15 @@ const GROUPED_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){1
 const LABELED_ACCOUNT_RE =
   /((?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
-const DIGIT_TYPOGRAPHIC_DASH_RE = /(?<=\d)[\u2010-\u2015\u2212](?=\d)/g
+const DIGIT_TYPOGRAPHIC_RUN_RE = /(?<!\d)\d+(?:[\s.\-\u2010-\u2015\u2212]+\d+)+/g
+const TYPOGRAPHIC_DASH_WITH_SPACES_RE = /[ \t]*[\u2010-\u2015\u2212][ \t]*/g
+const DATE_RANGE_FRAGMENT_RE =
+  /^(?:\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-\u2010-\u2015\u2212]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})$/
+const SHORT_DATE_RANGE_GLOBAL_RE =
+  /(?<![\d/.-])\d{1,2}[/.-]\d{1,2}\s*[-\u2010-\u2015\u2212]\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\d/.-])/g
+const SINGLE_DATE_FRAGMENT_RE = /^(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})$/
+const VND_GROUPED_FRAGMENT_RE = /^[1-9]\d{0,2}(?:\.\d{3})+$/
+const YEAR_RANGE_FRAGMENT_RE = /^(?:19|20)\d{2}\s*[-\u2010-\u2015\u2212]\s*(?:19|20)\d{2}$/
 const DIGIT_BRIDGED_EMOJI_RE =
   /(?<=\d)[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*(?=\d)/gu
 
@@ -143,8 +151,32 @@ function truncateCodePoints(text: string, maxLength: number): string {
     .trimEnd()}…`
 }
 
+function isDateOrYearRange(fragment: string): boolean {
+  const trimmed = fragment.trim()
+  return DATE_RANGE_FRAGMENT_RE.test(trimmed) || YEAR_RANGE_FRAGMENT_RE.test(trimmed)
+}
+
+function isProtectedNonPiiNumber(fragment: string): boolean {
+  const trimmed = fragment.trim()
+  return isDateOrYearRange(trimmed) || SINGLE_DATE_FRAGMENT_RE.test(trimmed) || VND_GROUPED_FRAGMENT_RE.test(trimmed)
+}
+
+function hasRemainingPii(text: string): boolean {
+  return detectTextPiiKinds(text.replace(SHORT_DATE_RANGE_GLOBAL_RE, " ")).length > 0
+}
+
+function normalizePiiTypographicDashes(text: string): string {
+  return text.replace(DIGIT_TYPOGRAPHIC_RUN_RE, (run) => {
+    if (!/[\u2010-\u2015\u2212]/.test(run)) return run
+    if (isDateOrYearRange(run)) return run
+    if (run.replace(/\D/g, "").length < 9) return run
+    return run.replace(TYPOGRAPHIC_DASH_WITH_SPACES_RE, "-")
+  })
+}
+
 function applyDecree13Masks(text: string): string {
-  return maskDecree13Text(text)
+  const normalized = normalizePiiTypographicDashes(text)
+  return maskDecree13Text(normalized)
     .replace(GV_DEMO_CODE_RE, "[đã ẩn mã]")
     .replace(GV_RECEIPT_CODE_RE, "[đã ẩn mã]")
     .replace(BRACKETED_VN_MOBILE_RE, (match) => {
@@ -156,6 +188,7 @@ function applyDecree13Masks(text: string): string {
       return `••••${digits.slice(-3)}`
     })
     .replace(GROUPED_CCCD_12_RE, (match) => {
+      if (isDateOrYearRange(match)) return match
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-4)}`
     })
@@ -168,32 +201,34 @@ function applyDecree13Masks(text: string): string {
 /**
  * Normalizes and Decree-13-masks text for RSS `<title>`, `<description>`, and
  * `<category>` nodes: strips illegal XML 1.0 and invisible/zero-width chars,
- * collapses whitespace, scrubs accidental emails, Vietnamese mobile/landline
- * phones (including bracketed, typographic-dash, and emoji/keycap-obfuscated
- * forms), CMND/CCCD, raw or dot-grouped bank accounts, and `GV` receipt codes,
- * while preserving dot-grouped VND amounts (`125.000.000 ₫`).
+ * applies NFKC (normalizing fullwidth digits), collapses whitespace, scrubs
+ * accidental emails, Vietnamese mobile/landline phones (including bracketed,
+ * typographic-dash, and emoji/keycap-obfuscated forms), CMND/CCCD, raw or
+ * dot-grouped bank accounts, and `GV` receipt codes, while preserving
+ * dot-grouped VND amounts (`125.000.000 ₫`) and date/year ranges.
  */
 export function sanitizeRssText(input: string | null | undefined, maxLength = 600): string {
   if (typeof input !== "string") return ""
-  const cleaned = stripIllegalXmlChars(input).replace(INVISIBLE_CHARS_RE, "").replace(/\s+/g, " ").trim()
+  const cleaned = stripIllegalXmlChars(input)
+    .replace(INVISIBLE_CHARS_RE, "")
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .trim()
   if (!cleaned) return ""
 
   let masked = applyDecree13Masks(cleaned).replace(/\s+/g, " ").trim()
 
-  // Defense-in-depth second pass for adversarial obfuscation (typographic dashes,
-  // keycap emojis, or emoji-bridged digits) caught by `detectTextPiiKinds`.
-  if (detectTextPiiKinds(masked).length > 0) {
-    const deobfuscated = masked
-      .replace(KEYCAP_COMBINING_RE, "")
-      .replace(DIGIT_TYPOGRAPHIC_DASH_RE, "-")
-      .replace(DIGIT_BRIDGED_EMOJI_RE, " ")
+  // Defense-in-depth second pass for adversarial obfuscation (keycap emojis
+  // or emoji-bridged digits) caught by `detectTextPiiKinds`.
+  if (hasRemainingPii(masked)) {
+    const deobfuscated = masked.replace(KEYCAP_COMBINING_RE, "").replace(DIGIT_BRIDGED_EMOJI_RE, " ")
     masked = applyDecree13Masks(deobfuscated).replace(/\s+/g, " ").trim()
   }
 
   // Final fail-closed guard if any exotic digit pattern still triggers PII detection.
-  if (detectTextPiiKinds(masked).length > 0) {
+  if (hasRemainingPii(masked)) {
     masked = masked
-      .replace(/\d(?:[\s.-]?\d){6,}/g, "[đã ẩn theo NĐ 13]")
+      .replace(/\d(?:[\s.-]?\d){6,}/g, (match) => (isProtectedNonPiiNumber(match) ? match : "[đã ẩn theo NĐ 13]"))
       .replace(/\s+/g, " ")
       .trim()
   }

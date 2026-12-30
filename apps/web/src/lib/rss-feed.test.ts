@@ -129,29 +129,48 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(formatRssDate("1960-01-01T00:00:00.000Z")).toBeNull()
   })
 
-  it("applies Decree 13 maskDecree13Text, GV-code scrubbing, and adversarial PII guards to every <title>, <description>, and <category> while preserving dot-grouped VND amounts", () => {
-    const raw =
-      "Liên hệ anh Minh 0912345678, (0987) 654 321, máy bàn (028) 3812 3456, SĐT ẩn 0912\u200b345678, gạch ngang 0912\u2013345\u2013678, emoji 0912 🌱 345 678, keycap 0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣, email donor@example.com, CCCD 001099012345 và 0012.0304.5678, STK 19036543210012 và STK 1903.4567.8901.23, mã biên nhận GVA7K3M9P và GV-DEMO-204. Mục tiêu 125.000.000 ₫."
-    const sanitized = sanitizeRssText(raw)
-    expect(sanitized).not.toContain("0912345678")
-    expect(sanitized).not.toContain("0987")
-    expect(sanitized).not.toContain("3812")
-    expect(sanitized).not.toContain("donor@example.com")
-    expect(sanitized).not.toContain("001099012345")
-    expect(sanitized).not.toContain("0012.0304.5678")
-    expect(sanitized).not.toContain("19036543210012")
-    expect(sanitized).not.toContain("1903.4567.8901.23")
-    expect(sanitized).not.toContain("GVA7K3M9P")
-    expect(sanitized).not.toContain("GV-DEMO-204")
-    expect(sanitized).toContain("125.000.000 ₫")
+  it.each([
+    ["plain VN mobile", "Liên hệ 0912345678", ["0912345678", "0912"]],
+    ["en-dash phone", "Liên hệ 0912\u2013345\u2013678", ["0912", "345"]],
+    ["em-dash phone", "Liên hệ 0912\u2014345\u2014678", ["0912", "345"]],
+    ["spaced en-dash phone", "Liên hệ 0912 \u2013 345 \u2013 678", ["0912", "345"]],
+    ["typographic-dash CCCD", "CCCD 0012\u20130304\u20135678", ["0012", "0304"]],
+    ["fullwidth phone", "Liên hệ ０９１２３４５６７８", ["０９１２", "0912", "345"]],
+    ["keycap phone", "Gọi 0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣", ["0912", "0️⃣", "345"]],
+    ["emoji-bridged phone", "Gọi 0912 🌱 345 678", ["0912", "345"]],
+    ["zero-width phone", "Gọi 0912\u200b345678", ["0912", "345"]],
+    ["bracketed mobile", "Gọi (0987) 654 321", ["0987", "654"]],
+    ["bracketed landline", "Máy bàn (028) 3812 3456", ["3812", "028"]],
+    ["email", "Gửi tới donor@example.com", ["donor@example.com"]],
+    ["dot-grouped CCCD", "Số 0012.0304.5678", ["0012", "0304"]],
+    ["dot-grouped labeled bank account", "STK 1903.4567.8901.23", ["1903", "4567", "8901"]],
+    ["raw bank account", "STK 19036543210012", ["19036543210012", "1903"]],
+    ["GV receipt code", "Biên nhận GVA7K3M9P", ["GVA7K3M9P"]],
+    ["GV demo code", "Mã mẫu GV-DEMO-204", ["GV-DEMO-204"]],
+  ])("scrubs isolated Decree 13 / receipt-code pattern: %s", (_label, input, forbiddenTokens) => {
+    const sanitized = sanitizeRssText(input)
+    for (const token of forbiddenTokens) {
+      expect(sanitized).not.toContain(token)
+    }
     expect(detectTextPiiKinds(sanitized)).toEqual([])
+  })
+
+  it("preserves ordinary date ranges, year ranges, and dot-grouped VND amounts while masking XML item fields", () => {
+    const preserved = sanitizeRssText(
+      "Đợt tiếp nhận 01.01-15.01.2026 và 01.01\u201315.01.2026 niên khóa 2025\u20132026 (2025-2026), mục tiêu 125.000.000 ₫."
+    )
+    expect(preserved).toContain("01.01-15.01.2026")
+    expect(preserved).toContain("01.01\u201315.01.2026")
+    expect(preserved).toContain("2025\u20132026")
+    expect(preserved).toContain("2025-2026")
+    expect(preserved).toContain("125.000.000 ₫")
 
     const xml = buildCampaignsRssXml([
       {
         slug: "xay-truong-ban-may",
         title: "Xây trường <Bản Mây> & gọi 0912345678 - STK 19036543210012 - GVA7K3M9P",
         summary:
-          "Gửi về lienhe@example.com hoặc CCCD 0012.0304.5678, máy bàn (028) 3812 3456, cần 150.000.000 ₫ cho điểm trường.",
+          "Đợt 01.01.2026-15.01.2026, gửi về lienhe@example.com hoặc CCCD 0012.0304.5678, máy bàn (028) 3812 3456, cần 150.000.000 ₫.",
         type: "give",
         goalAmount: 150_000_000,
         publishedAt: "2026-12-29T10:00:00.000Z",
@@ -159,6 +178,7 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     ])
 
     expect(xml).toContain("&lt;Bản Mây&gt; &amp;")
+    expect(xml).toContain("01.01.2026-15.01.2026")
     expect(xml).not.toContain("0912345678")
     expect(xml).not.toContain("19036543210012")
     expect(xml).not.toContain("GVA7K3M9P")
