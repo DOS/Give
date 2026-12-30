@@ -3,6 +3,7 @@ import { scrubCampaignTitleForShare } from "./donor-share-caption"
 import { formatVnd, progressPercent } from "./format"
 import { BRACKETED_VN_MOBILE_RE, INVISIBLE_CHARS_RE, detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
+import { truncateCodePoints } from "./viral-sharing"
 
 /**
  * Pure, client-safe builder for 1-click Zalo / Facebook campaign invite
@@ -23,8 +24,9 @@ import { SLUG_PATTERN } from "./slug"
  *   chars) without embedded Decree 13 PII digit sequences or `GV…` codes,
  *   returning `null` (fail-closed) when missing or invalid.
  * - Decree 13 zero-PII scrubbing: normalizes NFKC, strips invisible/bidi/control
- *   chars, URLs, internal vendor jargon, and PII (reusing
- *   `scrubCampaignTitleForShare` + `@/lib/pii-guard`), and verifies
+ *   chars, quotes, URLs, internal vendor jargon, emoji-bridged digits, labeled/
+ *   grouped/typographic-dash phones/CCCD/bank accounts, and `GV…` codes (also
+ *   running `scrubCampaignTitleForShare` + `@/lib/pii-guard`), and verifies
  *   `detectTextPiiKinds(caption) === []` and zero `GV…` codes before returning.
  * - Honest copy: distinguishes `give` (direct community charity) vs `back`
  *   (all-or-nothing reward crowdfunding) and clearly labels interactive demos
@@ -45,17 +47,30 @@ const MAX_SAFE_VND = 1_000_000_000_000_000
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const EXTRA_INVISIBLE_FILLERS_RE = /[\u115f\u1160\u17b4\u17b5\u2065\u206a-\u206f]/g
 
-const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/giu
+const GV_DEMO_CODE_RE =
+  /(?<![\p{L}0-9])GV[-\u2010-\u2015\u2212]DEMO[-\u2010-\u2015\u2212][A-Z0-9]{2,12}(?![\p{L}0-9])/giu
 const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
+
+// Internal sentinel (stripped from user input by stripControlChars before scrubbing)
+// so crafted text cannot reconstruct a visible redaction marker.
+const REDACT_SENTINEL = "\u0000"
+const REDACT_SENTINEL_RE = /\u0000/g
 
 const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
 const ANGLE_EMAIL_RE = /<\s*[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}\s*>/g
 const MAILTO_EMAIL_RE = /\bmailto:\s*[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"']{2,}/gi
 const UNICODE_EMAIL_RE = /(?<![^\s<>()[\],;:"'])[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"']{2,}/g
-const TYPO_DASH_VN_PHONE_RE =
-  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)(?:[35789][\s.\-\u2010-\u2015\u2212]?\d(?:[\s.\-\u2010-\u2015\u2212]?\d){7}|2\d(?:[\s.\-\u2010-\u2015\u2212]?\d){8})(?![A-Za-z0-9]|\.\d)/g
+
+// Disjoint digit vs separator classes guarantee linear-time matching across
+// parenthesized/bracketed phones, typographic dashes, slashes, underscores,
+// middots, commas, and emoji-bridged digit sequences.
+const DIGIT_EMOJI_CLUSTER_RE = /\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
+const FLEX_GROUPED_DIGITS_RE = /(?:[(\[]\s*)?\+?\d+(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]{1,4}\d+)+(?:\s*[)\]])?/g
 const BRACKETED_VN_PHONE_RE =
   /(?:(?<!\d)(?<!\d\s)[(\[]\s*(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)[235789]\d{0,3}\s*[)\]][\s.\-\u2010-\u2015\u2212()[\]]*\d(?:[\s.\-\u2010-\u2015\u2212]?\d){4,8}|(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)[235789]\d{0,2}\s*[(\[]\s*\d{2,4}\s*[)\]][\s.\-\u2010-\u2015\u2212()[\]]*\d(?:[\s.\-\u2010-\u2015\u2212]?\d){3,7})/g
+const VN_PHONE_RE =
+  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)(?:[35789][\s.\-\u2010-\u2015\u2212]?\d(?:[\s.\-\u2010-\u2015\u2212]?\d){7}|2\d(?:[\s.\-\u2010-\u2015\u2212]?\d){8})(?![A-Za-z0-9]|\.\d)/g
+const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
 
 const SLUG_8_PLUS_DIGITS_RE = /\d{8,}/
 const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
@@ -74,30 +89,80 @@ const SLUG_BENIGN_20XX_YEAR_RANGE_RE = new RegExp(
   "g"
 )
 const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
-const SLUG_BENIGN_DATE_RE = /(?<=^|-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=-|$)/g
+const SLUG_BENIGN_DATE_RE =
+  /(?<=^|[a-z]-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=$|-[a-z])/g
 const SLUG_BENIGN_VND_ROUND_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
 const SLUG_BENIGN_VND_CURRENCY_RE = /(?<=^|-)[1-9]\d{0,2}(?:-\d{3})+-000-?(?:d|vnd|dong)(?=-|$)/g
-const SLUG_UNFORMATTED_VND_RE = /(?<=^|-)([1-9]\d{7,11})-?(?:d|vnd|dong)(?=-|$)/g
+// Only shield round million-VND multiples (ending in 000000) with explicit vnd or terminal -dong/-d
+// so arbitrary 8–12 digit bank accounts before Vietnamese words like `-dong-bao` / `-d-abc12` are never shielded.
+const SLUG_UNFORMATTED_VND_RE = /(?<=^|-)([1-9]\d{1,5}000000)(?:-?vnd(?=-|$)|-(?:dong|d)$)/g
 const SLUG_PII_DISQUALIFYING_PREFIX_RE =
   /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
 const SLUG_BENIGN_YEAR_COUNT_RE =
   /(?<=^|[a-z]-)(?:(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})|(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})-(?:(?:0?[1-9]|1[0-2])-)?20\d{2})(?=$|-[a-z])/g
 const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-[a-z0-9]{5}$/
 
+const UNLABELED_CURRENCY_AMOUNT_RE =
+  /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
+
+const DATE_PART_SRC =
+  "(?:(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\\d|3[01]))"
+const DAY_MONTH_PART_SRC = "(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])"
+const MONTH_YEAR_PART_SRC = "(?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}"
+const DASH_SEP_SRC = "[\\-\\u2010-\\u2015\\u2212]"
+const YEAR_RANGE_20XX_SRC = `20\\d{2}\\s*[/\\-\\u2010-\\u2015\\u2212]\\s*20\\d{2}`
+const BENIGN_TITLE_TOKEN_PATTERNS: readonly RegExp[] = [
+  new RegExp(`(?<![\\d./-])${DATE_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${DATE_PART_SRC}(?![\\d./-])`, "g"),
+  new RegExp(`(?<![\\d./-])${MONTH_YEAR_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${MONTH_YEAR_PART_SRC}(?![\\d./-])`, "g"),
+  new RegExp(`(?<![\\d./-])${DATE_PART_SRC}(?![\\d./-])`, "g"),
+  new RegExp(
+    `(?<!\\d\\s)(?<![\\d./-])${DAY_MONTH_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${DAY_MONTH_PART_SRC}(?![\\d./-])(?!\\s\\d)`,
+    "g"
+  ),
+  new RegExp(`(?<!\\d\\s)(?<![\\d./-])${YEAR_RANGE_20XX_SRC}(?![\\d./-])(?!\\s\\d)`, "g"),
+  new RegExp(
+    `(?<!\\d\\s)(?<![\\d./-])(?:19|20)\\d{2}\\s*${DASH_SEP_SRC}\\s*(?:19|20)\\d{2}(?![\\d./-])(?!\\s\\d)`,
+    "g"
+  ),
+  /(?<![\d.,])(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})(?![\d.,])/g,
+]
+const PROTECTED_PLACEHOLDER_RE = /\u0001(\d+)\u0002/g
+const CURRENCY_PLACEHOLDER_RE = /\u0003(\d+)\u0004/g
+const YEAR_OR_MONTH_20XX_SRC = "(?:(?:0?[1-9]|1[0-2])/)?20\\d{2}"
+const COUNT_OR_THOUSANDS_SRC = "(?:[1-9]\\d{0,2}[.,]\\d{3}|[1-9]\\d{0,4})"
+const COUNT_SEP_SRC = "[\\s\\-\\u2010-\\u2015\\u2212()\\[\\]]{1,4}"
+const BENIGN_YEAR_COUNT_MATCH_RE = new RegExp(
+  `^[(\\[\\s]*(?:${YEAR_RANGE_20XX_SRC}${COUNT_SEP_SRC}${COUNT_OR_THOUSANDS_SRC}|${COUNT_OR_THOUSANDS_SRC}${COUNT_SEP_SRC}${YEAR_RANGE_20XX_SRC}|${YEAR_OR_MONTH_20XX_SRC}${COUNT_SEP_SRC}${COUNT_OR_THOUSANDS_SRC}|${COUNT_OR_THOUSANDS_SRC}${COUNT_SEP_SRC}${YEAR_OR_MONTH_20XX_SRC}|[1-9]\\d?${COUNT_SEP_SRC}${YEAR_RANGE_20XX_SRC})[)\\]\\s]*$`
+)
+
+const PII_LABEL_CORE =
+  "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
+const LABELED_DIGITS_RE = new RegExp(
+  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\+?\\d(?:[\\s./_,·\\-\\u2010-\\u2015\\u2212()\\[\\]]{0,4}\\d){7,})(?![A-Za-z0-9]|\\.\\d)`,
+  "giu"
+)
+const LABELED_SENTINEL_RE = new RegExp(
+  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*${REDACT_SENTINEL}`,
+  "giu"
+)
+const CURRENCY_DISQUALIFYING_PREFIX_RE = new RegExp(
+  `(?<![\\p{L}0-9])(?:${PII_LABEL_CORE}|ngân\\s+hàng|ngan\\s+hang|MB)[\\s,:#.\\-=]{0,4}$|(?:^|[^\\p{L}0-9/:])(?:0\\d{2,5}|\\+?84)\\s*[)\\]]?[\\s.-]{1,4}$`,
+  "iu"
+)
+
 const DEMO_TITLE_SUFFIX_RE = /\s*\(Dự án mẫu(?:\s+tham khảo)?\)\s*$/iu
 const EMPTY_BRACKETS_RE = /[([\uFF08]\s*[:.,\-\u2013\u2014·|/]*\s*[)\]\uFF09]/g
+const LITERAL_REDACTED_TOKEN_RE = /\[\s*đã\s+ẩn\s*\]/giu
 
-// Scrubs banned internal/vendor jargon if it accidentally appears in a campaign title.
+// Scrubs unambiguous internal/vendor names if accidentally placed in a title,
+// without touching legitimate ordinary Vietnamese words like "4 lớp học" or "Quỹ Bé BIN".
 const INTERNAL_JARGON_REPLACEMENTS: readonly [RegExp, string][] = [
   [/\b(?:NAPAS|DOSafe|Tingee|PayOS|Supabase|Vercel|Prisma|GraphQL)\b/gi, " "],
   [/\bDOS\s*Claw\b/gi, " "],
   [/\bDOS\.Me\b/gi, " "],
-  [/\bBIN\b/g, " "],
-  [/\bAER\b/g, " "],
   [/\bgemini-[a-z0-9.-]+/gi, " "],
   [/0%\s*giữ\s*(?:hộ\s*)?tiền/gi, " "],
-  [/bốn\s+mắt/giu, " "],
-  [/4\s+lớp/giu, " "],
+  [/(?<![\p{L}\d])(?:sàng\s+lọc|thẩm\s+định|đối\s+chiếu)\s+4\s+lớp(?!\s+học)/giu, " "],
 ]
 
 /**
@@ -131,6 +196,20 @@ function stripControlChars(raw: string): string {
     out += raw[i]
   }
   return out.replace(/\s+/g, " ").trim()
+}
+
+function cleanDanglingPunctuation(raw: string): string {
+  let cleaned = raw
+  for (let pass = 0; pass < 4; pass += 1) {
+    const next = cleaned.replace(LITERAL_REDACTED_TOKEN_RE, " ").replace(EMPTY_BRACKETS_RE, " ")
+    if (next === cleaned) break
+    cleaned = next
+  }
+  return cleaned
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-\u2013\u2014·|,:;]+|[\s\-\u2013\u2014·|,:;]+$/g, "")
+    .trim()
 }
 
 function isDisallowedSubdomain(subPart: string): boolean {
@@ -254,11 +333,43 @@ export function sanitizeCampaignShareSlug(slug: string | null | undefined): stri
   return slug
 }
 
+function redactGroupedPiiDigits(text: string): string {
+  const protectedTokens: string[] = []
+  let shielded = text
+  for (const pattern of BENIGN_TITLE_TOKEN_PATTERNS) {
+    shielded = shielded.replace(new RegExp(pattern.source, pattern.flags), (match) => {
+      const idx = protectedTokens.length
+      protectedTokens.push(match)
+      return `\u0001${idx}\u0002`
+    })
+  }
+
+  const redacted = shielded.replace(FLEX_GROUPED_DIGITS_RE, (match) => {
+    if (!match.trimStart().startsWith("+") && BENIGN_YEAR_COUNT_MATCH_RE.test(match)) {
+      return match
+    }
+    const digits = match.replace(/\D/g, "")
+    if (digits.length >= 8) {
+      return ` ${REDACT_SENTINEL} `
+    }
+    return match
+  })
+
+  return redacted.replace(PROTECTED_PLACEHOLDER_RE, (_full, indexStr: string) => {
+    const idx = Number(indexStr)
+    return protectedTokens[idx] ?? ""
+  })
+}
+
 /**
- * Defensively scrubs Decree 13 PII, `GV…` codes, raw URLs, and internal vendor
- * jargon from a campaign title before embedding it in a Zalo/Facebook caption.
- * Reuses `scrubCampaignTitleForShare` and fails closed to `""` on any residual
- * PII or `GV…` code.
+ * Defensively scrubs Decree 13 PII (including typographic-dash CCCD/accounts,
+ * spaced/slashed/underscored/middotted phones, bracketed `+84`/`(0)` phones,
+ * grouped bank accounts, emoji-bridged digit sequences, ASCII/IDN emails),
+ * `GV…` codes, raw URLs, and unambiguous vendor jargon from a campaign title
+ * before embedding it in a Zalo/Facebook caption.
+ *
+ * Also passes through `scrubCampaignTitleForShare` and fails closed to `""` on
+ * any residual PII or `GV…` code.
  */
 export function scrubCampaignShareTitle(rawTitle: string, maxChars = CAMPAIGN_SHARE_CAPTION_TITLE_MAX): string {
   if (typeof rawTitle !== "string") return ""
@@ -271,36 +382,78 @@ export function scrubCampaignShareTitle(rawTitle: string, maxChars = CAMPAIGN_SH
   )
   if (!normalized) return ""
 
-  let preCleaned = normalized
-  if (preCleaned.includes("://")) {
-    preCleaned = preCleaned.replace(URL_RE, " ")
+  // Strip double quotes BEFORE jargon and PII checks so quoted characters
+  // (e.g. `T"in"gee`) cannot reconstruct a banned vendor name after scrubbing.
+  let cleaned = normalized.replace(/["“”]/g, "")
+
+  if (cleaned.includes("://")) {
+    cleaned = cleaned.replace(URL_RE, " ")
   }
-  if (preCleaned.includes("@")) {
-    preCleaned = preCleaned.replace(ANGLE_EMAIL_RE, " ").replace(MAILTO_EMAIL_RE, " ").replace(UNICODE_EMAIL_RE, " ")
+  if (cleaned.includes("@")) {
+    cleaned = cleaned
+      .replace(ANGLE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
+      .replace(MAILTO_EMAIL_RE, ` ${REDACT_SENTINEL} `)
+      .replace(UNICODE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
   }
-  preCleaned = preCleaned
-    .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), " ")
-    .replace(BRACKETED_VN_PHONE_RE, " ")
-    .replace(TYPO_DASH_VN_PHONE_RE, " ")
-    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " ")
-    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " ")
+
+  cleaned = cleaned
+    .replace(DIGIT_EMOJI_CLUSTER_RE, (match) => (match.replace(/\D/g, "").length >= 8 ? ` ${REDACT_SENTINEL} ` : match))
+    .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), ` ${REDACT_SENTINEL} `)
+    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+
+  const shieldedCurrencies: string[] = []
+  cleaned = cleaned.replace(
+    new RegExp(UNLABELED_CURRENCY_AMOUNT_RE.source, UNLABELED_CURRENCY_AMOUNT_RE.flags),
+    (full, digits: string, offset: number) => {
+      if (isLikelyVnIntlPhoneDigits(digits)) return full
+      const prefix = cleaned.slice(Math.max(0, offset - 64), offset)
+      if (CURRENCY_DISQUALIFYING_PREFIX_RE.test(prefix)) return full
+      const idx = shieldedCurrencies.length
+      shieldedCurrencies.push(full)
+      return `\u0003${idx}\u0004`
+    }
+  )
+
+  cleaned = cleaned
+    .replace(LABELED_DIGITS_RE, ` ${REDACT_SENTINEL} `)
+    .replace(BRACKETED_VN_PHONE_RE, ` ${REDACT_SENTINEL} `)
+    .replace(VN_PHONE_RE, ` ${REDACT_SENTINEL} `)
+  cleaned = redactGroupedPiiDigits(cleaned)
+    .replace(ANY_8_PLUS_DIGITS_RE, ` ${REDACT_SENTINEL} `)
+    .replace(LABELED_SENTINEL_RE, " ")
+    .replace(REDACT_SENTINEL_RE, " ")
+    .replace(CURRENCY_PLACEHOLDER_RE, (_full, idxStr: string) => shieldedCurrencies[Number(idxStr)] ?? "")
 
   for (const [pattern, replacement] of INTERNAL_JARGON_REPLACEMENTS) {
-    preCleaned = preCleaned.replace(pattern, replacement)
+    cleaned = cleaned.replace(pattern, replacement)
   }
 
-  preCleaned = preCleaned.replace(/["“”]/g, "").replace(EMPTY_BRACKETS_RE, " ").replace(/\s+/g, " ").trim()
+  cleaned = cleanDanglingPunctuation(cleaned)
+  if (!cleaned) return ""
 
-  const scrubbed = scrubCampaignTitleForShare(preCleaned, maxChars, MAX_RAW_TITLE_CHARS)
+  // Defense-in-depth pass through Give's shared donor-caption title scrubber.
+  const scrubbed = scrubCampaignTitleForShare(cleaned, MAX_RAW_TITLE_CHARS, MAX_RAW_TITLE_CHARS)
   if (!scrubbed) return ""
 
-  const finalTitle = scrubbed
-    .replace(EMPTY_BRACKETS_RE, " ")
-    .replace(/\s+([,.;:!?])/g, "$1")
-    .replace(/\s{2,}/g, " ")
-    .replace(/^[\s\-\u2013\u2014·|,:;]+|[\s\-\u2013\u2014·|,:;]+$/g, "")
-    .trim()
+  let finalTitle = cleanDanglingPunctuation(scrubbed)
+  if (finalTitle && (detectTextPiiKinds(finalTitle).length > 0 || containsGvCode(finalTitle))) {
+    finalTitle = cleanDanglingPunctuation(
+      finalTitle
+        .replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `)
+        .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+        .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+        .replace(/\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d){7,}/g, ` ${REDACT_SENTINEL} `)
+        .replace(LABELED_SENTINEL_RE, " ")
+        .replace(REDACT_SENTINEL_RE, " ")
+    )
+    if (finalTitle && (detectTextPiiKinds(finalTitle).length > 0 || containsGvCode(finalTitle))) {
+      return ""
+    }
+  }
 
+  // Truncate ONLY after all PII scrubbing has completed.
+  finalTitle = cleanDanglingPunctuation(truncateCodePoints(finalTitle, maxChars))
   if (!finalTitle || detectTextPiiKinds(finalTitle).length > 0 || containsGvCode(finalTitle)) {
     return ""
   }

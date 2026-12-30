@@ -515,6 +515,18 @@ export default async function CampaignPage({
           ends_at: campaign.ends_at,
         })
       : null
+  const shareSheetCampaignCaption =
+    (donationsOpen || pledgesOpen) && !campaign.payments_stopped_at && !totals?.payments_stopped_at
+      ? {
+          title: campaign.title,
+          slug: campaign.slug,
+          campaignType: campaign.type,
+          isDemo: false,
+          goalVnd: campaign.goal_amount,
+          raisedVnd: raised,
+          origin,
+        }
+      : null
   const prefilledDonateAmount = canDonate
     ? parseDonateAmountParam(queryParams.amount, { minAmount: campaign.min_contribution, maxAmount: MAX_DONATION })
     : undefined
@@ -898,15 +910,7 @@ export default async function CampaignPage({
                               campaignId={campaign.id}
                               ambassadorRef={validAmbassadorRef}
                               posterData={posterData}
-                              campaignCaption={{
-                                title: campaign.title,
-                                slug: campaign.slug,
-                                campaignType: campaign.type,
-                                isDemo: false,
-                                goalVnd: campaign.goal_amount,
-                                raisedVnd: raised,
-                                origin,
-                              }}
+                              campaignCaption={shareSheetCampaignCaption}
                               showEmbed={true}
                               csrProposalHref={shareSheetCsrProposalHref}
                               ambassador={

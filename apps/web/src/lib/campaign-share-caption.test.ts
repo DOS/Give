@@ -120,6 +120,10 @@ describe("sanitizeCampaignShareSlug (Give v108C, DOS/Give#1470)", () => {
       "ung-ho-gvabcdefg",
       "gv-demo-ab12",
       "xay-cau-gv23456789",
+      "ho-tro-190345678901-dong-bao-mien-trung",
+      "quy-190345678901-d-abc12",
+      "quy-190345678901d",
+      "ho-tro-09-12-2026-12",
     ]) {
       expect(sanitizeCampaignShareSlug(bad), String(bad)).toBeNull()
     }
@@ -127,16 +131,20 @@ describe("sanitizeCampaignShareSlug (Give v108C, DOS/Give#1470)", () => {
 })
 
 describe("scrubCampaignShareTitle (Give v108C, DOS/Give#1470)", () => {
-  it("preserves clean Vietnamese diacritics and legitimate numbers", () => {
+  it("preserves clean Vietnamese diacritics, legitimate numbers, school classroom titles, and ordinary organizer names", () => {
     expect(scrubCampaignShareTitle("  Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè  ")).toBe(
       "Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè"
     )
     expect(scrubCampaignShareTitle("Xây cầu cho bản nhỏ 2026")).toBe("Xây cầu cho bản nhỏ 2026")
+    expect(scrubCampaignShareTitle("Xây 4 lớp học vùng cao")).toBe("Xây 4 lớp học vùng cao")
+    expect(scrubCampaignShareTitle("Xây 24 lớp học ở miền núi")).toBe("Xây 24 lớp học ở miền núi")
+    expect(scrubCampaignShareTitle("Quỹ Bé BIN xây thư viện")).toBe("Quỹ Bé BIN xây thư viện")
+    expect(scrubCampaignShareTitle("Đợt 2 - 30/12/2026 xây cầu")).toBe("Đợt 2 - 30/12/2026 xây cầu")
   })
 
-  it("scrubs phones, fullwidth/zero-width PII, emails, CCCD, bank accounts, GV codes, raw URLs, and vendor jargon", () => {
+  it("scrubs phones, fullwidth/zero-width/typographic-dash/emoji-bridged PII, grouped accounts, emails, CCCD, GV codes, raw URLs, and quoted vendor jargon", () => {
     const dirty =
-      "Xây trường Bản Mây - SĐT 0912–345–678, (+84) 987 654 321, ０９１２３４５６７８, donor@example.com, CCCD 001203045678, STK 19034567890123, GV\u200BABCDEFG, GV-DEMO-AB12, https://evil.example/phish, Tingee NAPAS DOSafe"
+      'Xây trường Bản Mây - SĐT 0912–345–678, (+84) 987 654 321, ０９１２３４５６７８, donor@example.com, CCCD 001203045678, STK 19034567890123, GV\u200BABCDEFG, GV–DEMO–AB12, https://evil.example/phish, T"in"gee NAPAS DOSafe'
     const clean = scrubCampaignShareTitle(dirty)
 
     expect(clean).toBe("Xây trường Bản Mây")
@@ -144,6 +152,43 @@ describe("scrubCampaignShareTitle (Give v108C, DOS/Give#1470)", () => {
     expect(clean).not.toMatch(GV_CODE_RE)
     for (const pattern of BANNED_JARGON_PATTERNS) {
       expect(clean).not.toMatch(pattern)
+    }
+
+    // Regression matrix for typographic-dash CCCD/accounts, spaced/slashed/underscored/middotted
+    // phones, bracketed +84/(0) phones, bank-prefixed/unlabeled grouped accounts, and emoji-bridged digits
+    const bypassSamples = [
+      "Xây trường CCCD 0012–0304–5678",
+      "Xây trường STK 1903–4567–8901–23",
+      "Xây trường 0012—0304—5678",
+      "Xây trường 1903−4567−8901−23",
+      "Xây trường SĐT 0912 - 345 - 678",
+      "Xây trường SĐT 0912 – 345 – 678",
+      "Xây trường 024 - 3812 - 3456",
+      "Xây trường SĐT 0912/345/678",
+      "Xây trường 0912_345_678",
+      "Xây trường 0912,345,678",
+      "Xây trường 0912·345·678",
+      "Xây trường (+84) 912–345–678",
+      "Xây trường [+84] 912–345–678",
+      "Xây trường +84 (0) 912–345–678",
+      "Xây trường (0) 912–345–678",
+      "Xây trường (+84) 24 3812 3456",
+      "Xây trường (+84) 28–3812–3456",
+      "Xây trường VCB 1903 4567 8901 23",
+      "Xây trường MB Bank 1903 4567 8901 23",
+      "Xây trường 1903 4567 8901",
+      "Xây trường 1903 4567 8901 23",
+      "Xây trường 0912🌱345678",
+      "Xây trường 0912\u200d🌱345678",
+      "Xây trường 0912🌱345678📞0987🌱654321",
+      "Xây trường GV–DEMO–AB12",
+      'Xây trường T"in"gee',
+    ]
+    for (const sample of bypassSamples) {
+      const scrubbed = scrubCampaignShareTitle(sample)
+      expect(scrubbed, sample).toBe("Xây trường")
+      expect(detectTextPiiKinds(scrubbed), sample).toEqual([])
+      expect(scrubbed, sample).not.toMatch(GV_CODE_RE)
     }
   })
 

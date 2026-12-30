@@ -133,12 +133,7 @@ export function CampaignShareSheet({
             raisedVnd: posterData.raisedVnd ?? null,
             origin: posterData.origin ?? origin,
           }
-        : {
-            title,
-            slug,
-            isDemo: false,
-            origin,
-          }
+        : null
 
   const hasTools = Boolean(posterData) || Boolean(resolvedProofCard) || Boolean(ambassador?.eligible) || showEmbed
   const safeCsrProposalHref =

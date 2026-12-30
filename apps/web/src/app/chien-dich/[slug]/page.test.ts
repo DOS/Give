@@ -2619,6 +2619,20 @@ describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] 
     expect(preShareProps?.showEmbed).toBe(true)
     expect(preShareProps?.campaignCaption).toBeNull()
 
+    // Closed give, failed back, and payments-stopped campaigns suppress the live fundraising invite caption (Give v108C).
+    for (const [label, override] of [
+      ["closed give", { ...campaignFixture("closed"), type: "give" as const }],
+      ["failed back", { ...campaignFixture("failed"), type: "back" as const }],
+      ["payments-stopped live give", { ...campaignFixture("live"), payments_stopped_at: "2026-12-01T00:00:00.000Z" }],
+    ] as const) {
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") return { data: override }
+        return baseAnon(call)
+      }
+      const tree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(findShareSheetProps(tree)?.campaignCaption, label).toBeNull()
+    }
+
     // Suspended preview hides CampaignShareSheet and embed disclosure.
     state.session = { user: { id: VIEWER, email: "mod@dos.me", name: "Kiểm duyệt viên" }, accessToken: "mod-jwt" }
     state.anonHandler = () => ({ data: null })
