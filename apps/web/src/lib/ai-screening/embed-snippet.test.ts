@@ -179,5 +179,49 @@ describe("embed-snippet (Give v103E Community Mod Toolkit, DOS/Give#1415)", () =
         expect(openedUrl, leaked).not.toContain(leaked)
       }
     })
+
+    it("preserves numeric Facebook post-ID query params while still scrubbing VN phones in arbitrary params, non-Facebook ?id= phones, and emails/+84 in ID params (DOS/Give#1435)", () => {
+      const code = buildKiemTraBookmarkletCode()
+      const jsBody = code.slice("javascript:".length)
+      const run = new Function("location", "window", jsBody) as (
+        loc: { href: string },
+        win: { open: ReturnType<typeof vi.fn> }
+      ) => void
+
+      const openSpy = vi.fn()
+      const fbPermalink =
+        "https://www.facebook.com/permalink.php?story_fbid=84912345678&fbid=84712345678&id=84312345678&fbclid=IwAR0912345678_abc&q=0912345999&ref=84901234567"
+      run({ href: fbPermalink }, { open: openSpy })
+
+      expect(openSpy).toHaveBeenCalledTimes(1)
+      const openedFb = String(openSpy.mock.calls[0]?.[0] ?? "")
+      const expectedFb =
+        "https://www.facebook.com/permalink.php?story_fbid=84912345678&fbid=84712345678&id=84312345678&fbclid=IwAR0912345678_abc"
+      expect(openedFb).toBe(`https://give.vn/kiem-tra?url=${encodeURIComponent(expectedFb)}`)
+      expect(openedFb).not.toContain("0912345999")
+      expect(openedFb).not.toContain("84901234567")
+
+      // Still strips emails, domestic 0-prefix VN mobiles, or explicit +84 phones even under `id`/`fbid`
+      openSpy.mockClear()
+      run(
+        {
+          href: "https://www.facebook.com/story.php?story_fbid=pfbid0312345678&id=+84912345678&fbid=donor@example.com&comment_id=0987654321",
+        },
+        { open: openSpy }
+      )
+      expect(openSpy).toHaveBeenCalledTimes(1)
+      const openedGuarded = String(openSpy.mock.calls[0]?.[0] ?? "")
+      expect(openedGuarded).toBe(
+        `https://give.vn/kiem-tra?url=${encodeURIComponent("https://www.facebook.com/story.php?story_fbid=pfbid0312345678")}`
+      )
+
+      // Non-Facebook hosts still strip ?id=<VN phone> in the browser so raw phones never leave the host page
+      openSpy.mockClear()
+      run({ href: "https://any-site.vn/user?id=0912345678&page=2" }, { open: openSpy })
+      expect(openSpy).toHaveBeenCalledTimes(1)
+      expect(String(openSpy.mock.calls[0]?.[0] ?? "")).toBe(
+        `https://give.vn/kiem-tra?url=${encodeURIComponent("https://any-site.vn/user?page=2")}`
+      )
+    })
   })
 })

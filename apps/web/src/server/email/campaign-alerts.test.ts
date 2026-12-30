@@ -907,7 +907,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       expect(routeFetch, tc.label).toHaveBeenCalledTimes(1)
     }
 
-    // 7b. Transient pre-handler gateway/rate-limit rejections (503/502/504/429) and network failures retry up to bounded cap
+    // 7b. Transient pre-handler gateway/rate-limit rejections (503/502/504/429) and pre-delivery connect errors retry up to bounded cap
     const bad503Fetch = vi.fn(async () => new Response("unavailable", { status: 503 })) as unknown as typeof fetch
     const dispatched503 = await dispatchCampaignAlertContinuation(
       {
@@ -933,7 +933,11 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
     let flakyAttempt = 0
     const flakyFetch = vi.fn(async () => {
       flakyAttempt += 1
-      if (flakyAttempt === 1) throw new TypeError("fetch failed")
+      if (flakyAttempt === 1) {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+        })
+      }
       if (flakyAttempt === 2) return new Response("unavailable", { status: 503 })
       return new Response(JSON.stringify({ ok: true }), { status: 200 })
     }) as unknown as typeof fetch
@@ -953,6 +957,157 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
     )
     expect(recovered).toBe(true)
     expect(flakyFetch).toHaveBeenCalledTimes(3)
+
+    // 7b-ii. Pre-delivery UND_ERR_CONNECT_TIMEOUT (via cause.code and direct error.code) retries cleanly (DOS/Give#1435)
+    let connectTimeoutAttempts = 0
+    const connectTimeoutFetch = vi.fn(async () => {
+      connectTimeoutAttempts += 1
+      if (connectTimeoutAttempts === 1) {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(new Error("Connect Timeout Error"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+        })
+      }
+      if (connectTimeoutAttempts === 2) {
+        throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" })
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as unknown as typeof fetch
+    const connectTimeoutRecovered = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_update",
+        eventKey: "upd-connect-timeout",
+        startAfterId: SUBSCRIBER_ID,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: connectTimeoutFetch,
+        retryDelayMs: 0,
+      }
+    )
+    expect(connectTimeoutRecovered).toBe(true)
+    expect(connectTimeoutFetch).toHaveBeenCalledTimes(3)
+
+    // 7b-ii-b. EAI_AGAIN and homogeneous pre-delivery AggregateError retry cleanly; mixed AggregateError does NOT retry
+    let aggAttempts = 0
+    const aggFetch = vi.fn(async () => {
+      aggAttempts += 1
+      if (aggAttempts === 1) {
+        throw new TypeError("fetch failed", {
+          cause: new AggregateError([
+            Object.assign(new Error("connect ECONNREFUSED ::1"), { code: "ECONNREFUSED" }),
+            Object.assign(new Error("connect ECONNREFUSED 127.0.0.1"), { code: "ECONNREFUSED" }),
+          ]),
+        })
+      }
+      if (aggAttempts === 2) {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(new Error("getaddrinfo EAI_AGAIN"), { code: "EAI_AGAIN" }),
+        })
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as unknown as typeof fetch
+    const aggRecovered = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_update",
+        eventKey: "upd-agg-retry",
+        startAfterId: SUBSCRIBER_ID,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: aggFetch,
+        retryDelayMs: 0,
+      }
+    )
+    expect(aggRecovered).toBe(true)
+    expect(aggFetch).toHaveBeenCalledTimes(3)
+
+    const mixedAggFetch = vi.fn(async () => {
+      throw new TypeError("fetch failed", {
+        cause: new AggregateError([
+          Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+          Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+        ]),
+      })
+    }) as unknown as typeof fetch
+    const mixedAggRes = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_update",
+        eventKey: "upd-mixed-agg",
+        startAfterId: SUBSCRIBER_ID,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: mixedAggFetch,
+        retryDelayMs: 0,
+      }
+    )
+    expect(mixedAggRes).toBe(false)
+    expect(mixedAggFetch).toHaveBeenCalledTimes(1)
+
+    // 7b-iii. Post-send socket drops (ECONNRESET, UND_ERR_SOCKET) and generic TypeError NEVER retry (strictly 1 fetch call, PII-free log, DOS/Give#1435)
+    const nonRetryableErrors: Array<{ label: string; err: Error; expectedCode?: string }> = [
+      {
+        label: "ECONNRESET",
+        err: new TypeError("fetch failed for secret@example.com", {
+          cause: Object.assign(new Error("read ECONNRESET 0901234567"), { code: "ECONNRESET" }),
+        }),
+        expectedCode: "ECONNRESET",
+      },
+      {
+        label: "UND_ERR_SOCKET",
+        err: new TypeError("fetch failed", {
+          cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }),
+        }),
+        expectedCode: "UND_ERR_SOCKET",
+      },
+      {
+        label: "generic_TypeError",
+        err: new TypeError("fetch failed"),
+      },
+    ]
+    for (const tc of nonRetryableErrors) {
+      vi.mocked(console.error).mockClear()
+      const postSendFetch = vi.fn(async () => {
+        throw tc.err
+      }) as unknown as typeof fetch
+      const postSendRes = await dispatchCampaignAlertContinuation(
+        {
+          campaignId: CAMPAIGN_ID,
+          kind: "campaign_update",
+          eventKey: `upd-${tc.label}`,
+          startAfterId: SUBSCRIBER_ID,
+          hop: 1,
+        },
+        {
+          env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+          fetchImpl: postSendFetch,
+          retryDelayMs: 0,
+        }
+      )
+      expect(postSendRes, tc.label).toBe(false)
+      expect(postSendFetch, tc.label).toHaveBeenCalledTimes(1)
+      expect(console.error).toHaveBeenCalledWith(
+        "campaign_alerts.continuation_dispatch_failed",
+        expect.objectContaining({
+          campaignId: CAMPAIGN_ID,
+          kind: "campaign_update",
+          hop: 1,
+          error: "TypeError",
+          retryable: false,
+          attempts: 1,
+          ...(tc.expectedCode ? { code: tc.expectedCode } : {}),
+        })
+      )
+      const logged = JSON.stringify(vi.mocked(console.error).mock.calls)
+      expect(logged, tc.label).not.toContain("secret@example.com")
+      expect(logged, tc.label).not.toContain("0901234567")
+    }
 
     // 7c. dispatchCampaignAlertContinuation does NOT retry non-retryable 401/400 client rejections or timeouts
     const authFailFetch = vi.fn(async () => new Response("unauthorized", { status: 401 })) as unknown as typeof fetch

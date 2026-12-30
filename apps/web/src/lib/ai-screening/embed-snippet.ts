@@ -123,10 +123,17 @@ export function buildKiemTraIframeSnippet(options: KiemTraEmbedOptions & { title
  *   sensitive auth/PII query parameter names, and query values carrying raw
  *   emails or Vietnamese phone numbers inside the browser BEFORE encoding into
  *   `?url=` so secrets or fragments never leave the host page.
+ * - Preserves opaque/numeric Facebook post-ID query parameters (`story_fbid`,
+ *   `fbid`, `id`, `fbclid`, `multi_permalinks`, `comment_id`,
+ *   `reply_comment_id`, `post_id`, `video_id`) on `facebook.com` / `fb.com`
+ *   when their values are plain ID tokens (`^[a-z0-9._-]+$`) and not domestic
+ *   10-digit VN mobile numbers (`^0[35789]\d{8}$`), so Facebook post links are
+ *   not broken while still stripping emails, `+84`/free-text phone payloads,
+ *   and `?id=<phone>` on non-Facebook hosts (DOS/Give#1435).
  * - Strictly zero external script loading, zero DOM writes, zero cookie/storage
  *   access, and respects DOS/Give#1382 (pre-fills `/kiem-tra` without auto-submitting).
  */
 export function buildKiemTraBookmarkletCode(options: { origin?: string } = {}): string {
   const targetPrefix = `${resolveSafeOrigin(options.origin)}/kiem-tra?url=`
-  return `javascript:(()=>{try{var p=new URL(location.href);if(p.protocol!=="http:"&&p.protocol!=="https:")return;p.username="";p.password="";p.hash="";[...p.searchParams.entries()].forEach(([k,v])=>{if(/^(?:accesstoken|refreshtoken|idtoken|authtoken|apikey|auth|token|jwt|secret|clientsecret|password|passwd|session|sessionid|csrftoken|email|mail|phone|phonenumber|sodienthoai|sdt|tel|mobile|stk|acc|accno|account|accountno|accountnumber|accountname|bankaccount|banknumber|sotaikhoan|taikhoan|cccd|cmnd|idcard|identity)$/i.test(k.replace(/[^a-z0-9]/gi,""))||/[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}/i.test(v)||/(?:^|[^\\d])(?:0|\\+?84)[35789]\\d{8}(?!\\d)/.test(v))p.searchParams.delete(k)});var u=p.toString();window.open(${JSON.stringify(targetPrefix)}+encodeURIComponent(u),"_blank","noopener,noreferrer");}catch{}})();`
+  return `javascript:(()=>{try{var p=new URL(location.href);if(p.protocol!=="http:"&&p.protocol!=="https:")return;p.username="";p.password="";p.hash="";var fb=/(?:^|\\.)(?:facebook\\.com|fb\\.com)$/i.test(p.hostname);[...p.searchParams.entries()].forEach(([k,v])=>{var n=k.replace(/[^a-z0-9]/gi,""),s=fb&&/^(?:storyfbid|fbid|id|fbclid|multipermalinks|commentid|replycommentid|postid|videoid)$/i.test(n)&&/^[a-z0-9._-]+$/i.test(v)&&!/^0[35789]\\d{8}$/.test(v);if(/^(?:accesstoken|refreshtoken|idtoken|authtoken|apikey|auth|token|jwt|secret|clientsecret|password|passwd|session|sessionid|csrftoken|email|mail|phone|phonenumber|sodienthoai|sdt|tel|mobile|stk|acc|accno|account|accountno|accountnumber|accountname|bankaccount|banknumber|sotaikhoan|taikhoan|cccd|cmnd|idcard|identity)$/i.test(n)||/[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}/i.test(v)||(!s&&/(?:^|[^\\d])(?:0|\\+?84)[35789]\\d{8}(?!\\d)/.test(v)))p.searchParams.delete(k)});var u=p.toString();window.open(${JSON.stringify(targetPrefix)}+encodeURIComponent(u),"_blank","noopener,noreferrer");}catch{}})();`
 }

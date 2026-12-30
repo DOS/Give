@@ -73,6 +73,14 @@ export const MAX_ALERT_CONTINUATION_HOPS = 10
 const CONTINUATION_DISPATCH_TIMEOUT_MS = 8_000
 const CONTINUATION_DISPATCH_MAX_ATTEMPTS = 3
 const CONTINUATION_DISPATCH_RETRY_BASE_MS = 250
+/**
+ * Strict pre-delivery TCP/DNS connection failure codes where the HTTP request
+ * never reached `/api/cron/campaign-alerts`. Post-send socket drops
+ * (`ECONNRESET`, `UND_ERR_SOCKET`, generic `TypeError`, etc.) are intentionally
+ * excluded so a continuation hop never re-runs the same subscriber page and
+ * double-emails confirmed subscribers (DOS/Give#1435).
+ */
+const PRE_DELIVERY_CONNECT_ERROR_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"])
 const RPC_TIMEOUT_MS = 5_000
 const TRANSIENT_SEND_RETRY_MS = 250
 const THROTTLE_STOP_BACKOFF_MS = 1_500
@@ -123,6 +131,31 @@ function headerSafe(value: string): string {
 
 function sanitizeCode(code: unknown): string | undefined {
   return typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : undefined
+}
+
+function extractNetworkErrorCode(error: unknown): string | undefined {
+  let current: unknown = error
+  for (let depth = 0; depth < 3 && current && typeof current === "object"; depth++) {
+    const code = sanitizeCode((current as { code?: unknown }).code)
+    if (code) return code
+    if (Array.isArray((current as { errors?: unknown }).errors)) {
+      const subErrors = (current as { errors: unknown[] }).errors
+      if (subErrors.length > 0) {
+        const subCodes = subErrors.map((sub) =>
+          sub && typeof sub === "object" ? sanitizeCode((sub as { code?: unknown }).code) : undefined
+        )
+        if (subCodes.every((subCode) => subCode !== undefined && PRE_DELIVERY_CONNECT_ERROR_CODES.has(subCode))) {
+          return subCodes[0]
+        }
+        const firstNonRetryable = subCodes.find(
+          (subCode) => subCode !== undefined && !PRE_DELIVERY_CONNECT_ERROR_CODES.has(subCode)
+        )
+        return firstNonRetryable
+      }
+    }
+    current = (current as { cause?: unknown }).cause
+  }
+  return undefined
 }
 
 function pause(ms: number): Promise<void> {
@@ -1258,12 +1291,14 @@ export function resolveAlertContinuationOrigin(env: Env = process.env, requestOr
  * `/api/cron/campaign-alerts` so large or throttled fan-outs resume from
  * `startAfterId` (and process any remaining campaigns) without schema changes.
  *
- * Performs bounded retries with short linear backoff ONLY on transient network
- * failures or pre-handler gateway/overload rejections (`408`, `429`, `502`,
- * `503`, `504` without `X-Give-Continuation-Handled: 1`). Never retries HTTP
- * `500` or handler-processed responses (which may have already sent emails or
- * scheduled their own next hop), and treats JSON `continuationScheduled: true`
- * responses as an accepted handoff.
+ * Performs bounded retries with short linear backoff ONLY on pre-delivery
+ * connection/DNS errors (`ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`,
+ * `UND_ERR_CONNECT_TIMEOUT`) or pre-handler gateway/overload rejections (`408`,
+ * `429`, `502`, `503`, `504` without `X-Give-Continuation-Handled: 1`). Never
+ * retries post-send socket drops (`ECONNRESET`, `UND_ERR_SOCKET`, generic
+ * `TypeError`), HTTP `500`, or handler-processed responses (which may have
+ * already sent emails or scheduled their own next hop), and treats JSON
+ * `continuationScheduled: true` responses as an accepted handoff.
  */
 export async function dispatchCampaignAlertContinuation(
   payload: CampaignAlertContinuationPayload,
@@ -1357,12 +1392,16 @@ export async function dispatchCampaignAlertContinuation(
         // Remote route runs synchronously for up to 40 s; do not duplicate-dispatch on client timeout.
         return true
       }
-      if (attempt === maxAttempts) {
+      const errorCode = extractNetworkErrorCode(error)
+      const isPreDeliveryConnectError = errorCode !== undefined && PRE_DELIVERY_CONNECT_ERROR_CODES.has(errorCode)
+      if (!isPreDeliveryConnectError || attempt === maxAttempts) {
         console.error("campaign_alerts.continuation_dispatch_failed", {
           campaignId: payload.campaignId,
           kind: payload.kind,
           hop: payload.hop,
           error: error instanceof Error ? error.name : "UnknownError",
+          ...(errorCode ? { code: errorCode } : {}),
+          retryable: isPreDeliveryConnectError,
           attempts: attempt,
         })
         return false

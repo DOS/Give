@@ -12,14 +12,47 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v103 LIVE → Give v104 on
-> `dev`).** **Give v103** is LIVE on Production (`https://give.vn`, `PR #1423`,
-> `365763f0399cb2052b847ed4d6dc64dd96b5f66a`, Vercel
-> `dpl_8fGASjvvdasQshsndCvegtt6JYi9`, `● Ready`, 10/10 live routes HTTP `200`,
-> `$0` Vercel AI Gateway spend) alongside `DOS/DOS.Me` Production `main`
-> migration `20270120939950_prod_carrier_3269_give_campaign_email_subscribers.sql`.
-> Active Development continues on `dev` for Give v104 (max 3 concurrent
-> sub-sessions).
+> **Status (2026-12-30): Active Development (Give v104 LIVE → Give v105 on
+> `dev`).** **Give v104** is LIVE on Production (`https://give.vn`, `PR #1434`,
+> `68d743cd9e5382d2ae23fecf04687cbe141fd0f4`, Vercel
+> `dpl_6m967fHVGXeR1w6f3MaVkmf3vsBA`, `● Ready`, 8/8 live routes HTTP `200`,
+> `/huong-dan` verified in `/sitemap.xml`, `$0` Vercel AI Gateway spend). Active
+> Development continues on `dev` for Give v105 (max 3 concurrent sub-sessions).
+
+### Give v104 (2026-12-30)
+
+Changes on `dev` since Give v103 (`f8bdacdd`), promoted to Production via
+`PR #1434` (`68d743cd9e5382d2ae23fecf04687cbe141fd0f4`, `dev`
+`aff4ba595ec10bd4d2f9d7ab2f6a69e3334bee53`, Vercel
+`dpl_6m967fHVGXeR1w6f3MaVkmf3vsBA` / `https://give-qxc2oma3n-metados.vercel.app`,
+`● Ready`, `sin1`, aliased to `https://give.vn`, 8/8 verified live routes HTTP
+`200`: `/`, `/huong-dan` (also verified in `/sitemap.xml`),
+`/trai-nghiem/nuoc-sach-ban-may`,
+`/tao-chien-dich?template=disaster_emergency_relief`, `/chien-dich`,
+`/kiem-tra`, `/doanh-nghiep`, `/sitemap.xml`; rollback target Give v103
+`dpl_8fGASjvvdasQshsndCvegtt6JYi9` / `365763f0`, `PR #1423`) — milestone
+release shipping all `5/5` planned items (`0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend):
+
+- Give v104A — Post-v103 P2 hardening & Give v103 LIVE docs sync (`#1424` /
+  `#1432`, `a3da6ae7`): adds structured PII-free continuation handoff
+  diagnostics, bookmarklet query/credential/fragment stripping, and syncs
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md` through Give v103 LIVE.
+- Give v104B — Public Vietnamese Organic SEO Guide Hub (`/huong-dan`) +
+  HowTo/FAQ JSON-LD + sitemap (`#1425` / `#1431`, `8d148096`): launches the
+  plain-Vietnamese `/huong-dan` guide hub with `HowTo`/`FAQPage` JSON-LD and
+  registers `/huong-dan` in `/sitemap.xml`.
+- Give v104C — Pre-launch Vietnam calendar-day countdown & 1-click invite share
+  kit (`#1426` / `#1430`, `7357632b`): adds server-consistent Vietnam
+  calendar-day pre-launch countdown labels and a 1-click Web Share / Zalo &
+  Facebook invite kit on `/chien-dich/[slug]`.
+- Give v104D — 1-click `"Tạo chiến dịch giống mẫu này"` bridge & `/chien-dich`
+  `/kiem-tra` strip (`#1427` / `#1429`, `152f0d89`): adds the 1-click sample
+  campaign clone bridge into `/tao-chien-dich?template=...` and surfaces a
+  `/kiem-tra` trust strip on `/chien-dich`.
+- Give v104E — Organizer 1-click `"Chép bản tin cập nhật cho nhóm Zalo /
+Facebook"` (`#1428` / `#1433`, `aff4ba59`): adds a Decree-13 zero-PII 1-click
+  Zalo & Facebook progress digest builder on `/quan-ly/chien-dich/[id]`.
 
 ### Give v103 (2026-12-30)
 
