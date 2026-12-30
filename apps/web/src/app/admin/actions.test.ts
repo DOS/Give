@@ -8,12 +8,16 @@ const ORGANIZER = "55555555-5555-4555-8555-555555555555"
 
 const state = vi.hoisted(() => ({ handler: (() => undefined) as Handler, calls: [] as Call[] }))
 const revalidatePathMock = vi.hoisted(() => vi.fn())
+const scheduleLaunchAlertMock = vi.hoisted(() => vi.fn())
 
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }))
 vi.mock("@/lib/auth/session", () => ({
   getSession: vi.fn(async () => ({ user: { id: "staff", email: null, name: null }, accessToken: "token" })),
 }))
 vi.mock("@/lib/supabase", () => ({ dbAs: () => fakeDb((call) => state.handler(call), state.calls) }))
+vi.mock("@/server/email/campaign-alerts", () => ({
+  scheduleCampaignLaunchedEmailAlert: (...args: unknown[]) => scheduleLaunchAlertMock(...args),
+}))
 
 const { approveCampaign, requestChanges, setVerification } = await import("./actions")
 
@@ -25,6 +29,7 @@ const transitions = () =>
 
 beforeEach(() => {
   revalidatePathMock.mockClear()
+  scheduleLaunchAlertMock.mockClear()
   state.calls.length = 0
 })
 
@@ -54,6 +59,8 @@ describe("approveCampaign", () => {
       { p_campaign_id: CAMPAIGN, p_to_status: "live", p_expected_status: "approved" },
     ])
     expect(revalidatePathMock.mock.calls).toEqual(expectedApprovalRevalidations)
+    expect(scheduleLaunchAlertMock).toHaveBeenCalledTimes(1)
+    expect(scheduleLaunchAlertMock).toHaveBeenCalledWith({ campaignId: CAMPAIGN, campaignSlug: "a-b" })
   })
 
   it("maps GIVE_CAMPAIGN_STATUS_CHANGED when another moderator moves the campaign before approval or opening (DOS/Give#77)", async () => {
@@ -87,6 +94,7 @@ describe("approveCampaign", () => {
       message:
         "Đã duyệt, nhưng chưa mở được: Chiến dịch đã đổi trạng thái từ khi trang này tải. Hãy tải lại trang rồi xem lại.",
     })
+    expect(scheduleLaunchAlertMock).not.toHaveBeenCalled()
   })
 
   it("only approves a campaign scheduled for later and still revalidates organizer and campaign routes", async () => {
@@ -103,6 +111,7 @@ describe("approveCampaign", () => {
     expect((await approveCampaign(CAMPAIGN, null, new FormData()))?.ok).toBe(true)
     expect(transitions()).toEqual(["approved"])
     expect(revalidatePathMock.mock.calls).toEqual(expectedApprovalRevalidations)
+    expect(scheduleLaunchAlertMock).not.toHaveBeenCalled()
   })
 
   it("refuses a campaign whose end date passed during review", async () => {

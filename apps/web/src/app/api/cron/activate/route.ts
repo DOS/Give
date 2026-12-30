@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache"
 import { NextResponse, type NextRequest } from "next/server"
 
 import { isAuthorizedCron } from "@/lib/cron"
+import { isUuid } from "@/lib/ids"
 import { dbService } from "@/lib/supabase"
 import { scheduleActivatedPrelaunchAlerts } from "@/server/email/campaign-alerts"
 
@@ -10,17 +11,39 @@ export const dynamic = "force-dynamic"
 /**
  * Vercel Cron (every 5 minutes, see vercel.json): approved campaigns whose
  * start time has come go live. The RPC is idempotent and skips rows another
- * run has locked.
+ * run has locked. Pre-activation due `prelaunch_public` IDs are snapshotted
+ * right before activation so only campaigns actually transitioned to `live` by
+ * this run trigger launch emails (zero consecutive-run duplicates, zero late
+ * activation misses).
  */
 export async function GET(request: NextRequest) {
   if (!isAuthorizedCron(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   }
 
+  const db = dbService()
+  let prelaunchCandidateIds: string[] = []
+  try {
+    const { data: candidates } = await db
+      .from("campaigns")
+      .select("id")
+      .eq("status", "approved")
+      .eq("prelaunch_public", true)
+      .lte("starts_at", new Date().toISOString())
+      .limit(100)
+    if (Array.isArray(candidates)) {
+      prelaunchCandidateIds = (candidates as Array<{ id?: unknown }>)
+        .map((row) => row.id)
+        .filter((id): id is string => typeof id === "string" && isUuid(id))
+    }
+  } catch {
+    // Non-fatal: never block scheduled campaign activation.
+  }
+
   let data: unknown
   let error: { code?: string; message?: string } | null
   try {
-    ;({ data, error } = await dbService().rpc("activate_scheduled_campaigns"))
+    ;({ data, error } = await db.rpc("activate_scheduled_campaigns"))
   } catch (thrown) {
     console.error("activate_scheduled_campaigns threw", thrown)
     return NextResponse.json({ error: "activation_failed" }, { status: 500 })
@@ -40,7 +63,9 @@ export async function GET(request: NextRequest) {
     revalidatePath("/quan-ly/chien-dich")
     revalidatePath("/quan-ly/chien-dich/[id]", "page")
     revalidatePath("/admin")
-    scheduleActivatedPrelaunchAlerts()
+    if (prelaunchCandidateIds.length > 0) {
+      scheduleActivatedPrelaunchAlerts(prelaunchCandidateIds)
+    }
   }
   return NextResponse.json({ activated: data })
 }

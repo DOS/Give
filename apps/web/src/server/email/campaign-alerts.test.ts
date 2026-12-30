@@ -373,6 +373,32 @@ describe("subscribeToCampaignEmailAlerts (DOS/Give#1178)", () => {
     expect(blockedProdDb.ok).toBe(false)
     expect(prodDbCalls).toHaveLength(0)
 
+    // Never retries when outcomeUnknown is true (prevents duplicate delivery after MAIL FROM)
+    let unknownAttempts = 0
+    const unknownTransport: EmailTransport = {
+      send: vi.fn(async () => {
+        unknownAttempts += 1
+        return { ok: false as const, permanent: false, outcomeUnknown: true, error: "send_timeout" }
+      }),
+    }
+    const unknownRes = await subscribeToCampaignEmailAlerts({
+      campaignId: CAMPAIGN_ID,
+      email: "timeout@example.com",
+      clientKey: "client-timeout",
+      db: mockDb((call) => {
+        if (call.target === "campaigns") return { data: prelaunchCampaign }
+        return {
+          data: [{ subscriber_id: SUBSCRIBER_ID, status: "pending", needs_confirmation: true }],
+        }
+      }),
+      transport: unknownTransport,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+      retryDelayMs: 0,
+    })
+    expect(unknownRes.ok).toBe(false)
+    expect(unknownRes.message).toContain("15 phút")
+    expect(unknownAttempts).toBe(1)
+
     // Single transient SMTP retry recovers cleanly
     let sendAttempts = 0
     const flakyTransport: EmailTransport = {
@@ -645,7 +671,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       updateExcerpt: "Nội dung cập nhật",
     })
     scheduleCampaignLaunchedEmailAlert({ campaignId: CAMPAIGN_ID, campaignSlug: "xay-truong-ban-may" })
-    scheduleActivatedPrelaunchAlerts()
+    scheduleActivatedPrelaunchAlerts([CAMPAIGN_ID])
     scheduleCampaignImpactReportEmailAlert({
       campaignId: CAMPAIGN_ID,
       campaignSlug: "xay-truong-ban-may",

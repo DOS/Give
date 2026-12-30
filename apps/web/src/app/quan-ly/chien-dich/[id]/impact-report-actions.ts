@@ -72,6 +72,21 @@ export async function saveImpactReport(
   }
 
   const publish = parsed.data.intent === "publish"
+  let alreadyPublished = false
+  if (publish) {
+    try {
+      const { data: existingReport } = await db
+        .from("campaign_impact_reports")
+        .select("published_at")
+        .eq("campaign_id", campaign.id)
+        .maybeSingle()
+      alreadyPublished = Boolean((existingReport as { published_at?: string | null } | null)?.published_at)
+    } catch {
+      // Fail safe: if we cannot confirm prior status, avoid duplicate republish emails.
+      alreadyPublished = true
+    }
+  }
+
   const { error } = await db
     .rpc("upsert_campaign_impact_report", {
       p_campaign_id: campaign.id,
@@ -82,7 +97,7 @@ export async function saveImpactReport(
     .single()
   if (error) return fail(dbErrorMessage(error))
 
-  if (publish) {
+  if (publish && !alreadyPublished) {
     scheduleCampaignImpactReportEmailAlert({
       campaignId: campaign.id,
       campaignSlug: campaign.slug,

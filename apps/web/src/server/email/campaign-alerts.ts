@@ -61,7 +61,8 @@ const FANOUT_MAX_PAGES = 20
 export const FANOUT_DEFAULT_BUDGET_MS = 45_000
 const RPC_TIMEOUT_MS = 5_000
 const TRANSIENT_SEND_RETRY_MS = 250
-const ACTIVATION_LOOKBACK_MS = 10 * 60 * 1000
+const THROTTLE_STOP_BACKOFF_MS = 1_500
+const CONFIRM_SEND_FAILED_MESSAGE = "Hệ thống tạm thời chưa gửi được email xác nhận. Hãy thử lại sau khoảng 15 phút."
 
 const ALERT_EMAIL_HEAD_STYLE =
   "<style>" +
@@ -571,19 +572,33 @@ function firstRpcRow<T extends Record<string, unknown>>(data: unknown): T | null
 async function sendWithSingleTransientRetry(
   transport: EmailTransport,
   email: OutgoingEmail,
-  retryDelayMs = TRANSIENT_SEND_RETRY_MS
-): Promise<{ ok: true; messageId: string | null } | { ok: false; permanent: boolean; hold?: boolean; stop?: boolean }> {
+  retryDelayMs = TRANSIENT_SEND_RETRY_MS,
+  throttleBackoffMs = THROTTLE_STOP_BACKOFF_MS
+): Promise<
+  | { ok: true; messageId: string | null }
+  | { ok: false; permanent: boolean; outcomeUnknown?: boolean; hold?: boolean; stop?: boolean }
+> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await transport.send(email)
       if (res.ok) return res
-      if (res.permanent || res.hold || res.stop || attempt === 2) {
-        return { ok: false, permanent: res.permanent, hold: res.hold, stop: res.stop }
+      // Never resend when outcomeUnknown is true (provider may have accepted after MAIL FROM),
+      // on permanent refusal, or on account-wide daily quota hold.
+      if (res.permanent || res.outcomeUnknown || res.hold || attempt === 2) {
+        return {
+          ok: false,
+          permanent: res.permanent,
+          outcomeUnknown: res.outcomeUnknown,
+          hold: res.hold,
+          stop: res.stop,
+        }
       }
+      const waitMs = res.stop ? throttleBackoffMs : retryDelayMs
+      if (waitMs > 0) await pause(waitMs)
     } catch {
       if (attempt === 2) return { ok: false, permanent: false }
+      if (retryDelayMs > 0) await pause(retryDelayMs)
     }
-    if (retryDelayMs > 0) await pause(retryDelayMs)
   }
   return { ok: false, permanent: false }
 }
@@ -749,13 +764,14 @@ export async function subscribeToCampaignEmailAlerts(
       subscriberId,
     })
 
-    const sendResult = await sendWithSingleTransientRetry(transport, outgoing, input.retryDelayMs)
+    const sendResult = await sendWithSingleTransientRetry(transport, outgoing, input.retryDelayMs, input.retryDelayMs)
     if (!sendResult.ok) {
       console.warn("campaign_alerts.confirm_send_failed", {
         campaignId: campaign.id,
         permanent: sendResult.permanent,
+        outcomeUnknown: sendResult.outcomeUnknown === true,
       })
-      return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+      return { ok: false, message: CONFIRM_SEND_FAILED_MESSAGE }
     }
     return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: true }
   } finally {
@@ -1007,7 +1023,12 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
           unsubscribeToken,
         })
 
-        const sendRes = await sendWithSingleTransientRetry(transport, outgoing, input.retryDelayMs)
+        const sendRes = await sendWithSingleTransientRetry(
+          transport,
+          outgoing,
+          input.retryDelayMs,
+          input.retryDelayMs ?? THROTTLE_STOP_BACKOFF_MS
+        )
         if (sendRes.ok) {
           result.sent += 1
         } else {
@@ -1164,25 +1185,24 @@ export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; 
 }
 
 /**
- * Non-blocking `after()` sweep called by `/api/cron/activate` when scheduled
- * campaigns transition `approved -> live`: notifies confirmed prelaunch
- * subscribers for campaigns whose `starts_at` fell within the recent cron window.
+ * Non-blocking `after()` sweep called by `/api/cron/activate` with the exact
+ * pre-activation due `approved` + `prelaunch_public` candidate IDs: verifies
+ * which of those candidates actually transitioned to `live` in this cron run
+ * and notifies their confirmed subscribers (preventing both consecutive-run
+ * duplicates and late-activation misses).
  */
-export function scheduleActivatedPrelaunchAlerts(nowMs = Date.now()): void {
+export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]): void {
+  const validIds = candidateIds.filter((id) => isUuid(id))
+  if (validIds.length === 0) return
   try {
     after(async () => {
       try {
         const db = dbService()
-        const windowStart = new Date(nowMs - ACTIVATION_LOOKBACK_MS).toISOString()
-        const windowEnd = new Date(nowMs + 60_000).toISOString()
         const { data, error } = await db
           .from("campaigns")
           .select("id, slug, title")
+          .in("id", validIds)
           .eq("status", "live")
-          .eq("prelaunch_public", true)
-          .gte("starts_at", windowStart)
-          .lte("starts_at", windowEnd)
-          .limit(20)
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
 
         if (error || !Array.isArray(data)) return
