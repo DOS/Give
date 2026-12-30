@@ -1,0 +1,143 @@
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  buildKiemTraBookmarkletCode,
+  buildKiemTraEmbedPath,
+  buildKiemTraEmbedUrl,
+  buildKiemTraIframeSnippet,
+  escapeHtmlAttr,
+  KIEM_TRA_CANONICAL_ORIGIN,
+  KIEM_TRA_EMBED_HEIGHT_COMPACT,
+  KIEM_TRA_EMBED_HEIGHT_DEFAULT,
+  parseKiemTraEmbedOptions,
+} from "./embed-snippet"
+
+describe("embed-snippet (Give v103E Community Mod Toolkit, DOS/Give#1415)", () => {
+  describe("parseKiemTraEmbedOptions", () => {
+    it("defaults to light theme and non-compact mode", () => {
+      expect(parseKiemTraEmbedOptions()).toEqual({ theme: "light", compact: false })
+      expect(parseKiemTraEmbedOptions({})).toEqual({ theme: "light", compact: false })
+    })
+
+    it("parses allowlisted theme=dark and compact=1 parameters", () => {
+      expect(parseKiemTraEmbedOptions({ theme: "dark", compact: "1" })).toEqual({
+        theme: "dark",
+        compact: true,
+      })
+      expect(parseKiemTraEmbedOptions({ theme: ["DARK", "light"], compact: ["1", "0"] })).toEqual({
+        theme: "dark",
+        compact: true,
+      })
+    })
+
+    it("falls back safely on unknown, malformed, or injection query values", () => {
+      expect(
+        parseKiemTraEmbedOptions({
+          theme: 'dark" onmouseover="alert(1)',
+          compact: "true",
+          extra: "ignored",
+        })
+      ).toEqual({ theme: "light", compact: false })
+    })
+  })
+
+  describe("buildKiemTraEmbedPath & buildKiemTraEmbedUrl", () => {
+    it("builds canonical URLs with strictly whitelisted query parameters", () => {
+      expect(buildKiemTraEmbedPath()).toBe("/embed/kiem-tra")
+      expect(buildKiemTraEmbedUrl()).toBe(`${KIEM_TRA_CANONICAL_ORIGIN}/embed/kiem-tra`)
+      expect(buildKiemTraEmbedUrl({ theme: "light", compact: false })).toBe("https://give.vn/embed/kiem-tra")
+      expect(buildKiemTraEmbedUrl({ theme: "dark" })).toBe("https://give.vn/embed/kiem-tra?theme=dark")
+      expect(buildKiemTraEmbedUrl({ compact: true })).toBe("https://give.vn/embed/kiem-tra?compact=1")
+      expect(buildKiemTraEmbedUrl({ theme: "dark", compact: true })).toBe(
+        "https://give.vn/embed/kiem-tra?theme=dark&compact=1"
+      )
+    })
+
+    it("accepts valid http(s) origins and rejects unsafe schemes or malformed origins", () => {
+      expect(buildKiemTraEmbedUrl({ origin: "https://beta.give.vn/ignored?x=1", theme: "dark" })).toBe(
+        "https://beta.give.vn/embed/kiem-tra?theme=dark"
+      )
+      for (const unsafeOrigin of [
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "file:///etc/passwd",
+        "not-a-url",
+        "",
+      ]) {
+        expect(buildKiemTraEmbedUrl({ origin: unsafeOrigin }), unsafeOrigin).toBe("https://give.vn/embed/kiem-tra")
+      }
+
+      // Runtime invalid theme must be ignored
+      expect(buildKiemTraEmbedUrl({ theme: 'evil"><script>' as never })).toBe("https://give.vn/embed/kiem-tra")
+    })
+  })
+
+  describe("buildKiemTraIframeSnippet", () => {
+    it("emits a clean lazy-loaded iframe with referrerpolicy=no-referrer and expected dimensions", () => {
+      const defaultSnippet = buildKiemTraIframeSnippet()
+      expect(defaultSnippet).toContain('src="https://give.vn/embed/kiem-tra"')
+      expect(defaultSnippet).toContain(`height="${KIEM_TRA_EMBED_HEIGHT_DEFAULT}"`)
+      expect(defaultSnippet).toContain('loading="lazy"')
+      expect(defaultSnippet).toContain('referrerpolicy="no-referrer"')
+      expect(defaultSnippet.startsWith("<iframe ")).toBe(true)
+      expect(defaultSnippet.endsWith("></iframe>")).toBe(true)
+
+      const compactDarkSnippet = buildKiemTraIframeSnippet({ theme: "dark", compact: true })
+      expect(compactDarkSnippet).toContain('src="https://give.vn/embed/kiem-tra?theme=dark&amp;compact=1"')
+      expect(compactDarkSnippet).toContain(`height="${KIEM_TRA_EMBED_HEIGHT_COMPACT}"`)
+    })
+
+    it("strictly escapes special HTML attribute characters to prevent attribute breakout", () => {
+      expect(escapeHtmlAttr(`&"'<>`)).toBe("&amp;&quot;&#39;&lt;&gt;")
+
+      const maliciousTitle = 'Kiểm tra" onload="alert(1)" <script>x</script>'
+      const snippet = buildKiemTraIframeSnippet({ title: maliciousTitle })
+      expect(snippet).not.toContain('onload="alert(1)"')
+      expect(snippet).not.toContain("<script>")
+      expect(snippet).toContain("&quot; onload=&quot;alert(1)&quot; &lt;script&gt;x&lt;/script&gt;")
+    })
+  })
+
+  describe("buildKiemTraBookmarkletCode", () => {
+    it("generates a non-destructive javascript: bookmarklet using noopener,noreferrer and /kiem-tra?url=", () => {
+      const code = buildKiemTraBookmarkletCode()
+      expect(code.startsWith("javascript:")).toBe(true)
+      expect(code).toContain("https://give.vn/kiem-tra?url=")
+      expect(code).toContain("encodeURIComponent(u)")
+      expect(code).toContain('"_blank","noopener,noreferrer"')
+      expect(code).not.toMatch(/document\.createElement|fetch\(|XMLHttpRequest|eval\(|innerHTML/i)
+      expect(code).not.toContain("\n")
+    })
+
+    it("rejects unsafe custom origins and falls back to https://give.vn", () => {
+      const code = buildKiemTraBookmarkletCode({ origin: 'javascript:alert("xss")' })
+      expect(code).toContain('"https://give.vn/kiem-tra?url="')
+      expect(code).not.toContain("xss")
+    })
+
+    it("executes safely: encodes http(s) URLs with noopener,noreferrer and ignores non-http(s) pages", () => {
+      const code = buildKiemTraBookmarkletCode()
+      const jsBody = code.slice("javascript:".length)
+      const run = new Function("location", "window", jsBody) as (
+        loc: { href: string },
+        win: { open: ReturnType<typeof vi.fn> }
+      ) => void
+
+      const openSpy = vi.fn()
+      const fbPost = "https://www.facebook.com/share/p/1AbCdEf/?mibextid=wwXIfr"
+      run({ href: fbPost }, { open: openSpy })
+      expect(openSpy).toHaveBeenCalledTimes(1)
+      expect(openSpy).toHaveBeenCalledWith(
+        `https://give.vn/kiem-tra?url=${encodeURIComponent(fbPost)}`,
+        "_blank",
+        "noopener,noreferrer"
+      )
+
+      openSpy.mockClear()
+      for (const nonHttpUrl of ["chrome://extensions", "about:blank", "file:///Users/test/a.html"]) {
+        run({ href: nonHttpUrl }, { open: openSpy })
+      }
+      expect(openSpy).not.toHaveBeenCalled()
+    })
+  })
+})

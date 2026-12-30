@@ -1,0 +1,127 @@
+/**
+ * Pure, zero-dependency client-safe helpers for the Community Mod Toolkit:
+ * - `/embed/kiem-tra` read-only mini widget URL & `<iframe>` snippet builder
+ * - Zero-install 1-click Bookmarklet code generator
+ *
+ * Security & privacy invariants (DOS/Give#1415, Give v103E):
+ * - Zero server-only, Node, Supabase, or AI Gateway imports.
+ * - Strict query parameter allowlisting (`theme`: `"light" | "dark"`, `compact`: boolean).
+ * - Strict HTML attribute escaping on every interpolated `<iframe>` attribute.
+ * - Bookmarklet only accepts `http(s):` pages, loads zero external scripts,
+ *   never mutates the host page, opens with `noopener,noreferrer`, and targets
+ *   `/kiem-tra?url=` (which pre-fills the input and NEVER auto-submits on GET
+ *   per DOS/Give#1382).
+ */
+
+export const KIEM_TRA_CANONICAL_ORIGIN = "https://give.vn"
+
+export const KIEM_TRA_EMBED_THEMES = ["light", "dark"] as const
+export type KiemTraEmbedTheme = (typeof KIEM_TRA_EMBED_THEMES)[number]
+
+export const KIEM_TRA_EMBED_THEME_LABELS: Record<KiemTraEmbedTheme, string> = {
+  light: "Sáng",
+  dark: "Tối",
+}
+
+export const KIEM_TRA_EMBED_HEIGHT_DEFAULT = 300
+export const KIEM_TRA_EMBED_HEIGHT_COMPACT = 216
+
+export const KIEM_TRA_EMBED_DEFAULT_TITLE = "Kiểm tra độ tin cậy bài kêu gọi thiện nguyện · Give.vn"
+
+export interface KiemTraEmbedOptions {
+  theme?: KiemTraEmbedTheme
+  compact?: boolean
+  origin?: string
+}
+
+export interface ParsedKiemTraEmbedOptions {
+  theme: KiemTraEmbedTheme
+  compact: boolean
+}
+
+function firstParam(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? ""
+}
+
+/** Escapes special HTML characters for safe interpolation inside HTML attributes. */
+export function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+}
+
+/**
+ * Resolves a validated `http:` or `https:` origin, falling back to the
+ * canonical `https://give.vn` origin for unset, malformed, or unsafe values.
+ */
+function resolveSafeOrigin(origin: string | undefined): string {
+  const candidate = origin?.trim()
+  if (!candidate) return KIEM_TRA_CANONICAL_ORIGIN
+  try {
+    const parsed = new URL(candidate)
+    if ((parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.origin !== "null") {
+      return parsed.origin
+    }
+  } catch {
+    // Fall back to canonical origin below.
+  }
+  return KIEM_TRA_CANONICAL_ORIGIN
+}
+
+/**
+ * Parses allowlisted `/embed/kiem-tra` query parameters (`theme`, `compact`).
+ * Unknown or malformed values safely fall back to defaults so untrusted query
+ * strings never reach styles, classes, or outbound URLs.
+ */
+export function parseKiemTraEmbedOptions(
+  params: Record<string, string | string[] | undefined> = {}
+): ParsedKiemTraEmbedOptions {
+  const rawTheme = firstParam(params.theme).trim().toLowerCase()
+  const theme: KiemTraEmbedTheme = rawTheme === "dark" ? "dark" : "light"
+  const compact = firstParam(params.compact).trim() === "1"
+  return { theme, compact }
+}
+
+/** Builds the relative `/embed/kiem-tra` path with strictly allowlisted query parameters. */
+export function buildKiemTraEmbedPath(options: { theme?: KiemTraEmbedTheme; compact?: boolean } = {}): string {
+  const params = new URLSearchParams()
+  if (options.theme === "dark") params.set("theme", "dark")
+  if (options.compact === true) params.set("compact", "1")
+  const query = params.toString()
+  return `/embed/kiem-tra${query ? `?${query}` : ""}`
+}
+
+/** Builds the canonical absolute embed URL (`https://give.vn/embed/kiem-tra?...`). */
+export function buildKiemTraEmbedUrl(options: KiemTraEmbedOptions = {}): string {
+  const origin = resolveSafeOrigin(options.origin)
+  return `${origin}${buildKiemTraEmbedPath(options)}`
+}
+
+/**
+ * Builds a clean, HTML-escaped, lazy-loaded `<iframe>` snippet pointing to
+ * `/embed/kiem-tra` with `referrerpolicy="no-referrer"`.
+ */
+export function buildKiemTraIframeSnippet(options: KiemTraEmbedOptions & { title?: string } = {}): string {
+  const src = buildKiemTraEmbedUrl(options)
+  const height = options.compact === true ? KIEM_TRA_EMBED_HEIGHT_COMPACT : KIEM_TRA_EMBED_HEIGHT_DEFAULT
+  const cleanedTitle = options.title?.replace(/\s+/g, " ").trim()
+  const iframeTitle = cleanedTitle || KIEM_TRA_EMBED_DEFAULT_TITLE
+
+  return `<iframe src="${escapeHtmlAttr(src)}" title="${escapeHtmlAttr(iframeTitle)}" width="100%" height="${height}" style="border:0;border-radius:6px;overflow:hidden" loading="lazy" referrerpolicy="no-referrer"></iframe>`
+}
+
+/**
+ * Generates a concise, non-destructive browser bookmarklet that opens the
+ * currently viewed `http(s):` page inside `https://give.vn/kiem-tra?url=<encoded>`
+ * in a new tab with `noopener,noreferrer`.
+ *
+ * Strictly zero external script loading, zero DOM writes, zero cookie/storage
+ * access, and respects DOS/Give#1382 (pre-fills `/kiem-tra` without auto-submitting).
+ */
+export function buildKiemTraBookmarkletCode(options: { origin?: string } = {}): string {
+  const targetPrefix = `${resolveSafeOrigin(options.origin)}/kiem-tra?url=`
+  return `javascript:(()=>{var u=location.href;if(!/^https?:\\/\\//i.test(u))return;window.open(${JSON.stringify(targetPrefix)}+encodeURIComponent(u),"_blank","noopener,noreferrer");})();`
+}
