@@ -75,7 +75,7 @@ export const LLMS_CITATION_GUARDRAILS: readonly LlmsCitationGuardrail[] = [
     id: "decree-13-privacy",
     title: "Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP",
     detail:
-      "Các công cụ kiểm tra sao kê (/kiem-tra-sao-ke), tự rà soát Nghị định 93 (/nghi-dinh-93), lập dự toán (/du-toan), tạo poster VietQR (/tao-poster-qr) và tạo đề xuất CSR (/de-xuat-csr) xử lý 100% cục bộ trên trình duyệt — tệp sao kê và dữ liệu gốc không rời khỏi thiết bị (riêng tùy chọn hỗ trợ AI trên công cụ sao kê chỉ gửi dữ liệu đã ẩn danh khi người dùng chủ động bật). Công cụ kiểm tra bài kêu gọi (/kiem-tra) chỉ xử lý tạm thời trong phiên yêu cầu rồi hủy ngay, không lưu ảnh chụp hay thông tin cá nhân vào cơ sở dữ liệu. Sổ cái công khai luôn che ẩn số điện thoại, CCCD, email và số tài khoản cá nhân thô.",
+      "Các công cụ kiểm tra sao kê (/kiem-tra-sao-ke), tự rà soát Nghị định 93 (/nghi-dinh-93), lập dự toán (/du-toan), tạo poster VietQR (/tao-poster-qr) và tạo đề xuất CSR (/de-xuat-csr) xử lý 100% cục bộ trên trình duyệt, nên tệp sao kê và dữ liệu gốc không rời khỏi thiết bị (riêng tùy chọn hỗ trợ AI trên công cụ sao kê chỉ gửi dữ liệu đã ẩn danh khi người dùng chủ động bật). Công cụ kiểm tra bài kêu gọi (/kiem-tra) chỉ xử lý tạm thời trong phiên yêu cầu rồi hủy ngay, không lưu ảnh chụp hay thông tin cá nhân vào cơ sở dữ liệu. Sổ cái công khai luôn che ẩn số điện thoại, CCCD, email và số tài khoản cá nhân thô.",
   },
   {
     id: "csr-neutral-posture",
@@ -102,7 +102,7 @@ export const LLMS_CORE_PLATFORM_LINKS: readonly LlmsLinkEntry[] = [
     path: "/minh-bach/ledger.json",
     title: "Dữ liệu sổ cái minh bạch (JSON)",
     description:
-      "Ảnh chụp dữ liệu sổ cái công khai định dạng JSON chỉ đọc dành cho kiểm chứng độc lập, báo chí và phân tích dữ liệu mở — hoàn toàn không chứa dữ liệu cá nhân (PII).",
+      "Ảnh chụp dữ liệu sổ cái công khai định dạng JSON chỉ đọc dành cho kiểm chứng độc lập, báo chí và phân tích dữ liệu mở, hoàn toàn không chứa dữ liệu cá nhân (PII).",
   },
   {
     path: "/minh-bach/export",
@@ -158,7 +158,7 @@ export const LLMS_FREE_TOOL_ENTRIES: readonly LlmsFreeToolEntry[] = [
       "Đọc trực tiếp tệp sao kê PDF, CSV, Excel (.xlsx) từ 47 ngân hàng tại Việt Nam ngay trên trình duyệt, tổng hợp tổng thu – tổng chi và tự động che ẩn số điện thoại, CCCD.",
     audience: "Người tổ chức chiến dịch, ban vận động thiện nguyện, người ủng hộ tự kiểm chứng sao kê",
     privacyModel:
-      "100% xử lý cục bộ trên trình duyệt — tệp sao kê gốc không rời khỏi thiết bị. Nếu người dùng chủ động bật các tùy chọn hỗ trợ AI (như ánh xạ cột hoặc tóm tắt sao kê), hệ thống chỉ gửi dữ liệu đã ẩn danh.",
+      "100% xử lý cục bộ trên trình duyệt, tệp sao kê gốc không rời khỏi thiết bị. Nếu người dùng chủ động bật các tùy chọn hỗ trợ AI (như ánh xạ cột hoặc tóm tắt sao kê), hệ thống chỉ gửi dữ liệu đã ẩn danh.",
     highlights: [
       "Hỗ trợ đọc tệp sao kê PDF, CSV và Excel từ 47 ngân hàng phổ biến tại Việt Nam (bao gồm các mẫu chuẩn chuyên biệt cho MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank).",
       "Tổng hợp chính xác tổng thu, tổng chi, số dư đối chiếu bằng VNĐ và giúp lọc từng giao dịch minh bạch.",
@@ -356,7 +356,7 @@ export function buildLlmsFullTxt(origin?: string | null): string {
   const base = sanitizeGiveShareOrigin(origin)
 
   const lines: string[] = [
-    "# Give.vn — Tài liệu đầy đủ cho AI & Công cụ tìm kiếm",
+    "# Give.vn: Tài liệu đầy đủ cho AI & Công cụ tìm kiếm",
     "",
     `> ${LLMS_PLATFORM_SUMMARY}`,
     "",
