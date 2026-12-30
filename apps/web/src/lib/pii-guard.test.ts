@@ -167,6 +167,8 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
       expect(detectTextPiiKinds(phone), phone).toEqual(["phone"])
       const cccd = `CCCD 0012${dash}0304${dash}5678`
       expect(detectTextPiiKinds(cccd), cccd).toEqual(["cccd"])
+      const mbDate = `2026${dash}05${dash}20 MB 1023456789 đ`
+      expect(detectTextPiiKinds(mbDate), mbDate).toEqual(["bank_account"])
     }
     expect(detectTextPiiKinds("Gọi +84\u2013912\u2013345\u2013678")).toEqual(["phone"])
     expect(detectTextPiiKinds("Gọi +84\u2013912345678 đ")).toContain("phone")
@@ -184,6 +186,7 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds("+84 9-12.03.2026")).toEqual(["phone"])
     expect(detectTextPiiKinds("84 9-12.03.2026")).toEqual(["phone"])
     expect(detectTextPiiKinds("091 2\u20133.4.2026")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Liên hệ 091 23 4\u20135.6.78")).toEqual(["phone"])
     expect(detectTextPiiKinds("024 3-8.09.2026")).toEqual(["phone"])
     expect(detectTextPiiKinds("0012 03\u20134.5.2026")).toEqual(["cccd"])
     expect(detectTextPiiKinds("0012 3.4\u20135.6.2026")).toEqual(["cccd"])
@@ -202,6 +205,8 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
       "Năm học 2025\u20132026",
       "Sao kê tài khoản 2025\u20132026",
       "Sao kê TK 2025\u20132026",
+      "Sao kê tài khoản 01.01\u201331.01.2026",
+      "Từ 05.12\u201305.01.2027",
       "Thời gian 08.03.2026\u201320.10.2026",
       "Thời gian 08.03.2026\u201320.10.2026.",
       "Thời gian 08.03.2026\u201420.10.2026",

@@ -120,14 +120,15 @@ const BANK_EXPLICIT_QUALIFIED_PREFIX_RE =
   /(?<![\p{L}0-9])(?:(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-\u2010-\u2015\u2212=]\s{0,4}|\s{1,4})(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)|(?:(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-\u2010-\u2015\u2212=]\s{0,4}|\s{1,4}))?(?:(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)\s{1,4})?(?:VCB|Vietcombank|TCB|Techcombank|BIDV|MB\s{0,2}Bank|ACB|VP\s{0,2}Bank|TP\s{0,2}Bank|Vietin\s{0,2}Bank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HD\s{0,2}Bank|SHB|Shinhan(?:\s{0,2}Bank)?|Eximbank|SeA\s{0,2}Bank|LP\s{0,2}Bank|Nam\s{0,2}A\s{0,2}Bank|ABBANK|Bac\s{0,2}A\s{0,2}Bank|PVcom\s{0,2}Bank|Viet\s{0,2}Bank|Kienlong\s{0,2}Bank|BV\s{0,2}Bank|NCB|PG\s{0,2}Bank|Co-opBank|Woori|HSBC)|(?:(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-\u2010-\u2015\u2212=]\s{0,4}|\s{1,4})|(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)\s{1,4})MB)[\s,:#.\-\u2010-\u2015\u2212=]{1,4}$/iu
 const BARE_MB_PREFIX_RE = /(?<![\p{L}0-9])MB[\s,:#.\-\u2010-\u2015\u2212=]{1,4}$/iu
 const MB_UNIT_QUANTITY_BEFORE_RE =
-  /(?<![\p{L}0-9/.–-])((?:0(?!\d)|[1-9]\d{0,5})(?:[.,]\d{1,3})?(?:[^\S\r\n]{0,2}[-\u2010-\u2015\u2212][^\S\r\n]{0,2}(?:0(?!\d)|[1-9]\d{0,5})(?:[.,]\d{1,3})?)?)[^\S\r\n]{1,4}$/u
+  /(?<![\p{L}0-9/.\-\u2010-\u2015\u2212])((?:0(?!\d)|[1-9]\d{0,5})(?:[.,]\d{1,3})?(?:[^\S\r\n]{0,2}[-\u2010-\u2015\u2212][^\S\r\n]{0,2}(?:0(?!\d)|[1-9]\d{0,5})(?:[.,]\d{1,3})?)?)[^\S\r\n]{1,4}$/u
 const MB_ORDINAL_WORD_BEFORE_RE =
   /(?:^|[^\p{L}])(?:đợt|dot|lần|lan|kỳ|ky|tháng|thang|quý|quy|năm|nam|ngày|ngay|phần|phan|mục|muc|bước|buoc|số|so)[^\S\r\n]{1,4}$/iu
 const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])0\d{2,5}[\s.\-\u2010-\u2015\u2212]{1,2}$/u
 const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)\s*[)\]]?[\s.\-\u2010-\u2015\u2212]{1,4}$/u
-const RANGE_LEADING_DIGIT_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])(?:0\d{1,5}|\+?84)[\s.\-\u2010-\u2015\u2212]{1,4}$/u
+const RANGE_LEADING_DIGIT_GROUP_PREFIX_RE =
+  /(?:^|[^\p{L}0-9/:])(?:0\d{1,5}|\+?84)(?:[\s.\-\u2010-\u2015\u2212]{1,4}\d{1,6}){0,3}[\s.\-\u2010-\u2015\u2212]{1,4}$/u
 const RANGE_PII_CONTACT_PREFIX_RE =
-  /(?<![\p{L}0-9])(?:hotline|zalo|liên\s{1,4}hệ|lien\s{1,4}he|lh|số\s{1,4}điện\s{1,4}thoại|so\s{1,4}dien\s{1,4}thoai|điện\s{1,4}thoại|dien\s{1,4}thoai)[\s,:#.\-\u2010-\u2015\u2212=]{1,4}$/iu
+  /(?<![\p{L}0-9])(?:sđt|sdt|đtdđ|dtdd|đt|dt|tel|phone|acc|hotline|zalo|liên\s{1,4}hệ|lien\s{1,4}he|lh|số\s{1,4}điện\s{1,4}thoại|so\s{1,4}dien\s{1,4}thoai|điện\s{1,4}thoại|dien\s{1,4}thoai)[\s,:#.\-\u2010-\u2015\u2212=]{1,4}$/iu
 const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
 // Multiples of 1,000,000 VND (6 trailing zeros) keep realistic 11-digit mobile
 // numbers ending in 4–5 zeros (e.g. `84912340000`, `84912300000`) and landlines
@@ -250,16 +251,19 @@ function prepareTypographicDashScan(text: string): string {
   prepared = prepared.replace(
     new RegExp(TYPO_DAY_MONTH_TO_DATE_RE.source, TYPO_DAY_MONTH_TO_DATE_RE.flags),
     (full, d1Str: string, _sep: string, m1Str: string, d2Str: string, m2Str: string, yStr: string, offset: number) => {
-      if (hasDisqualifyingRangePrefix(prepared, offset)) return full
+      const hasFourDigitYear = yStr.length === 4
+      if (hasDisqualifyingRangePrefix(prepared, offset, hasFourDigitYear)) return full
       const d1 = Number(d1Str)
       const m1 = Number(m1Str)
       const d2 = Number(d2Str)
       const m2 = Number(m2Str)
-      const year = yStr.length === 2 ? 2000 + Number(yStr) : Number(yStr)
+      const year = hasFourDigitYear ? Number(yStr) : 2000 + Number(yStr)
+      const crossesNewYear = hasFourDigitYear && m1 > m2
+      const startYear = crossesNewYear ? year - 1 : year
       if (
-        !isValidCalendarDay(d1, m1, year) ||
+        !isValidCalendarDay(d1, m1, startYear) ||
         !isValidCalendarDay(d2, m2, year) ||
-        !(m1 < m2 || (m1 === m2 && d1 < d2))
+        (!crossesNewYear && !(m1 < m2 || (m1 === m2 && d1 < d2)))
       ) {
         return full
       }
@@ -270,11 +274,12 @@ function prepareTypographicDashScan(text: string): string {
   prepared = prepared.replace(
     new RegExp(TYPO_DAY_TO_DATE_RE.source, TYPO_DAY_TO_DATE_RE.flags),
     (full, d1Str: string, d2Str: string, _sep: string, mStr: string, yStr: string, offset: number) => {
-      if (hasDisqualifyingRangePrefix(prepared, offset)) return full
+      const hasFourDigitYear = yStr.length === 4
+      if (hasDisqualifyingRangePrefix(prepared, offset, hasFourDigitYear)) return full
       const d1 = Number(d1Str)
       const d2 = Number(d2Str)
       const m = Number(mStr)
-      const year = yStr.length === 2 ? 2000 + Number(yStr) : Number(yStr)
+      const year = hasFourDigitYear ? Number(yStr) : 2000 + Number(yStr)
       if (d1 >= d2 || !isValidCalendarDay(d1, m, year) || !isValidCalendarDay(d2, m, year)) {
         return full
       }
@@ -285,7 +290,7 @@ function prepareTypographicDashScan(text: string): string {
   prepared = prepared.replace(
     new RegExp(TYPO_MONTH_YEAR_RANGE_RE.source, TYPO_MONTH_YEAR_RANGE_RE.flags),
     (full, m1Str: string, _sep: string, y1Str: string, m2Str: string, y2Str: string, offset: number) => {
-      if (hasDisqualifyingRangePrefix(prepared, offset)) return full
+      if (hasDisqualifyingRangePrefix(prepared, offset, true)) return full
       const m1 = Number(m1Str)
       const y1 = Number(y1Str)
       const m2 = Number(m2Str)
