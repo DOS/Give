@@ -1,0 +1,264 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { detectTextPiiKinds } from "@/lib/pii-guard"
+import { CAMPAIGNS_RSS_LIMIT } from "@/lib/rss-feed"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+const state = vi.hoisted(() => ({
+  handler: (() => ({ data: [] })) as Handler,
+  calls: [] as Call[],
+  dbAsTokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
+}))
+
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.dbAsTokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must NEVER be called by /chien-dich/feed.xml")
+  },
+}))
+
+const { dynamic, GET, HEAD } = await import("./route")
+
+beforeEach(() => {
+  state.calls.length = 0
+  state.dbAsTokens.length = 0
+  state.dbServiceCalls = 0
+  state.handler = () => ({ data: [] })
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
+
+describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
+  it("uses anonymous dbAs() ONLY (zero dbService, zero cookies), queries live campaigns up to 30, and returns valid RSS 2.0 XML with CDN headers", async () => {
+    expect(dynamic).toBe("force-dynamic")
+
+    const routeSource = readFileSync(resolve(__dirname, "route.ts"), "utf8")
+    const codeOnly = routeSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
+    expect(codeOnly).not.toContain("dbService")
+    expect(codeOnly).not.toContain("next/headers")
+    expect(codeOnly).not.toContain("cookies(")
+    expect(codeOnly).not.toContain("headers(")
+
+    state.handler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: "c-live-1",
+              slug: "xay-truong-ban-may",
+              type: "give",
+              title: "Xây trường <Bản Mây> & gọi 0912345678",
+              summary: "Gửi hỗ trợ qua email donor@example.com hoặc STK 19036543210012 cho 120 học sinh.",
+              goal_amount: 120_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2026-12-20T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              created_at: "2026-12-19T00:00:00.000Z",
+              updated_at: "2026-12-29T12:00:00.000Z",
+            },
+            {
+              id: "c-live-2",
+              slug: "sach-noi-mien-phi",
+              type: "back",
+              title: "Thư viện sách nói cộng đồng",
+              summary: null,
+              goal_amount: 50_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: null,
+              ends_at: null,
+              created_at: "2026-12-18T00:00:00.000Z",
+              updated_at: "2026-12-28T06:00:00.000Z",
+            },
+            // Non-live & unsafe rows returned by a misbehaving query must be dropped by TS double-checks:
+            {
+              id: "c-draft",
+              slug: "nhap-bi-mat",
+              type: "give",
+              title: "Bản nháp bí mật",
+              summary: "Không được lộ",
+              goal_amount: 10_000_000,
+              status: "draft",
+              prelaunch_public: false,
+              starts_at: null,
+              ends_at: null,
+              created_at: "2026-12-29T00:00:00.000Z",
+              updated_at: "2026-12-29T00:00:00.000Z",
+            },
+            {
+              id: "c-prelaunch",
+              slug: "sap-ra-mat-teaser",
+              type: "give",
+              title: "Teaser sắp ra mắt",
+              summary: "Prelaunch teaser",
+              goal_amount: 20_000_000,
+              status: "approved",
+              prelaunch_public: true,
+              starts_at: "2999-06-01T00:00:00.000Z",
+              ends_at: null,
+              created_at: "2026-12-29T00:00:00.000Z",
+              updated_at: "2026-12-29T00:00:00.000Z",
+            },
+            {
+              id: "c-suspended",
+              slug: "bi-tam-dung",
+              type: "give",
+              title: "Chiến dịch tạm dừng",
+              summary: "Suspended",
+              goal_amount: 30_000_000,
+              status: "suspended",
+              prelaunch_public: false,
+              starts_at: null,
+              ends_at: null,
+              created_at: "2026-12-29T00:00:00.000Z",
+              updated_at: "2026-12-29T00:00:00.000Z",
+            },
+            {
+              id: "c-expired",
+              slug: "da-het-han-chua-cron",
+              type: "give",
+              title: "Chiến dịch đã hết hạn",
+              summary: "Expired live",
+              goal_amount: 40_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2025-01-01T00:00:00.000Z",
+              ends_at: "2025-02-01T00:00:00.000Z",
+              created_at: "2025-01-01T00:00:00.000Z",
+              updated_at: "2025-01-01T00:00:00.000Z",
+            },
+            {
+              id: "c-bad-slug",
+              slug: "../evil",
+              type: "give",
+              title: "Slug lỗi",
+              summary: "Invalid slug",
+              goal_amount: 10_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: null,
+              ends_at: null,
+              created_at: "2026-12-29T00:00:00.000Z",
+              updated_at: "2026-12-29T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const res = await GET()
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8")
+    expect(res.headers.get("cache-control")).toBe("public, max-age=300, s-maxage=300, stale-while-revalidate=600")
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, follow")
+    expect(res.headers.get("set-cookie")).toBeNull()
+
+    expect(state.dbAsTokens).toEqual([undefined])
+    expect(state.dbServiceCalls).toBe(0)
+
+    const queryCall = state.calls.find((c) => c.target === "campaigns")
+    expect(queryCall).toBeDefined()
+    expect(op(queryCall, "eq")).toEqual(["status", "live"])
+    expect(op(queryCall, "limit")).toEqual([CAMPAIGNS_RSS_LIMIT])
+
+    const xml = await res.text()
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>')
+    expect(xml).toContain(
+      '<atom:link href="https://give.vn/chien-dich/feed.xml" rel="self" type="application/rss+xml" />'
+    )
+    expect(xml).toContain("<link>https://give.vn/chien-dich/xay-truong-ban-may</link>")
+    expect(xml).toContain("<link>https://give.vn/chien-dich/sach-noi-mien-phi</link>")
+    expect(xml).toContain("&lt;Bản Mây&gt; &amp;")
+    expect(xml).toContain("120.000.000 ₫")
+    expect(xml).toContain("<pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>")
+    expect(xml).toContain("<lastBuildDate>Tue, 29 Dec 2026 12:00:00 GMT</lastBuildDate>")
+
+    // Draft, pre-launch, suspended, expired, and invalid-slug rows are NEVER leaked
+    expect(xml).not.toContain("nhap-bi-mat")
+    expect(xml).not.toContain("Bản nháp bí mật")
+    expect(xml).not.toContain("sap-ra-mat-teaser")
+    expect(xml).not.toContain("bi-tam-dung")
+    expect(xml).not.toContain("da-het-han-chua-cron")
+    expect(xml).not.toContain("../evil")
+
+    // Zero PII leaked
+    expect(xml).not.toContain("0912345678")
+    expect(xml).not.toContain("donor@example.com")
+    expect(xml).not.toContain("19036543210012")
+    expect(detectTextPiiKinds(xml)).toEqual([])
+
+    // HEAD mirrors status and headers with empty body
+    const headRes = await HEAD()
+    expect(headRes.status).toBe(200)
+    expect(headRes.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8")
+    expect(headRes.headers.get("cache-control")).toBe("public, max-age=300, s-maxage=300, stale-while-revalidate=600")
+    expect(headRes.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(headRes.headers.get("x-robots-tag")).toBe("noindex, follow")
+    expect(headRes.headers.get("set-cookie")).toBeNull()
+    expect(await headRes.text()).toBe("")
+  })
+
+  it("returns 200 valid empty RSS 2.0 XML when zero live campaigns exist", async () => {
+    state.handler = () => ({ data: [] })
+    const res = await GET()
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8")
+    const xml = await res.text()
+    expect(xml).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">')
+    expect(xml).not.toContain("<item>")
+  })
+
+  it("fails closed with 503 + Cache-Control: no-store + zero Set-Cookie on DB errors without leaking internal details", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.handler = () => ({
+      data: null,
+      error: { code: "57014", message: "SENSITIVE_DB_ERR 0912345678 secret-host" },
+    })
+
+    const getRes = await GET()
+    expect(getRes.status).toBe(503)
+    expect(getRes.headers.get("cache-control")).toBe("no-store")
+    expect(getRes.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(getRes.headers.get("x-robots-tag")).toBe("noindex, follow")
+    expect(getRes.headers.get("set-cookie")).toBeNull()
+    const body = await getRes.text()
+    expect(body).toBe("Service Unavailable")
+    expect(body).not.toContain("SENSITIVE_DB_ERR")
+    expect(body).not.toContain("0912345678")
+
+    const headRes = await HEAD()
+    expect(headRes.status).toBe(503)
+    expect(headRes.headers.get("cache-control")).toBe("no-store")
+    expect(headRes.headers.get("set-cookie")).toBeNull()
+    expect(await headRes.text()).toBe("")
+    expect(errorSpy).toHaveBeenCalled()
+  })
+
+  it("canonicalizes beta.give.vn and falls back to https://give.vn on preview/empty origins", async () => {
+    state.handler = () => ({ data: [] })
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://beta.give.vn")
+    expect(await (await GET()).text()).toContain('href="https://beta.give.vn/chien-dich/feed.xml"')
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give-git-feat-metados.vercel.app")
+    expect(await (await GET()).text()).toContain('href="https://give.vn/chien-dich/feed.xml"')
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
+    expect(await (await GET()).text()).toContain('href="https://give.vn/chien-dich/feed.xml"')
+  })
+})

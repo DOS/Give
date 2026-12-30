@@ -69,6 +69,8 @@ describe("response headers", () => {
       "/embedded",
       "/llms.txt",
       "/llms-full.txt",
+      "/chien-dich/feed.xml",
+      "/huong-dan/feed.xml",
     ]) {
       const headers = await resolveHeadersForPath(path)
       expect(headers.get("x-frame-options"), path).toBe("DENY")
@@ -231,6 +233,10 @@ describe("response headers", () => {
       "/llms.txt/",
       "/llms-full.txt",
       "/llms-full.txt/",
+      "/chien-dich/feed.xml",
+      "/chien-dich/feed.xml/",
+      "/huong-dan/feed.xml",
+      "/huong-dan/feed.xml/",
       "/opengraph-image",
       "/minh-bach/opengraph-image",
       "/trai-nghiem/opengraph-image",
