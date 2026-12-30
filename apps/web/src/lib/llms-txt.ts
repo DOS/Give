@@ -158,7 +158,7 @@ export const LLMS_FREE_TOOL_ENTRIES: readonly LlmsFreeToolEntry[] = [
       "Đọc trực tiếp tệp sao kê PDF, CSV, Excel (.xlsx) từ 47 ngân hàng tại Việt Nam ngay trên trình duyệt, tổng hợp tổng thu – tổng chi và tự động che ẩn số điện thoại, CCCD.",
     audience: "Người tổ chức chiến dịch, ban vận động thiện nguyện, người ủng hộ tự kiểm chứng sao kê",
     privacyModel:
-      "100% xử lý cục bộ trên trình duyệt — tệp sao kê gốc không rời khỏi thiết bị. Nếu người dùng chủ động bật tùy chọn hỗ trợ AI tóm tắt, hệ thống chỉ gửi dữ liệu đã ẩn danh.",
+      "100% xử lý cục bộ trên trình duyệt — tệp sao kê gốc không rời khỏi thiết bị. Nếu người dùng chủ động bật các tùy chọn hỗ trợ AI (như ánh xạ cột hoặc tóm tắt sao kê), hệ thống chỉ gửi dữ liệu đã ẩn danh.",
     highlights: [
       "Hỗ trợ đọc tệp sao kê PDF, CSV và Excel từ 47 ngân hàng phổ biến tại Việt Nam (bao gồm các mẫu chuẩn chuyên biệt cho MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank).",
       "Tổng hợp chính xác tổng thu, tổng chi, số dư đối chiếu bằng VNĐ và giúp lọc từng giao dịch minh bạch.",
@@ -188,7 +188,7 @@ export const LLMS_FREE_TOOL_ENTRIES: readonly LlmsFreeToolEntry[] = [
     privacyModel:
       "100% xử lý cục bộ trên trình duyệt với 0 cuộc gọi mạng; bản nháp không chứa dữ liệu cá nhân nhạy cảm chỉ lưu tạm trên thiết bị và xóa sạch chỉ với một chạm.",
     highlights: [
-      "Cung cấp 4 mẫu dự toán phổ biến (học bổng, y tế, cộng đồng, cứu trợ) để chỉnh sửa nhanh theo từng hạng mục.",
+      "Cung cấp 4 mẫu dự toán phổ biến (học bổng, công trình cộng đồng, cứu trợ khẩn cấp, dự án sáng tạo cộng đồng) để chỉnh sửa nhanh theo từng hạng mục.",
       "Tự động cảnh báo nếu khoản dự phòng phát sinh vượt quá 15% tổng ngân sách hoặc tổng các mốc giải ngân chưa khớp đúng 100%.",
       "Xuất bản văn bản thuần gửi Zalo/Facebook, bản Markdown gắn vào trang chiến dịch Give.vn hoặc bản in PDF khổ A4.",
     ],
@@ -314,7 +314,7 @@ export function buildLlmsTxt(origin?: string | null): string {
     "",
     `Give.vn giúp người ủng hộ kiểm chứng bài kêu gọi và theo dõi sao kê minh bạch, đồng thời giúp cá nhân, tổ chức và doanh nghiệp vận hành chiến dịch thiện nguyện với 0% phí nền tảng và không giữ tiền trung gian. Để đọc toàn văn chi tiết 7 công cụ, lộ trình 8 hướng dẫn từng bước và bộ câu hỏi thường gặp (FAQ), xem [Tài liệu đầy đủ Give.vn (llms-full.txt)](${toAbsoluteUrl(base, "/llms-full.txt")}).`,
     "",
-    "## Nguyên tắc trích dẫn sự thật (Citation Guardrails)",
+    "**Nguyên tắc trích dẫn sự thật (Citation Guardrails):**",
     "",
     ...LLMS_CITATION_GUARDRAILS.map((item) => `- **${item.title}:** ${item.detail}`),
     "",

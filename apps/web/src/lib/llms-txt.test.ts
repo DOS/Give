@@ -43,11 +43,22 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     expect(lines[0]).toBe("# Give.vn")
     expect(lines[2]?.startsWith("> ")).toBe(true)
     expect(markdown.endsWith("\n")).toBe(true)
-    expect(markdown).toContain("## Nguyên tắc trích dẫn sự thật (Citation Guardrails)")
+    expect(markdown).toContain("**Nguyên tắc trích dẫn sự thật (Citation Guardrails):**")
     expect(markdown).toContain("## Nền tảng cốt lõi & Sổ cái minh bạch")
     expect(markdown).toContain("## 7 Công cụ cộng đồng miễn phí")
     expect(markdown).toContain("## 8 Hướng dẫn thiện nguyện minh bạch")
     expect(markdown).toContain("## Đối tác, Giới thiệu & Pháp lý")
+
+    // Strict llmstxt.org convention: every H2 section lists `- [title](https://...)` links.
+    const h2Sections = markdown.split(/\n## /).slice(1)
+    expect(h2Sections.length).toBeGreaterThanOrEqual(5)
+    for (const section of h2Sections) {
+      const sectionBullets = section.split("\n").filter((line) => line.startsWith("- "))
+      expect(sectionBullets.length, section.split("\n")[0]).toBeGreaterThan(0)
+      for (const bullet of sectionBullets) {
+        expect(bullet, section.split("\n")[0]).toMatch(/^- \[[^\]]+\]\(https:\/\/[^)]+\): /)
+      }
+    }
 
     // Cross-links to /llms-full.txt
     expect(markdown).toContain("(https://give.vn/llms-full.txt)")
