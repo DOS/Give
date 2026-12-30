@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 
 import { VerificationBadge } from "@/components/badges"
 import { MyAmbassadorLinksSection } from "@/components/me/MyAmbassadorLinksSection"
+import { OrganizerTrustBadgeKit } from "@/components/organizer/OrganizerTrustBadgeKit"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout, type CalloutTone } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -161,6 +162,16 @@ export default async function MyProfilePage() {
             action={updateOrganizerPublicProfile}
           />
         </div>
+        {publicHref && (
+          <div className="mt-6">
+            <OrganizerTrustBadgeKit
+              handle={organizer.handle}
+              displayName={organizer.display_name}
+              isVerified={organizer.verification_status === "verified"}
+              origin={origin}
+            />
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="identity-heading" className="max-w-160 border-t border-border pt-8">
