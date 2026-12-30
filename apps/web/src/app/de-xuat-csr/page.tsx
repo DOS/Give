@@ -47,6 +47,20 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
     url: "/de-xuat-csr",
+    images: [
+      {
+        url: "/de-xuat-csr/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: `${PAGE_TITLE} · Give`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    images: ["/de-xuat-csr/opengraph-image"],
   },
 }
 

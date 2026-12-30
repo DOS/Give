@@ -16,7 +16,7 @@ function renderCsrProposalPage() {
 }
 
 describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
-  it("exports canonical Vietnamese metadata for /de-xuat-csr", () => {
+  it("exports canonical Vietnamese metadata, dedicated OpenGraph image, and Twitter card for /de-xuat-csr (DOS/Give#552, Give v106E, DOS/Give#1450)", () => {
     expect(metadata.title).toContain("CSR 1:1")
     expect(metadata.description).toContain("Nghị định 93/2021")
     expect(metadata.alternates?.canonical).toBe("/de-xuat-csr")
@@ -25,7 +25,21 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/de-xuat-csr",
+      images: [
+        {
+          url: "/de-xuat-csr/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Tạo đề xuất tài trợ đối ứng CSR 1:1 (1 trang A4) · Give",
+        },
+      ],
     })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Tạo đề xuất tài trợ đối ứng CSR 1:1 (1 trang A4) · Give",
+      images: ["/de-xuat-csr/opengraph-image"],
+    })
+    expect(JSON.stringify(metadata)).not.toMatch(/20%|TT\s*96\/2015|Thông tư 96|thuế\s*TNDN|\bCIT\b/i)
   })
 
   it("renders hero, browser-local proposal workspace, FAQPage JSON-LD, and strict DESIGN.md & canonical link invariants", () => {
