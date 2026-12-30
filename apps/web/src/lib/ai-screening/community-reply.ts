@@ -416,12 +416,12 @@ function buildGenericSafeCommunityReply(): string {
  */
 export function buildCheckerCommunityReply(input: CheckerCommunityReplyInput): string {
   const safeReport = normalizeReportForClassifier(input.report)
-  const shareUrl = buildCommunityReplyShareUrl(input)
+  const shareUrl = buildCommunityReplyShareUrl({ ...input, report: safeReport })
   const verdict = classifyTrafficLightVerdict(safeReport)
-  const incompleteSource = isIncompleteLinkSource(input.report)
-  const pointsCount = countObservableCheckPoints(input.report, input.breakdown)
+  const incompleteSource = isIncompleteLinkSource(safeReport)
+  const pointsCount = countObservableCheckPoints(safeReport, input.breakdown)
   const hasConfirmedStatement =
-    Boolean(input.hasPublicStatement) || hasPassingSignal(input.report, "organizer-statement-fresh")
+    Boolean(input.hasPublicStatement) || hasPassingSignal(safeReport, "organizer-statement-fresh")
 
   let reply: string
 
@@ -445,7 +445,7 @@ export function buildCheckerCommunityReply(input: CheckerCommunityReplyInput): s
         "Kết quả chỉ mang tính tham khảo từ dữ liệu công khai, không kết luận về cá nhân hay tổ chức đăng bài.",
         `Mọi người nên xem kỹ sao kê công khai và tự kiểm chứng tại: ${shareUrl}`,
       ].join("\n")
-    } else if (input.report.linkInspection?.fetchStatus === "blocked") {
+    } else if (safeReport.linkInspection?.fetchStatus === "blocked") {
       reply = [
         "Mình vừa chạy kiểm tra nhanh trên Give.vn: hệ thống tự động chưa thể truy cập nội dung từ đường dẫn này.",
         "Vì chưa đủ dữ liệu công khai, đây chỉ là bước đối chiếu tham khảo và chưa thể kết luận về độ tin cậy.",
