@@ -29,7 +29,7 @@ export interface CampaignStarterTemplatesProps {
  * Compact 1-click starter template strip for Step 1 of `/tao-chien-dich` (Give v103C, DOS/Give#1413).
  *
  * Pre-fills plain-Vietnamese starter title, summary, structured story outline, suggested goal,
- * and campaign type. Never calls `window.confirm()` — when the organizer has already typed
+ * and campaign type. Never calls `window.confirm()`; when the organizer has already typed
  * content, renders an accessible inline `role="group"` confirmation bar before overwriting.
  */
 export function CampaignStarterTemplates({
@@ -48,7 +48,14 @@ export function CampaignStarterTemplates({
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
 
   const hasUserDraft = hasUserTypedDraftContent(currentDraft, activeTemplateId)
-  const activePendingTemplate = pendingTemplate && hasUserDraft ? pendingTemplate : null
+  const [prevHasUserDraft, setPrevHasUserDraft] = useState(hasUserDraft)
+  if (prevHasUserDraft !== hasUserDraft) {
+    setPrevHasUserDraft(hasUserDraft)
+    if (!hasUserDraft && pendingTemplate !== null) {
+      setPendingTemplate(null)
+    }
+  }
+  const activePendingTemplate = hasUserDraft ? pendingTemplate : null
 
   useEffect(() => {
     if (activePendingTemplate) {

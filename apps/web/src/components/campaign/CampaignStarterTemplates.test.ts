@@ -169,16 +169,26 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
       expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
       expect(document.activeElement).toBe(templateButton("disaster_emergency_relief"))
 
-      // Clearing the draft while confirmation is open dismisses the stale confirmation bar automatically
+      // Clearing the draft while confirmation is open permanently resets pending state so retyping never reopens the bar or steals focus
       act(() => {
         templateButton("medical_hardship_support").click()
       })
       expect(container.querySelector("[data-starter-overwrite-confirm]")).not.toBeNull()
+      const outsideInput = document.createElement("input")
+      container.append(outsideInput)
+      outsideInput.focus()
       renderStrip({
         currentDraft: { title: "", summary: "", story: "", goalVnd: null },
         onApplyTemplate,
       })
       expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
+      renderStrip({
+        currentDraft: { title: "Nội dung mới đang gõ", summary: "", story: "", goalVnd: null },
+        onApplyTemplate,
+      })
+      expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
+      expect(document.activeElement).toBe(outsideInput)
+      outsideInput.remove()
 
       // Re-open on user-typed goal alone, confirm applies the template and restores focus to the template button
       renderStrip({

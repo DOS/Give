@@ -122,7 +122,6 @@ export function StartCampaignForm({
   )
 
   const [selectedIdOverride, setSelectedIdOverride] = useState<CampaignTemplateId | null>(null)
-  const [useHydratedOutline, setUseHydratedOutline] = useState<boolean>(true)
   const [previewType, setPreviewType] = useState<CampaignType>(initialType)
   const [previewTitle, setPreviewTitle] = useState<string>(initialTitle)
   const [goalOverride, setGoalOverride] = useState<{ amount: number | null; syncKey: number } | null>(null)
@@ -134,8 +133,17 @@ export function StartCampaignForm({
       ? hydratedStarter.campaignTemplateId
       : "blank"
   const selectedId: CampaignTemplateId = selectedIdOverride ?? hydratedTemplateId
-  const hydratedSummary = useHydratedOutline ? (hydratedDraft.summary ?? "") : ""
-  const hydratedStory = useHydratedOutline ? (hydratedDraft.story ?? "") : ""
+  const rawHydratedSummary = (hydratedDraft.summary ?? "").trim()
+  const rawHydratedStory = (hydratedDraft.story ?? "").trim()
+  const hasCustomHydratedOutline =
+    (rawHydratedSummary.length > 0 || rawHydratedStory.length > 0) &&
+    (!hydratedStarter ||
+      (rawHydratedSummary !== "" && rawHydratedSummary !== hydratedStarter.summary.trim()) ||
+      (rawHydratedStory !== "" && rawHydratedStory !== hydratedStarter.story.trim()))
+  const shouldSubmitHydratedOutline =
+    hasCustomHydratedOutline || (selectedId === hydratedTemplateId && previewType === hydratedDraft.campaignType)
+  const hydratedSummary = shouldSubmitHydratedOutline ? rawHydratedSummary : ""
+  const hydratedStory = shouldSubmitHydratedOutline ? rawHydratedStory : ""
   const effectiveGoalVnd: number | null = goalOverride ? goalOverride.amount : hydratedDraft.goalVnd
   const goalSyncKey: number = goalOverride?.syncKey ?? 0
 
@@ -250,7 +258,6 @@ export function StartCampaignForm({
     if (template.id === selectedId) return
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
     setSelectedIdOverride(template.id)
-    setUseHydratedOutline(false)
     setPreviewType(template.type)
 
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
@@ -275,9 +282,6 @@ export function StartCampaignForm({
 
   function handleTypeChange(nextType: CampaignType) {
     setPreviewType(nextType)
-    if (hydratedStarter && hydratedStarter.type !== nextType) {
-      setUseHydratedOutline(false)
-    }
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedIdOverride("blank")
       if (activeTemplate.suggestedGoal !== null && effectiveGoalVnd === activeTemplate.suggestedGoal) {

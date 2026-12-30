@@ -1136,12 +1136,43 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(step2FormData.get("summary")).toBe("Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt")
     expect(step2FormData.get("story")).toBe(creative.story)
 
-    // Switching to another template in Step 2 clears the Step 1 hydrated outline so the newly picked template applies cleanly
+    // User-edited Step 1 summary/story is NEVER silently discarded on template click, arrow keys, or type switch
     act(() => templateRadio("medical_emergency").click())
-    const switchedFormData = new FormData(step2Form)
-    expect(switchedFormData.get("template_id")).toBe("medical_emergency")
-    expect(switchedFormData.get("summary")).toBeNull()
-    expect(switchedFormData.get("story")).toBeNull()
+    expect(new FormData(step2Form).get("summary")).toBe("Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt")
+    expect(new FormData(step2Form).get("story")).toBe(creative.story)
+
+    act(() => {
+      templateRadio("medical_emergency").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+      )
+    })
+    expect(new FormData(step2Form).get("summary")).toBe("Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt")
+
+    act(() => typeRadio("give").click())
+    expect(new FormData(step2Form).get("summary")).toBe("Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt")
+    act(() => typeRadio("back").click())
+    expect(new FormData(step2Form).get("summary")).toBe("Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt")
+
+    // By contrast, an UNTOUCHED verbatim starter outline drops when switching templates in Step 2 and restores if switched back
+    writeLaunchDraftSession({
+      kind: "creative",
+      title: creative.title,
+      goalVnd: creative.goalAmount,
+      starterTemplateId: "creative_community_project",
+      summary: creative.summary,
+      story: creative.story,
+    })
+    act(() => root.unmount())
+    root = createRoot(container)
+    renderForm()
+    const untouchedForm = container.querySelector<HTMLFormElement>("form")!
+    expect(new FormData(untouchedForm).get("summary")).toBe(creative.summary)
+    act(() => templateRadio("medical_emergency").click())
+    expect(new FormData(untouchedForm).get("summary")).toBeNull()
+    expect(new FormData(untouchedForm).get("story")).toBeNull()
+    act(() => templateRadio("creative_product").click())
+    expect(new FormData(untouchedForm).get("summary")).toBe(creative.summary)
+    expect(new FormData(untouchedForm).get("story")).toBe(creative.story)
 
     // Sanitizer unit checks for summary/story (CR normalization, control-char stripping, max bounds, invalid template rejection)
     expect(sanitizeLaunchDraftSummary(`  Tóm tắt\u0007\tngắn  ${"x".repeat(250)}`)).toHaveLength(

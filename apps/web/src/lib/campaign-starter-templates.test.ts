@@ -77,6 +77,7 @@ describe("campaign-starter-templates (Give v103C, DOS/Give#1413)", () => {
       ] as const) {
         expect(detectTextPiiKinds(value), `${template.id}.${field} must have zero PII`).toEqual([])
         expect(value, `${template.id}.${field} must avoid forbidden jargon`).not.toMatch(FORBIDDEN_JARGON_RE)
+        expect(value, `${template.id}.${field} must avoid U+2014 em-dash`).not.toContain("\u2014")
       }
     }
   })
@@ -115,7 +116,7 @@ describe("campaign-starter-templates (Give v103C, DOS/Give#1413)", () => {
     // Editing any single field (including goalVnd) after applying a starter template -> true (requires confirmation)
     expect(
       hasUserTypedDraftContent(
-        { title: `${first.title} — năm 2026`, summary: first.summary, story: first.story, goalVnd: first.goalAmount },
+        { title: `${first.title} - năm 2026`, summary: first.summary, story: first.story, goalVnd: first.goalAmount },
         first.id
       )
     ).toBe(true)
