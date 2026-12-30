@@ -12,11 +12,75 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-26) — Maintenance Mode / Development Paused:** Active feature
-> development on `DOS/Give` is paused per owner directive after **Give v102 LIVE**
-> (`PR #1396`, `aa31b3e5`) while Production runs at `https://give.vn` (`0` DB
-> migrations pending for Production, `$0` Vercel AI Gateway spend) and GTM
-> planning proceeds.
+> **Status (2026-12-30): Active Development Resumed.** Active feature
+> development on `DOS/Give` resumed per owner directive (max 3 concurrent
+> sub-sessions) following 4 live Production hotfixes (**Give v102.1**–**v102.4**
+> LIVE at `https://give.vn`, `$0` Vercel AI Gateway spend). In addition,
+> `DOS/DOS.Me` Production `main` now includes
+> `20270120939950_prod_carrier_3269_give_campaign_email_subscribers.sql`
+> (unblocking `#1178`).
+
+### Give v102.4 (2026-12-29)
+
+Hotfix on `dev` since Give v102.3 (`00de7fc4`), promoted to Production via
+`PR #1409` (`5aec78ae778993e2c0ecfcc79a38530ed12be8c1`, `dev` `ff754882`, Vercel
+`dpl_2KxV9HYTSDeB1viVkhNezqte1NN1`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v102.3
+`dpl_8fyLCmEat6zYfzsxayEmHXM6zFBL` / `e2c6bf61`, `PR #1406`). Scope: `0` new
+database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Harden `safeReturnPath` against dot-segment protocol-relative `//` URLs and
+  `/auth` loops (`#1407` / `#1408`, `ff754882`): normalizes and rejects
+  dot-segment bypasses that resolve to protocol-relative `//` redirects or
+  `/auth` redirect loops in `apps/web/src/lib/return-path.ts`.
+
+### Give v102.3 (2026-12-29)
+
+Hotfix on `dev` since Give v102.2 (`125472ba`), promoted to Production via
+`PR #1406` (`e2c6bf6165524d6403532cb3e28af2803bdf6e52`, `dev` `00de7fc4`, Vercel
+`dpl_8fyLCmEat6zYfzsxayEmHXM6zFBL`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v102.2
+`dpl_GgtUXSpTkH2u7S6iSAqppxc7Sr32` / `f539c3b6`, `PR #1403`). Scope: `0` new
+database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Tolerant field/array normalization in `parseDosClawAuditOutput` + PII-free
+  parse-failure diagnostic logs (`#1404` / `#1405`, `00de7fc4`): normalizes
+  minor LLM formatting slips (slightly over-long strings, excess arrays,
+  null/blank `evidenceQuote`, individually invalid findings) without discarding
+  valid `flag` findings or `riskAdjustment`, and emits PII-free parse-failure
+  diagnostics in `apps/web/src/server/ai-screening/ai-auditor.ts`.
+
+### Give v102.2 (2026-12-28)
+
+Hotfix on `dev` since Give v102.1 (`1a80b960`), promoted to Production via
+`PR #1403` (`f539c3b626e9e76d60dc93e75385ee0148d578c2`, `dev` `125472ba`, Vercel
+`dpl_GgtUXSpTkH2u7S6iSAqppxc7Sr32`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v102.1
+`dpl_ANUgzD3vh6izfxY8Usuo5mDp5KBf` / `d92894fa`, `PR #1400`). Scope: `0` new
+database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Keep `(Dự án mẫu)` label unclipped on narrow viewports in `SampleCampaignCard`
+  (`#1401` / `#1402`, `125472ba`): splits `(Dự án mẫu)` outside `line-clamp-2`
+  in `SampleCampaignCard` while preserving the 5-track CSS subgrid across
+  `360–1280px`.
+
+### Give v102.1 (2026-12-26)
+
+Hotfix on `dev` since Give v102 (`b6d3d7ab`), promoted to Production via
+`PR #1400` (`d92894faca8de6a79bab8c97832183d554caba74`, `dev` `1a80b960`, Vercel
+`dpl_ANUgzD3vh6izfxY8Usuo5mDp5KBf`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v102 `dpl_Bogqat4iWVxc6Vqu7NH2MqwCcoL8` /
+`aa31b3e5`, `PR #1396`). Scope: `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend:
+
+- Bounded `256 KB` HTML/text prefix parsing & `truncated: true` zero-false-green
+  disclosure on `/kiem-tra` (`#1398` / `#1399`, `1a80b960`): parses a bounded
+  `256 KB` prefix on oversized pages with UTF-8/HTML-tag/digit boundary hygiene
+  and discloses `truncated: true` across `/kiem-tra`, Verification Card,
+  `AiPrecheckCard`, and `/admin/ai-screening` to prevent false-green verdicts.
 
 ### Give v102 (2026-12-26)
 
