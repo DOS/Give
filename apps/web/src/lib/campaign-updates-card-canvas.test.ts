@@ -541,9 +541,15 @@ describe("campaign-updates-card-canvas (Give v119E, DOS/Give#1592)", () => {
     expect(hiddenOpts).not.toBeNull()
     expect(hiddenOpts?.progressPercent).toBeNull()
     expect(hiddenOpts?.headlinePercentText).toBeNull()
+    expect(hiddenOpts?.nextMilestoneLine).toBe("Mốc kế tiếp: Lợp mái và bàn ghế")
+    expect(hiddenOpts?.nextMilestonePercentText).toBeNull()
     expect(hiddenOpts?.metrics[0].valueText).toBe("Đã ẩn")
     expect(hiddenOpts?.metrics[0].subText).toBe("Theo thiết lập chiến dịch")
     expect(collectModelStrings(hiddenOpts!).join(" ")).not.toContain("118")
+    expect(collectModelStrings(hiddenOpts!).join(" ")).not.toContain("60%")
+    const hiddenCanvas = makeMockCanvas()
+    expect(renderCampaignUpdatesCardCanvas(hiddenCanvas.canvas, hiddenOpts!)).toBe(true)
+    expect(hiddenCanvas.fillTexts.some((t) => t.includes("60% mục tiêu mốc"))).toBe(false)
 
     // Back campaign with BOTH goal and statement date uses pledge copy, never "Sao kê tới …"
     const backBothDates = buildCampaignUpdatesCardModel(

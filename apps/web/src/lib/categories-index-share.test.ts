@@ -285,6 +285,26 @@ describe("categories-index-share (Give v120E, DOS/Give#1604)", () => {
           benchmark: { campaignCount: 2, verifiedInflowVnd: 10_000_000, unexplainedOutCount: 0 },
         },
         {
+          category: { slug: "bon-mat-nang", name: "Lớp học bốn mặt mặt đón nắng" },
+          benchmark: { campaignCount: 2, verifiedInflowVnd: 9_000_000, unexplainedOutCount: 0 },
+        },
+        {
+          category: { slug: "thue-thue", name: "Hỗ trợ thuê thuê nhà trọ" },
+          benchmark: { campaignCount: 2, verifiedInflowVnd: 8_000_000, unexplainedOutCount: 0 },
+        },
+        {
+          category: { slug: "bad-khau-tru-start", name: "Khấu trừ chi phí học tập" },
+          benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
+        },
+        {
+          category: { slug: "bad-thue-thue-tndn", name: "Hỗ trợ thuê thuê TNDN" },
+          benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
+        },
+        {
+          category: { slug: "bad-thue-tndn", name: "Hỗ trợ miễn thuê TNDN" },
+          benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
+        },
+        {
           category: { slug: "bad-tax", name: "Khấu trừ thuế 20% TT 96/2015" },
           benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
         },
@@ -305,7 +325,7 @@ describe("categories-index-share (Give v120E, DOS/Give#1604)", () => {
     })
 
     expect(filtered.canonicalUrl).toBe("https://give.vn/danh-muc")
-    expect(filtered.topCauses.map((c) => c.slug)).toEqual(["thue-nha"])
+    expect(filtered.topCauses.map((c) => c.slug)).toEqual(["thue-nha", "bon-mat-nang", "thue-thue"])
 
     const guarded = buildCategoriesIndexCardModel({
       overview: SAMPLE_OVERVIEW,
@@ -408,6 +428,7 @@ describe("categories-index-share (Give v120E, DOS/Give#1604)", () => {
     const filePath = join(dirname(fileURLToPath(import.meta.url)), "categories-index-share.ts")
     const source = readFileSync(filePath, "utf8")
     expect(source).not.toContain("\u2014")
+    expect(source).not.toMatch(/\(\?<[!=]/)
     expect(source).not.toMatch(/from\s+["'](?:@\/server\/|@\/lib\/supabase|server-only|node:|ai["']|@ai-sdk\/)/)
   })
 })

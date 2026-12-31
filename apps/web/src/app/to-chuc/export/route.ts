@@ -5,6 +5,7 @@ import {
   buildOrganizerDirectoryCsv,
   ORGANIZER_DIRECTORY_EXPORT_CACHE_CONTROL,
   organizerDirectoryCsvFilename,
+  resolveOrganizerDirectoryGeneratedAt,
 } from "@/lib/organizer-directory-export"
 
 export const dynamic = "force-dynamic"
@@ -37,7 +38,7 @@ async function handleRequest(includeBody: boolean) {
       return new NextResponse(null, { status: 503, headers: ERROR_HEADERS })
     }
 
-    const filename = organizerDirectoryCsvFilename(new Date().toISOString())
+    const filename = organizerDirectoryCsvFilename(resolveOrganizerDirectoryGeneratedAt(snapshot))
     const headers = {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,

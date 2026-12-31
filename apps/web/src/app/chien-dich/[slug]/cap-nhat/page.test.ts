@@ -698,7 +698,7 @@ describe("/chien-dich/[slug]/cap-nhat — error.tsx, not-found.tsx, OG metadata 
     )
   })
 
-  it("propagates campaign.display_options to CampaignUpdatesCardExportButton input (DOS/Give#1600)", async () => {
+  it("propagates campaign.display_options to CampaignUpdatesCardExportButton input and hides summary strip percent, ProgressBar, and supporter count cell (DOS/Give#1600, #1612)", async () => {
     const baseHandler = state.anonHandler
     state.anonHandler = (call) => {
       if (call.target === "campaigns") {
@@ -733,5 +733,18 @@ describe("/chien-dich/[slug]/cap-nhat — error.tsx, not-found.tsx, OG metadata 
       backers_count: false,
       time_remaining: true,
     })
+
+    const html = renderToStaticMarkup(tree)
+    const doc = parseDoc(html)
+    const strip = doc.querySelector("[data-money-summary-strip]")
+    expect(strip).not.toBeNull()
+    expect(strip?.textContent).not.toContain("60% mục tiêu")
+    expect(strip?.querySelector('[role="progressbar"]')).toBeNull()
+    expect(strip?.textContent).not.toContain("Người ủng hộ")
+    expect(strip?.textContent).not.toContain("118")
+    expect(strip?.textContent).toContain("Đã giải ngân")
+    expect(strip?.textContent).toContain("Mốc đã đạt")
+    expect(strip?.textContent).toContain("Cập nhật đã đăng")
+    expect(strip?.querySelector("dl")?.className).toContain("sm:grid-cols-3")
   })
 })

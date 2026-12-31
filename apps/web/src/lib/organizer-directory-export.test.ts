@@ -10,6 +10,7 @@ import {
   ORGANIZER_DIRECTORY_EXPORT_LIMIT,
   ORGANIZER_DIRECTORY_EXPORT_SCHEMA_VERSION,
   organizerDirectoryCsvFilename,
+  resolveOrganizerDirectoryGeneratedAt,
 } from "@/lib/organizer-directory-export"
 
 function makeEntry(overrides: Partial<OrganizerDirectoryEntry> = {}): OrganizerDirectoryEntry {
@@ -214,7 +215,54 @@ describe("organizer-directory-export (Give v120C, DOS/Give#1602)", () => {
     expect(lines[1]).toContain(",0,0,0,,2,85,0")
     expect(lines[2]).toContain('"\'+1+1, Quỹ Ánh Dương"')
     expect(lines[2]).toContain(",10000000,10000000,2,99,")
-    expect(lines[3]).toContain("' \t@SUM(A1)")
+    expect(lines[3]).toContain("'@SUM(A1)")
     expect(csv).not.toContain("Reserved Admin")
+  })
+
+  it("reuses snapshot.generatedAt, sanitizes organizer display names/handles via embed guards, and strips phone numbers / spoofed verification claims (DOS/Give#1612)", () => {
+    const snapshot: OrganizerDirectorySnapshot = {
+      organizers: [
+        makeEntry({
+          handle: "quy-an-toan",
+          displayName: "Quỹ Ánh Sáng 0901234567 (Đã xác minh)",
+          verificationStatus: "unverified",
+        }),
+        makeEntry({
+          handle: "quy-0901-234-567",
+          displayName: "Handle có số điện thoại",
+        }),
+        makeEntry({
+          handle: "0901234567",
+          displayName: "Handle là số điện thoại",
+        }),
+      ],
+      scannedCampaignCount: 3,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+      generatedAt: "2026-12-31T12:34:56.000Z",
+    }
+
+    const payload = buildOrganizerDirectoryJsonPayload(snapshot)
+    expect(payload.generated_at).toBe("2026-12-31T12:34:56.000Z")
+    expect(resolveOrganizerDirectoryGeneratedAt(snapshot)).toBe("2026-12-31T12:34:56.000Z")
+    expect(resolveOrganizerDirectoryGeneratedAt(snapshot, { generatedAt: "2027-01-01T00:00:00.000Z" })).toBe(
+      "2027-01-01T00:00:00.000Z"
+    )
+    expect(organizerDirectoryCsvFilename(resolveOrganizerDirectoryGeneratedAt(snapshot))).toBe(
+      "give-nguoi-to-chuc-2026-12-31.csv"
+    )
+    expect(payload.organizers).toHaveLength(1)
+    expect(payload.organizers[0]?.handle).toBe("quy-an-toan")
+    expect(payload.organizers[0]?.display_name).toBe("Quỹ Ánh Sáng")
+    const rawJson = JSON.stringify(payload)
+    expect(rawJson).not.toContain("0901234567")
+    expect(rawJson).not.toContain("0901-234-567")
+    expect(rawJson).not.toContain("Đã xác minh")
+
+    const csv = buildOrganizerDirectoryCsv(snapshot)
+    expect(csv).toContain("quy-an-toan,Quỹ Ánh Sáng,")
+    expect(csv).not.toContain("0901234567")
+    expect(csv).not.toContain("0901-234-567")
+    expect(csv).not.toContain("Đã xác minh")
   })
 })

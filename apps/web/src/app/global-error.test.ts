@@ -36,9 +36,16 @@ async function renderAndClickRetry(props: Parameters<typeof GlobalError>[0]) {
 }
 
 describe("Root GlobalError fallback (DOS/Give#1163)", () => {
-  it("renders a self-contained Vietnamese HTML document with resilient fallback styles, home link, and retry button", () => {
+  it("renders a self-contained Vietnamese HTML document with resilient fallback styles, home link, retry button, and zero SSR effect warnings", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
     const error = Object.assign(new Error("Internal root failure"), { digest: "abc-123" })
-    const html = renderToStaticMarkup(createElement(GlobalError, { error, retry: vi.fn(), reset: vi.fn() }))
+    let html: string
+    try {
+      html = renderToStaticMarkup(createElement(GlobalError, { error, retry: vi.fn(), reset: vi.fn() }))
+      expect(consoleError).not.toHaveBeenCalled()
+    } finally {
+      consoleError.mockRestore()
+    }
 
     expect(html).toContain('<html lang="vi">')
     expect(html).toContain("<title>Có lỗi xảy ra · Give</title>")

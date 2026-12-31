@@ -243,6 +243,8 @@ export default async function CampaignUpdatesHubPage({
   })
 
   const { money, links, counts } = model
+  const showProgressBar = campaign.display_options?.progress_bar !== false
+  const showBackersCount = campaign.display_options?.backers_count !== false
   const desktopTracker = (
     <MilestoneExecutionTracker
       milestones={model.milestones}
@@ -464,22 +466,32 @@ export default async function CampaignUpdatesHubPage({
                   <span className="text-sm font-normal text-muted sm:text-base">/ {formatVnd(money.goalAmount)}</span>
                 </p>
               </div>
-              <Badge tone="brand" size="md" className="tabular-nums">
-                {money.goalProgressPercent}% mục tiêu
-              </Badge>
+              {showProgressBar && (
+                <Badge tone="brand" size="md" className="tabular-nums">
+                  {money.goalProgressPercent}% mục tiêu
+                </Badge>
+              )}
             </div>
 
-            <ProgressBar percent={money.goalProgressPercent} label="Tiến độ gây quỹ của chiến dịch" />
+            {showProgressBar && (
+              <ProgressBar percent={money.goalProgressPercent} label="Tiến độ gây quỹ của chiến dịch" />
+            )}
 
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 pt-0.5 sm:grid-cols-4 sm:gap-4 sm:pt-1">
-              <div>
-                <dt className="text-xs font-medium text-muted">
-                  {model.type === "back" ? "Người đồng hành" : "Người ủng hộ"}
-                </dt>
-                <dd className="mt-0.5 text-base font-semibold text-fg tabular-nums">
-                  {money.supportersCount !== null ? COUNT.format(money.supportersCount) : "—"}
-                </dd>
-              </div>
+            <dl
+              className={`grid grid-cols-2 gap-x-3 gap-y-2 pt-0.5 sm:gap-4 sm:pt-1 ${
+                showBackersCount ? "sm:grid-cols-4" : "sm:grid-cols-3"
+              }`}
+            >
+              {showBackersCount && (
+                <div>
+                  <dt className="text-xs font-medium text-muted">
+                    {model.type === "back" ? "Người đồng hành" : "Người ủng hộ"}
+                  </dt>
+                  <dd className="mt-0.5 text-base font-semibold text-fg tabular-nums">
+                    {money.supportersCount !== null ? COUNT.format(money.supportersCount) : "—"}
+                  </dd>
+                </div>
+              )}
 
               <div>
                 <dt className="text-xs font-medium text-muted">Đã giải ngân</dt>

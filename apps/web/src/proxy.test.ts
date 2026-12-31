@@ -346,6 +346,7 @@ describe("proxy session refresh", () => {
       "/u/quy-ban-may/report/opengraph-image",
       "/u/quy-ban-may/report/opengraph-image/",
       "/u/quy-ban-may/ledger.csv",
+      "/u/quy-ban-may/dossier.json",
       "/chien-dich/xay-truong-ban-may/opengraph-image",
       "/chien-dich/xay-truong-ban-may/sao-ke/opengraph-image",
       "/chien-dich/xay-truong-ban-may/sao-ke/opengraph-image/",
@@ -356,6 +357,7 @@ describe("proxy session refresh", () => {
       "/chien-dich/xay-truong-ban-may/cap-nhat/opengraph-image",
       "/chien-dich/xay-truong-ban-may/cap-nhat/opengraph-image/",
       "/chien-dich/xay-truong-ban-may/sao-ke/export",
+      "/chien-dich/xay-truong-ban-may/sao-ke/ledger.json",
       "/chien-dich/xay-truong-ban-may/bao-cao/export",
       "/chien-dich/xay-truong-ban-may/bao-cao/export/",
       "/llms.txt",
@@ -1692,6 +1694,39 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/to-chuc/organizers.json-other",
       "https://give.example/to-chuc/organizersxjson",
       "https://give.example/quan-ly/organizers.json",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /chien-dich/[slug]/sao-ke/ledger.json and /u/[handle]/dossier.json routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1614)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/ledger.json",
+      "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/ledger.json/",
+      "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/ledger.json?filter=out",
+      "https://give.example/u/quy-ban-may/dossier.json",
+      "https://give.example/u/quy-ban-may/dossier.json/",
+      "https://give.example/u/quy-ban-may/dossier.json?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/chien-dich/Xay-Truong-Ban-May/sao-ke/ledger.json",
+      "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/LEDGER.JSON",
+      "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/ledger.json/extra",
+      "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/ledger.json-other",
+      "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/ledgerxjson",
+      "https://give.example/u/Quy-Ban-May/dossier.json",
+      "https://give.example/u/quy-ban-may/DOSSIER.JSON",
+      "https://give.example/u/quy-ban-may/dossier.json/extra",
+      "https://give.example/u/quy-ban-may/dossier.json-other",
+      "https://give.example/u/quy-ban-may/dossierxjson",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }
