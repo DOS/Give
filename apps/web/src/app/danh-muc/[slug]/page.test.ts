@@ -541,4 +541,22 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     const endedLink = [...(statusNav?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "Đã kết thúc")
     expect(endedLink?.getAttribute("href")).toBe("/danh-muc/giao-duc?status=ended")
   })
+
+  it("mounts the collapsible CategoryEmbedDisclosure kit outside .card even when ledger is unavailable (Give v114D, DOS/Give#1538)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    state.ledger = null
+
+    const { doc } = await renderPage("giao-duc")
+    const kit = doc.querySelector("[data-category-embed-kit]")
+    expect(kit).not.toBeNull()
+    expect(kit?.className).toContain("print:hidden")
+    expect(doc.querySelector(".card [data-category-embed-disclosure]")).toBeNull()
+
+    const details = doc.querySelector("details[data-category-embed-disclosure]")
+    expect(details).not.toBeNull()
+    expect(details?.querySelector("summary")?.textContent).toContain("Nhúng thẻ danh mục Giáo dục lên website / blog")
+
+    const codeArea = doc.querySelector("textarea[data-category-embed-code]")
+    expect(codeArea?.textContent).toContain('src="https://give.vn/embed/danh-muc/giao-duc"')
+  })
 })
