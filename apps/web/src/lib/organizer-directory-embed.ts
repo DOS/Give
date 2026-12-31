@@ -1,8 +1,8 @@
 import type { OrganizerKind } from "./campaigns"
-import { sanitizeCategoryEmbedTitle } from "./category-embed"
 import { EMBED_THEME_LABELS, EMBED_THEMES, escapeHtmlAttr, type EmbedTheme } from "./embed"
-import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { isNavigableOrganizerHandle, organizerProfileHref } from "./organizer-handle"
+import { CANONICAL_GIVE_SHARE_ORIGIN, containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
+import { organizerProfileHref } from "./organizer-handle"
+import { sanitizeTrustBadgeDisplayName, sanitizeTrustBadgeHandle } from "./organizer-trust-badge"
 
 /**
  * Pure, client-safe helpers for the clickjacking-safe `/embed/to-chuc`
@@ -16,11 +16,12 @@ import { isNavigableOrganizerHandle, organizerProfileHref } from "./organizer-ha
  *   `compact=1`, `verified=1`, `kind=organization|individual`).
  * - Normalizes origins via `sanitizeGiveShareOrigin` (canonical
  *   `https://give.vn` or safe `https://<subdomain>.give.vn`).
- * - Validates every organizer handle via `isNavigableOrganizerHandle` before
- *   building any `/u/[handle]` outbound link.
+ * - Validates every organizer handle via `sanitizeTrustBadgeHandle` and rejects
+ *   any embedded `GV...` code before building `/u/[handle]` outbound links.
  * - Escapes every interpolated `<iframe>` HTML attribute via `escapeHtmlAttr`.
- * - Scrubs Decree 13 PII, `GV...` codes, emails, and URLs from rendered
- *   organizer display names via `sanitizeCategoryEmbedTitle`, failing closed.
+ * - Scrubs Decree 13 PII, `GV...` codes, emails, URLs, and spoofed "Đã xác minh"
+ *   claims on unverified organizer display names via `sanitizeTrustBadgeDisplayName`,
+ *   failing closed to `ORGANIZER_DIRECTORY_EMBED_FALLBACK_NAME`.
  * - Caps explained disbursement percentages at `<= 99%` whenever any
  *   unexplained outflow exists, is malformed, or contradicts ledger totals.
  */
@@ -32,8 +33,8 @@ export const ORGANIZER_DIRECTORY_EMBED_PATH = "/embed/to-chuc"
 export const ORGANIZER_DIRECTORY_EMBED_CANONICAL_PATH = "/to-chuc"
 export const ORGANIZER_DIRECTORY_EMBED_CHECKER_PATH = "/kiem-tra"
 
-export const ORGANIZER_DIRECTORY_EMBED_HEIGHT_STANDARD = 540
-export const ORGANIZER_DIRECTORY_EMBED_HEIGHT_COMPACT = 340
+export const ORGANIZER_DIRECTORY_EMBED_HEIGHT_STANDARD = 600
+export const ORGANIZER_DIRECTORY_EMBED_HEIGHT_COMPACT = 400
 
 export const ORGANIZER_DIRECTORY_EMBED_LIMIT_STANDARD = 5
 export const ORGANIZER_DIRECTORY_EMBED_LIMIT_COMPACT = 3
@@ -162,35 +163,56 @@ export function buildOrganizerDirectoryOutboundUrl(
 }
 
 /**
+ * Validates and normalizes an organizer handle for public third-party embeds,
+ * rejecting reserved, malformed, PII-bearing (`0901234567`, `quy-0901-234-567`),
+ * or `GV...` code handles. Returns `null` when unsafe.
+ */
+export function sanitizeOrganizerEmbedHandle(handle: string | null | undefined): string | null {
+  const safeHandle = sanitizeTrustBadgeHandle(handle)
+  if (!safeHandle || containsGvCode(safeHandle)) return null
+  return safeHandle
+}
+
+/**
  * Builds a canonical outbound `/u/[handle]` profile link for an organizer row
- * inside `/embed/to-chuc`. Returns `null` on invalid or reserved handles.
+ * inside `/embed/to-chuc`. Returns `null` on invalid, reserved, PII-bearing,
+ * or `GV...` code handles.
  */
 export function buildOrganizerProfileOutboundUrl(
   handle: string | null | undefined,
   options: { origin?: string | null } = {}
 ): string | null {
-  if (!isNavigableOrganizerHandle(handle)) return null
+  const safeHandle = sanitizeOrganizerEmbedHandle(handle)
+  if (!safeHandle) return null
   const safeOrigin = sanitizeGiveShareOrigin(options.origin)
-  return `${safeOrigin}${organizerProfileHref(handle)}`
+  return `${safeOrigin}${organizerProfileHref(safeHandle)}`
 }
 
 /**
- * Scrubs accidental Decree 13 PII, `GV...` codes, emails, URLs, and control
- * characters from an organizer display name shown in third-party embeds,
- * failing closed to `fallback` if residual PII remains.
+ * Scrubs accidental Decree 13 PII, `GV...` codes, emails, URLs, control
+ * characters, and spoofed "Đã xác minh" claims (when `isVerified` is not
+ * explicitly `true`) from an organizer display name shown in third-party
+ * embeds, failing closed to `fallback` if nothing safe remains.
  */
 export function sanitizeOrganizerEmbedDisplayName(
   raw: string | null | undefined,
-  fallback = ORGANIZER_DIRECTORY_EMBED_FALLBACK_NAME
+  options: { isVerified?: boolean; fallback?: string } = {}
 ): string {
-  return sanitizeCategoryEmbedTitle(raw, fallback)
+  const fallback = options.fallback ?? ORGANIZER_DIRECTORY_EMBED_FALLBACK_NAME
+  const scrubbed = sanitizeTrustBadgeDisplayName(raw, options.isVerified === true)
+  return scrubbed || fallback
 }
 
 /** Builds a concise, accurate Vietnamese iframe title reflecting active filters. */
 export function buildOrganizerDirectoryEmbedTitle(
   options: Partial<Pick<OrganizerDirectoryEmbedOptions, "kind" | "verified">> & { title?: string | null } = {}
 ): string {
-  const explicit = options.title ? sanitizeOrganizerEmbedDisplayName(options.title, "") : ""
+  const explicit = options.title
+    ? sanitizeOrganizerEmbedDisplayName(options.title, {
+        isVerified: options.verified === true,
+        fallback: "",
+      })
+    : ""
   if (explicit) return explicit
   const subject =
     options.kind === "organization" ? "Tổ chức" : options.kind === "individual" ? "Cá nhân" : "Người tổ chức"

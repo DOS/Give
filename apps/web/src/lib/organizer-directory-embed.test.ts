@@ -23,6 +23,7 @@ import {
   parseOrganizerDirectoryEmbedOptions,
   resolveOrganizerEmbedExplainedPercent,
   sanitizeOrganizerEmbedDisplayName,
+  sanitizeOrganizerEmbedHandle,
 } from "@/lib/organizer-directory-embed"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 
@@ -79,7 +80,7 @@ describe("organizer-directory-embed (Give v116C, DOS/Give#1557)", () => {
     })
   })
 
-  it("maps compact flag to top 3 / 340px and standard to top 5 / 540px", () => {
+  it("maps compact flag to top 3 / 400px and standard to top 5 / 600px", () => {
     expect(organizerDirectoryEmbedLimit(false)).toBe(ORGANIZER_DIRECTORY_EMBED_LIMIT_STANDARD)
     expect(organizerDirectoryEmbedLimit(true)).toBe(ORGANIZER_DIRECTORY_EMBED_LIMIT_COMPACT)
     expect(ORGANIZER_DIRECTORY_EMBED_LIMIT_STANDARD).toBe(5)
@@ -87,6 +88,8 @@ describe("organizer-directory-embed (Give v116C, DOS/Give#1557)", () => {
 
     expect(organizerDirectoryEmbedHeight(false)).toBe(ORGANIZER_DIRECTORY_EMBED_HEIGHT_STANDARD)
     expect(organizerDirectoryEmbedHeight(true)).toBe(ORGANIZER_DIRECTORY_EMBED_HEIGHT_COMPACT)
+    expect(ORGANIZER_DIRECTORY_EMBED_HEIGHT_STANDARD).toBe(600)
+    expect(ORGANIZER_DIRECTORY_EMBED_HEIGHT_COMPACT).toBe(400)
   })
 
   it("builds clean relative paths, canonical origins, and safe outbound links", () => {
@@ -115,6 +118,13 @@ describe("organizer-directory-embed (Give v116C, DOS/Give#1557)", () => {
     expect(buildOrganizerProfileOutboundUrl("quy-ban-may", { origin: "https://give.vn" })).toBe(
       "https://give.vn/u/quy-ban-may"
     )
+    expect(sanitizeOrganizerEmbedHandle("quy-ban-may")).toBe("quy-ban-may")
+    expect(sanitizeOrganizerEmbedHandle("0901234567")).toBeNull()
+    expect(sanitizeOrganizerEmbedHandle("quy-0901-234-567")).toBeNull()
+    expect(sanitizeOrganizerEmbedHandle("gvabc234")).toBeNull()
+    expect(buildOrganizerProfileOutboundUrl("0901234567", { origin: "https://give.vn" })).toBeNull()
+    expect(buildOrganizerProfileOutboundUrl("quy-0901-234-567", { origin: "https://give.vn" })).toBeNull()
+    expect(buildOrganizerProfileOutboundUrl("gvabc234", { origin: "https://give.vn" })).toBeNull()
     expect(buildOrganizerProfileOutboundUrl("admin", { origin: "https://give.vn" })).toBeNull()
     expect(buildOrganizerProfileOutboundUrl("../evil", { origin: "https://give.vn" })).toBeNull()
     expect(buildOrganizerProfileOutboundUrl("INVALID_HANDLE", { origin: "https://give.vn" })).toBeNull()
@@ -147,11 +157,17 @@ describe("organizer-directory-embed (Give v116C, DOS/Give#1557)", () => {
     )
   })
 
-  it("scrubs Decree 13 PII and GV codes from organizer display names and fails closed", () => {
-    const cleaned = sanitizeOrganizerEmbedDisplayName("Quỹ Ánh Sáng 0901234567 a@example.com GVABC234")
+  it("scrubs Decree 13 PII, GV codes, and spoofed verified claims from display names", () => {
+    const cleaned = sanitizeOrganizerEmbedDisplayName("Quỹ Ánh Sáng 0901234567 a@example.com GVABC234", {
+      isVerified: true,
+    })
     expect(detectTextPiiKinds(cleaned)).toEqual([])
     expect(containsGvCode(cleaned)).toBe(false)
     expect(cleaned).toContain("Quỹ Ánh Sáng")
+
+    const unverifiedSpoof = sanitizeOrganizerEmbedDisplayName("Quỹ ABC (Đã xác minh)", { isVerified: false })
+    expect(unverifiedSpoof).not.toMatch(/đã xác minh/i)
+    expect(unverifiedSpoof).toContain("Quỹ ABC")
 
     expect(sanitizeOrganizerEmbedDisplayName("   ")).toBe(ORGANIZER_DIRECTORY_EMBED_FALLBACK_NAME)
     expect(sanitizeOrganizerEmbedDisplayName(null)).toBe(ORGANIZER_DIRECTORY_EMBED_FALLBACK_NAME)

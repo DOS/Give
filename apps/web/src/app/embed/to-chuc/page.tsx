@@ -24,6 +24,7 @@ import {
   parseOrganizerDirectoryEmbedOptions,
   resolveOrganizerEmbedExplainedPercent,
   sanitizeOrganizerEmbedDisplayName,
+  sanitizeOrganizerEmbedHandle,
 } from "@/lib/organizer-directory-embed"
 import { organizerInitial } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
@@ -54,24 +55,30 @@ export interface EmbedOrganizersDirectoryPageProps {
 
 interface RenderableOrganizerRow {
   entry: OrganizerDirectoryEntry
+  safeHandle: string
   href: string
   safeDisplayName: string
   initial: string
   allNonVnd: boolean
+  hasDisbursements: boolean
   explainedPercent: number | null
   hasUnexplainedWarning: boolean
 }
 
 function toRenderableRow(entry: OrganizerDirectoryEntry, canonicalOrigin: string): RenderableOrganizerRow | null {
-  const href = buildOrganizerProfileOutboundUrl(entry.handle, { origin: canonicalOrigin })
+  const safeHandle = sanitizeOrganizerEmbedHandle(entry.handle)
+  if (!safeHandle) return null
+  const href = buildOrganizerProfileOutboundUrl(safeHandle, { origin: canonicalOrigin })
   if (!href) return null
 
-  const safeDisplayName = sanitizeOrganizerEmbedDisplayName(entry.displayName)
+  const isVerified = entry.verificationStatus === "verified"
+  const safeDisplayName = sanitizeOrganizerEmbedDisplayName(entry.displayName, { isVerified })
   const initial = organizerInitial(safeDisplayName) || "G"
   const safeCampaignCount = clampNonNegativeInt(entry.publicCampaignCount)
   const safeExcludedNonVnd = clampNonNegativeInt(entry.excludedNonVndCampaignCount)
   const safeRaised = clampNonNegativeInt(entry.totalVerifiedRaisedVnd)
   const safeDisbursed = clampNonNegativeInt(entry.totalDisbursedVnd)
+  const hasDisbursements = Number.isFinite(entry.totalDisbursedVnd) && entry.totalDisbursedVnd > 0
   const allNonVnd =
     safeCampaignCount > 0 && safeExcludedNonVnd >= safeCampaignCount && safeRaised === 0 && safeDisbursed === 0
 
@@ -84,24 +91,27 @@ function toRenderableRow(entry: OrganizerDirectoryEntry, canonicalOrigin: string
         totalUnexplainedOutCount: entry.totalUnexplainedOutCount,
       })
 
-  const hasUncertainUnexplained = !Number.isFinite(entry.totalUnexplainedOutCount) || entry.totalUnexplainedOutCount < 0
+  const hasUncertainUnexplained =
+    !allNonVnd && (!Number.isFinite(entry.totalUnexplainedOutCount) || entry.totalUnexplainedOutCount < 0)
   const hasLedgerDelta =
     !allNonVnd &&
-    Number.isFinite(entry.totalDisbursedVnd) &&
+    hasDisbursements &&
     Number.isFinite(entry.totalExplainedOutVnd) &&
-    entry.totalDisbursedVnd > 0 &&
     entry.totalExplainedOutVnd < entry.totalDisbursedVnd
   const hasUnexplainedWarning =
-    (Number.isFinite(entry.totalUnexplainedOutCount) && entry.totalUnexplainedOutCount > 0) ||
-    hasUncertainUnexplained ||
-    hasLedgerDelta
+    !allNonVnd &&
+    ((Number.isFinite(entry.totalUnexplainedOutCount) && entry.totalUnexplainedOutCount > 0) ||
+      hasUncertainUnexplained ||
+      hasLedgerDelta)
 
   return {
     entry,
+    safeHandle,
     href,
     safeDisplayName,
     initial,
     allNonVnd,
+    hasDisbursements,
     explainedPercent,
     hasUnexplainedWarning,
   }
@@ -177,8 +187,12 @@ export default async function EmbedOrganizersDirectoryPage({ searchParams }: Emb
           : `Tổng VND chưa gồm ${formatCount(snapshot.excludedNonVndCampaignCount)} chiến dịch ngoài VND`
       )
     }
-    if (hasVisibleUnexplained && !options.compact) {
-      caveats.push("Một số đơn vị còn khoản chi đang đối chiếu hoặc chưa giải trình")
+    if (hasVisibleUnexplained) {
+      caveats.push(
+        options.compact
+          ? "Có khoản chi chưa giải trình"
+          : "Một số đơn vị còn khoản chi đang đối chiếu hoặc chưa giải trình"
+      )
     }
   }
 
@@ -250,19 +264,18 @@ export default async function EmbedOrganizersDirectoryPage({ searchParams }: Emb
           >
             <ul className={options.compact ? "space-y-1.5" : "space-y-2"}>
               {visibleRows.map((row) => {
-                const { entry } = row
-                const safeDisbursed = clampNonNegativeInt(entry.totalDisbursedVnd)
+                const { entry, safeHandle, hasDisbursements } = row
                 const explainedLabel =
                   row.explainedPercent !== null
                     ? `${row.explainedPercent}%`
                     : row.allNonVnd
-                      ? "Ngoài VND"
-                      : safeDisbursed > 0
+                      ? null
+                      : hasDisbursements
                         ? "Đang đối chiếu"
                         : "Chưa chi"
                 const explainedClass =
                   row.explainedPercent === null
-                    ? safeDisbursed > 0 && !row.allNonVnd
+                    ? hasDisbursements && !row.allNonVnd
                       ? "text-warning"
                       : "text-muted"
                     : row.explainedPercent === 100
@@ -270,12 +283,12 @@ export default async function EmbedOrganizersDirectoryPage({ searchParams }: Emb
                       : "text-warning"
 
                 return (
-                  <li key={entry.handle} className="min-w-0">
+                  <li key={safeHandle} className="min-w-0">
                     <a
                       href={row.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      data-embed-organizer-link={entry.handle}
+                      data-embed-organizer-link={safeHandle}
                       className={clsx(
                         "flex min-h-11 items-center justify-between gap-2.5 rounded bg-surface px-3 text-fg transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
                         options.compact ? "py-1.5" : "py-2"
@@ -298,7 +311,7 @@ export default async function EmbedOrganizersDirectoryPage({ searchParams }: Emb
                             )}
                           </div>
                           <p className="truncate text-sm text-muted">
-                            @{entry.handle}
+                            @{safeHandle}
                             {!options.compact ? ` · ${ORGANIZER_KIND_LABELS[entry.kind]}` : ""}
                             {!options.compact ? ` · ${formatCount(entry.publicCampaignCount)} chiến dịch` : ""}
                           </p>
@@ -309,12 +322,14 @@ export default async function EmbedOrganizersDirectoryPage({ searchParams }: Emb
                         <p className="text-sm font-bold text-fg" data-embed-organizer-metric="verified-raised">
                           {row.allNonVnd ? "Ngoài VND" : formatSafeVnd(entry.totalVerifiedRaisedVnd)}
                         </p>
-                        <p
-                          className={clsx("text-sm font-semibold", explainedClass)}
-                          data-embed-organizer-metric="disbursements-explained"
-                        >
-                          {row.explainedPercent !== null ? `Giải trình ${explainedLabel}` : explainedLabel}
-                        </p>
+                        {explainedLabel !== null && (
+                          <p
+                            className={clsx("text-sm font-semibold", explainedClass)}
+                            data-embed-organizer-metric="disbursements-explained"
+                          >
+                            {row.explainedPercent !== null ? `Giải trình ${explainedLabel}` : explainedLabel}
+                          </p>
+                        )}
                       </div>
                       <span className="sr-only"> (mở thẻ mới)</span>
                     </a>

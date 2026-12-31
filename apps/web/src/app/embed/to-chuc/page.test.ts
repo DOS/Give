@@ -257,8 +257,84 @@ describe("EmbedOrganizersDirectoryPage (/embed/to-chuc, Give v116C, DOS/Give#155
     expect(orgUsdLink.querySelector('[data-embed-organizer-metric="verified-raised"]')?.textContent?.trim()).toBe(
       "Ngoài VND"
     )
+    expect(orgUsdLink.querySelector('[data-embed-organizer-metric="disbursements-explained"]')).toBeNull()
     expect(live.html).toContain("5.000 chiến dịch công khai đầu tiên")
     expect(live.html).toContain("1 chiến dịch ngoài VND")
+
+    // Drops PII-bearing / GV-code / reserved handles and strips spoofed "Đã xác minh" claims
+    state.snapshot = {
+      organizers: [
+        makeEntry({ handle: "0901234567", displayName: "Số điện thoại" }),
+        makeEntry({ handle: "quy-0901-234-567", displayName: "Nhóm grouped" }),
+        makeEntry({ handle: "gvabc234", displayName: "Nhóm mã GV" }),
+        makeEntry({ handle: "admin", displayName: "Reserved" }),
+        makeEntry({
+          handle: "unverified-spoof",
+          displayName: "Quỹ ABC (Đã xác minh)",
+          verificationStatus: "unverified",
+          totalDisbursedVnd: 5_000_000,
+          totalExplainedOutVnd: 4_000_000,
+          totalUnexplainedOutCount: 1,
+          disbursementsExplainedPercent: null,
+        }),
+        makeEntry({
+          handle: "non-vnd-nan",
+          displayName: "Quỹ USD",
+          publicCampaignCount: 1,
+          excludedNonVndCampaignCount: 1,
+          totalVerifiedRaisedVnd: 0,
+          totalDisbursedVnd: 0,
+          totalExplainedOutVnd: 0,
+          totalUnexplainedOutCount: Number.NaN,
+          disbursementsExplainedPercent: null,
+        }),
+      ],
+      scannedCampaignCount: 6,
+      excludedNonVndCampaignCount: 1,
+      isTruncated: false,
+    }
+
+    const hardened = await renderPage()
+    const renderedHandles = Array.from(hardened.doc.querySelectorAll("[data-embed-organizer-link]")).map((el) =>
+      el.getAttribute("data-embed-organizer-link")
+    )
+    expect(renderedHandles).toEqual(["non-vnd-nan", "unverified-spoof"])
+    expect(hardened.html).not.toContain("0901234567")
+    expect(hardened.html).not.toContain("quy-0901-234-567")
+    expect(hardened.html).not.toContain("gvabc234")
+    const spoofRow = hardened.doc.querySelector('[data-embed-organizer-link="unverified-spoof"]')!
+    expect(spoofRow.textContent).not.toMatch(/đã xác minh/i)
+    expect(spoofRow.querySelector('[data-embed-organizer-metric="disbursements-explained"]')?.textContent).toBe(
+      "Đang đối chiếu"
+    )
+
+    // Compact mode surfaces unexplained caveat matching warning styling
+    const compactWarning = await renderPage({ compact: "1" })
+    const compactNote = compactWarning.doc.querySelector("[data-embed-organizers-note]")!
+    expect(compactNote.textContent).toContain("Có khoản chi chưa giải trình")
+    expect(compactNote.className).toContain("text-warning")
+
+    // All-non-VND row with malformed unexplained count never triggers false warning
+    state.snapshot = {
+      organizers: [
+        makeEntry({
+          handle: "only-usd",
+          displayName: "Quỹ USD",
+          publicCampaignCount: 1,
+          excludedNonVndCampaignCount: 1,
+          totalVerifiedRaisedVnd: 0,
+          totalDisbursedVnd: 0,
+          totalExplainedOutVnd: 0,
+          totalUnexplainedOutCount: Number.NaN,
+          disbursementsExplainedPercent: null,
+        }),
+      ],
+      scannedCampaignCount: 1,
+      excludedNonVndCampaignCount: 1,
+      isTruncated: false,
+    }
+    const onlyUsd = await renderPage({ compact: "1" })
+    expect(onlyUsd.doc.querySelector("[data-embed-organizers-note]")?.className).not.toContain("text-warning")
   })
 
   it("is covered anonymously by proxy.ts (zero Set-Cookie) and frame-ancestors * in next.config.ts", async () => {

@@ -154,6 +154,17 @@ describe("OrganizerDirectoryEmbedDisclosure (/to-chuc, Give v116C, DOS/Give#1557
     expect(textarea.value).toContain(`height="${ORGANIZER_DIRECTORY_EMBED_HEIGHT_COMPACT}"`)
     expect(previewFrame.getAttribute("src")).toBe("/embed/to-chuc?theme=dark&compact=1&verified=1&kind=organization")
 
+    // Toggling kind back to "all" and theme to "auto" updates snippet & preview URL
+    const allKindBtn = container.querySelector<HTMLButtonElement>('button[data-organizer-embed-kind="all"]')!
+    const autoThemeBtn = container.querySelector<HTMLButtonElement>('button[data-organizer-embed-theme="auto"]')!
+    act(() => {
+      allKindBtn.click()
+      autoThemeBtn.click()
+    })
+    expect(allKindBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(autoThemeBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(previewFrame.getAttribute("src")).toBe("/embed/to-chuc?theme=auto&compact=1&verified=1")
+
     const copyBtn = container.querySelector<HTMLButtonElement>(
       'button[data-share-action="organizer-directory-embed-snippet"]'
     )!
