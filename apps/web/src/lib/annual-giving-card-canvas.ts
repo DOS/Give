@@ -200,6 +200,51 @@ function truncateCodePoints(text: string, maxChars: number): string {
     .trimEnd()}…`
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
+function isSafeDateOrRangeCluster(raw: string): boolean {
+  const compact = raw.replace(/\s+/g, "")
+  const dmy = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
+  if (dmy) {
+    const day = Number(dmy[1])
+    const month = Number(dmy[3])
+    const yearRaw = dmy[4]
+    const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw)
+    return isValidCalendarDate(year, month, day)
+  }
+  const ymd = /^((?:19|20)\d{2})([/.-])(\d{1,2})\2(\d{1,2})$/.exec(compact)
+  if (ymd) {
+    return isValidCalendarDate(Number(ymd[1]), Number(ymd[3]), Number(ymd[4]))
+  }
+  const yearRange = /^((?:19|20)\d{2})-((?:19|20)\d{2})$/.exec(compact)
+  if (yearRange) return Number(yearRange[1]) <= Number(yearRange[2])
+  return false
+}
+
+function isLetterGluedCohortDateOrYearRange(lead: string, body: string): boolean {
+  if (!/^\p{L}$/u.test(lead)) return false
+  const match = /^0\d(?:\s*-\s*|\s+)([\s\S]+)$/.exec(body)
+  if (!match) return false
+  const rest = match[1].trim()
+  const yearRange = /^((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(rest)
+  if (yearRange) return Number(yearRange[1]) <= Number(yearRange[2])
+  return isSafeDateOrRangeCluster(rest)
+}
+
+function isLetterGluedCohortGroupedPattern(lead: string, body: string): boolean {
+  if (!/^\p{L}$/u.test(lead)) return false
+  const cohortYear = /^\d{1,2}(?:\s*-\s*|\s+)((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(body)
+  if (cohortYear && Number(cohortYear[1]) <= Number(cohortYear[2])) return true
+  if (/^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}\s+\d{1,5}$/.test(body)) return true
+  const cohortDate = /^\d{1,2}(?:\s*-\s*|\s+)([\s\S]+)$/.exec(body)
+  if (cohortDate && isSafeDateOrRangeCluster(cohortDate[1].trim())) return true
+  return false
+}
+
 /**
  * Lookbehind-free Decree 13 PII detector for donor display names and hostnames.
  * Flags emails, `GV...` / `GV-DEMO-...` codes, Vietnamese/international phone
@@ -216,7 +261,9 @@ export function containsAnnualCardPii(raw: string): boolean {
   if (new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
-  if (new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  for (const match of text.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
+    if (!isLetterGluedCohortDateOrYearRange(match[1] ?? "", match[2] ?? "")) return true
+  }
   if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
   if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
 
@@ -228,7 +275,9 @@ export function containsAnnualCardPii(raw: string): boolean {
 
   const gluedGroupedRe = new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu")
   for (const match of text.matchAll(gluedGroupedRe)) {
+    const lead = match[1] ?? ""
     const candidate = match[2] ?? ""
+    if (!candidate || isLetterGluedCohortGroupedPattern(lead, candidate)) continue
     if (countDigits(candidate) >= 9) return true
   }
 

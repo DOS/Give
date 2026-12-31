@@ -88,7 +88,9 @@ const YEAR_RANGE_SHIELD_RE = /(^|[^\p{L}\d\-./])((?:19|20)\d{2})\s*-\s*((?:19|20
 const DIGITS_SEP_BEFORE_RE = /\d[\s._\-/\u2022\u00b7]+$/
 const SEP_DIGITS_AFTER_RE = /^[\s._\-/\u2022\u00b7]+\d/
 
-/** Non-digit date & dot-formatted VND protections (applied ONLY during standalone digit-run scans). */
+/** Non-digit date, event date range & dot-formatted VND protections (applied ONLY during standalone digit-run scans). */
+const EVENT_DATE_RANGE_TOKEN_RE =
+  /(^|[^\p{L}\d])(?:\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2}|\d{1,2}[/.]\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2})(?=$|[^\p{L}\d])/gu
 const DATE_TOKEN_RE =
   /(^|[^\p{L}\d])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?=$|[^\p{L}\d])/gu
 const GROUPED_VND_TOKEN_RE =
@@ -211,6 +213,27 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
 
 function isSafeDateOrRangeCluster(raw: string): boolean {
   const compact = raw.replace(/\s+/g, "")
+  const sameMonthRange = /^(\d{1,2})-(\d{1,2})([/.])(\d{1,2})\3((?:19|20)\d{2})$/.exec(compact)
+  if (sameMonthRange) {
+    const startDay = Number(sameMonthRange[1])
+    const endDay = Number(sameMonthRange[2])
+    const month = Number(sameMonthRange[4])
+    const year = Number(sameMonthRange[5])
+    return startDay <= endDay && isValidCalendarDate(year, month, startDay) && isValidCalendarDate(year, month, endDay)
+  }
+  const crossMonthRange = /^(\d{1,2})([/.])(\d{1,2})-(\d{1,2})\2(\d{1,2})\2((?:19|20)\d{2})$/.exec(compact)
+  if (crossMonthRange) {
+    const startDay = Number(crossMonthRange[1])
+    const startMonth = Number(crossMonthRange[3])
+    const endDay = Number(crossMonthRange[4])
+    const endMonth = Number(crossMonthRange[5])
+    const year = Number(crossMonthRange[6])
+    return (
+      isValidCalendarDate(year, startMonth, startDay) &&
+      isValidCalendarDate(year, endMonth, endDay) &&
+      (startMonth < endMonth || (startMonth === endMonth && startDay <= endDay))
+    )
+  }
   const dmy = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
   if (dmy) {
     const day = Number(dmy[1])
@@ -286,7 +309,11 @@ function shieldSafeNumbers(text: string): { text: string; restore: (value: strin
     return placeholder
   }
 
-  let shielded = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) => {
+  let shielded = text.replace(new RegExp(EVENT_DATE_RANGE_TOKEN_RE.source, "gu"), (full, lead: string) => {
+    const body = full.slice(lead.length)
+    return isSafeDateOrRangeCluster(body) ? `${lead}${stash(body)}` : full
+  })
+  shielded = shielded.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) => {
     const body = full.slice(lead.length)
     return isSafeDateOrRangeCluster(body) ? `${lead}${stash(body)}` : full
   })
@@ -318,7 +345,10 @@ function shieldSafeNumbers(text: string): { text: string; restore: (value: strin
 }
 
 function stripSafeNumbers(text: string): string {
-  let out = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) =>
+  let out = text.replace(new RegExp(EVENT_DATE_RANGE_TOKEN_RE.source, "gu"), (full, lead: string) =>
+    isSafeDateOrRangeCluster(full.slice(lead.length)) ? `${lead} ` : full
+  )
+  out = out.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) =>
     isSafeDateOrRangeCluster(full.slice(lead.length)) ? `${lead} ` : full
   )
   const yearSource = out
