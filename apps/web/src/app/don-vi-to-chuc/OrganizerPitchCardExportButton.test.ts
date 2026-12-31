@@ -129,4 +129,27 @@ describe("OrganizerPitchCardExportButton (Give v115D, DOS/Give#1549)", () => {
     await act(async () => fontsReady())
     expect(share).toHaveBeenCalledTimes(1)
   })
+
+  it("announces an unsupported status without throwing when document is undefined", async () => {
+    const fonts = vi.spyOn(canvasCards, "waitForCanvasFonts")
+    const { button, status } = mount()
+    const propsKey = Object.keys(button).find((key) => key.startsWith("__reactProps$"))
+    expect(propsKey).toBeDefined()
+    const onClick = (button as unknown as Record<string, { onClick?: () => void }>)[propsKey!]?.onClick
+    expect(onClick).toBeTypeOf("function")
+
+    const originalDoc = globalThis.document
+    Object.defineProperty(globalThis, "document", { value: undefined, configurable: true, writable: true })
+    try {
+      await act(async () => {
+        onClick!()
+      })
+    } finally {
+      Object.defineProperty(globalThis, "document", { value: originalDoc, configurable: true, writable: true })
+    }
+
+    expect(status.textContent).toBe("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+    expect(fonts).not.toHaveBeenCalled()
+    expect(button.disabled).toBe(false)
+  })
 })

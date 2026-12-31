@@ -176,6 +176,16 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/kiem-tra-sao-ke/StatementAuditCardExportButton.tsx",
   "app/don-vi-to-chuc/OrganizerPitchCardExportButton.tsx",
   "app/huong-dan/[slug]/GuideChecklistCardExportButton.tsx",
+  "lib/platform-card-canvas.ts",
+  "app/minh-bach/PlatformCardExportButton.tsx",
+  "lib/organizer-directory-embed.ts",
+  "app/to-chuc/OrganizerDirectoryEmbedDisclosure.tsx",
+  "app/embed/to-chuc/page.tsx",
+  "app/embed/to-chuc/error.tsx",
+  "app/embed/to-chuc/loading.tsx",
+  "lib/json-feed.ts",
+  "lib/about-fact-card.ts",
+  "app/gioi-thieu/AboutPressKitCard.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

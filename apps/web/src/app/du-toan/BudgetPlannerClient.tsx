@@ -36,11 +36,12 @@ import {
   clampPercent,
   clampQuantity,
   computeShareBps,
-  CONTINGENCY_WARNING_THRESHOLD_BPS,
   createDraftFromPreset,
   type DisbursementMilestone,
   evaluateBudgetPlan,
   formatBpsPercent,
+  formatBudgetItemShare,
+  formatContingencyShare,
   formatVndBigInt,
   formatVndEditableDigits,
   getBudgetPreset,
@@ -497,10 +498,7 @@ export function BudgetPlannerClient() {
                 evaluation.isContingencyHigh ? "font-semibold text-warning" : "text-muted"
               )}
             >
-              {evaluation.isContingencyHigh && evaluation.contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS
-                ? "> 15%"
-                : formatBpsPercent(evaluation.contingencyBps)}{" "}
-              tổng dự toán
+              {formatContingencyShare(evaluation)} tổng dự toán
             </p>
           </div>
 
@@ -673,7 +671,7 @@ export function BudgetPlannerClient() {
             </div>
           ) : (
             evaluation.items.map((entry, index) => {
-              const { item, lineTotalVnd, shareBps } = entry
+              const { item, lineTotalVnd } = entry
               const catId = `budget-item-cat-${item.id}`
               const labelId = `budget-item-label-${item.id}`
               const qtyId = `budget-item-qty-${item.id}`
@@ -690,7 +688,7 @@ export function BudgetPlannerClient() {
                         wrap
                         className="tabular-nums"
                       >
-                        {formatBpsPercent(shareBps)} tổng dự toán
+                        {formatBudgetItemShare(entry, evaluation.grandTotalVnd)} tổng dự toán
                       </Badge>
                     </div>
                     <div className="flex items-center gap-3">
@@ -807,7 +805,10 @@ export function BudgetPlannerClient() {
               <p className="text-sm font-medium text-fg">{cat.category.shortLabel}</p>
               <p className="mt-1 text-base font-semibold text-fg tabular-nums">{formatVndBigInt(cat.totalVnd)}</p>
               <p className="mt-1 text-sm text-muted tabular-nums">
-                {formatBpsPercent(cat.shareBps)} · {cat.itemCount} mục
+                {cat.category.id === "contingency"
+                  ? formatContingencyShare(evaluation)
+                  : formatBpsPercent(cat.shareBps)}{" "}
+                · {cat.itemCount} mục
               </p>
             </div>
           ))}

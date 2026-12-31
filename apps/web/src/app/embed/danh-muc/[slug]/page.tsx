@@ -202,6 +202,8 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
   }
 
   const activeLiveCampaigns = filteredLiveCampaigns.slice(0, campaignLimit)
+  const listIncomplete =
+    !totalsFailed && !topUpFailed && filteredLiveCampaigns.length === 0 && rawPage.total > rawPage.campaigns.length
 
   const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
   const categoryUrl =
@@ -555,6 +557,12 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
             {isCompact
               ? "Danh sách chiến dịch tạm thời chưa tải được."
               : "Danh sách chiến dịch đang gây quỹ tạm thời chưa tải được. Vui lòng xem trực tiếp trên Give.vn."}
+          </p>
+        ) : listIncomplete ? (
+          <p className="border-t border-border pt-2 text-sm text-muted" data-embed-category-campaigns-incomplete="">
+            {isCompact
+              ? "Xem danh sách chiến dịch đầy đủ trên Give.vn."
+              : "Chưa hiển thị hết các chiến dịch trong danh mục này. Vui lòng xem đầy đủ trên Give.vn."}
           </p>
         ) : (
           !isCompact && (

@@ -296,14 +296,32 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     expect(buildPlainTextBudgetSummary(at15004, evalAt15004)).not.toContain(
       "Dự phòng phát sinh: 15.004.000\u00a0₫ (15%)"
     )
+    expect(buildPlainTextBudgetSummary(at15004, evalAt15004)).toContain("= 15.004.000\u00a0₫ (> 15%)")
     expect(buildMarkdownBudgetSummary(at15004, evalAt15004)).toContain(
       "**Dự phòng phát sinh:** 15.004.000\u00a0₫ (> 15%)"
     )
     expect(buildMarkdownBudgetSummary(at15004, evalAt15004)).not.toContain(
       "**Dự phòng phát sinh:** 15.004.000\u00a0₫ (15%)"
     )
+    expect(buildMarkdownBudgetSummary(at15004, evalAt15004)).toContain("**15.004.000\u00a0₫** | > 15% |")
     expect(buildBudgetCsv(at15004, evalAt15004)).toContain("Dự phòng phát sinh (VND),15004000,> 15%")
     expect(buildBudgetCsv(at15004, evalAt15004)).toContain("Dự phòng phát sinh,1,15004000,> 15%")
+    expect(buildBudgetCsv(at15004, evalAt15004)).toContain("15004000,15004000,> 15%")
+
+    // Split contingency summing to 15.004%: each item stays at its own % while category total shows > 15%
+    const split15004: BudgetPlanDraft = {
+      ...at15,
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "84996000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng A", quantity: 1, unitCostVnd: "10000000", notes: "" },
+        { id: "3", category: "contingency", label: "Dự phòng B", quantity: 1, unitCostVnd: "5004000", notes: "" },
+      ],
+    }
+    const evalSplit15004 = evaluateBudgetPlan(split15004)
+    expect(evalSplit15004.isContingencyHigh).toBe(true)
+    expect(buildPlainTextBudgetSummary(split15004, evalSplit15004)).toContain("= 10.000.000\u00a0₫ (10%)")
+    expect(buildPlainTextBudgetSummary(split15004, evalSplit15004)).toContain("= 5.004.000\u00a0₫ (5%)")
+    expect(buildBudgetCsv(split15004, evalSplit15004)).toContain("Dự phòng phát sinh,2,15004000,> 15%")
 
     // 16% -> warning
     const at16: BudgetPlanDraft = {
