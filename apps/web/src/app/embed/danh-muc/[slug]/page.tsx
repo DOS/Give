@@ -144,15 +144,19 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
     loadOpenTransparencyLedger(),
   ])
 
-  const activeLiveCampaigns = filterActiveLiveCampaigns(rawPage.campaigns, "live")
-    .campaigns.filter((campaign) => isPublicStatus(campaign.status) && campaign.status === "live")
-    .slice(0, campaignLimit)
+  const activeLiveCandidates = filterActiveLiveCampaigns(rawPage.campaigns, "live").campaigns.filter(
+    (campaign) => isPublicStatus(campaign.status) && campaign.status === "live"
+  )
 
-  const liveCampaignIds = activeLiveCampaigns.map((campaign) => campaign.id)
+  const candidateIds = activeLiveCandidates.map((campaign) => campaign.id)
   const totalsMap =
-    liveCampaignIds.length > 0
-      ? await listMoneyTotals(db, liveCampaignIds).catch(() => new Map<string, MoneyTotals>())
+    candidateIds.length > 0
+      ? await listMoneyTotals(db, candidateIds).catch(() => new Map<string, MoneyTotals>())
       : new Map<string, MoneyTotals>()
+
+  const activeLiveCampaigns = activeLiveCandidates
+    .filter((campaign) => totalsMap.get(campaign.id)?.payments_stopped_at == null)
+    .slice(0, campaignLimit)
 
   const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
   const categoryUrl =
@@ -191,9 +195,17 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
           totalUnexplainedOutCount: benchmark.unexplainedOutCount,
         })
       : null
-  const explainedLabel = explainedPercent !== null ? `${explainedPercent}%` : "Chưa có khoản chi"
+  const explainedLabel =
+    explainedPercent !== null ? `${explainedPercent}%` : safeDisbursedVnd > 0 ? "Đang đối chiếu" : "Chưa có khoản chi"
+  const compactExplainedFallback = safeDisbursedVnd > 0 ? "đang đối chiếu" : "chưa có khoản chi"
   const explainedClass =
-    explainedPercent === null ? "text-muted" : explainedPercent === 100 ? "text-primary" : "text-warning"
+    explainedPercent === null
+      ? safeDisbursedVnd > 0
+        ? "text-warning"
+        : "text-muted"
+      : explainedPercent === 100
+        ? "text-primary"
+        : "text-warning"
 
   const unexplainedCount =
     hasCategoryStats && Number.isFinite(benchmark.unexplainedOutCount) && benchmark.unexplainedOutCount > 0
@@ -253,6 +265,7 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
       const percent = raised !== null && showProgress && goal > 0 ? progressPercent(raised, goal) : null
       return {
         id: campaign.id,
+        type: campaign.type,
         href,
         safeTitle: sanitizeCategoryEmbedTitle(campaign.title),
         raised,
@@ -338,7 +351,7 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
                           className={clsx("font-semibold", explainedClass)}
                           data-embed-category-metric="disbursements-explained"
                         >
-                          chưa có khoản chi
+                          {compactExplainedFallback}
                         </span>
                       )}{" "}
                       ·{" "}
@@ -483,9 +496,7 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
                     <span className="min-w-0 flex-1 truncate font-medium">{item.safeTitle}</span>
                     <span className="shrink-0 text-sm text-muted tabular-nums">
                       {item.raised !== null
-                        ? item.percent !== null
-                          ? `${formatSafeVnd(item.raised)} · ${item.percent}%`
-                          : formatSafeVnd(item.raised)
+                        ? `${formatSafeVnd(item.raised)} ${item.type === "give" ? "đã nhận" : "đã cam kết"}${item.percent !== null ? ` · ${item.percent}%` : ""}`
                         : "Đang gây quỹ"}
                     </span>
                     <span className="sr-only"> (mở thẻ mới)</span>

@@ -104,8 +104,8 @@ export function CategoryEmbedDisclosure({
       <div className="mt-3 max-w-[640px] space-y-4 rounded-md border border-border bg-raised p-4 sm:p-6">
         <div className="flex items-start justify-between gap-2">
           <p className="max-w-[68ch] min-w-0 text-sm text-muted">
-            Dán mã HTML bên dưới vào cổng trường học, blog giáo dục, cộng đồng cựu sinh viên hoặc báo địa phương để hiển
-            thị số liệu minh bạch và chiến dịch đang gây quỹ của danh mục {categoryName}.
+            Dán mã HTML bên dưới vào website cộng đồng, blog, cổng thông tin tổ chức hoặc báo địa phương để hiển thị số
+            liệu minh bạch và chiến dịch đang gây quỹ của danh mục {categoryName}.
           </p>
           <InfoTip
             id="category-embed-kit-info"

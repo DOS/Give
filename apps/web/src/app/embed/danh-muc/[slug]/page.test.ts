@@ -63,6 +63,7 @@ const state = vi.hoisted(() => ({
   categoriesThrow: false,
   campaigns: [] as ListedCampaign[],
   totals: new Map<string, MoneyTotals>(),
+  totalsThrow: false,
   totalsRequestedIds: [] as string[],
   ledger: null as OpenTransparencyLedger | null,
 }))
@@ -112,6 +113,7 @@ vi.mock("@/lib/statement", async (importOriginal) => {
     ...actual,
     listMoneyTotals: async (_db: unknown, ids: readonly string[]) => {
       state.totalsRequestedIds = [...ids]
+      if (state.totalsThrow) throw new Error("TOTALS_UNAVAILABLE")
       return state.totals
     },
   }
@@ -274,6 +276,7 @@ beforeEach(() => {
     ["camp-3", makeTotals({ campaign_id: "camp-3", paid_amount: 25_000_000 })],
   ])
   state.totalsRequestedIds = []
+  state.totalsThrow = false
   state.ledger = makeLedger()
   getSessionSpy.mockClear()
 })
@@ -397,7 +400,7 @@ describe("/embed/danh-muc/[slug] page rendering, Decree 13 safety & honesty inva
     expect(campaignLinks[0]?.getAttribute("target")).toBe("_blank")
     expect(campaignLinks[0]?.getAttribute("rel")).toBe("noopener noreferrer")
     expect(campaignLinks[0]?.textContent).toContain("Xây điểm trường Bản Mây")
-    expect(campaignLinks[0]?.textContent).toContain("75.000.000 ₫ · 75%")
+    expect(campaignLinks[0]?.textContent).toContain("75.000.000 ₫ đã nhận · 75%")
 
     const hubLink = doc.querySelector<HTMLAnchorElement>("a[data-embed-category-hub-link]")
     expect(hubLink?.textContent).toContain("Khám phá trên Give.vn")
@@ -479,6 +482,97 @@ describe("/embed/danh-muc/[slug] page rendering, Decree 13 safety & honesty inva
     expect(html).toContain("Đang gây quỹ")
     expect(detectTextPiiKinds(doc.body.textContent ?? "")).toEqual([])
     expect(containsGvCode(html)).toBe(false)
+  })
+
+  it("distinguishes back campaign pledges ('đã cam kết') from give receipts ('đã nhận'), hides progress % when progress_bar is false, excludes payments_stopped_at campaigns, and degrades cleanly on totals failure", async () => {
+    state.campaigns = [
+      makeCampaign({
+        id: "camp-stopped",
+        slug: "tam-dung-nhan-tien",
+        title: "Chiến dịch tạm dừng nhận tiền",
+        type: "give",
+      }),
+      makeCampaign({
+        id: "camp-back",
+        slug: "du-an-sach-sang-tao",
+        title: "Dự án sách sáng tạo",
+        type: "back",
+        goal_amount: 100_000_000,
+      }),
+      makeCampaign({
+        id: "camp-no-bar",
+        slug: "quy-hoc-bong-an-thanh-tien-do",
+        title: "Quỹ học bổng ẩn thanh tiến độ",
+        type: "give",
+        goal_amount: 100_000_000,
+        display_options: { progress_bar: false, backers_count: true, time_remaining: true },
+      }),
+      makeCampaign({
+        id: "camp-backfill",
+        slug: "diem-truong-bo-sung",
+        title: "Điểm trường bổ sung",
+        type: "give",
+        goal_amount: 50_000_000,
+      }),
+    ]
+    state.totals = new Map([
+      [
+        "camp-stopped",
+        makeTotals({
+          campaign_id: "camp-stopped",
+          paid_amount: 40_000_000,
+          payments_stopped_at: "2026-12-01T00:00:00Z",
+        }),
+      ],
+      [
+        "camp-back",
+        makeTotals({
+          campaign_id: "camp-back",
+          type: "back",
+          paid_amount: 0,
+          pledged_amount: 60_000_000,
+          backers_count: 18,
+          supporters_count: 0,
+        }),
+      ],
+      [
+        "camp-no-bar",
+        makeTotals({
+          campaign_id: "camp-no-bar",
+          type: "give",
+          paid_amount: 35_000_000,
+        }),
+      ],
+      [
+        "camp-backfill",
+        makeTotals({
+          campaign_id: "camp-backfill",
+          type: "give",
+          paid_amount: 25_000_000,
+        }),
+      ],
+    ])
+
+    const { html, doc } = await renderPage("giao-duc")
+    const links = [...doc.querySelectorAll<HTMLAnchorElement>("a[data-embed-category-campaign-link]")]
+    expect(links).toHaveLength(3)
+    expect(html).not.toContain("tam-dung-nhan-tien")
+    expect(links[0]?.textContent).toContain("Dự án sách sáng tạo")
+    expect(links[0]?.textContent).toContain("60.000.000 ₫ đã cam kết · 60%")
+    expect(links[0]?.textContent).not.toContain("đã nhận")
+    expect(links[1]?.textContent).toContain("35.000.000 ₫ đã nhận")
+    expect(links[1]?.textContent).not.toContain("35%")
+    expect(links[2]?.textContent).toContain("Điểm trường bổ sung")
+    expect(links[2]?.textContent).toContain("25.000.000 ₫ đã nhận · 50%")
+
+    // Graceful degradation when listMoneyTotals throws
+    state.totalsThrow = true
+    const degraded = await renderPage("giao-duc")
+    const degradedLinks = [...degraded.doc.querySelectorAll<HTMLAnchorElement>("a[data-embed-category-campaign-link]")]
+    expect(degradedLinks).toHaveLength(3)
+    for (const link of degradedLinks) {
+      expect(link.textContent).toContain("Đang gây quỹ")
+    }
   })
 
   it("caps explained % at <= 99%, surfaces combined caveats in both variants, clamps malformed numbers, and never fabricates 0 ₫ when unavailable, empty, or all non-VND", async () => {

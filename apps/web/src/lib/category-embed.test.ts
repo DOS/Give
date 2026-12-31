@@ -185,6 +185,15 @@ describe("category-embed helpers (Give v114D, DOS/Give#1538)", () => {
     const withGvCode = sanitizeCategoryEmbedTitle("Ủng hộ mã GVA7K3M9P và GV-DEMO-204")
     expect(containsGvCode(withGvCode)).toBe(false)
 
+    // Typographic-dash and emoji-bridged phones fail closed or scrub cleanly
+    const withTypoDashPhone = sanitizeCategoryEmbedTitle("Liên hệ 0912–345–678")
+    expect(detectTextPiiKinds(withTypoDashPhone)).toEqual([])
+    expect(withTypoDashPhone).not.toContain("0912")
+
+    const withEmojiPhone = sanitizeCategoryEmbedTitle("Liên hệ 0912🌱345678")
+    expect(detectTextPiiKinds(withEmojiPhone)).toEqual([])
+    expect(withEmojiPhone).not.toContain("0912")
+
     // Only PII collapses to fallback
     expect(sanitizeCategoryEmbedTitle("0912345678")).toBe(CATEGORY_EMBED_FALLBACK_CAMPAIGN_TITLE)
     expect(sanitizeCategoryEmbedTitle(null)).toBe(CATEGORY_EMBED_FALLBACK_CAMPAIGN_TITLE)
