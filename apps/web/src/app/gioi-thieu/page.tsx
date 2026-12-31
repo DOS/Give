@@ -17,6 +17,7 @@ import {
   UsersIcon,
 } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { buildAboutPressFactSheet } from "@/lib/about-fact-card"
 import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import {
@@ -32,6 +33,8 @@ import {
   type PublicTingeeRealtimeSummary,
 } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
+
+import { AboutPressKitCard } from "./AboutPressKitCard"
 
 const PAGE_TITLE = "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền"
 
@@ -249,6 +252,10 @@ export default function AboutPage() {
   const aboutFaqs = buildAboutFaqs(realtime)
   const faqJsonLd = buildFaqPageJsonLd(aboutFaqs)
   const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const pressSheet = buildAboutPressFactSheet({
+    origin: canonicalOrigin,
+    realtimeEnabled: realtime.isRealtimeEnabled,
+  })
   const webPageJsonLd = buildStaticWebPageJsonLd({
     origin: canonicalOrigin,
     type: "AboutPage",
@@ -527,6 +534,7 @@ export default function AboutPage() {
             </Link>
           </div>
         </div>
+        <AboutPressKitCard realtimeEnabled={realtime.isRealtimeEnabled} pressSheet={pressSheet} className="mt-6" />
       </section>
 
       <PartnerFaqAccordion
