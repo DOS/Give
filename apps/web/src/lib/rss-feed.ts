@@ -17,7 +17,7 @@
 import { maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
 import { formatVnd } from "@/lib/format"
 import { GV_DEMO_CODE_RE, GV_RECEIPT_CODE_RE, sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
-import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, INVISIBLE_CHARS_RE } from "@/lib/pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE, replaceBracketedVnMobiles } from "@/lib/pii-guard"
 import { PUBLIC_GUIDES, publicGuideHref } from "@/lib/public-guides"
 import { SLUG_PATTERN } from "@/lib/slug"
 
@@ -254,13 +254,13 @@ function normalizePass2Dashes(text: string): string {
 
 function applyDecree13Masks(text: string): string {
   const normalized = normalizePiiDashes(text)
-  return maskDecree13Text(normalized)
-    .replace(GV_DEMO_CODE_RE, "[đã ẩn mã]")
-    .replace(GV_RECEIPT_CODE_RE, "[đã ẩn mã]")
-    .replace(BRACKETED_VN_MOBILE_RE, (match) => {
+  return replaceBracketedVnMobiles(
+    maskDecree13Text(normalized).replace(GV_DEMO_CODE_RE, "[đã ẩn mã]").replace(GV_RECEIPT_CODE_RE, "[đã ẩn mã]"),
+    (match) => {
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-3)}`
-    })
+    }
+  )
     .replace(BRACKETED_VN_LANDLINE_RE, (match) => {
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-3)}`

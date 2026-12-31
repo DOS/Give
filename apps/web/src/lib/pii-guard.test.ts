@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest"
 import {
   detectTextPiiKinds,
   formatPiiKindLabels,
+  INVISIBLE_CHARS_RE,
   isLikelyVnIntlPhoneDigits,
   PII_KIND_LABELS,
+  replaceBracketedVnMobiles,
   stripUnlabeledCurrencyAmounts,
 } from "./pii-guard"
 
@@ -89,7 +91,7 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(stripUnlabeledCurrencyAmounts("842000000000 VND").trim()).toBe("")
   })
 
-  it("stays pure, isomorphic, zero-network, zero-DB, zero-AI, and free of nested lookbehinds", () => {
+  it("stays pure, isomorphic, zero-network, zero-DB, zero-AI, and free of Safari <16.4 lookbehind assertions", () => {
     const src = readFileSync(resolve(__dirname, "./pii-guard.ts"), "utf8")
     expect(src).toContain('from "@/lib/statement-checker/privacy-masker"')
     expect(src).not.toContain('from "react"')
@@ -97,8 +99,42 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(src).not.toContain("@/lib/supabase")
     expect(src).not.toContain('from "ai"')
     expect(src).not.toContain("@ai-sdk/")
-    // No nested lookbehind `(?<!(?<!...`
-    expect(src).not.toMatch(/\(\?<[=!][^)]*\(\?<[=!]/)
+    expect(src).not.toContain("(?<=")
+    expect(src).not.toContain("(?<!")
+  })
+
+  it("preserves emoji ZWJ sequences, strips digit-attached variation selectors, and handles bracketed mobile boundary cases without lookbehinds (DOS/Give#1635)", () => {
+    // Emoji ZWJ sequences stay intact; stray ZWJ next to digits is stripped
+    expect("👨‍👩‍👧 👩‍❤️‍👨 👨🏽‍💻".replace(INVISIBLE_CHARS_RE, "")).toBe("👨‍👩‍👧 👩‍❤️‍👨 👨🏽‍💻")
+    expect("0912\u200d🌱345678".replace(INVISIBLE_CHARS_RE, "")).toBe("0912🌱345678")
+    expect("🌱\u200d345678".replace(INVISIBLE_CHARS_RE, "")).toBe("🌱345678")
+    // Keycap combining sequences stay intact; bare variation selector after a digit is stripped
+    expect("0️⃣9️⃣".replace(INVISIBLE_CHARS_RE, "")).toBe("0️⃣9️⃣")
+    expect("0\ufe0f9".replace(INVISIBLE_CHARS_RE, "")).toBe("09")
+    expect("a\ufe0fb".replace(INVISIBLE_CHARS_RE, "")).toBe("a\ufe0fb")
+
+    // Bracketed mobile edge cases preserve preceding chars and match original boundary rules
+    expect(replaceBracketedVnMobiles("Gọi (+84) (0) 912 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("Gọi (+84)(0) 912 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("Gọi (+84) 912 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("Gọi [0912] 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("184(0) 912 345 678", "[ẩn]")).toBe("184[ẩn]")
+    expect(replaceBracketedVnMobiles("184(912) 345 678", "[ẩn]")).toBe("184(912) 345 678")
+    expect(replaceBracketedVnMobiles("84(912) 345 678", "[ẩn]")).toBe("[ẩn]")
+    expect(replaceBracketedVnMobiles("1.84(912) 345 678", "[ẩn]")).toBe("1.84(912) 345 678")
+    // Differential parity against original single-pass regex across overlapping `+84`/`84` and whitespace replacer
+    expect(replaceBracketedVnMobiles("1+84(912)345678", "[ẩn]")).toBe("1+[ẩn]")
+    expect(replaceBracketedVnMobiles("1+84(0)912345678", "[ẩn]")).toBe("1+[ẩn]")
+    expect(replaceBracketedVnMobiles("84(+84) 912 345 678 (912) 345 678", " ")).toBe("84  (912) 345 678")
+    expect(replaceBracketedVnMobiles("84(0912) 345 678", "[ẩn]")).toBe("[ẩn]")
+    expect(replaceBracketedVnMobiles("84[0912] 345 678", "[ẩn]")).toBe("[ẩn]")
+    expect(replaceBracketedVnMobiles("84 (0912) 345 678 (0) 987 654 321", "[ẩn]")).toBe("[ẩn] [ẩn]")
+    // Overlap-safe grouped CCCD & glued `+84` landline retries when a rejected span precedes a real PII token
+    expect(detectTextPiiKinds("20260912 0012 0304 5678")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("HD0123 0012 0304 5678")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("Zalo+84 24 3825 1234")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Gọi+84 24 3825 1234")).toEqual(["phone"])
+    expect(detectTextPiiKinds("LH+84 28 3823 4567")).toEqual(["phone"])
   })
 
   it("stays linear-time (no quadratic backtracking) on 50,000-char stress inputs (DOS/Give#1260)", () => {
@@ -234,11 +270,15 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     }
   })
 
-  it("stays linear-time on long digit, dash, and emoji runs (DOS/Give#1482)", () => {
+  it("stays linear-time on long digit, dash, variation-selector, and emoji runs (DOS/Give#1482, DOS/Give#1635)", () => {
     const start = performance.now()
     detectTextPiiKinds(`1${"\u2013".repeat(50_000)}`)
     detectTextPiiKinds(`${"1\u2013".repeat(25_000)}x`)
     detectTextPiiKinds("1🌱\u2013".repeat(15_000))
+    detectTextPiiKinds(`${"1".repeat(50_000)}🌱`)
+    detectTextPiiKinds(`${"9".repeat(50_000)}x`)
+    detectTextPiiKinds("1".repeat(50_000))
+    detectTextPiiKinds(`${"\ufe0f".repeat(50_000)}\u20e3`)
     expect(performance.now() - start).toBeLessThan(1_500)
   })
 })

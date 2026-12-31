@@ -12,18 +12,46 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v121 LIVE → Give v122 on
-> `dev`).** **Give v121** is LIVE on Production (`https://give.vn`, `PR #1628`,
-> `main` `bc1e4b443908bf659b80ed05c8d5668dd49f6858`, `dev`
-> `36a6ccfa5b8c33d2ea27a8ebaae3169cbf449b4a` including surgical fix `PR #1629`,
-> merged `2026-12-31T14:14:23Z`, Vercel `dpl_3XcvqL9NMtpriS5cSkqdySBq7rZb` /
-> `https://give-f80emlrd9-metados.vercel.app`, `● Ready`, build `1m32s`,
-> `11/11` live checks PASS with `0 Set-Cookie`; note `/u/joy-foundation` is
-> `404` on Production with `0` public organizers so `dossier.json` returns
-> `404 no-store`, while Beta `dpl_9zXYYRqUv7hTGP5nKpZGP8BeQ3JP` passed `200`;
-> closed `#1612`, `#1614`, `#1615`, `#1616` `Done`; `#1613` / v121B cancelled
-> `not planned` per `#1547` true HTTP/2 `404` invariant; `0` DB migrations,
-> `0 đồng` AI Gateway spend).
+> **Status (2026-12-31): Active Development (Give v122 LIVE → Give v123 on
+> `dev`).** **Give v122** is LIVE on Production (`https://give.vn`, `PR #1641`,
+> `main` `ece8d27184ee2555f43dd458cf72548e43efc97f`, `dev`
+> `9d62b48d01d60609084e05abfb8cc0ab949794c7`, merged `2026-12-31T15:22:18Z`,
+> Vercel `dpl_3zQfqNuEfByUq91N9Hk3RgqrRrvw` /
+> `https://give-jtv9x2cj4-metados.vercel.app`, `● Ready`, build `1m33s`,
+> `12/12` live checks PASS with `0 Set-Cookie`; closed `#1619`, `#1620`,
+> `#1625`, `#1626`, `#1627` `Done`; `0` DB migrations, `0 đồng` AI Gateway
+> spend). Rollback baseline: **Give v121** (`PR #1628`,
+> `bc1e4b443908bf659b80ed05c8d5668dd49f6858`, Vercel
+> `dpl_3XcvqL9NMtpriS5cSkqdySBq7rZb`).
+
+- Give v123A: Post-v122 hardening, transitive Safari < 16.4 lookbehind cleanup,
+  `dossier.json` unsafe-JS-number fail-closed parity, guard registrations & Give
+  v122 LIVE docs sync (removes remaining lookbehind assertions in
+  `category-embed.ts`, `pii-guard.ts`, and
+  `statement-checker/privacy-masker.ts`, switching `replaceBracketedVnMobiles`
+  callers and `STANDALONE_SAFE_GV_DEMO_REGEX` capture group 1 in
+  `reconciliation-matcher.ts` with exact matching parity; adds fail-closed
+  `null` parity in `buildOrganizerDossierJson` for unsafe JS numbers
+  `> Number.MAX_SAFE_INTEGER` matching `ledger.json` and simplifies
+  `pair != null` check in `public-json-exports.ts`; registers
+  `lib/category-feeds.ts`, `lib/organizer-directory-card-canvas.ts`, and
+  `app/to-chuc/OrganizerDirectoryCardExportButton.tsx` in
+  `client-boundary.test.ts` and `plain-language-guard.test.ts`; syncs Give v122
+  LIVE details in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1635`).
+
+### Give v122 (2026-12-31)
+
+Promoted to Production via `PR #1641` (`main`
+`ece8d27184ee2555f43dd458cf72548e43efc97f`, `dev`
+`9d62b48d01d60609084e05abfb8cc0ab949794c7`, merged `2026-12-31T15:22:18Z`,
+Vercel `dpl_3zQfqNuEfByUq91N9Hk3RgqrRrvw` /
+`https://give-jtv9x2cj4-metados.vercel.app`, `● Ready`, build `1m33s`, aliased
+to `https://give.vn`). Verified `12/12` live checks PASS on `https://give.vn`
+(`0 Set-Cookie`). Closed `#1619` (`PR #1630`), `#1620` (`PR #1631`), `#1625`
+(`PR #1632`), `#1626` (`PR #1633`), `#1627` (`PR #1634`) `Done` (`0` DB
+migrations, `0 đồng` AI Gateway spend). Rollback baseline: Give v121 (`PR #1628`,
+`bc1e4b443908bf659b80ed05c8d5668dd49f6858`, Vercel
+`dpl_3XcvqL9NMtpriS5cSkqdySBq7rZb`).
 
 - Give v122A: Post-v121 hardening, Safari < 16.4 lookbehind cleanup, guard
   registration, CodeRabbit Minor follow-ups & Give v121 LIVE docs sync
@@ -39,14 +67,25 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   fails closed to `null` instead of silent `"0"` in `ledger.json` on unsafe JS
   numbers `> Number.MAX_SAFE_INTEGER` (non-VND `disbursements_explained_percent`
   in `dossier.json` adds defense-in-depth clamping; schema 1.0 `dossier.json`
-  `summary.total_*_vnd` fields remain unchanged pending a follow-up); removes `loading.tsx` from
-  `/email/unsubscribe` and `/plans/stop` (keeping `error.tsx`) so native no-JS
-  POST forms deliver immediately without Suspense streaming;
-  `sao-ke/page.tsx` discloses when active `?q=` search is ignored on the JSON
-  export link; `OrganizerLiveSearch.tsx` preserves native search clear button
-  before hydration / without JS; `global-error.tsx` applies `THEME_INIT_SCRIPT`
-  pre-paint; registers post-v121C/D/E modules in `client-boundary.test.ts` and
-  `plain-language-guard.test.ts`) (`#1625`).
+  `summary.total_*_vnd` fields remain unchanged pending a follow-up); removes
+  `loading.tsx` from `/email/unsubscribe` and `/plans/stop` (keeping
+  `error.tsx`) so native no-JS POST forms deliver immediately without Suspense
+  streaming; `sao-ke/page.tsx` discloses when active `?q=` search is ignored on
+  the JSON export link; `OrganizerLiveSearch.tsx` preserves native search clear
+  button before hydration / without JS; `global-error.tsx` applies
+  `THEME_INIT_SCRIPT` pre-paint; registers post-v121C/D/E modules in
+  `client-boundary.test.ts` and `plain-language-guard.test.ts`) (`#1625` /
+  `#1632`, `f5dfe4f1`).
+- Give v122B: Per-cause RSS 2.0 & JSON Feed 1.1 at
+  `/danh-muc/[slug]/feed.{xml,json}` (`category-feeds.ts`) (`#1626` / `#1633`,
+  `6a77a1cc`).
+- Give v122C: Remove blank gap above sample campaign cover on desktop
+  (`/trai-nghiem/[slug]`) (`#1619` / `#1630`, `408314e4`).
+- Give v122D: Keep `/minh-bach` suspicious-transaction note stacked on desktop
+  (`#1620` / `#1631`, `6486b09e`).
+- Give v122E: `/to-chuc` 1-click `1080x1080` PNG Organizer Directory Benchmark
+  Card (`organizer-directory-card-canvas.ts`,
+  `OrganizerDirectoryCardExportButton.tsx`) (`#1627` / `#1634`, `9d62b48d`).
 
 ### Give v121 (2026-12-31)
 

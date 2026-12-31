@@ -6,8 +6,8 @@ import {
   sanitizeGiveShareOrigin,
 } from "./give-share-origin"
 import {
-  BRACKETED_VN_MOBILE_RE,
   INVISIBLE_CHARS_RE,
+  replaceBracketedVnMobiles,
   detectTextPiiKinds,
   stripUnlabeledCurrencyAmounts,
 } from "./pii-guard"
@@ -162,10 +162,7 @@ export function scrubCampaignTitleForShare(
   if (!normalized) return ""
 
   // Before currency sheltering, which would otherwise keep "(84) 912345678 đ".
-  const withoutBracketedMobiles = normalized.replace(
-    new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags),
-    " "
-  )
+  const withoutBracketedMobiles = replaceBracketedVnMobiles(normalized, " ")
   const sheltered = shelterExemptCurrencyAmounts(withoutBracketedMobiles)
   let scrubbed = sheltered.text
   let redacted = withoutBracketedMobiles !== normalized
