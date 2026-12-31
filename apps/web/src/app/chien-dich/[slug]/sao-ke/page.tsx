@@ -21,7 +21,15 @@ import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckBadgeIcon, ChevronDownIcon, CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
+import {
+  CheckBadgeIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  CodeIcon,
+  DownloadIcon,
+  SearchIcon,
+  ShieldIcon,
+} from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { RefCode } from "@/components/ui/RefCode"
@@ -44,6 +52,7 @@ import { csvFilenameSlug } from "@/lib/csv"
 import { computeDecree93LedgerBigInt, sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { buildBreadcrumbListJsonLd, buildStatementDatasetJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { campaignStatementLedgerJsonHref } from "@/lib/public-json-exports"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import {
@@ -397,6 +406,7 @@ export default async function StatementPage({
 
   const loginHref = `/auth/login?return_path=${encodeURIComponent(statementHref(campaign.slug, filter, page, activeFilters))}`
   const exportHref = statementExportHref(campaign.slug, filter, activeFilters)
+  const ledgerJsonHref = campaignStatementLedgerJsonHref(campaign.slug, filter, { ...activeFilters, q: null })
   const safeSlug = csvFilenameSlug(campaign.slug, "sao-ke")
   const canonicalPath = `/chien-dich/${encodeURIComponent(campaign.slug)}/sao-ke`
   const origin = siteOrigin()
@@ -516,6 +526,17 @@ export default async function StatementPage({
               <a href={exportHref} download={`sao-ke-${safeSlug}.csv`} className={EXPORT_MENU_ITEM_CLASS}>
                 <DownloadIcon width={16} height={16} aria-hidden className="shrink-0 text-muted" />
                 <span>Tải CSV sao kê</span>
+              </a>
+              <a
+                href={ledgerJsonHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-statement-ledger-json-link
+                data-no-prefetch=""
+                className={EXPORT_MENU_ITEM_CLASS}
+              >
+                <CodeIcon width={16} height={16} aria-hidden className="shrink-0 text-muted" />
+                <span>Dữ liệu JSON sao kê</span>
               </a>
               <PrintStatementButton menuItem />
             </div>
