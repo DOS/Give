@@ -341,6 +341,19 @@ describe("CampaignMomentumStrip (DOS/Give#1636)", () => {
       expect(notAccepting?.metaNote).toBe("Kết thúc 10/01/2027")
       expect(notAccepting?.metaNote).not.toContain("Vẫn đang nhận")
 
+      const urgentNotAccepting = computeMomentumStripState({
+        status: "live",
+        type: "give",
+        raisedAmount: 40_000_000,
+        goalAmount: 100_000_000,
+        endsAt: "2027-01-01T03:00:00.000Z",
+        nowIso: NOW_ISO,
+        isAccepting: false,
+      })
+      expect(urgentNotAccepting?.phase).toBe("active")
+      expect(urgentNotAccepting?.tone).toBe("neutral")
+      expect(urgentNotAccepting?.isUrgent).toBe(false)
+
       const prelaunchPastEnd = computeMomentumStripState({
         status: "approved",
         type: "give",

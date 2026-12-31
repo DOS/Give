@@ -182,6 +182,27 @@ describe("category-embed helpers (Give v114D, DOS/Give#1538)", () => {
     expect(withEmailAndAccount).not.toContain("evil.example")
     expect(detectTextPiiKinds(withEmailAndAccount)).toEqual([])
 
+    // Adjacent emails never produce overlapping spans (lastEnd guard, DOS/Give#1647)
+    const withAdjacentEmails = sanitizeCategoryEmbedTitle("Ủng hộ a@b.vn,c@d.vn vì trẻ em")
+    expect(withAdjacentEmails).not.toContain("a@b.vn")
+    expect(withAdjacentEmails).not.toContain("c@d.vn")
+    expect(withAdjacentEmails).not.toContain("@")
+
+    const withChainedAt = sanitizeCategoryEmbedTitle("Ủng hộ a@b.vn@c.vn vì trẻ em")
+    expect(withChainedAt).toBe("Ủng hộ @c.vn vì trẻ em")
+    expect(withChainedAt).not.toContain("a@b.vn")
+    expect(detectTextPiiKinds(withChainedAt)).toEqual([])
+
+    // Long valid domain within the 260-char slice bound is scrubbed; >260-char non-DNS tail stays bounded
+    const validLongDomain = `user@${"a".repeat(200)}.vn`
+    const withValidLongDomain = sanitizeCategoryEmbedTitle(`Ủng hộ ${validLongDomain} vì trẻ em`)
+    expect(withValidLongDomain).not.toContain("user@")
+    expect(detectTextPiiKinds(withValidLongDomain)).toEqual([])
+
+    const overBoundDomain = `user@${"a".repeat(265)}.vn`
+    const withOverBoundDomain = sanitizeCategoryEmbedTitle(`Ủng hộ ${overBoundDomain} vì trẻ em`)
+    expect(detectTextPiiKinds(withOverBoundDomain)).toEqual([])
+
     const withGvCode = sanitizeCategoryEmbedTitle("Ủng hộ mã GVA7K3M9P và GV-DEMO-204")
     expect(containsGvCode(withGvCode)).toBe(false)
 

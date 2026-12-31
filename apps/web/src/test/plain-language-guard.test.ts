@@ -222,6 +222,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/category-feeds.ts",
   "lib/organizer-directory-card-canvas.ts",
   "app/to-chuc/OrganizerDirectoryCardExportButton.tsx",
+  "components/campaign/CampaignMomentumStrip.tsx",
+  "lib/ambassador-share-card.ts",
+  "lib/organizer-thank-donor.ts",
+  "app/chien-dich/ExploreSearchBar.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

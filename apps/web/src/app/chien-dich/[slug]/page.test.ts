@@ -5232,6 +5232,18 @@ describe("CampaignPage momentum strip (DOS/Give#1636)", () => {
     vi.useFakeTimers()
     // 2026-12-30 10:00:00 Asia/Ho_Chi_Minh (UTC+7)
     vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    const prevService = state.serviceHandler
+    state.serviceHandler = (call) =>
+      call.target === "rpc:payment_account"
+        ? {
+            data: {
+              channel: "statement_import",
+              bank_bin: "970436",
+              account_number: "0123456789",
+              account_name: "QUY BAN MAY",
+            },
+          }
+        : undefined
     try {
       const baseAnon = state.anonHandler
       state.anonHandler = (call) => {
@@ -5300,6 +5312,7 @@ describe("CampaignPage momentum strip (DOS/Give#1636)", () => {
       expect(strip.textContent).not.toContain("30.000.000")
       expect(strip.textContent).toContain("Kết thúc 02/01/2027")
     } finally {
+      state.serviceHandler = prevService
       vi.useRealTimers()
     }
   })

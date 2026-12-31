@@ -125,36 +125,57 @@ const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s
 const INVISIBLE_CHARS_TOKEN_RE =
   /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d|[\ufe00-\ufe0f]+/gu
 
+function shouldStripInvisibleToken(input: string, match: string, offset: number): boolean {
+  if (match === "\u200d") {
+    const prev = prevCodePoint(input, offset)
+    const next = nextCodePoint(input, offset + 1)
+    if (EMOJI_ZWJ_BEFORE_RE.test(prev) && EMOJI_ZWJ_AFTER_RE.test(next)) {
+      return false
+    }
+  } else {
+    const firstCode = match.charCodeAt(0)
+    if (firstCode >= 0xfe00 && firstCode <= 0xfe0f) {
+      const end = offset + match.length
+      if (
+        offset === 0 ||
+        !isAsciiDigitCode(input.charCodeAt(offset - 1)) ||
+        (end < input.length && input.charCodeAt(end) === 0x20e3)
+      ) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
 function replaceInvisibleChars(
   input: string,
   replaceValue: string | ((substring: string, ...args: unknown[]) => string)
 ): string {
   const re = new RegExp(INVISIBLE_CHARS_TOKEN_RE.source, INVISIBLE_CHARS_TOKEN_RE.flags)
   return input.replace(re, (match, offset: number) => {
-    if (match === "\u200d") {
-      const prev = prevCodePoint(input, offset)
-      const next = nextCodePoint(input, offset + 1)
-      if (EMOJI_ZWJ_BEFORE_RE.test(prev) && EMOJI_ZWJ_AFTER_RE.test(next)) {
-        return match
-      }
-    } else {
-      const firstCode = match.charCodeAt(0)
-      if (firstCode >= 0xfe00 && firstCode <= 0xfe0f) {
-        const end = offset + match.length
-        if (
-          offset === 0 ||
-          !isAsciiDigitCode(input.charCodeAt(offset - 1)) ||
-          (end < input.length && input.charCodeAt(end) === 0x20e3)
-        ) {
-          return match
-        }
-      }
+    if (!shouldStripInvisibleToken(input, match, offset)) {
+      return match
     }
     if (typeof replaceValue === "function") {
       return replaceValue(match, offset, input)
     }
     return String(replaceValue)
   })
+}
+
+function execInvisibleChars(re: RegExp, input: string): RegExpExecArray | null {
+  const scan = new RegExp(INVISIBLE_CHARS_TOKEN_RE.source, INVISIBLE_CHARS_TOKEN_RE.flags)
+  scan.lastIndex = re.lastIndex
+  let match: RegExpExecArray | null
+  while ((match = scan.exec(input)) !== null) {
+    if (shouldStripInvisibleToken(input, match[0], match.index)) {
+      re.lastIndex = scan.lastIndex
+      return match
+    }
+  }
+  re.lastIndex = 0
+  return null
 }
 
 /**
@@ -164,8 +185,9 @@ function replaceInvisibleChars(
  * joining two emoji components (e.g. `👨‍👩‍👧`, `👩‍❤️‍👨`, `👨🏽‍💻`) so stray ZWJ next
  * to digits (e.g. `0912\u200d🌱345678`) is always stripped.
  *
- * Implements `[Symbol.replace]` without lookbehind regex syntax so Safari
- * `< 16.4` parses this module cleanly while keeping all callers identical.
+ * Implements `[Symbol.replace]` and `exec` without lookbehind regex syntax
+ * so Safari `< 16.4` parses this module cleanly while keeping all callers
+ * identical.
  */
 export const INVISIBLE_CHARS_RE: RegExp = (() => {
   const re =
@@ -173,6 +195,11 @@ export const INVISIBLE_CHARS_RE: RegExp = (() => {
   Object.defineProperty(re, Symbol.replace, {
     value(str: string, replaceValue: string | ((substring: string, ...args: unknown[]) => string)) {
       return replaceInvisibleChars(String(str), replaceValue)
+    },
+  })
+  Object.defineProperty(re, "exec", {
+    value(str: string) {
+      return execInvisibleChars(re, String(str))
     },
   })
   return re
@@ -365,7 +392,7 @@ const LABELED_ACCOUNT_SHORT_EXTENDED_RE =
 const DIGIT_RUN_RE = /\d+/g
 const STANDALONE_ACCOUNT_AFTER_BAD_RE = /[A-Za-z0-9]/
 const STANDALONE_ACCOUNT_PUNCT_AFTER_RE = /^[.,/-]\d/
-const CURRENCY_SUFFIX_RE = /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/iu
+const CURRENCY_SUFFIX_RE = /[ \t]{0,15}(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/iuy
 const PII_LABEL_PREFIX_RE =
   /(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|tài\s{1,4}khoản|tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)(?:\s{1,4}(?:số|so))?(?:\s{0,4}[:#.\-\u2010-\u2015\u2212=])?\s{0,4}(?:\d{1,6}[\s.\-\u2010-\u2015\u2212]{1,2}){0,4}$/giu
 const UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE =
@@ -488,8 +515,9 @@ export function stripUnlabeledCurrencyAmounts(text: string): string {
     const end = start + digits.length
     if (digits.length < 9 || digits.length > 12 || digits[0] === "0") continue
     if (!hasValidCurrencyAmountBefore(text, start)) continue
-    const suffixMatch = CURRENCY_SUFFIX_RE.exec(text.slice(end, end + 16))
-    if (!suffixMatch) continue
+    CURRENCY_SUFFIX_RE.lastIndex = end
+    const suffixMatch = CURRENCY_SUFFIX_RE.exec(text)
+    if (!suffixMatch || suffixMatch[0].length > 16) continue
     if (isLikelyVnIntlPhoneDigits(digits)) continue
     const prefix = text.slice(Math.max(0, start - 64), start)
     if (

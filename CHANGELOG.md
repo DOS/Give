@@ -12,17 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v122 LIVE → Give v123 on
-> `dev`).** **Give v122** is LIVE on Production (`https://give.vn`, `PR #1641`,
-> `main` `ece8d27184ee2555f43dd458cf72548e43efc97f`, `dev`
-> `9d62b48d01d60609084e05abfb8cc0ab949794c7`, merged `2026-12-31T15:22:18Z`,
-> Vercel `dpl_3zQfqNuEfByUq91N9Hk3RgqrRrvw` /
-> `https://give-jtv9x2cj4-metados.vercel.app`, `● Ready`, build `1m33s`,
-> `12/12` live checks PASS with `0 Set-Cookie`; closed `#1619`, `#1620`,
-> `#1625`, `#1626`, `#1627` `Done`; `0` DB migrations, `0 đồng` AI Gateway
-> spend). Rollback baseline: **Give v121** (`PR #1628`,
-> `bc1e4b443908bf659b80ed05c8d5668dd49f6858`, Vercel
-> `dpl_3XcvqL9NMtpriS5cSkqdySBq7rZb`).
+> **Status (2026-12-31): Active Development (Give v123 LIVE → Give v124 on
+> `dev`).** **Give v123** is LIVE on Production (`https://give.vn`, `PR #1646`,
+> `main` `6df3e51bea74e09b8176192b119b35003acd57a9`, `dev`
+> `5d031453642e2a86e6beed01daabd41e41a106fb`, merged `2026-12-31T17:31:51Z`,
+> Vercel `dpl_Ags58PUXZJhu1sfo8vCoCNWg3aTU` /
+> `https://give-dmkzyi6ro-metados.vercel.app`, `● Ready`, build `1m32s`,
+> `12/12` live checks PASS with `0 Set-Cookie`; closed `#1635`, `#1636`,
+> `#1637`, `#1638` `Done`; `0` DB migrations, `0 đồng` AI Gateway spend).
+> Rollback baseline: **Give v122** (`PR #1641`,
+> `ece8d27184ee2555f43dd458cf72548e43efc97f`, Vercel
+> `dpl_3zQfqNuEfByUq91N9Hk3RgqrRrvw`).
+
+- Give v124A: Post-v123 hardening, sticky `CURRENCY_SUFFIX_RE`, `redactEmails`
+  bound, `give-share-origin.ts` lookbehind removal, ambassador modal error
+  boundary, P3 notes, guard registrations & Give v123 LIVE docs sync
+  (`pii-guard.ts`: sticky `/iuy` `CURRENCY_SUFFIX_RE` with `lastIndex = end` and
+  `INVISIBLE_CHARS_RE.exec` override; `category-embed.ts`: `lastEnd` guard and
+  `260`-char slice bound in `redactEmails`; `give-share-origin.ts`: rewrite
+  `GV_DEMO_CODE_RE` and `GV_RECEIPT_CODE_RE` without lookbehinds and export
+  `replaceGvCodes` across all 7 callers; `CampaignMomentumStrip.tsx`: suppress
+  warning tone/urgency when `isAccepting` is `false` below goal;
+  `ambassador-share-card.ts`: tighten letter-adjacent glued digits like
+  `Lan0912345678` and widen `đồng` lookahead slice to 24 chars;
+  `organizer-thank-donor.ts`: align `BRACKETED_PHONE_RE` `\d{0,2}`;
+  `MyAmbassadorLinksSection.tsx` & `AmbassadorKitCard.tsx`: wrap
+  `LazyAmbassadorShareCardModal` in `AmbassadorShareCardErrorBoundary`, add
+  `.catch(() => {})` on preloads, and guard `AmbassadorKitCard` trigger with
+  `isPublicStatus`; register `CampaignMomentumStrip.tsx`,
+  `ambassador-share-card.ts`, `organizer-thank-donor.ts`, and
+  `ExploreSearchBar.tsx` in `client-boundary.test.ts` /
+  `plain-language-guard.test.ts`; sync Give v123 LIVE details in
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1647`).
+- Give v124B: Add `/` keyboard shortcut, IME-safe `Escape` clear, and topic
+  chips on `/chien-dich` (`ExploreSearchBar.tsx`) (`#1648` / `#1653`,
+  `6a4b72a4`).
+- Test hygiene: pin deterministic `now` in `admin-matches-workbench.test.ts`
+  (`#1655`, `fb07e6c6`).
+
+### Give v123 (2026-12-31)
+
+Promoted to Production via `PR #1646` (`main`
+`6df3e51bea74e09b8176192b119b35003acd57a9`, `dev`
+`5d031453642e2a86e6beed01daabd41e41a106fb`, merged `2026-12-31T17:31:51Z`,
+Vercel `dpl_Ags58PUXZJhu1sfo8vCoCNWg3aTU` /
+`https://give-dmkzyi6ro-metados.vercel.app`, `● Ready`, build `1m32s`, aliased
+to `https://give.vn`). Verified `12/12` live checks PASS on `https://give.vn`
+(`0 Set-Cookie`). Closed `#1635` (`PR #1645`), `#1636` (`PR #1642`), `#1637`
+(`PR #1643`), `#1638` (`PR #1644`) `Done` (`0` DB migrations, `0 đồng` AI
+Gateway spend). Rollback baseline: Give v122 (`PR #1641`,
+`ece8d27184ee2555f43dd458cf72548e43efc97f`, Vercel
+`dpl_3zQfqNuEfByUq91N9Hk3RgqrRrvw`).
 
 - Give v123A: Post-v122 hardening, transitive Safari < 16.4 lookbehind cleanup,
   `dossier.json` unsafe-JS-number fail-closed parity, guard registrations & Give
@@ -37,7 +77,17 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `lib/category-feeds.ts`, `lib/organizer-directory-card-canvas.ts`, and
   `app/to-chuc/OrganizerDirectoryCardExportButton.tsx` in
   `client-boundary.test.ts` and `plain-language-guard.test.ts`; syncs Give v122
-  LIVE details in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1635`).
+  LIVE details in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1635` /
+  `#1645`, `5d031453`).
+- Give v123B: Deadline countdown & live goal-gap momentum strip on
+  `/chien-dich/[slug]` (`CampaignMomentumStrip.tsx`) (`#1636` / `#1642`,
+  `543df7a5`).
+- Give v123C: Ambassador 1-click personal QR & `1080x1080` PNG story card
+  (`ambassador-share-card.ts`, `AmbassadorShareCardModal.tsx`) (`#1637` /
+  `#1643`, `7ba65401`).
+- Give v123D: 1-tap organizer "Cảm ơn người ủng hộ" `1080x1080` PNG card &
+  Zalo/Facebook caption (`organizer-thank-donor.ts`, `ThankDonorButton.tsx`,
+  `ThankDonorModal.tsx`) (`#1638` / `#1644`, `a29e49c9`).
 
 ### Give v122 (2026-12-31)
 

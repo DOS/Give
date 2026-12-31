@@ -253,6 +253,55 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
         expect(fromTitle.caption).not.toContain(secret)
         expect(detectTextPiiKinds(fromTitle.caption)).toEqual([])
       }
+
+      // Two-digit bracketed prefixes aligned with ambassador-share-card.ts (DOS/Give#1647)
+      for (const dirty of [
+        "LH (09) 1234 5678",
+        "LH (+84 9) 1234 5678",
+        "LH (02) 4382 51234",
+        "LH (+84) 912.345.678",
+        "LH (09) 12.345.678",
+      ]) {
+        const res = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: dirty })
+        expect(res.caption).not.toContain("1234")
+        expect(res.caption).not.toContain("4382")
+        expect(res.caption).not.toContain("912.345.678")
+        expect(res.caption).not.toContain("12.345.678")
+
+        const resTitle = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: dirty })
+        expect(resTitle.caption).not.toContain("12.345.678")
+        expect(resTitle.caption).not.toContain("912.345.678")
+      }
+
+      // Donor names never get the ordinal+currency or short-tail exemption
+      const donorOrdinal = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: "Đợt (02) 50.000.000 đ" })
+      expect(donorOrdinal.donorName).not.toContain("50.000.000")
+      const donorShortTail = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: "(09) 1234 567" })
+      expect(donorShortTail.donorName).not.toContain("1234")
+
+      // Benign two-digit ordinals in campaign titles before currency-suffixed VND, year ranges, or dates stay intact
+      const ordinalVnd = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đợt (02) 50.000.000 đ" })
+      expect(ordinalVnd.campaignTitle).toBe("Đợt (02) 50.000.000 đ")
+      const ordinalYear = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Khối (09) 2026-2027" })
+      expect(ordinalYear.campaignTitle).toBe("Khối (09) 2026-2027")
+      const ordinalDate = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đêm nhạc (02) 20.12.2026" })
+      expect(ordinalDate.campaignTitle).toBe("Đêm nhạc (02) 20.12.2026")
+      const ordinalCount = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đợt (02) 100.000 cây xanh" })
+      expect(ordinalCount.campaignTitle).toBe("Đợt (02) 100.000 cây xanh")
+      const ordinalMonth = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Giai đoạn (02) 12.2026" })
+      expect(ordinalMonth.campaignTitle).toBe("Giai đoạn (02) 12.2026")
+
+      // Contact-label prefix or "đồng hành" after dotted digits must still be scrubbed as phone PII
+      const dongHanhPhone = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "LH (09) 12.345.678 đồng hành",
+      })
+      expect(dongHanhPhone.caption).not.toContain("12.345.678")
+      const labelVndPhone = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "SĐT (09) 12.345.678 đ",
+      })
+      expect(labelVndPhone.caption).not.toContain("12.345.678")
     })
 
     it("preserves year + dotted counts/amounts and dotted date ranges in campaign titles", () => {

@@ -14,14 +14,27 @@ const MAX_HOSTNAME_LENGTH = 253
 const GIVE_SUBDOMAIN_SUFFIX = ".give.vn"
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
-/** `GV-DEMO-…` sample codes, including typographic-dash variants such as `GV–DEMO–204`. */
+/** `GV-DEMO-…` sample codes, including typographic-dash variants such as `GV–DEMO–204`. Lookbehind-free (Safari `< 16.4` safe): group 1 captures the preceding boundary char. */
 export const GV_DEMO_CODE_RE =
-  /(?<![\p{L}0-9])GV[-\u2010-\u2015\u2212]DEMO[-\u2010-\u2015\u2212][A-Z0-9]{2,12}(?![\p{L}0-9])/giu
-export const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
+  /(^|[^\p{L}0-9])(GV[-\u2010-\u2015\u2212]DEMO[-\u2010-\u2015\u2212][A-Z0-9]{2,12})(?![\p{L}0-9])/giu
+export const GV_RECEIPT_CODE_RE = /(^|[^\p{L}0-9])(GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10})(?![\p{L}0-9])/giu
 
 // Non-global copies: `.test()` on a `/g` regex keeps `lastIndex` between calls.
 const GV_DEMO_CODE_TEST_RE = new RegExp(GV_DEMO_CODE_RE.source, "iu")
 const GV_RECEIPT_CODE_TEST_RE = new RegExp(GV_RECEIPT_CODE_RE.source, "iu")
+
+/** Replaces `GV-DEMO-…` and `GV…` receipt codes while preserving the preceding boundary character. */
+export function replaceGvCodes(text: string, replacement: string): string {
+  return text
+    .replace(
+      new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags),
+      (_match, prefix: string) => `${prefix}${replacement}`
+    )
+    .replace(
+      new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags),
+      (_match, prefix: string) => `${prefix}${replacement}`
+    )
+}
 
 export function containsGvCode(text: string): boolean {
   return GV_DEMO_CODE_TEST_RE.test(text) || GV_RECEIPT_CODE_TEST_RE.test(text)

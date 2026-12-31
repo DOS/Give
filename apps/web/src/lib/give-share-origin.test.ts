@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { describe, expect, it } from "vitest"
 
 import { sanitizeCampaignShareOrigin } from "./campaign-share-caption"
 import { buildCsrExecutivePitchMessage, buildCsrPublicAnnouncementPost } from "./csr-proposal"
 import { sanitizeDonorShareOrigin } from "./donor-share-caption"
-import { containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
+import { containsGvCode, replaceGvCodes, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { sanitizeOrganizerCommitteeOrigin } from "./organizer-committee-pitch"
 import { sanitizeTrustBadgeOrigin } from "./organizer-trust-badge"
 
@@ -63,6 +66,18 @@ describe("containsGvCode", () => {
     }
     expect(containsGvCode("Mã GVABCDEFG")).toBe(true)
     expect(containsGvCode("Đội GV tình nguyện 2026")).toBe(false)
+    expect(containsGvCode("xGVABCDEFG")).toBe(false)
+    expect(containsGvCode("xGV-DEMO-204")).toBe(false)
+  })
+
+  it("contains zero Safari < 16.4 lookbehinds and preserves boundary characters in replaceGvCodes (DOS/Give#1647)", () => {
+    const source = readFileSync(resolve(__dirname, "./give-share-origin.ts"), "utf8")
+    expect(source).not.toContain("(?<!")
+    expect(source).not.toContain("(?<=")
+
+    expect(replaceGvCodes("GV7K3M9P,GV8M4N2Q", "[ẩn]")).toBe("[ẩn],[ẩn]")
+    expect(replaceGvCodes("Mã (GV-DEMO-204) và xGVABCDEFG", "$&")).toBe("Mã ($&) và xGVABCDEFG")
+    expect(replaceGvCodes("🌱GV7K3M9P!", "[ẩn]")).toBe("🌱[ẩn]!")
   })
 })
 

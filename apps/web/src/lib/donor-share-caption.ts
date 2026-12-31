@@ -1,10 +1,5 @@
 import type { CampaignType } from "./campaigns"
-import {
-  CANONICAL_GIVE_SHARE_ORIGIN,
-  GV_DEMO_CODE_RE,
-  GV_RECEIPT_CODE_RE,
-  sanitizeGiveShareOrigin,
-} from "./give-share-origin"
+import { CANONICAL_GIVE_SHARE_ORIGIN, replaceGvCodes, sanitizeGiveShareOrigin } from "./give-share-origin"
 import {
   INVISIBLE_CHARS_RE,
   replaceBracketedVnMobiles,
@@ -175,8 +170,11 @@ export function scrubCampaignTitleForShare(
     }
   }
 
-  strip(GV_DEMO_CODE_RE)
-  strip(GV_RECEIPT_CODE_RE)
+  const withoutGv = replaceGvCodes(scrubbed, " ")
+  if (withoutGv !== scrubbed) {
+    redacted = true
+    scrubbed = withoutGv
+  }
   strip(EMAIL_RE)
   strip(UNLABELED_VN_LANDLINE_RE)
   strip(BRACKETED_VN_LANDLINE_RE)

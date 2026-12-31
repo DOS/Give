@@ -282,10 +282,11 @@ export function computeMomentumStripState({
 
   if (!countdown && goalGapVnd === null && !metaNote) return null
 
+  const isUrgent = Boolean(isAccepting && countdown?.isUrgent)
   return {
     phase: "active",
-    tone: countdown?.isUrgent ? "warning" : "neutral",
-    isUrgent: countdown?.isUrgent ?? false,
+    tone: isUrgent ? "warning" : "neutral",
+    isUrgent,
     headline: countdown ? countdown.label : null,
     headlineDateTime: countdown ? safeEndsAt : null,
     secondaryCountdown: null,
