@@ -366,6 +366,10 @@ describe("proxy session refresh", () => {
       "/chien-dich/feed.xml/",
       "/huong-dan/feed.xml",
       "/huong-dan/feed.xml/",
+      "/chien-dich/feed.json",
+      "/chien-dich/feed.json/",
+      "/huong-dan/feed.json",
+      "/huong-dan/feed.json/",
       "/manifest.webmanifest",
       "/manifest.webmanifest/",
       "/icon",
@@ -535,6 +539,20 @@ describe("proxy session refresh", () => {
       "/huong-dan/kiem-tra-tu-thien/feed.xml",
       "/quan-ly/feed.xml",
       "/admin/feed.xml",
+      "/chien-dich/FEED.JSON",
+      "/Chien-Dich/feed.json",
+      "/chien-dich/feed.json/extra",
+      "/chien-dich/feed.json-other",
+      "/chien-dich/feedxjson",
+      "/chien-dich/xay-truong-ban-may/feed.json",
+      "/huong-dan/FEED.JSON",
+      "/Huong-Dan/feed.json",
+      "/huong-dan/feed.json/extra",
+      "/huong-dan/feed.json-other",
+      "/huong-dan/feedxjson",
+      "/huong-dan/kiem-tra-tu-thien/feed.json",
+      "/quan-ly/feed.json",
+      "/admin/feed.json",
       "/MANIFEST.WEBMANIFEST",
       "/Manifest.webmanifest",
       "/manifest.webmanifest/extra",
@@ -1462,6 +1480,45 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/huong-dan/kiem-tra-tu-thien/feed.xml",
       "https://give.example/quan-ly/feed.xml",
       "https://give.example/admin/feed.xml",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /chien-dich/feed.json and /huong-dan/feed.json routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1558)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/chien-dich/feed.json",
+      "https://give.example/chien-dich/feed.json/",
+      "https://give.example/chien-dich/feed.json?v=1",
+      "https://give.example/chien-dich/feed.json/?v=1",
+      "https://give.example/huong-dan/feed.json",
+      "https://give.example/huong-dan/feed.json/",
+      "https://give.example/huong-dan/feed.json?v=1",
+      "https://give.example/huong-dan/feed.json/?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/chien-dich/FEED.JSON",
+      "https://give.example/Chien-Dich/feed.json",
+      "https://give.example/chien-dich/feed.json/extra",
+      "https://give.example/chien-dich/feed.json-other",
+      "https://give.example/chien-dich/feedxjson",
+      "https://give.example/chien-dich/xay-truong-ban-may/feed.json",
+      "https://give.example/huong-dan/FEED.JSON",
+      "https://give.example/Huong-Dan/feed.json",
+      "https://give.example/huong-dan/feed.json/extra",
+      "https://give.example/huong-dan/feed.json-other",
+      "https://give.example/huong-dan/feedxjson",
+      "https://give.example/huong-dan/kiem-tra-tu-thien/feed.json",
+      "https://give.example/quan-ly/feed.json",
+      "https://give.example/admin/feed.json",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }

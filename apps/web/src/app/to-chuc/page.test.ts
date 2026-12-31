@@ -368,6 +368,29 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     }
   })
 
+  it("mounts default-collapsed OrganizerDirectoryEmbedDisclosure without eager preview iframe (Give v116C, DOS/Give#1557)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    state.snapshot = {
+      organizers: [makeEntry()],
+      scannedCampaignCount: 3,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+
+    const { doc } = await renderPage()
+    const kit = doc.querySelector("[data-organizer-directory-embed-kit]")
+    expect(kit).not.toBeNull()
+    expect(kit?.className).toContain("print:hidden")
+
+    const details = kit?.querySelector("details[data-organizer-directory-embed-disclosure]")
+    expect(details).not.toBeNull()
+    expect(details?.hasAttribute("open")).toBe(false)
+    expect(details?.querySelector("iframe")).toBeNull()
+    expect(details?.querySelector("textarea[data-organizer-embed-code]")?.textContent).toContain(
+      "https://give.vn/embed/to-chuc"
+    )
+  })
+
   it("links /to-chuc under the Minh bạch column in SiteFooter", () => {
     const footerHtml = renderToStaticMarkup(createElement(SiteFooter))
     const minhBachNav = footerHtml.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)

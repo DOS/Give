@@ -42,6 +42,7 @@ import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-
 
 import { DossierIntegrityVerifier } from "./DossierIntegrityVerifier"
 import { OpenLedgerSection } from "./OpenLedgerSection"
+import { PlatformCardExportButton } from "./PlatformCardExportButton"
 import { PlatformEmbedDisclosure } from "./PlatformEmbedDisclosure"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
@@ -269,15 +270,24 @@ export default async function TransparencyPage() {
               </p>
             </div>
 
-            <ShareButtons
-              path={PLATFORM_TRANSPARENCY_SHARE_PATH}
-              title={PAGE_TITLE}
-              origin={origin}
-              surface="other"
-              shareText={PLATFORM_SHARE_SHORT_TEXT}
-              platformCaption={platformShareCaptionInput}
-              className="mt-4 max-w-xl"
-            />
+            <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
+              <ShareButtons
+                path={PLATFORM_TRANSPARENCY_SHARE_PATH}
+                title={PAGE_TITLE}
+                origin={origin}
+                surface="other"
+                shareText={PLATFORM_SHARE_SHORT_TEXT}
+                platformCaption={platformShareCaptionInput}
+                className="w-full max-w-xl"
+              />
+              <PlatformCardExportButton
+                data={{
+                  ...platformShareCaptionInput,
+                  generatedAt: openLedger?.generatedAt ?? null,
+                }}
+                className="w-full max-w-xl lg:w-auto lg:max-w-sm lg:min-w-72 lg:shrink-0"
+              />
+            </div>
 
             <details data-platform-share-preview="" className="group/platform-share mt-3 border-t border-border pt-2">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">

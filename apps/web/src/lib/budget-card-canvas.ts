@@ -60,7 +60,7 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   "giu"
 )
 const DECREE_13_MASKED_TAIL_RE = new RegExp(
-  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}\\s*)?(?:•|\\*){3,}\\s*\\d{2,6}(?!\\d)`,
+  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}[\\s.\\-\\u2010-\\u2015\\u2212]*)?(?:•|\\*){3,}[\\s.\\-\\u2010-\\u2015\\u2212]*\\d{2,6}(?!\\d)`,
   "giu"
 )
 const VALID_PRESET_IDS = new Set<string>(BUDGET_PLANNER_PRESETS.map((preset) => preset.id))
@@ -257,6 +257,10 @@ export function buildBudgetProofCardModel(
   const directShareBps = computeShareBps(evaluation.directProgramTotalVnd, evaluation.grandTotalVnd)
   const balance = buildBalanceSummary(evaluation)
   const contingencyPill = buildContingencyPill(evaluation)
+  const contingencyShareText =
+    evaluation.isContingencyHigh && evaluation.contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS
+      ? "> 15%"
+      : formatBpsPercent(evaluation.contingencyBps)
 
   const categoryOrder = new Map<BudgetCategoryId, number>(BUDGET_CATEGORIES.map((cat, idx) => [cat.id, idx]))
 
@@ -269,16 +273,19 @@ export function buildBudgetProofCardModel(
       return (categoryOrder.get(a.category.id) ?? 0) - (categoryOrder.get(b.category.id) ?? 0)
     })
     .slice(0, BUDGET_CATEGORIES.length)
-    .map((entry) => ({
-      id: entry.category.id,
-      label: entry.category.shortLabel,
-      itemCount: entry.itemCount,
-      totalVnd: entry.totalVnd,
-      totalText: formatCleanVndBigInt(entry.totalVnd),
-      shareBps: entry.shareBps,
-      shareText: formatBpsPercent(entry.shareBps),
-      isContingency: entry.category.id === "contingency",
-    }))
+    .map((entry) => {
+      const isContingency = entry.category.id === "contingency"
+      return {
+        id: entry.category.id,
+        label: entry.category.shortLabel,
+        itemCount: entry.itemCount,
+        totalVnd: entry.totalVnd,
+        totalText: formatCleanVndBigInt(entry.totalVnd),
+        shareBps: entry.shareBps,
+        shareText: isContingency ? contingencyShareText : formatBpsPercent(entry.shareBps),
+        isContingency,
+      }
+    })
 
   const itemCount = evaluation.items.length
   const milestoneCount = evaluation.milestones.length
@@ -304,7 +311,7 @@ export function buildBudgetProofCardModel(
     balanceStatusText: balance.text,
     balanceTone: balance.tone,
     contingencyBps: evaluation.contingencyBps,
-    contingencyShareText: formatBpsPercent(evaluation.contingencyBps),
+    contingencyShareText,
     isContingencyHigh: evaluation.isContingencyHigh,
     contingencyPillText: contingencyPill.text,
     contingencyPillTone: contingencyPill.tone,

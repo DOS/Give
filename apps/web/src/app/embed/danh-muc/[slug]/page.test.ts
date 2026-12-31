@@ -674,6 +674,77 @@ describe("/embed/danh-muc/[slug] page rendering, Decree 13 safety & honesty inva
     expect(secondListFail.doc.querySelector("[data-embed-category-campaigns-unavailable]")).toBeNull()
   })
 
+  it("shows degraded unavailable notice instead of false empty state when 0 first-page rows survive and top-up fails", async () => {
+    const expiredRows = Array.from({ length: 9 }, (_, i) =>
+      makeCampaign({
+        id: `camp-exp-${i + 1}`,
+        slug: `het-han-${i + 1}`,
+        title: `Hết hạn ${i + 1}`,
+        ends_at: "2020-01-01T00:00:00Z",
+      })
+    )
+    const activeExtra = makeCampaign({
+      id: "camp-extra-1",
+      slug: "dang-chay-extra",
+      title: "Đang chạy mới",
+    })
+    state.campaigns = [...expiredRows, activeExtra]
+    state.totals = new Map([[activeExtra.id, makeTotals({ campaign_id: activeExtra.id, paid_amount: 5_000_000 })]])
+
+    // 1. Top-up listPublicCampaigns throws (standard & compact)
+    state.listLimits = []
+    state.totalsCallCount = 0
+    state.totalsThrowOnCall = null
+    state.listThrowOnCall = 2
+    const listFailStd = await renderPage("giao-duc")
+    expect(state.listLimits).toEqual([9, 10])
+    expect(listFailStd.doc.querySelector("[data-embed-category-campaigns-unavailable]")).not.toBeNull()
+    expect(listFailStd.doc.querySelector("[data-embed-category-empty-campaigns]")).toBeNull()
+    expect(listFailStd.html).toContain("tạm thời chưa tải được")
+
+    state.listLimits = []
+    state.totalsCallCount = 0
+    state.totalsThrowOnCall = null
+    state.listThrowOnCall = 2
+    const listFailCompact = await renderPage("giao-duc", { variant: "compact" })
+    expect(listFailCompact.doc.querySelector("[data-embed-category-campaigns-unavailable]")).not.toBeNull()
+    expect(listFailCompact.html).toContain("tạm thời chưa tải được")
+
+    // 2. Top-up listMoneyTotals throws when 0 first-page rows survived
+    state.campaigns = [
+      ...Array.from({ length: 9 }, (_, i) =>
+        makeCampaign({
+          id: `camp-stopped-${i + 1}`,
+          slug: `tam-dung-${i + 1}`,
+          title: `Tạm dừng ${i + 1}`,
+        })
+      ),
+      activeExtra,
+    ]
+    state.totals = new Map([
+      ...state.campaigns.slice(0, 9).map(
+        (c) =>
+          [
+            c.id,
+            makeTotals({
+              campaign_id: c.id,
+              payments_stopped_at: "2026-12-01T00:00:00Z",
+            }),
+          ] as const
+      ),
+      [activeExtra.id, makeTotals({ campaign_id: activeExtra.id, paid_amount: 5_000_000 })],
+    ])
+    state.listLimits = []
+    state.listThrowOnCall = null
+    state.totalsCallCount = 0
+    state.totalsThrowOnCall = 2
+    const totalsFailStd = await renderPage("giao-duc")
+    expect(state.listLimits).toEqual([9, 10])
+    expect(totalsFailStd.doc.querySelector("[data-embed-category-campaigns-unavailable]")).not.toBeNull()
+    expect(totalsFailStd.doc.querySelector("[data-embed-category-empty-campaigns]")).toBeNull()
+    expect(totalsFailStd.html).toContain("tạm thời chưa tải được")
+  })
+
   it("caps explained % at <= 99%, surfaces combined caveats in both variants, clamps malformed numbers, and never fabricates 0 ₫ when unavailable, empty, or all non-VND", async () => {
     // 1. Combined unexplained + truncated + non-VND caveats in both standard and compact
     state.ledger = makeLedger({

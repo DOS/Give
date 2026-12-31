@@ -727,6 +727,16 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     const fbLink = shareButtons?.querySelector('a[data-share-action="facebook"]')
     expect(fbLink?.getAttribute("href")).toContain(encodeURIComponent("/minh-bach"))
 
+    // 1-click 1080x1080 PNG Platform Transparency Proof Card button mounted beside ShareButtons (Give v116B, DOS/Give#1556)
+    const exportCardBtn = shareKit?.querySelector("button[data-export-platform-card]")
+    expect(exportCardBtn).not.toBeNull()
+    expect(exportCardBtn?.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "print:hidden"]))
+    expect(exportCardBtn?.className).not.toContain("btn-primary")
+    expect(shareButtons?.contains(exportCardBtn!)).toBe(false)
+    const exportCardStatus = shareKit?.querySelector("[data-platform-card-status]")
+    expect(exportCardStatus?.getAttribute("aria-live")).toBe("polite")
+    expect(exportCardStatus?.className).toContain("min-h-5")
+
     // Collapsed-by-default <details> preview with accessible <summary> (zero headings/buttons, focus-visible:outline-primary)
     const previewDetails = shareKit?.querySelector("details[data-platform-share-preview]")
     expect(previewDetails).not.toBeNull()
@@ -806,6 +816,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     const dbDownRender = await renderPage()
     const dbDownPreview = dbDownRender.doc.querySelector("[data-platform-share-caption-preview]")?.textContent ?? ""
     expect(dbDownPreview).toBe(emptyPreview)
+    expect(dbDownRender.doc.querySelector("button[data-export-platform-card]")).not.toBeNull()
     const dbDownScripts = Array.from(dbDownRender.doc.querySelectorAll('script[type="application/ld+json"]')).map(
       (el) => JSON.parse(el.textContent ?? "")
     )

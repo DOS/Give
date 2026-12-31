@@ -11,6 +11,7 @@ import {
   LLMS_CORE_PLATFORM_LINKS,
   LLMS_FREE_TOOL_ENTRIES,
   LLMS_PARTNER_AND_LEGAL_LINKS,
+  LLMS_SYNDICATION_AND_EMBED_LINKS,
   LLMS_TXT_CACHE_CONTROL,
   LLMS_TXT_CONTENT_TYPE,
   LLMS_TXT_RESPONSE_HEADERS,
@@ -103,6 +104,25 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(markdown, `guide title ${guide.id}`).toContain(guide.title)
     }
 
+    // Syndication feeds (RSS 2.0 & JSON Feed 1.1), public embed widgets & web manifest (v115 parity, DOS/Give#1558)
+    const expectedSyndicationPaths = [
+      "/chien-dich/feed.xml",
+      "/huong-dan/feed.xml",
+      "/chien-dich/feed.json",
+      "/huong-dan/feed.json",
+      "/embed/minh-bach",
+      "/danh-muc",
+      "/embed/kiem-tra",
+      "/manifest.webmanifest",
+    ]
+    expect(LLMS_SYNDICATION_AND_EMBED_LINKS.map((item) => item.path)).toEqual(expectedSyndicationPaths)
+    expect(markdown).toContain("## Nguồn cấp dữ liệu, Thẻ nhúng & Ứng dụng web")
+    for (const path of expectedSyndicationPaths) {
+      expect(markdown, `syndication/embed link ${path}`).toContain(`(https://give.vn${path})`)
+    }
+    expect(markdown).toContain("/embed/danh-muc/[slug]")
+    expect(markdown).not.toContain("/embed/to-chuc")
+
     // Partner & legal pages
     const expectedPartnerLegalPaths = [
       "/doanh-nghiep",
@@ -167,6 +187,15 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       }
     }
 
+    // Syndication feeds, public embed widgets & web manifest parity in llms-full.txt
+    expect(full).toContain("## Nguồn cấp dữ liệu, Thẻ nhúng & Ứng dụng web")
+    for (const entry of LLMS_SYNDICATION_AND_EMBED_LINKS) {
+      expect(full, `full syndication/embed URL ${entry.path}`).toContain(`https://give.vn${entry.path}`)
+      expect(full, `full syndication/embed title ${entry.path}`).toContain(entry.title)
+    }
+    expect(full).toContain("/embed/danh-muc/[slug]")
+    expect(full).not.toContain("/embed/to-chuc")
+
     // Every canonical FAQ registry imported verbatim
     for (const [label, list] of [
       ["PUBLIC_GUIDES_FAQS", PUBLIC_GUIDES_FAQS],
@@ -188,8 +217,12 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     const betaFull = buildLlmsFullTxt("https://beta.give.vn")
     expect(betaIndex).toContain("https://beta.give.vn/kiem-tra")
     expect(betaIndex).toContain("https://beta.give.vn/llms-full.txt")
+    expect(betaIndex).toContain("https://beta.give.vn/chien-dich/feed.json")
+    expect(betaIndex).toContain("https://beta.give.vn/huong-dan/feed.json")
+    expect(betaIndex).toContain("https://beta.give.vn/manifest.webmanifest")
     expect(betaFull).toContain("https://beta.give.vn/llms.txt")
     expect(betaFull).toContain("https://beta.give.vn/huong-dan/kiem-tra-tu-thien")
+    expect(betaFull).toContain("https://beta.give.vn/embed/minh-bach")
 
     for (const fallbackInput of [
       undefined,
@@ -232,6 +265,11 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(detectTextPiiKinds(output), `${label} PII check`).toEqual([])
       expect(output, `${label} vendor/fintech jargon`).not.toMatch(BANNED_VENDOR_AND_JARGON_RE)
       expect(output, `${label} #1208 tax neutrality`).not.toMatch(FORBIDDEN_TAX_CLAIM_RE)
+      expect(output, `${label} no /embed/to-chuc`).not.toContain("/embed/to-chuc")
+    }
+    expect(buildLlmsTxt(), "buildLlmsTxt no U+2014 em-dash").not.toContain("\u2014")
+    for (const entry of LLMS_SYNDICATION_AND_EMBED_LINKS) {
+      expect(`${entry.title} ${entry.description}`, `${entry.path} no U+2014 em-dash`).not.toContain("\u2014")
     }
   })
 })

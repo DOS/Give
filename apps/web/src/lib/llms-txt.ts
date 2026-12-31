@@ -237,6 +237,57 @@ export const LLMS_FREE_TOOL_ENTRIES: readonly LlmsFreeToolEntry[] = [
   },
 ] as const
 
+export const LLMS_SYNDICATION_AND_EMBED_LINKS: readonly LlmsLinkEntry[] = [
+  {
+    path: "/chien-dich/feed.xml",
+    title: "Nguồn cấp RSS 2.0 chiến dịch đang gây quỹ",
+    description:
+      "Danh sách tối đa 30 chiến dịch công khai mới nhất định dạng RSS 2.0 XML chỉ đọc, đã che ẩn dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP và tự động cập nhật cho trình đọc tin.",
+  },
+  {
+    path: "/huong-dan/feed.xml",
+    title: "Nguồn cấp RSS 2.0 cho 8 hướng dẫn thiện nguyện minh bạch",
+    description:
+      "Luồng RSS 2.0 XML tĩnh gồm toàn bộ 8 hướng dẫn thực hành từ Give.vn để theo dõi và tổng hợp không cần đăng nhập.",
+  },
+  {
+    path: "/chien-dich/feed.json",
+    title: "Nguồn cấp JSON Feed 1.1 chiến dịch đang gây quỹ",
+    description:
+      "Dữ liệu JSON Feed 1.1 (application/feed+json) của tối đa 30 chiến dịch công khai mới nhất dành cho công cụ tự động hóa cộng đồng (n8n, Zapier, Slack, Telegram), đã che ẩn dữ liệu cá nhân và không chứa mã GV.",
+  },
+  {
+    path: "/huong-dan/feed.json",
+    title: "Nguồn cấp JSON Feed 1.1 cho 8 hướng dẫn thiện nguyện minh bạch",
+    description:
+      "Luồng JSON Feed 1.1 tĩnh gồm đầy đủ 8 hướng dẫn thiện nguyện minh bạch giúp tích hợp trực tiếp vào bot hỏi đáp, bản tin nội bộ và luồng tự động hóa.",
+  },
+  {
+    path: "/embed/minh-bach",
+    title: "Thẻ nhúng sổ cái minh bạch toàn nền tảng",
+    description:
+      "Thẻ nhúng iframe công khai, chỉ đọc và ẩn danh hiển thị số liệu sổ cái minh bạch toàn nền tảng Give.vn theo thời gian thực với 0% phí nền tảng và hỗ trợ giao diện sáng/tối.",
+  },
+  {
+    path: "/danh-muc",
+    title: "Thẻ nhúng chiến dịch theo lĩnh vực",
+    description:
+      "Từ trang từng lĩnh vực trên /danh-muc, cộng đồng và báo chí có thể lấy mã iframe chỉ đọc tại /embed/danh-muc/[slug] (tùy chọn tiêu chuẩn/thu gọn, giao diện sáng/tối) để nhúng danh sách chiến dịch minh bạch.",
+  },
+  {
+    path: "/embed/kiem-tra",
+    title: "Thẻ nhúng kiểm tra độ tin cậy bài kêu gọi",
+    description:
+      "Khung iframe nhỏ gọn chỉ đọc, không lưu cookie và không gọi cơ sở dữ liệu giúp nhúng nhanh thanh kiểm tra bài kêu gọi từ thiện (chuyển người dùng sang /kiem-tra để rà soát theo Nghị định 13/2023/NĐ-CP).",
+  },
+  {
+    path: "/manifest.webmanifest",
+    title: "Web App Manifest cài đặt ứng dụng web Give.vn",
+    description:
+      "Tệp cấu hình ứng dụng web chuẩn cho phép thêm Give.vn lên màn hình chính trên điện thoại và máy tính để truy cập nhanh sổ cái minh bạch cùng các công cụ cộng đồng miễn phí.",
+  },
+] as const
+
 export const LLMS_PARTNER_AND_LEGAL_LINKS: readonly LlmsLinkEntry[] = [
   {
     path: "/doanh-nghiep",
@@ -332,6 +383,10 @@ export function buildLlmsTxt(origin?: string | null): string {
     ...PUBLIC_GUIDES.map(
       (guide) => `- [${guide.title}](${toAbsoluteUrl(base, publicGuideHref(guide.id))}): ${guide.summary}`
     ),
+    "",
+    "## Nguồn cấp dữ liệu, Thẻ nhúng & Ứng dụng web",
+    "",
+    ...LLMS_SYNDICATION_AND_EMBED_LINKS.map((entry) => formatMarkdownLinkLine(base, entry)),
     "",
     "## Đối tác, Giới thiệu & Pháp lý",
     "",
@@ -431,6 +486,10 @@ export function buildLlmsFullTxt(origin?: string | null): string {
   lines.push(...formatFaqSection("Lập dự toán & lộ trình giải ngân", "/du-toan", base, BUDGET_PLANNER_FAQS))
   lines.push("")
   lines.push(...formatFaqSection("Đề xuất tài trợ đối ứng CSR 1:1", "/de-xuat-csr", base, CSR_PROPOSAL_FAQS))
+  lines.push("")
+  lines.push("## Nguồn cấp dữ liệu, Thẻ nhúng & Ứng dụng web")
+  lines.push("")
+  lines.push(...LLMS_SYNDICATION_AND_EMBED_LINKS.map((entry) => formatMarkdownLinkLine(base, entry)))
   lines.push("")
   lines.push("## Đối tác, Giới thiệu & Pháp lý")
   lines.push("")

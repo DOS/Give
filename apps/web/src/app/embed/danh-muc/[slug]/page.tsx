@@ -172,6 +172,7 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
   // Fail closed when totals cannot be loaded: only render campaigns whose
   // totals row exists with `payments_stopped_at === null`.
   let filteredLiveCampaigns = totalsFailed ? [] : filterVerifiedLive(activeLiveCandidates, totalsMap)
+  let topUpFailed = false
 
   // Match /danh-muc/[slug]/page.tsx: when filtering expired/stopped rows drops
   // us below `campaignLimit` and more rows exist, top up once by the dropped count.
@@ -190,8 +191,11 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
           rawPage = refetchedPage
           totalsMap = refreshed.map
           filteredLiveCampaigns = filterVerifiedLive(refetchedCandidates, refreshed.map)
+        } else {
+          topUpFailed = true
         }
       } catch {
+        topUpFailed = true
         // Optional top-up failed; preserve verified first-page results.
       }
     }
@@ -546,7 +550,7 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
               ))}
             </ul>
           </section>
-        ) : totalsFailed ? (
+        ) : totalsFailed || topUpFailed ? (
           <p className="border-t border-border pt-2 text-sm text-muted" data-embed-category-campaigns-unavailable="">
             {isCompact
               ? "Danh sách chiến dịch tạm thời chưa tải được."
