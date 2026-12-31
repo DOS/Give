@@ -69,9 +69,11 @@ export function OrganizerCampaignsFilter({ sections }: { sections: readonly Orga
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== "Escape" || query === "") return
-    // Escape that cancels a Vietnamese input-method composition is not ours; Safari reports it as keyCode 229.
+    // A key that ends an input-method composition is not ours; Safari reports it as keyCode 229.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    // Results are already filtered: the phone keyboard's search key only has to uncover them.
+    if (event.key === "Enter") event.currentTarget.blur()
+    if (event.key !== "Escape" || query === "") return
     event.preventDefault()
     setQuery("")
   }
@@ -82,7 +84,7 @@ export function OrganizerCampaignsFilter({ sections }: { sections: readonly Orga
         <search
           data-organizer-campaigns-filter
           aria-label="Tìm và lọc chiến dịch của người tổ chức"
-          className="mb-8 block noscript:hidden"
+          className={clsx("block print:hidden noscript:hidden", filled.length > 1 ? "mb-6" : "mb-8")}
         >
           <label htmlFor={inputId} className="sr-only">
             Tìm chiến dịch theo tên
@@ -120,7 +122,7 @@ export function OrganizerCampaignsFilter({ sections }: { sections: readonly Orga
             )}
           </div>
           {filled.length > 1 && (
-            <div role="group" aria-label="Lọc theo trạng thái" className="mt-1.5">
+            <div role="group" aria-label="Lọc theo trạng thái" className="mt-1">
               <ScrollRow ringRoom fadeClassName="" className="gap-2 py-2">
                 <StatusButton active={activeStatus === "all"} onClick={() => setStatus("all")}>
                   Tất cả ({total})

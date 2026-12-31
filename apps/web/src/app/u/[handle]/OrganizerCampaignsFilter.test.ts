@@ -55,8 +55,8 @@ function type(value: string) {
   })
 }
 
-function escape(init: { isComposing?: boolean; keyCode?: number } = {}) {
-  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+function press(key: string, init: { isComposing?: boolean; keyCode?: number } = {}) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
   for (const [name, value] of Object.entries(init)) Object.defineProperty(event, name, { value })
   act(() => void input().dispatchEvent(event))
 }
@@ -138,12 +138,23 @@ describe("OrganizerCampaignsFilter (/u/[handle], DOS/Give#1651)", () => {
   it("clears the search with Escape, but not while an input method is composing", () => {
     render()
     type("sach")
-    escape({ isComposing: true })
-    escape({ keyCode: 229 })
+    press("Escape", { isComposing: true })
+    press("Escape", { keyCode: 229 })
     expect(input().value).toBe("sach")
-    escape()
+    press("Escape")
     expect(input().value).toBe("")
     expect(titles()).toEqual(ALL_TITLES)
+  })
+
+  it("leaves the field on Enter so the phone keyboard closes, but not while composing", () => {
+    render()
+    input().focus()
+    type("sach")
+    press("Enter", { isComposing: true })
+    expect(document.activeElement).toBe(input())
+    press("Enter")
+    expect(document.activeElement).not.toBe(input())
+    expect(input().value).toBe("sach")
   })
 
   it("clears with the button and moves focus back to the field", () => {
