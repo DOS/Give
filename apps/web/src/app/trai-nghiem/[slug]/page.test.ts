@@ -57,6 +57,18 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     }
   })
 
+  it("gives the right rail's extra height to the cover row, not the header row, on every sample (DOS/Give#1619)", async () => {
+    for (const slug of SAMPLE_CAMPAIGN_SLUGS) {
+      const { doc } = await renderDemoSlugPage(slug)
+      const cover = doc.querySelector(`[data-cover-transition="${sampleCoverTransitionName(slug)}"]`)!
+      const heroGrid = cover.parentElement!
+      expect(heroGrid.classList.contains("grid-page"), slug).toBe(true)
+      expect(heroGrid.classList.contains("lg:grid-rows-[auto_1fr]"), slug).toBe(true)
+      expect(cover.classList.contains("lg:row-start-2"), slug).toBe(true)
+      expect(heroGrid.querySelector(":scope > .lg\\:row-span-2.lg\\:row-start-1"), slug).not.toBeNull()
+    }
+  })
+
   it("exports generateStaticParams for all 6 canonical sample campaign slugs", () => {
     expect(generateStaticParams()).toEqual(SAMPLE_CAMPAIGN_SLUGS.map((slug) => ({ slug })))
   })
