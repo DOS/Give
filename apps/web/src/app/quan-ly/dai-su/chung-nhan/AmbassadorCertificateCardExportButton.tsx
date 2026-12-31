@@ -215,7 +215,8 @@ export function AmbassadorCertificateCardExportButton({
     const draw = () => {
       if (cancelled || !canvasRef.current) return
       try {
-        modules.renderAmbassadorCertificateCardCanvas(canvasRef.current, model)
+        const ok = modules.renderAmbassadorCertificateCardCanvas(canvasRef.current, model)
+        if (!ok && !cancelled && mountedRef.current) setLoadError(true)
       } catch {
         if (!cancelled && mountedRef.current) setLoadError(true)
       }

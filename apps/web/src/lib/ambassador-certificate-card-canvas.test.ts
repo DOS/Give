@@ -53,6 +53,9 @@ function makeMockCanvas() {
     arc: vi.fn(),
     fill: vi.fn(),
     stroke: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    clip: vi.fn(),
     setLineDash: vi.fn(),
     measureText: vi.fn((text: string) => ({ width: Array.from(text).length * 9 })),
     fillText: vi.fn((text: string) => {
@@ -120,6 +123,12 @@ describe("ambassador-certificate-card-canvas (Give v125D, DOS/Give#1660)", () =>
     expect(isAllowedAmbassadorCertQrUrl("https://give.vn/chien-dich/gvabcdefg/sao-ke")).toBe(false)
     expect(isAllowedAmbassadorCertQrUrl("https://give.vn/chien-dich/../quan-ly/sao-ke")).toBe(false)
     expect(isAllowedAmbassadorCertQrUrl("https://give.vn/chien-dich/xay-truong%2Fsao-ke/sao-ke")).toBe(false)
+    // Reject non-canonical whitespace, tab/newline, explicit :443, and uppercase hostnames
+    expect(isAllowedAmbassadorCertQrUrl(" https://give.vn/minh-bach")).toBe(false)
+    expect(isAllowedAmbassadorCertQrUrl("https://give.vn/minh-bach\n")).toBe(false)
+    expect(isAllowedAmbassadorCertQrUrl("https://give.vn/\tminh-bach")).toBe(false)
+    expect(isAllowedAmbassadorCertQrUrl("https://give.vn:443/minh-bach")).toBe(false)
+    expect(isAllowedAmbassadorCertQrUrl("https://GIVE.VN/minh-bach")).toBe(false)
   })
 
   it("resolves valid public campaign statement QR and falls back to /minh-bach on invalid/unsafe paths or origins", () => {
@@ -163,7 +172,11 @@ describe("ambassador-certificate-card-canvas (Give v125D, DOS/Give#1660)", () =>
       "Đại sứ GV-DEMO-204",
       "https://give.vn/chien-dich/abc?ref=xyz",
       "Xem tại /quan-ly/dai-su",
+      "Xem tại /quan-ly?tab=1",
+      "https://give.vn/quan-ly#top",
+      "https://give.vn/chien-dich/abc?ref%3Dxyz",
       "Chứng từ khấu trừ thuế CIT",
+      "Hóa đơn đỏ xuất VAT GTGT",
     ]) {
       const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: unsafeName }))!
       expect(model.holderDisplayName).toBe(AMBASSADOR_CERT_CARD_FALLBACK_NAME)
@@ -225,6 +238,7 @@ describe("ambassador-certificate-card-canvas (Give v125D, DOS/Give#1660)", () =>
     expect(joined).toContain("Xây trường Bản Mây")
     expect(joined.replace(/- /g, "-")).toContain("give.vn/chien-dich/xay-truong-ban-may/sao-ke")
     expect(joined).toContain("không phải hóa đơn tài chính")
+    expect(joined).toContain("Give không giữ tiền và không công bố thông tin cá nhân người ủng hộ.")
     expect(joined).toContain("Nghị định 93/2021/NĐ-CP")
     expect(joined).not.toContain("?ref=")
     expect(joined).not.toContain("/quan-ly/")

@@ -53,12 +53,13 @@ const COUNT_FMT = new Intl.NumberFormat("vi-VN")
 /** Em-dash / en-dash / horizontal bar normalized to plain ASCII hyphen. */
 const DASH_NORMALIZE_RE = /[\u2012-\u2015]/g
 
-/** Lookbehind-free check for `?ref=` or `/quan-ly` tokens leaking into public card text. */
-const INTERNAL_REF_OR_ADMIN_RE = /(?:\?\s*ref\s*=|&\s*ref\s*=|\(\s*\?\s*ref\s*=?\s*\)|\/quan-ly(?:\/|$|\s))/i
+/** Lookbehind-free check for `?ref=` (including percent-encoded) or `/quan-ly` tokens leaking into public card text. */
+const INTERNAL_REF_OR_ADMIN_RE =
+  /(?:(?:\?|%3f|&|%26)\s*ref\s*(?:=|%3d)|\(\s*(?:\?|%3f)\s*ref\s*(?:=|%3d)?\s*\)|\/quan-ly(?![a-z0-9-]))/i
 
 /** Lookbehind-free check for spoofed positive tax/VAT claims in user-supplied text. */
 const SPOOFED_TAX_CLAIM_RE =
-  /khấu\s+trừ\s+thuế|khau\s+tru\s+thue|miễn\s+thuế|mien\s+thue|hoàn\s+thuế|hoan\s+thue|giảm\s+thuế|giam\s+thue|hóa\s+đơn\s+VAT|hoa\s+don\s+VAT|chứng\s+từ\s+thuế|chung\s+tu\s+thue|TT\s*96|96\/2015|\bCIT\b|thuế\s+TNDN|thue\s+TNDN/i
+  /khấu\s+trừ\s+thuế|khau\s+tru\s+thue|miễn\s+thuế|mien\s+thue|hoàn\s+thuế|hoan\s+thue|giảm\s+thuế|giam\s+thue|hóa\s+đơn\s+tài\s+chính|hoa\s+don\s+tai\s+chinh|hóa\s+đơn\s+đỏ|hoa\s+don\s+do|hóa\s+đơn\s+VAT|hoa\s+don\s+VAT|xuất\s+VAT|xuat\s+VAT|\bGTGT\b|chứng\s+từ\s+thuế|chung\s+tu\s+thue|TT\s*96|96\/2015|\bCIT\b|\bPIT\b|thuế\s+TNDN|thue\s+TNDN|thuế\s+TNCN|thue\s+TNCN/i
 
 /** Strict DESIGN.md light semantic palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -221,6 +222,7 @@ export function isAllowedAmbassadorCertQrUrl(url: string): boolean {
   try {
     const parsed = new URL(url)
     if (parsed.protocol !== "https:") return false
+    if (url !== parsed.href) return false
     if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return false
     if (parsed.search !== "" || parsed.hash !== "") return false
 
@@ -656,15 +658,32 @@ export function renderAmbassadorCertificateCardCanvas(
     sansFont,
   })
 
-  // Horizontal stacked proportion bar
+  // Horizontal stacked proportion bar (clipped cleanly inside the rounded track)
   const barY = divY + 268
   const barH = 16
   fillRoundedRect(ctx, lx, barY, lw, barH, 6, CARD_COLORS.border)
   if (model.giveBarPercent > 0 && model.backBarPercent > 0) {
     const giveW = Math.min(lw - 10, Math.max(10, Math.round((lw * model.giveBarPercent) / 100)))
     const backW = lw - giveW
-    fillRoundedRect(ctx, lx, barY, giveW, barH, 6, CARD_COLORS.primary)
-    fillRoundedRect(ctx, lx + giveW, barY, backW, barH, 6, CARD_COLORS.accent)
+    ctx.save()
+    const r = 6
+    ctx.beginPath()
+    ctx.moveTo(lx + r, barY)
+    ctx.lineTo(lx + lw - r, barY)
+    ctx.quadraticCurveTo(lx + lw, barY, lx + lw, barY + r)
+    ctx.lineTo(lx + lw, barY + barH - r)
+    ctx.quadraticCurveTo(lx + lw, barY + barH, lx + lw - r, barY + barH)
+    ctx.lineTo(lx + r, barY + barH)
+    ctx.quadraticCurveTo(lx, barY + barH, lx, barY + barH - r)
+    ctx.lineTo(lx, barY + r)
+    ctx.quadraticCurveTo(lx, barY, lx + r, barY)
+    ctx.closePath()
+    ctx.clip()
+    ctx.fillStyle = CARD_COLORS.primary
+    ctx.fillRect(lx, barY, giveW, barH)
+    ctx.fillStyle = CARD_COLORS.accent
+    ctx.fillRect(lx + giveW, barY, backW, barH)
+    ctx.restore()
   } else if (model.giveBarPercent > 0) {
     fillRoundedRect(ctx, lx, barY, lw, barH, 6, CARD_COLORS.primary)
   } else if (model.backBarPercent > 0) {
@@ -744,13 +763,13 @@ export function renderAmbassadorCertificateCardCanvas(
 
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
-  ctx.font = `400 16px ${sansFont}`
+  ctx.font = `400 15px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  const disclaimerLines = wrapCanvasLines(ctx, `Lưu ý pháp lý: ${model.disclaimer}`, contentW, 5)
-  let dY = footerTop + 14
+  const disclaimerLines = wrapCanvasLines(ctx, `Lưu ý pháp lý: ${model.disclaimer}`, contentW, 6)
+  let dY = footerTop + 12
   for (const line of disclaimerLines) {
     ctx.fillText(line, padX, dY)
-    dY += 22
+    dY += 20
   }
 
   ctx.textAlign = "center"
