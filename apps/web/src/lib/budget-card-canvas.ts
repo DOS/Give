@@ -231,11 +231,13 @@ function buildContingencyPill(evaluation: BudgetPlanEvaluation): {
   if (evaluation.grandTotalVnd === 0n) {
     return { text: "Dự phòng 0% (≤ 15%)", tone: "neutral" }
   }
-  const pct = formatBpsPercent(evaluation.contingencyBps)
-  if (evaluation.contingencyBps > CONTINGENCY_WARNING_THRESHOLD_BPS) {
-    return { text: `Dự phòng ${pct} (> 15%, nên giảm)`, tone: "warning" }
+  if (evaluation.isContingencyHigh) {
+    if (evaluation.contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS) {
+      return { text: "Dự phòng > 15% (nên giảm)", tone: "warning" }
+    }
+    return { text: `Dự phòng ${formatBpsPercent(evaluation.contingencyBps)} (> 15%, nên giảm)`, tone: "warning" }
   }
-  return { text: `Dự phòng ${pct} (≤ 15%)`, tone: "brand" }
+  return { text: `Dự phòng ${formatBpsPercent(evaluation.contingencyBps)} (≤ 15%)`, tone: "brand" }
 }
 
 /**

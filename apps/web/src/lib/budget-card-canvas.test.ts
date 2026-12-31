@@ -302,6 +302,45 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
     expect(highContModel.contingencyPillTone).toBe("warning")
     expect(highContModel.contingencyPillText).toBe("Dự phòng 31% (> 15%, nên giảm)")
 
+    // Exact BigInt boundary: 15.004% rounds to 1500 bps ("15%") but MUST show warning > 15% pill cleanly
+    const boundaryOver15Draft: BudgetPlanDraft = {
+      ...scholarshipDraft,
+      items: [
+        { id: "b-1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "84996000", notes: "" },
+        { id: "b-2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "15004000", notes: "" },
+      ],
+      milestones: [
+        {
+          id: "bm-1",
+          title: "Đợt 1",
+          allocationMode: "percent",
+          percent: 100,
+          amountVnd: "0",
+          plannedPhase: "Tuần 1",
+          proofType: "bank_statement",
+        },
+      ],
+    }
+    const boundaryOver15Model = buildBudgetProofCardModel(boundaryOver15Draft)
+    expect(boundaryOver15Model.contingencyBps).toBe(1500)
+    expect(boundaryOver15Model.isContingencyHigh).toBe(true)
+    expect(boundaryOver15Model.contingencyPillTone).toBe("warning")
+    expect(boundaryOver15Model.contingencyPillText).toBe("Dự phòng > 15% (nên giảm)")
+
+    // Exact BigInt boundary: 14.996% rounds to 1500 bps ("15%") and stays safely <= 15%
+    const boundaryUnder15Draft: BudgetPlanDraft = {
+      ...boundaryOver15Draft,
+      items: [
+        { id: "b-1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "85004000", notes: "" },
+        { id: "b-2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "14996000", notes: "" },
+      ],
+    }
+    const boundaryUnder15Model = buildBudgetProofCardModel(boundaryUnder15Draft)
+    expect(boundaryUnder15Model.contingencyBps).toBe(1500)
+    expect(boundaryUnder15Model.isContingencyHigh).toBe(false)
+    expect(boundaryUnder15Model.contingencyPillTone).toBe("brand")
+    expect(boundaryUnder15Model.contingencyPillText).toBe("Dự phòng 15% (≤ 15%)")
+
     // Over-allocated milestones -> clear non-ambiguous wording & danger tone
     const overDraft: BudgetPlanDraft = {
       ...scholarshipDraft,

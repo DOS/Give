@@ -114,7 +114,7 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   "giu"
 )
 const DECREE_13_MASKED_TOKEN_RE = new RegExp(
-  `${MASK_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4})?(?:•|\\*){3,}\\s*\\d{3,4}(?!\\d)`,
+  `${MASK_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}\\s*)?(?:•|\\*){3,}\\s*\\d{2,6}(?!\\d)`,
   "giu"
 )
 const EMPTY_BRACKETS_RE = /[([<\uFF08]\s*[:.,\-\u2013\u2014·|/]*\s*[)\]>\uFF09]/g

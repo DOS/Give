@@ -12,16 +12,43 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v112 LIVE → Give v113 on
-> `dev`).** **Give v112** is LIVE on Production (`https://give.vn`, `PR #1523`,
-> `7ba2cbf6daf9a10a792d28f2c9ac03c3b51bb3a5`, Vercel
-> `dpl_4MRreuw5W9SKNaUqko6uMJt9hzdp`, `● Ready`, `/chien-dich/feed.xml`
-> (`items=0`) & `/huong-dan/feed.xml` (`items=8`) `HTTP/2 200 application/rss+xml`
-> `nosniff` `noindex,follow` `0 Set-Cookie` `0 Speculation-Rules`, RSS
-> autodiscovery on `/chien-dich` & `/huong-dan`, `/doanh-nghiep` `HTTP/2 200`
-> with `BreadcrumbList` + `WebPage` + `FAQPage` JSON-LD + Executive Brief,
-> `/nghi-dinh-93`, `/minh-bach`, `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`
-> `HTTP/2 200` `0 Set-Cookie`).
+> **Status (2026-12-31): Active Development (Give v113 LIVE → Give v114 on
+> `dev`).** **Give v113** is LIVE on Production (`https://give.vn`, `PR #1534`,
+> `656cc724e2c53ada58264a42074857abea48108b`, Vercel
+> `dpl_7j1dZRtTMQqQ9vou6BoxE1kyXEPr`, `● Ready`, `/manifest.webmanifest`
+> (`200`, `4` shortcuts, `0 Set-Cookie`), `/icon` (`2,231B` PNG) &
+> `/apple-icon` (`1,121B` PNG) (`200 nosniff 0 Set-Cookie 0 Speculation-Rules`),
+> `/embed/minh-bach` & `?theme=dark&compact=1` (`200 noindex frame-ancestors *
+0 Set-Cookie`), `/minh-bach`, `/kiem-tra-sao-ke`, `/du-toan`,
+> `/chien-dich/feed.xml`, `/huong-dan/feed.xml`, `/llms.txt` (`200 0
+Set-Cookie`)).
+
+- Give v114A: Post-v113 P2 hardening (exact `BigInt` `15%` contingency boundary
+  `contingencyTotalVnd * 10000n > grandTotalVnd * 1500n` and non-contradictory
+  `> 15%` pill/diagnostic wording in `budget-planner.ts` &
+  `budget-card-canvas.ts`; spaced pre-masked leading-digit & 2–6-digit tail
+  regex parity in `csr-certificate-caption.ts` &
+  `statement-checker/share-kit.ts`; uniform finite non-negative clamping for
+  `totalVerifiedInflowVnd` & `totalContributorsCount` in
+  `/embed/minh-bach/page.tsx`; batch guard registration of the 4 Give v113
+  shared libs and 6 public surfaces in `client-boundary.test.ts` &
+  `plain-language-guard.test.ts`) & Give v113 LIVE docs sync (`#1535`).
+
+### Give v113 (2026-12-31)
+
+Promoted to Production via `PR #1534` (`main`
+`656cc724e2c53ada58264a42074857abea48108b`, `dev`
+`4a56f6b52c4b8e70e34ed86f5a9bdd7e1e0a531b`, Vercel
+`dpl_7j1dZRtTMQqQ9vou6BoxE1kyXEPr` / `https://give-eenk1zfx8-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`, merged `2026-12-31T09:11+07:00`).
+Verified `/manifest.webmanifest` (`200`, `4` shortcuts, `0 Set-Cookie`),
+`/icon` (`2,231B` PNG) & `/apple-icon` (`1,121B` PNG) (`200 nosniff 0
+Set-Cookie 0 Speculation-Rules`), `/embed/minh-bach` & `?theme=dark&compact=1`
+(`200 noindex frame-ancestors * 0 Set-Cookie`), `/minh-bach`,
+`/kiem-tra-sao-ke`, `/du-toan`, `/chien-dich/feed.xml`, `/huong-dan/feed.xml`,
+`/llms.txt` (`200 0 Set-Cookie`). Rollback baseline: Give v112
+(`7ba2cbf6daf9a10a792d28f2c9ac03c3b51bb3a5`, Vercel
+`dpl_4MRreuw5W9SKNaUqko6uMJt9hzdp`).
 
 - Give v113A: Post-v112 P2 hardening (`LABELED_ACCOUNT_RE` 6-digit account mask,
   Pass 2 typographic-dash/bracketed PII scrubbing guarding year ranges, and
@@ -32,7 +59,19 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `CsrExecutiveBriefCard.tsx`; pre-masked leading-digit parity in
   `csr-certificate-caption.ts`; batch guard registration of the 4 Give v112
   libs in `client-boundary.test.ts` & `plain-language-guard.test.ts`) & Give
-  v112 LIVE docs sync (`#1524`).
+  v112 LIVE docs sync (`#1524` / `#1530`, `f670102a`)
+- Give v113B: Web App Manifest (`/manifest.webmanifest` with 4 mobile
+  shortcuts) & PNG App Icons (`/icon`, `/apple-icon`) (`#1525` / `#1529`,
+  `04ef4398`)
+- Give v113C: 1-click Public Statement Audit Announcement Kit
+  (`statement-checker/share-kit.ts`, `StatementAuditShareKit.tsx`) on
+  `/kiem-tra-sao-ke` (`#1526` / `#1531`, `24dc6b1e`)
+- Give v113D: 1-click 1080×1080 PNG Budget Proof Card
+  (`budget-card-canvas.ts`, `BudgetCardExportButton.tsx`) on `/du-toan`
+  (`#1527` / `#1532`, `aea619f7`)
+- Give v113E: Live `/embed/minh-bach` Platform Transparency Counter Widget &
+  `/minh-bach` embed disclosure kit (`platform-embed.ts`,
+  `PlatformEmbedDisclosure.tsx`) (`#1528` / `#1533`, `4a56f6b5`)
 
 ### Give v112 (2026-12-31)
 

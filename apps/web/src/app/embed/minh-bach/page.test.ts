@@ -311,6 +311,48 @@ describe("/embed/minh-bach page rendering & honesty invariants (Give v113E, DOS/
     expect(allNonVnd.doc.querySelector("[data-embed-platform-note]")?.textContent).toContain("2 chiến dịch")
   })
 
+  it("clamps negative, NaN, and non-finite totalVerifiedInflowVnd / totalContributorsCount / publicCampaignCount safely (Give v114A)", async () => {
+    // Negative inflow & contributors clamp uniformly to 0 in default and compact modes
+    state.stats = makeLiveStats({
+      totalVerifiedInflowVnd: -250_000,
+      totalContributorsCount: -12,
+    })
+    const negDefault = await renderPage()
+    expect(negDefault.doc.querySelector('[data-embed-metric="verified-inflow"]')?.textContent?.trim()).toBe("0 ₫")
+    expect(negDefault.doc.querySelector('[data-embed-metric="contributors"]')?.textContent?.trim()).toBe("0")
+    expect(negDefault.html).not.toContain("-250")
+    expect(negDefault.html).not.toContain("-12")
+
+    const negCompact = await renderPage({ compact: "1" })
+    expect(negCompact.doc.querySelector('[data-embed-metric="verified-inflow"]')?.textContent?.trim()).toBe("0 ₫")
+    expect(negCompact.doc.querySelector('[data-embed-metric="contributors"]')?.textContent?.trim()).toBe("0")
+
+    // NaN and Infinity inflow & contributors clamp uniformly to 0 without rendering NaN or ∞
+    state.stats = makeLiveStats({
+      totalVerifiedInflowVnd: Number.NaN,
+      totalContributorsCount: Number.POSITIVE_INFINITY,
+    })
+    const nonFiniteDefault = await renderPage()
+    expect(nonFiniteDefault.doc.querySelector('[data-embed-metric="verified-inflow"]')?.textContent?.trim()).toBe("0 ₫")
+    expect(nonFiniteDefault.doc.querySelector('[data-embed-metric="contributors"]')?.textContent?.trim()).toBe("0")
+    expect(nonFiniteDefault.html).not.toContain("NaN")
+    expect(nonFiniteDefault.html).not.toContain("∞")
+
+    const nonFiniteCompact = await renderPage({ compact: "1" })
+    expect(nonFiniteCompact.doc.querySelector('[data-embed-metric="verified-inflow"]')?.textContent?.trim()).toBe("0 ₫")
+    expect(nonFiniteCompact.doc.querySelector('[data-embed-metric="contributors"]')?.textContent?.trim()).toBe("0")
+    expect(nonFiniteCompact.html).not.toContain("NaN")
+    expect(nonFiniteCompact.html).not.toContain("∞")
+
+    // Non-finite publicCampaignCount falls back cleanly to static empty charter instead of rendering ∞
+    state.stats = makeLiveStats({
+      publicCampaignCount: Number.POSITIVE_INFINITY,
+    })
+    const infiniteCampaigns = await renderPage()
+    expect(infiniteCampaigns.doc.querySelector("article")?.getAttribute("data-embed-platform-counter")).toBe("empty")
+    expect(infiniteCampaigns.html).not.toContain("∞")
+  })
+
   it("fails honestly when stats are unavailable (null) or empty (0 campaigns) by showing static zero-custody / 0% phí charter without fabricating 0 ₫", async () => {
     state.stats = null
     const unavailable = await renderPage({ theme: "dark" })
