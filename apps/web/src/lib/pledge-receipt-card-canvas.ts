@@ -72,7 +72,12 @@ const GV_RECEIPT_CODE_STRIP_RE = /(^|[^\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVW
 
 // Simple non-lookbehind check for positive legal/tax claim spoofing in user text.
 const SPOOFED_TAX_CLAIM_RE =
-  /khấu\s+trừ\s+thuế|khau\s+tru\s+thue|miễn\s+thuế|mien\s+thue|hoàn\s+thuế|hoan\s+thue|giảm\s+thuế|giam\s+thue|hóa\s+đơn\s+VAT|hoa\s+don\s+VAT|chứng\s+từ\s+thuế|chung\s+tu\s+thue|TT\s*96|96\/2015|\bCIT\b|thuế\s+TNDN|thue\s+TNDN/i
+  /khấu\s+trừ\s+thuế|khau\s+tru\s+thue|miễn\s+thuế|mien\s+thue|hoàn\s+thuế|hoan\s+thue|giảm\s+thuế|giam\s+thue|hóa\s+đơn\s+VAT|hoa\s+don\s+VAT|hóa\s+đơn\s+đỏ|hoa\s+don\s+do|hóa\s+đơn\s+GTGT|hoa\s+don\s+GTGT|hóa\s+đơn\s+điện\s+tử|hoa\s+don\s+dien\s+tu|biên\s+lai\s+thuế|bien\s+lai\s+thue|chứng\s+từ\s+thuế|chung\s+tu\s+thue|TT\s*96|96\/2015|\bCIT\b|thuế\s+TNDN|thue\s+TNDN/i
+
+// Lookbehind-free detection of money-like tokens in creator-typed reward tier titles
+// so `hideAmount: true` never leaks an implied pledge price (Safari < 16.4 safe).
+const REWARD_TIER_MONEY_RE =
+  /(?:₫|(?:^|[^\p{L}0-9])VN[DĐ](?![\p{L}0-9])|đồng|\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tỷ|ty|tr)(?![\p{L}0-9])|\d+\s*đ(?![\p{L}0-9]))/iu
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -196,10 +201,11 @@ function sanitizeCampaignTitle(rawTitle: string | null | undefined): string {
   return cleaned
 }
 
-function sanitizeRewardTierLabel(rawLabel: string | null | undefined): string {
+function sanitizeRewardTierLabel(rawLabel: string | null | undefined, hideAmount = false): string {
   if (typeof rawLabel !== "string") return DEFAULT_REWARD_RECEIPT_LABEL
   const cleaned = stripGvCodesSafe(normalizeText(rawLabel))
   if (!cleaned || cleaned === "-" || !isSafeDisplayText(cleaned)) return DEFAULT_REWARD_RECEIPT_LABEL
+  if (hideAmount && REWARD_TIER_MONEY_RE.test(cleaned)) return DEFAULT_REWARD_RECEIPT_LABEL
   return cleaned
 }
 
@@ -278,10 +284,18 @@ export function buildPledgeReceiptCardModel(
   const intendedAmount = parsePositiveVndAmount(input.intendedAmount)
   const rawRefunded = parseNonNegativeVndAmount(input.refundedAmount)
   const rawRefundOwed = parseNonNegativeVndAmount(input.refundOwedAmount)
-  const refundedAmount = rawRefunded !== null && rawRefunded > 0 ? rawRefunded : null
-  const refundOwedAmount = rawRefundOwed !== null && rawRefundOwed > 0 ? rawRefundOwed : null
+  const suppliedRefundTotal = (rawRefunded ?? 0) + (rawRefundOwed ?? 0)
+  const isOverRefunded = suppliedRefundTotal > receivedAmount
+  const isIncompleteOverpaymentBalance =
+    intendedAmount !== null && receivedAmount > intendedAmount && suppliedRefundTotal < receivedAmount - intendedAmount
+  const isBalanceInconsistent = isOverRefunded || isIncompleteOverpaymentBalance
 
-  const hasRefundDisclosure = input.hasRefundDisclosure === true || refundedAmount !== null || refundOwedAmount !== null
+  const refundedAmount = !isBalanceInconsistent && rawRefunded !== null && rawRefunded > 0 ? rawRefunded : null
+  const refundOwedAmount = !isBalanceInconsistent && rawRefundOwed !== null && rawRefundOwed > 0 ? rawRefundOwed : null
+
+  const hasRefundDisclosure =
+    !isBalanceInconsistent &&
+    (input.hasRefundDisclosure === true || refundedAmount !== null || refundOwedAmount !== null)
 
   let netContributionAmount: number | null = null
   if (hasRefundDisclosure) {
@@ -292,15 +306,17 @@ export function buildPledgeReceiptCardModel(
       }
     } else {
       const suppliedNet = parseNonNegativeVndAmount(input.netContributionAmount)
-      if (suppliedNet !== null && suppliedNet <= receivedAmount) {
+      const maxNet = intendedAmount !== null && receivedAmount > intendedAmount ? intendedAmount : receivedAmount
+      if (suppliedNet !== null && suppliedNet <= maxNet) {
         netContributionAmount = suppliedNet
       }
     }
   }
 
   const overpaymentBalanceUnavailable =
-    !hasRefundDisclosure &&
-    (input.overpaymentBalanceUnavailable === true || (intendedAmount !== null && receivedAmount > intendedAmount))
+    isBalanceInconsistent ||
+    (!hasRefundDisclosure &&
+      (input.overpaymentBalanceUnavailable === true || (intendedAmount !== null && receivedAmount > intendedAmount)))
 
   const hasAmountDelta = intendedAmount !== null && intendedAmount !== receivedAmount
 
@@ -351,7 +367,7 @@ export function buildPledgeReceiptCardModel(
       ? input.campaignTypeLabel.trim()
       : PLEDGE_RECEIPT_CARD_DEFAULT_TYPE_LABEL
 
-  const rewardTierLabel = sanitizeRewardTierLabel(input.rewardTierLabel)
+  const rewardTierLabel = sanitizeRewardTierLabel(input.rewardTierLabel, hideAmount)
   const estimatedDeliveryLabel = sanitizeMetadataText(input.estimatedDeliveryLabel)
 
   const organizerName = sanitizeOrganizerName(input.organizerName)

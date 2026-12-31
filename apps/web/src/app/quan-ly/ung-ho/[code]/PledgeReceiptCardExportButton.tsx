@@ -38,13 +38,13 @@ export class PledgeReceiptCardErrorBoundary extends Component<{ children: ReactN
   override render() {
     if (this.state.hasError) {
       return (
-        <div
+        <span
           role="alert"
           data-pledge-receipt-card-error=""
-          className="mt-2 rounded-md border border-border bg-surface p-3 text-sm text-muted"
+          className="ml-2 inline-block rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted"
         >
           Công cụ tạo ảnh tạm thời chưa tải được. Bạn vẫn có thể in hoặc lưu PDF trên trang.
-        </div>
+        </span>
       )
     }
     return this.props.children
@@ -163,9 +163,9 @@ export function PledgeReceiptCardExportButton({
     }
   }, [modules, cardInput, hideAmount])
 
-  const effectiveLoadError = loadError || buildError
+  const effectiveLoadError = loadError || buildError || (modules !== null && model === null)
 
-  async function ensureModulesLoaded(): Promise<LoadedPledgeReceiptModules | null> {
+  async function ensureModulesLoaded(expectedSession = sessionRef.current): Promise<LoadedPledgeReceiptModules | null> {
     if (modules) return modules
     try {
       const [canvasMod, pledgeCanvasMod] = await Promise.all([
@@ -178,13 +178,13 @@ export function PledgeReceiptCardExportButton({
         canvasToPngBlob: canvasMod.canvasToPngBlob,
         waitForCanvasFonts: canvasMod.waitForCanvasFonts,
       }
-      if (mountedRef.current) {
+      if (mountedRef.current && sessionRef.current === expectedSession) {
         setModules(loaded)
         setLoadError(false)
       }
       return loaded
     } catch {
-      if (mountedRef.current) {
+      if (mountedRef.current && sessionRef.current === expectedSession) {
         setLoadError(true)
         setStatusMessage("Không tải được công cụ tạo ảnh biên nhận lúc này.")
       }
@@ -193,13 +193,14 @@ export function PledgeReceiptCardExportButton({
   }
 
   function handleOpen() {
-    sessionRef.current += 1
+    const nextSession = sessionRef.current + 1
+    sessionRef.current = nextSession
     setHasOpened(true)
     setOpen(true)
     setHideAmount(false)
     setStatusMessage("")
     setLoadError(false)
-    void ensureModulesLoaded().catch(() => {})
+    void ensureModulesLoaded(nextSession).catch(() => {})
   }
 
   function handleClose() {
@@ -256,7 +257,7 @@ export function PledgeReceiptCardExportButton({
     setStatusMessage("")
 
     try {
-      const loaded = await ensureModulesLoaded()
+      const loaded = await ensureModulesLoaded(session)
       if (isStale()) return
       if (!loaded) {
         reportExportFailure()

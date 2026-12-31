@@ -210,6 +210,44 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
     )!
     expect(overpayHidden.heroNote).toBe(PLEDGE_RECEIPT_CARD_HIDDEN_OVERPAY_UNAVAILABLE_NOTE)
     expect(overpayHidden.breakdownLine).toBeNull()
+
+    // Money-like tokens in creator-typed reward tier titles fall back cleanly when hideAmount is true
+    for (const pricedTier of ["Gói 350.000đ", "Gói 350k", "Ủng hộ 1 triệu", "Gói 500 VND", "Gói 500₫"]) {
+      const m = buildPledgeReceiptCardModel(makeInput({ rewardTierLabel: pricedTier }), { hideAmount: true })!
+      expect(m.rewardTierLabel).toBe(DEFAULT_REWARD_RECEIPT_LABEL)
+    }
+    const safe3dTier = buildPledgeReceiptCardModel(makeInput({ rewardTierLabel: "Đèn gỗ 3D" }), { hideAmount: true })!
+    expect(safe3dTier.rewardTierLabel).toBe("Đèn gỗ 3D")
+  })
+
+  it("flags inconsistent overpayment and over-refunded balance inputs without overstating net contribution", () => {
+    const partialBalance = buildPledgeReceiptCardModel(
+      makeInput({
+        intendedAmount: 350_000,
+        receivedAmount: 500_000,
+        refundedAmount: 50_000,
+        refundOwedAmount: 0,
+        hasRefundDisclosure: true,
+      })
+    )!
+    expect(partialBalance.overpaymentBalanceUnavailable).toBe(true)
+    expect(partialBalance.hasRefundDisclosure).toBe(false)
+    expect(partialBalance.netContributionAmountText).toBeNull()
+    expect(partialBalance.heroNote).toBe(PLEDGE_RECEIPT_CARD_OVERPAY_UNAVAILABLE_NOTE)
+
+    const overRefunded = buildPledgeReceiptCardModel(
+      makeInput({
+        intendedAmount: 350_000,
+        receivedAmount: 500_000,
+        refundedAmount: 400_000,
+        refundOwedAmount: 200_000,
+        hasRefundDisclosure: true,
+      })
+    )!
+    expect(overRefunded.overpaymentBalanceUnavailable).toBe(true)
+    expect(overRefunded.hasRefundDisclosure).toBe(false)
+    expect(overRefunded.netContributionAmountText).toBeNull()
+    expect(overRefunded.heroNote).toBe(PLEDGE_RECEIPT_CARD_OVERPAY_UNAVAILABLE_NOTE)
   })
 
   it("fails closed on non-positive, fractional, or invalid receivedAmount", () => {
@@ -243,6 +281,11 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
     expect(model.disclaimer).toBe(NON_TAX_INVOICE_DISCLAIMER)
     expect(model.footerNote).toBe(VERIFIED_RECEIPT_FOOTER)
     expect(detectTextPiiKinds(`${model.campaignTitle} ${model.rewardTierLabel} ${model.disclaimer}`)).toEqual([])
+
+    for (const spoof of ["hóa đơn đỏ", "biên lai thuế", "hóa đơn GTGT", "hóa đơn điện tử"]) {
+      const m = buildPledgeReceiptCardModel(makeInput({ campaignTitle: `Dự án ${spoof}` }))!
+      expect(m.campaignTitle).toBe(PLEDGE_RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE)
+    }
   })
 
   it("enforces strict public /chien-dich/<slug>/sao-ke QR allowlist with zero ?q=", () => {
