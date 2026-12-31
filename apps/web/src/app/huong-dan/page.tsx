@@ -25,6 +25,8 @@ import {
 } from "@/lib/public-guides"
 import { GUIDES_RSS_PATH, GUIDES_RSS_TITLE } from "@/lib/rss-feed"
 
+import { GuidesDirectoryFilter } from "./GuidesDirectoryFilter"
+
 const PAGE_TITLE = "Hướng dẫn thiện nguyện minh bạch: kiểm tra, Nghị định 93, sao kê & CSR"
 const PAGE_DESCRIPTION =
   "8 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, lập dự toán giải ngân, tạo poster VietQR an toàn, sao kê công khai và tài trợ đối ứng CSR 1:1."
@@ -151,98 +153,100 @@ export default function PublicGuideHubPage() {
           Mỗi hướng dẫn gồm 4 bước ngắn gọn, kèm danh sách lưu ý mở rộng ngay bên dưới và lối tắt tới công cụ miễn phí.
         </p>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          {PUBLIC_GUIDES.map((guide, guideIndex) => (
-            <article
-              key={guide.id}
-              id={guide.id}
-              aria-labelledby={`guide-heading-${guide.id}`}
-              className="flex min-w-0 scroll-mt-24 flex-col card p-4 sm:p-6"
-              data-guide-card={guide.id}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
-                    {renderGuideIcon(guide.icon)}
-                  </span>
-                  <Badge tone="neutral" wrap>
-                    Hướng dẫn {guideIndex + 1} · {guide.audienceLabel}
-                  </Badge>
-                </div>
-                <span className="text-sm text-muted tabular-nums">
-                  {guide.steps.length} bước · {guide.estimatedTimeVi}
-                </span>
-              </div>
-
-              <h3 id={`guide-heading-${guide.id}`} className="mt-4 text-h3 text-fg">
-                {guide.title}
-              </h3>
-              <p className="mt-2 max-w-[68ch] text-sm text-muted">{guide.summary}</p>
-
-              <ol className="mt-4 space-y-3">
-                {guide.steps.map((step, stepIndex) => (
-                  <li
-                    key={step.id}
-                    id={`${guide.id}-${step.id}`}
-                    className="flex min-w-0 scroll-mt-24 items-start gap-3"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-surface text-xs font-semibold text-fg tabular-nums"
-                    >
-                      {stepIndex + 1}
+        <GuidesDirectoryFilter>
+          <div className="grid gap-6 lg:grid-cols-2">
+            {PUBLIC_GUIDES.map((guide, guideIndex) => (
+              <article
+                key={guide.id}
+                id={guide.id}
+                aria-labelledby={`guide-heading-${guide.id}`}
+                className="flex min-w-0 scroll-mt-24 flex-col card p-4 sm:p-6"
+                data-guide-card={guide.id}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
+                      {renderGuideIcon(guide.icon)}
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-fg">{step.title}</p>
-                      <p className="mt-0.5 max-w-[68ch] text-sm text-muted">{step.summary}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+                    <Badge tone="neutral" wrap>
+                      Hướng dẫn {guideIndex + 1} · {guide.audienceLabel}
+                    </Badge>
+                  </div>
+                  <span className="text-sm text-muted tabular-nums">
+                    {guide.steps.length} bước · {guide.estimatedTimeVi}
+                  </span>
+                </div>
 
-              <details className="group/checklist mt-4 border-t border-border pt-2" data-guide-details={guide.id}>
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-left text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-                  <span className="min-w-0 break-words">{guide.checklistSummary}</span>
-                  <ChevronDownIcon
-                    width={18}
-                    height={18}
-                    className="shrink-0 text-primary transition-transform duration-150 group-open/checklist:rotate-180 motion-reduce:transition-none"
-                  />
-                </summary>
-                <ul className="mt-1 list-disc space-y-2 pb-2 pl-5 text-sm text-muted">
-                  {guide.checklistItems.map((item) => (
-                    <li key={item} className="max-w-[68ch]">
-                      {item}
+                <h3 id={`guide-heading-${guide.id}`} className="mt-4 text-h3 text-fg">
+                  {guide.title}
+                </h3>
+                <p className="mt-2 max-w-[68ch] text-sm text-muted">{guide.summary}</p>
+
+                <ol className="mt-4 space-y-3">
+                  {guide.steps.map((step, stepIndex) => (
+                    <li
+                      key={step.id}
+                      id={`${guide.id}-${step.id}`}
+                      className="flex min-w-0 scroll-mt-24 items-start gap-3"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-surface text-xs font-semibold text-fg tabular-nums"
+                      >
+                        {stepIndex + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-fg">{step.title}</p>
+                        <p className="mt-0.5 max-w-[68ch] text-sm text-muted">{step.summary}</p>
+                      </div>
                     </li>
                   ))}
-                </ul>
-              </details>
+                </ol>
 
-              <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
-                <ButtonLink href={guide.primaryAction.href} variant="secondary" className="min-h-11 max-sm:w-full">
-                  {guide.primaryAction.label}
-                </ButtonLink>
-                {guide.secondaryActions.map((action) => (
+                <details className="group/checklist mt-4 border-t border-border pt-2" data-guide-details={guide.id}>
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-left text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 break-words">{guide.checklistSummary}</span>
+                    <ChevronDownIcon
+                      width={18}
+                      height={18}
+                      className="shrink-0 text-primary transition-transform duration-150 group-open/checklist:rotate-180 motion-reduce:transition-none"
+                    />
+                  </summary>
+                  <ul className="mt-1 list-disc space-y-2 pb-2 pl-5 text-sm text-muted">
+                    {guide.checklistItems.map((item) => (
+                      <li key={item} className="max-w-[68ch]">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+
+                <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
+                  <ButtonLink href={guide.primaryAction.href} variant="secondary" className="min-h-11 max-sm:w-full">
+                    {guide.primaryAction.label}
+                  </ButtonLink>
+                  {guide.secondaryActions.map((action) => (
+                    <Link
+                      key={action.href}
+                      href={action.href}
+                      className="inline-flex min-h-11 items-center justify-center text-sm link sm:justify-start"
+                    >
+                      {action.label}
+                    </Link>
+                  ))}
                   <Link
-                    key={action.href}
-                    href={action.href}
-                    className="inline-flex min-h-11 items-center justify-center text-sm link sm:justify-start"
+                    href={publicGuideHref(guide.id)}
+                    aria-label={`Đọc trang hướng dẫn đầy đủ → (${guide.shortLabel})`}
+                    data-guide-detail-link={guide.id}
+                    className="inline-flex min-h-11 items-center justify-center text-sm link font-medium sm:justify-start"
                   >
-                    {action.label}
+                    Đọc trang hướng dẫn đầy đủ →
                   </Link>
-                ))}
-                <Link
-                  href={publicGuideHref(guide.id)}
-                  aria-label={`Đọc trang hướng dẫn đầy đủ → (${guide.shortLabel})`}
-                  data-guide-detail-link={guide.id}
-                  className="inline-flex min-h-11 items-center justify-center text-sm link font-medium sm:justify-start"
-                >
-                  Đọc trang hướng dẫn đầy đủ →
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </GuidesDirectoryFilter>
       </section>
 
       {/* Progressive-Disclosure FAQ (<details>) matching FAQPage JSON-LD */}
