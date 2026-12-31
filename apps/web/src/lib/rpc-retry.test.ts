@@ -435,5 +435,18 @@ describe("callReadonlyRpc (DOS/Give#1562)", () => {
     ).rejects.toThrow("fetch failed")
     expect(rpcBadClock).toHaveBeenCalledTimes(1)
     expect(sleep).not.toHaveBeenCalled()
+
+    // Non-finite maxRetries fails closed (0 retries) instead of bypassing the retry cap.
+    const rpcNanRetries = vi.fn().mockRejectedValue(makeSocketError("UND_ERR_SOCKET"))
+    await expect(
+      callReadonlyRpc(
+        { rpc: rpcNanRetries } as unknown as Db,
+        "public_organizer",
+        { p_campaign_id: "c1" },
+        { maxRetries: Number.NaN, baseDelayMs: 0, jitterMs: 0, sleep, now: () => 0 }
+      )
+    ).rejects.toThrow("fetch failed")
+    expect(rpcNanRetries).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
   })
 })

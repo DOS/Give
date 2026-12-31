@@ -221,7 +221,10 @@ export async function callReadonlyRpc<T = unknown>(
 ): Promise<RpcResponse<T>> {
   const canRetry = RETRYABLE_READONLY_RPC_SET.has(fn)
   const requestedRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES
-  const maxRetries = canRetry ? Math.max(0, Math.min(HARD_MAX_RETRIES, Math.trunc(requestedRetries))) : 0
+  const maxRetries =
+    canRetry && Number.isFinite(requestedRetries)
+      ? Math.max(0, Math.min(HARD_MAX_RETRIES, Math.trunc(requestedRetries)))
+      : 0
   const rawBaseDelay = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS
   const baseDelayMs = Number.isFinite(rawBaseDelay) ? Math.max(0, rawBaseDelay) : DEFAULT_BASE_DELAY_MS
   const rawJitter = options.jitterMs ?? DEFAULT_JITTER_MS
@@ -236,7 +239,7 @@ export async function callReadonlyRpc<T = unknown>(
   const startedAt = now()
 
   const nextRetryDelayMs = (attempt: number): number | null => {
-    if (attempt >= maxRetries) return null
+    if (!(attempt < maxRetries)) return null
     const delayMs = retryDelayMs(attempt, baseDelayMs, jitterMs, random)
     const rawElapsedMs = now() - startedAt
     if (!Number.isFinite(rawElapsedMs)) return null
