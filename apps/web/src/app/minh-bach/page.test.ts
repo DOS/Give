@@ -281,7 +281,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       "Thử hồ sơ bị sửa 1 ký tự"
     )
     expect(dossierSection?.querySelectorAll("details")).toHaveLength(1)
-    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 2)
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 3)
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
     const decree93Link = mechanismSection?.querySelector('a[href="/nghi-dinh-93"]')
     expect(decree93Link).not.toBeNull()
@@ -497,7 +497,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     // Full static guide and FAQ still render
     expect(html).toContain("Hai hình thức gây quỹ, cùng một chuẩn minh bạch")
     expect(html).toContain("Ai cũng có thể tự kiểm chứng độc lập")
-    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 2)
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 3)
   })
 
   it("shows scope notes when data is truncated or non-VND campaigns are excluded from VND totals", async () => {
@@ -750,6 +750,22 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(previewText).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
     expect(detectTextPiiKinds(previewText)).toEqual([])
     expect(containsGvCode(previewText)).toBe(false)
+
+    // Collapsible live embed disclosure mounted inside share kit (Give v113E, DOS/Give#1528)
+    const embedDetails = shareKit?.querySelector("details[data-platform-embed-disclosure]")
+    expect(embedDetails).not.toBeNull()
+    expect(embedDetails?.hasAttribute("open")).toBe(false)
+    expect(embedDetails?.className).toContain("print:hidden")
+    const embedSummary = embedDetails?.querySelector("summary")
+    expect(embedSummary?.textContent).toContain("Nhúng bảng minh bạch Give.vn lên website / báo chí")
+    expect(embedSummary?.className).toContain("min-h-11")
+    expect(embedSummary?.className).toContain("focus-visible:outline-primary")
+    expect(embedSummary?.querySelector("h1, h2, h3, h4, button, a")).toBeNull()
+    const embedCode = embedDetails?.querySelector("textarea[data-platform-embed-code]")?.textContent ?? ""
+    expect(embedCode).toContain('src="https://give.vn/embed/minh-bach"')
+    expect(embedDetails?.querySelector('button[data-share-action="platform-embed-snippet"]')).not.toBeNull()
+    expect(embedDetails?.querySelector('button[popovertarget="platform-embed-kit-info"]')).not.toBeNull()
+    expect(embedDetails?.querySelector("iframe[data-platform-embed-preview-frame]")).toBeNull()
 
     // Dataset JSON-LD includes verified openLedger.generatedAt when live
     const liveScripts = Array.from(liveRender.doc.querySelectorAll('script[type="application/ld+json"]')).map((el) =>
