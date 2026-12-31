@@ -1,0 +1,198 @@
+"use client"
+
+import clsx from "clsx"
+import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+
+import { buttonClass } from "@/components/ui/Button"
+import { EmptyState } from "@/components/ui/EmptyState"
+import { CloseIcon, SearchIcon } from "@/components/ui/icons"
+import { ScrollRow } from "@/components/ui/ScrollRow"
+import { normalizeVietnameseSearch } from "@/lib/demo-campaign-shared"
+
+/** Fewer public campaigns than this fit on one screen, so the page shows no search or filters. */
+export const ORGANIZER_CAMPAIGNS_FILTER_MIN = 3
+
+export type OrganizerCampaignsSectionStatus = "live" | "prelaunch" | "past"
+
+export interface OrganizerCampaignsSection {
+  status: OrganizerCampaignsSectionStatus
+  /** The id of the section's H2. */
+  id: string
+  heading: string
+  /** `card` is the server-rendered CampaignCard; this component only decides whether to show it. */
+  items: readonly { id: string; title: string; card: ReactNode }[]
+}
+
+/**
+ * The campaign sections of `/u/[handle]`, with an instant search by name and
+ * status filters once the organizer has enough campaigns (DOS/Give#1651).
+ *
+ * The cards arrive as server-rendered slots and the first render always shows
+ * all of them, so search engines and visitors without JavaScript get the full
+ * list; the controls, which need JavaScript, are hidden from the latter
+ * (`noscript:hidden`). Nothing is stored, sent or put in the URL.
+ */
+export function OrganizerCampaignsFilter({ sections }: { sections: readonly OrganizerCampaignsSection[] }) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const inputId = useId()
+  const [query, setQuery] = useState("")
+  const [status, setStatus] = useState<OrganizerCampaignsSectionStatus | "all">("all")
+
+  // Keep what the visitor typed before hydration: React would reset the field to "".
+  useLayoutEffect(() => {
+    const typed = inputRef.current?.value
+    if (typed) setQuery(typed)
+  }, [])
+
+  const filled = sections.filter((section) => section.items.length > 0)
+  const total = filled.reduce((sum, section) => sum + section.items.length, 0)
+  const showControls = total >= ORGANIZER_CAMPAIGNS_FILTER_MIN
+
+  const needle = normalizeVietnameseSearch(query)
+  // A refresh can empty the selected section, which also removes its filter button.
+  const activeStatus = filled.some((section) => section.status === status) ? status : "all"
+  const filtering = showControls && (needle !== "" || activeStatus !== "all")
+  const visible = filtering
+    ? filled
+        .filter((section) => activeStatus === "all" || section.status === activeStatus)
+        .map((section) => ({
+          ...section,
+          items: section.items.filter((item) => normalizeVietnameseSearch(item.title).includes(needle)),
+        }))
+        .filter((section) => section.items.length > 0)
+    : filled
+  const shown = visible.reduce((sum, section) => sum + section.items.length, 0)
+
+  function clearQuery() {
+    setQuery("")
+    inputRef.current?.focus()
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Escape" || query === "") return
+    // Escape that cancels a Vietnamese input-method composition is not ours; Safari reports it as keyCode 229.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    setQuery("")
+  }
+
+  return (
+    <div data-organizer-campaigns className="mt-8 space-y-12 sm:mt-12 lg:space-y-16">
+      {showControls && (
+        <search
+          data-organizer-campaigns-filter
+          aria-label="Tìm và lọc chiến dịch của người tổ chức"
+          className="mb-8 block noscript:hidden"
+        >
+          <label htmlFor={inputId} className="sr-only">
+            Tìm chiến dịch theo tên
+          </label>
+          <div className="relative sm:max-w-[480px]">
+            <SearchIcon
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <input
+              ref={inputRef}
+              id={inputId}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Tìm chiến dịch theo tên"
+              className="field min-h-11 pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+              maxLength={80}
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            {query !== "" && (
+              <button
+                type="button"
+                onClick={clearQuery}
+                aria-label="Xoá từ khoá tìm kiếm"
+                className="absolute top-1/2 right-0 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-fg focus-visible:-outline-offset-2 motion-reduce:transition-none"
+              >
+                <CloseIcon width={16} height={16} />
+              </button>
+            )}
+          </div>
+          {filled.length > 1 && (
+            <div role="group" aria-label="Lọc theo trạng thái" className="mt-1.5">
+              <ScrollRow ringRoom fadeClassName="" className="gap-2 py-2">
+                <StatusButton active={activeStatus === "all"} onClick={() => setStatus("all")}>
+                  Tất cả ({total})
+                </StatusButton>
+                {filled.map((section) => (
+                  <StatusButton
+                    key={section.status}
+                    active={activeStatus === section.status}
+                    onClick={() => setStatus(section.status)}
+                  >
+                    {section.heading} ({section.items.length})
+                  </StatusButton>
+                ))}
+              </ScrollRow>
+            </div>
+          )}
+          <p role="status" className="sr-only">
+            {filtering ? `Tìm thấy ${shown} trên ${total} chiến dịch` : ""}
+          </p>
+        </search>
+      )}
+
+      {visible.map((section) => (
+        <section key={section.status} aria-labelledby={section.id}>
+          <h2 id={section.id} className="text-h2">
+            {section.heading} <span className="font-normal text-muted">({section.items.length})</span>
+          </h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+            {section.items.map((item) => (
+              <Fragment key={item.id}>{item.card}</Fragment>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {filtering && shown === 0 && (
+        <EmptyState
+          level={2}
+          title="Không có chiến dịch nào phù hợp."
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setStatus("all")
+                clearQuery()
+              }}
+              className={buttonClass({ variant: "secondary" })}
+            >
+              Xem tất cả chiến dịch
+            </button>
+          }
+        >
+          Thử từ khoá khác hoặc bỏ bớt bộ lọc.
+        </EmptyState>
+      )}
+    </div>
+  )
+}
+
+/** Looks like an interactive Tag (DESIGN.md 6), but filters in place instead of linking. */
+function StatusButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={clsx(
+        "hit-area relative inline-flex h-7 shrink-0 items-center gap-1 rounded px-2.5 text-sm font-medium whitespace-nowrap tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+        active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+      )}
+    >
+      {children}
+    </button>
+  )
+}
