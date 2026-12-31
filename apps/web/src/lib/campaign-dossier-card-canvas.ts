@@ -53,13 +53,18 @@ const COMPUTED_PERCENT_VALUE_RE = /^(?:100|[1-9]?\d)%$/
 const SAFE_ASSET_CODE_RE = /^[A-Z][A-Z0-9]{1,9}$/
 const EMBEDDED_GV_ASSET_RE = /GV(?:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,}|-?DEMO)/i
 const BANNED_ASSET_CODE_RE =
-  /(?:NAPAS|DOSAFE|TINGEE|DOSCLAW|GEMINI|PAYOS|VERCEL|SUPABASE|PRISMA|GRAPHQL)|^(?:BIN|AER)$/i
+  /(?:NAPAS|DOSAFE|TINGEE|DOSCLAW|GEMINI|PAYOS|VERCEL|SUPABASE|PRISMA|GRAPHQL)|^(?:BIN|AER|RAM|PII)$/i
 const ALLOWED_KIND_LABELS: ReadonlySet<string> = new Set(["Cá nhân", "Tổ chức"])
 
-const FORBIDDEN_LEGAL_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|khấu trừ thuế chắc chắn|khau tru thue chac chan|miễn thuế|mien thue|hoàn thuế|hoan thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
-const FORBIDDEN_JARGON_RE =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|gemini-|DOS\s*Claw|bốn mắt|bon mat|4\s*lớp|4\s*lop|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
+const HAS_VI_DIACRITICS_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i
+const FORBIDDEN_LEGAL_TAX_ACCENTED_RE =
+  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thông\s+tư\s+96|khấu\s+trừ\s+thuế\s+chắc\s+chắn|miễn\s+thuế|hoàn\s+thuế|chứng\s+nhận\s+chính\s+thức|được\s+cấp\s+phép|đã\s+được\s+duyệt\s+pháp\s+lý/i
+const FORBIDDEN_LEGAL_TAX_ASCII_RE =
+  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thong\s+tu\s+96|khau\s+tru\s+thue\s+chac\s+chan|mien\s+thue|hoan\s+thue|chung\s+nhan\s+chinh\s+thuc|duoc\s+cap\s+phep|da\s+duoc\s+duyet\s+phap\s+ly/i
+const FORBIDDEN_JARGON_ACCENTED_RE =
+  /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bốn\s+mắt|4\s*lớp\s*(?:kiểm|bảo\s*vệ|duyệt|an\s*toàn)|Đăng\s+nhập\s+bằng\s+DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+const FORBIDDEN_JARGON_ASCII_RE =
+  /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bon\s+mat|4\s*lop\s*(?:kiem|bao\s*ve|duyet|an\s*toan)|Dang\s+nhap\s+bang\s+DOS\.Me|0%\s*giu\s*(?:ho\s*)?tien/i
 const FORBIDDEN_ACRONYM_RE = /\b(?:RAM|AER|BIN|PII)\b/
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
@@ -161,6 +166,22 @@ function foldAsciiForGuard(raw: string): string {
     .replace(/[đĐ]/g, "d")
 }
 
+function normalizeForGuard(raw: string): string {
+  return raw.replace(INVISIBLE_CHARS_RE, "").normalize("NFC").replace(/\s+/g, " ").trim()
+}
+
+function matchesLegalTaxClaim(normalized: string): boolean {
+  if (FORBIDDEN_LEGAL_TAX_ACCENTED_RE.test(normalized)) return true
+  if (!HAS_VI_DIACRITICS_RE.test(normalized) && FORBIDDEN_LEGAL_TAX_ASCII_RE.test(normalized)) return true
+  return false
+}
+
+function matchesForbiddenJargon(normalized: string): boolean {
+  if (FORBIDDEN_JARGON_ACCENTED_RE.test(normalized)) return true
+  if (!HAS_VI_DIACRITICS_RE.test(normalized) && FORBIDDEN_JARGON_ASCII_RE.test(normalized)) return true
+  return false
+}
+
 function normalizeEmDashes(raw: string): string {
   return raw
     .replace(/\s*\u2014\s*/g, " - ")
@@ -170,38 +191,43 @@ function normalizeEmDashes(raw: string): string {
 
 function stripSpoofedVerifiedBadge(raw: string): string {
   return raw
+    .normalize("NFC")
     .replace(/\(\s*đã\s+xác\s+minh\s*\)/giu, " ")
     .replace(/\s{2,}/g, " ")
     .trim()
 }
 
 function hasForbiddenLegalTaxClaim(raw: string): boolean {
-  const cleaned = raw.replace(INVISIBLE_CHARS_RE, "")
-  const folded = foldAsciiForGuard(cleaned)
-  return FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded)
+  return matchesLegalTaxClaim(normalizeForGuard(raw))
+}
+
+function isSafeSlugText(slug: string): boolean {
+  if (!slug || slug.includes("\u2014")) return false
+  const normalized = normalizeForGuard(slug)
+  if (matchesLegalTaxClaim(normalized) || matchesForbiddenJargon(normalized)) return false
+  return true
 }
 
 function isSafeIdentityText(text: string): boolean {
   if (!text || text.includes("\u2014")) return false
-  const cleaned = text.replace(INVISIBLE_CHARS_RE, "")
+  const cleaned = normalizeForGuard(text)
   const folded = foldAsciiForGuard(cleaned)
   if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(cleaned) || containsGvCode(folded)) return false
-  if (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded)) return false
-  if (FORBIDDEN_JARGON_RE.test(cleaned) || FORBIDDEN_JARGON_RE.test(folded)) return false
+  if (matchesLegalTaxClaim(cleaned) || matchesForbiddenJargon(cleaned)) return false
   return true
 }
 
 function isSafeText(text: string, options?: { allowComputedPercent?: boolean }): boolean {
   if (!text || text.includes("\u2014")) return false
-  const cleaned = text.replace(INVISIBLE_CHARS_RE, "")
+  const cleaned = normalizeForGuard(text)
   const folded = foldAsciiForGuard(cleaned)
   if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(cleaned) || containsGvCode(folded)) return false
-  if (FORBIDDEN_JARGON_RE.test(cleaned) || FORBIDDEN_JARGON_RE.test(folded)) return false
+  if (matchesForbiddenJargon(cleaned)) return false
   if (FORBIDDEN_ACRONYM_RE.test(cleaned)) return false
   const isBareComputedPercent = options?.allowComputedPercent === true && COMPUTED_PERCENT_VALUE_RE.test(cleaned)
-  if (!isBareComputedPercent && (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded))) {
+  if (!isBareComputedPercent && matchesLegalTaxClaim(cleaned)) {
     return false
   }
   return true
@@ -210,7 +236,7 @@ function isSafeText(text: string, options?: { allowComputedPercent?: boolean }):
 function isSafeSlugStrict(rawSlug: string | null | undefined): string | null {
   const safe = sanitizeCampaignShareSlug(rawSlug)
   if (!safe) return null
-  if (!isSafeIdentityText(safe)) return null
+  if (!isSafeSlugText(safe)) return null
   return safe
 }
 
@@ -291,7 +317,7 @@ function isMalformedNonNullishAmount(value: CampaignDossierAmountLike | null | u
 
 function isMalformedNonNullishCount(value: number | null | undefined): boolean {
   if (value === null || value === undefined) return false
-  return typeof value !== "number" || !Number.isFinite(value) || value < 0
+  return typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value) || value < 0
 }
 
 function parsePositiveCeilCount(value: number | null | undefined): number {
@@ -358,6 +384,7 @@ function resolveExplainedPercent({
 }): number | null {
   if (
     disbursementsExplainedPercent === null ||
+    disbursedVnd === null ||
     disbursedVnd === 0n ||
     hasMalformedDisbursed ||
     hasMalformedExplainedOut ||
@@ -406,7 +433,7 @@ export function buildCampaignDossierCardFilename(slug?: string | null): string {
   const safeSlug = isSafeSlugStrict(slug)
   if (!safeSlug) return CAMPAIGN_DOSSIER_CARD_FILENAME_FALLBACK
   const candidate = `give-ho-so-nd93-${safeSlug}.png`
-  if (!isSafeIdentityText(safeSlug) || !isSafeIdentityText(candidate)) {
+  if (!isSafeSlugText(candidate)) {
     return CAMPAIGN_DOSSIER_CARD_FILENAME_FALLBACK
   }
   return candidate
@@ -414,15 +441,16 @@ export function buildCampaignDossierCardFilename(slug?: string | null): string {
 
 function isModelSafe(model: CampaignDossierCardModel): boolean {
   const stripUrl = (text: string) =>
-    text
-      .replaceAll(model.canonicalReportUrl, CANONICAL_GIVE_SHARE_ORIGIN)
-      .replaceAll(model.shortReportUrl, "give.vn")
-      .replaceAll(model.slug, "chien-dich")
+    text.replaceAll(model.canonicalReportUrl, CANONICAL_GIVE_SHARE_ORIGIN).replaceAll(model.shortReportUrl, "give.vn")
+  const stripMeta = (text: string) => {
+    const withoutUrl = stripUrl(text)
+    return model.organizerLabel ? withoutUrl.replaceAll(model.organizerLabel, "Đơn vị tổ chức") : withoutUrl
+  }
 
   const systemEntries: { text: string; allowComputedPercent?: boolean }[] = [
     { text: model.eyebrow },
     { text: model.statusBadgeText },
-    { text: stripUrl(model.metaLine) },
+    { text: stripMeta(model.metaLine) },
     ...model.metrics.flatMap((m) => [{ text: m.label }, { text: m.valueText }, { text: m.subText }]),
     { text: model.explainedSummary.label },
     { text: model.explainedSummary.valueText, allowComputedPercent: true },
@@ -440,7 +468,7 @@ function isModelSafe(model: CampaignDossierCardModel): boolean {
     isSafeSlugStrict(model.slug) !== null &&
     isSafeIdentityText(model.campaignTitle) &&
     (model.organizerLabel === null || isSafeIdentityText(model.organizerLabel)) &&
-    isSafeIdentityText(model.filename) &&
+    isSafeSlugText(model.filename) &&
     systemEntries.every((entry) => isSafeText(entry.text, { allowComputedPercent: entry.allowComputedPercent }))
   )
 }
@@ -618,7 +646,9 @@ export function buildCampaignDossierCardModel(input: CampaignDossierCardInput): 
     disbursedVnd === 0n &&
     !hasMalformedDisbursed &&
     !hasExplicitUnexplained &&
-    !hasMalformedUnexplainedCount
+    !hasMalformedUnexplainedCount &&
+    !hasMalformedUnexplainedVnd &&
+    !hasMalformedExplainedOut
   ) {
     explainedSummary = {
       label: "TỶ LỆ CHI ĐÃ GIẢI TRÌNH",
@@ -699,15 +729,16 @@ export function buildCampaignDossierCardModel(input: CampaignDossierCardInput): 
   }
   metaParts.push(shortReportUrl)
 
-  const hasWarning = hasUnexplainedOrUncertain || isLedgerUnreconciled || hasAnyMalformed
+  const hasWarning = hasUnexplainedOrUncertain || isLedgerUnreconciled || hasAnyMalformed || isNonVnd
   const eyebrow = isInterim ? "HỒ SƠ MINH BẠCH NĐ 93" : "HỒ SƠ QUYẾT TOÁN NĐ 93"
   const statusBadgeTone: CampaignDossierCardTone = hasWarning ? "warning" : isInterim ? "neutral" : "brand"
+  const verifiedBadgeText = organizerKindLabel === "Tổ chức" ? "Tổ chức đã xác minh" : "Người tổ chức đã xác minh"
   const statusBadgeText = hasWarning
     ? "Cần đối chiếu"
     : isInterim
       ? "Đang cập nhật"
       : isVerified
-        ? "Đã xác minh"
+        ? verifiedBadgeText
         : "Công khai"
 
   const model: CampaignDossierCardModel = {
@@ -836,7 +867,7 @@ function drawFittedSingleLine(
   ctx.font = `${weight} ${size}px ${sansFont}`
   ctx.fillStyle = color
   const line = ctx.measureText(text).width <= maxWidth ? text : (wrapCanvasLines(ctx, text, maxWidth, 1)[0] ?? text)
-  ctx.fillText(line, x, y)
+  ctx.fillText(line, x, y, maxWidth)
 }
 
 function drawGiveBrand(ctx: CanvasRenderingContext2D, rightEdge: number, y: number, sansFont: string): number {
@@ -909,7 +940,7 @@ export function renderCampaignDossierCardCanvas(canvas: HTMLCanvasElement, model
   }
 
   // 3. Campaign title (max 2 lines) + organizer / date / short URL line
-  let cursorY = 98
+  let cursorY = 94
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
   ctx.font = `700 36px ${sansFont}`
@@ -920,18 +951,18 @@ export function renderCampaignDossierCardCanvas(canvas: HTMLCanvasElement, model
     cursorY += 44
   }
 
-  cursorY += 6
+  cursorY += 4
   ctx.font = `500 19px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   const metaLine = wrapCanvasLines(ctx, model.metaLine, contentW, 1)[0] ?? model.metaLine
   ctx.fillText(metaLine, padX, cursorY, contentW)
 
   // 4. 2x2 Exact BigInt VND Ledger Grid (paid, disbursed, refunded, remaining)
-  const gridTopY = Math.max(cursorY + 34, 224)
+  const gridTopY = Math.max(cursorY + 32, 218)
   const colGap = 20
-  const rowGap = 12
+  const rowGap = 10
   const colW = Math.floor((contentW - colGap) / 2)
-  const tileH = 118
+  const tileH = 114
 
   model.metrics.forEach((metric, index) => {
     const col = index % 2
@@ -951,19 +982,19 @@ export function renderCampaignDossierCardCanvas(canvas: HTMLCanvasElement, model
     ctx.font = `700 15px ${sansFont}`
     ctx.fillStyle = labelColor
     const labelText = wrapCanvasLines(ctx, metric.label, colW - 44, 1)[0] ?? metric.label
-    ctx.fillText(labelText, x + 22, y + 16, colW - 44)
+    ctx.fillText(labelText, x + 22, y + 14, colW - 44)
 
-    drawFittedSingleLine(ctx, metric.valueText, x + 22, y + 40, colW - 44, sansFont, 34, 16, "700", valueColor)
+    drawFittedSingleLine(ctx, metric.valueText, x + 22, y + 38, colW - 44, sansFont, 34, 16, "700", valueColor)
 
     ctx.font = `500 15px ${sansFont}`
     ctx.fillStyle = metric.tone === "warning" ? CARD_COLORS.warning : CARD_COLORS.muted
     const subLine = wrapCanvasLines(ctx, metric.subText, colW - 44, 1)[0] ?? metric.subText
-    ctx.fillText(subLine, x + 22, y + 84, colW - 44)
+    ctx.fillText(subLine, x + 22, y + 81, colW - 44)
   })
 
   // 5. Explained-ratio strip (hard capped <= 99% whenever unexplained or uncertain)
-  const explainedY = gridTopY + tileH * 2 + rowGap + 12
-  const explainedH = 56
+  const explainedY = gridTopY + tileH * 2 + rowGap + 10
+  const explainedH = 52
   const expColors = resolveToneColors(model.explainedSummary.tone)
   fillRoundedRect(
     ctx,
@@ -997,10 +1028,10 @@ export function renderCampaignDossierCardCanvas(canvas: HTMLCanvasElement, model
   }
 
   // 6. Optional honest caveat banner (never overlaps QR panel)
-  const noteY = 852
-  const noteH = 96
-  const qrPanelH = model.caveatLines.length > 0 ? 186 : 206
-  const qrPanelY = noteY - 14 - qrPanelH
+  const noteY = 856
+  const noteH = 92
+  const qrPanelH = model.caveatLines.length > 0 ? 198 : 212
+  const qrPanelY = noteY - 12 - qrPanelH
 
   if (model.caveatLines.length > 0) {
     const caveatTopY = explainedY + explainedH + 10
@@ -1039,9 +1070,9 @@ export function renderCampaignDossierCardCanvas(canvas: HTMLCanvasElement, model
     }
   }
 
-  // 7. Non-payment QR Verification Panel
+  // 7. Non-payment QR Verification Panel (keeps >= 3px modules up to 80-char slugs)
   fillRoundedRect(ctx, padX, qrPanelY, contentW, qrPanelH, 12, CARD_COLORS.surface, CARD_COLORS.border, 2)
-  const qrSize = qrPanelH - 40
+  const qrSize = Math.max(162, qrPanelH - 36)
   const qrX = padX + 24
   const qrY = qrPanelY + Math.floor((qrPanelH - qrSize) / 2)
   fillRoundedRect(ctx, qrX - 8, qrY - 8, qrSize + 16, qrSize + 16, 8, CARD_COLORS.bg, CARD_COLORS.border, 2)

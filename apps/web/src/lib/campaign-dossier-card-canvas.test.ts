@@ -102,7 +102,7 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
     expect(model?.width).toBe(CAMPAIGN_DOSSIER_CARD_SIZE)
     expect(model?.height).toBe(CAMPAIGN_DOSSIER_CARD_SIZE)
     expect(model?.eyebrow).toBe("HỒ SƠ QUYẾT TOÁN NĐ 93")
-    expect(model?.statusBadgeText).toBe("Đã xác minh")
+    expect(model?.statusBadgeText).toBe("Tổ chức đã xác minh")
     expect(model?.statusBadgeTone).toBe("brand")
     expect(model?.metrics.map((m) => m.valueText)).toEqual([
       "120.000.000 ₫",
@@ -190,10 +190,34 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
     )
     expect(nonVnd).not.toBeNull()
     expect(nonVnd?.isNonVndCampaign).toBe(true)
+    expect(nonVnd?.statusBadgeText).toBe("Cần đối chiếu")
+    expect(nonVnd?.statusBadgeTone).toBe("warning")
     expect(nonVnd?.metrics.map((m) => m.valueText)).toEqual(["Chưa có", "Chưa có", "Chưa có", "Chưa có"])
     expect(nonVnd?.explainedSummary.valueText).toBe("Chưa có")
     expect(nonVnd?.caveatLines.join(" ")).toContain("USDC")
     expect(nonVnd?.caveatLines.join(" ")).toContain("3 giao dịch ngoài VND")
+
+    // Banned asset acronyms (e.g. RAM / PII) degrade safely instead of failing the card
+    const ramAsset = buildCampaignDossierCardModel(
+      baseInput({
+        asset: "RAM",
+        isNonVndCampaign: true,
+      })
+    )
+    expect(ramAsset).not.toBeNull()
+    expect(ramAsset?.metrics[0].subText).toBe("Đơn vị ngoài VND")
+    expect(ramAsset?.caveatLines.join(" ")).not.toContain("RAM")
+
+    // Missing disbursedVnd with 100% caller-supplied explained percent never claims 100%
+    const missingDisbursed = buildCampaignDossierCardModel(
+      baseInput({
+        disbursedVnd: null,
+        unexplainedOutCount: 0,
+        disbursementsExplainedPercent: 100,
+      })
+    )
+    expect(missingDisbursed?.explainedSummary.valueText).toBe("Chưa có")
+    expect(missingDisbursed?.explainedSummary.valueText).not.toBe("100%")
   })
 
   it("shows interim eyebrow and honest reconciliation mismatch caveat", () => {
@@ -245,6 +269,49 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
     )
     expect(contradictory?.explainedSummary.valueText).toBe("Chưa có")
     expect(contradictory?.explainedSummary.tone).toBe("warning")
+
+    const malformedZero = buildCampaignDossierCardModel(
+      baseInput({
+        disbursedVnd: "0",
+        explainedOutVnd: "0",
+        remainingVnd: "118000000",
+        unexplainedOutCount: 0,
+        unexplainedOutVnd: "abc",
+        disbursementsExplainedPercent: null,
+      })
+    )
+    expect(malformedZero?.explainedSummary.valueText).toBe("Chưa có")
+    expect(malformedZero?.explainedSummary.tone).toBe("warning")
+  })
+
+  it("preserves legitimate organizer acronyms and Vietnamese titles without false positives", () => {
+    const binOrg = buildCampaignDossierCardModel(
+      baseInput({
+        organizerName: "Quỹ Bé BIN",
+        organizerVerified: true,
+        organizerKindLabel: "Cá nhân",
+        campaignTitle: "Xây 4 lớp học vùng cao miễn thuê mặt bằng",
+      })
+    )
+    expect(binOrg).not.toBeNull()
+    expect(binOrg?.organizerLabel).toBe("Quỹ Bé BIN (Đã xác minh)")
+    expect(binOrg?.statusBadgeText).toBe("Người tổ chức đã xác minh")
+    expect(binOrg?.campaignTitle).toBe("Xây 4 lớp học vùng cao miễn thuê mặt bằng")
+
+    const twentyFour = buildCampaignDossierCardModel(
+      baseInput({
+        campaignTitle: "Xây 24 lớp học ở miền núi bốn mặt đón nắng",
+      })
+    )
+    expect(twentyFour?.campaignTitle).toBe("Xây 24 lớp học ở miền núi bốn mặt đón nắng")
+
+    const datedSlug = buildCampaignDossierCardModel(
+      baseInput({
+        slug: "trung-thu-05-09-2026-50-suat-qua",
+      })
+    )
+    expect(datedSlug).not.toBeNull()
+    expect(datedSlug?.filename).toBe("give-ho-so-nd93-trung-thu-05-09-2026-50-suat-qua.png")
   })
 
   it("fails closed on invalid, PII-tainted, or GV-tainted slugs and sanitizes unsafe origins", () => {
@@ -269,21 +336,30 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
     expect(rawTax?.campaignTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
     expect(rawTax?.organizerLabel).toBeNull()
 
-    // ASCII-folded tax claim
+    // ASCII-folded tax claim & NBSP/tab/newline whitespace bypasses
     const foldedTax = buildCampaignDossierCardModel(
       baseInput({
-        campaignTitle: "Chien dich khau tru thue chac chan",
-        organizerName: "To chuc chung nhan chinh thuc",
+        campaignTitle: "Chien dich khau\ttru\nthue chac chan",
+        organizerName: "To chuc chung\u00a0nhan chinh thuc",
       })
     )
     expect(foldedTax?.campaignTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
     expect(foldedTax?.organizerLabel).toBeNull()
 
-    // PII, GV code, spoofed verified badge, em-dash
+    const nbspTax = buildCampaignDossierCardModel(
+      baseInput({
+        campaignTitle: "Gây quỹ miễn\u00a0thuế 20％",
+        organizerName: "Quỹ Thông\u00a0tư\n96",
+      })
+    )
+    expect(nbspTax?.campaignTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
+    expect(nbspTax?.organizerLabel).toBeNull()
+
+    // PII, GV code, NFD spoofed verified badge, em-dash
     const pii = buildCampaignDossierCardModel(
       baseInput({
-        campaignTitle: "Gây quỹ Bản Mây (Đã xác minh) — LH 0912345678 GV234567AB",
-        organizerName: "Nguyễn Văn A (Đã xác minh) email@example.com",
+        campaignTitle: `Gây quỹ Bản Mây ${"(đã xác minh)".normalize("NFD")} — LH 0912345678 GV234567AB`,
+        organizerName: `Nguyễn Văn A ${"(Đã xác minh)".normalize("NFD")} email@example.com`,
         organizerVerified: false,
       })
     )
@@ -340,6 +416,45 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
 
     const noCtxCanvas = { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement
     expect(renderCampaignDossierCardCanvas(noCtxCanvas, model)).toBe(false)
+  })
+
+  it("keeps QR module size >= 3px even for max-length 80-char slugs with caveat layout", () => {
+    const longSlug = `chien-dich-${"a".repeat(69)}`
+    expect(longSlug).toHaveLength(80)
+    const model = buildCampaignDossierCardModel(
+      baseInput({
+        slug: longSlug,
+        unexplainedOutCount: 1,
+        unexplainedOutVnd: "1000",
+        explainedOutVnd: "79999000",
+        disbursementsExplainedPercent: 99,
+      })
+    )!
+    expect(model.caveatLines.length).toBeGreaterThan(0)
+    const fillRectCalls: [number, number, number, number][] = []
+    const ctx = {
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      font: "",
+      textAlign: "left",
+      textBaseline: "top",
+      fillRect: vi.fn((x: number, y: number, w: number, h: number) => fillRectCalls.push([x, y, w, h])),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      measureText: (text: string) => ({ width: text.length * 10 }),
+      fillText: vi.fn(),
+    }
+    const canvas = { width: 0, height: 0, getContext: () => ctx } as unknown as HTMLCanvasElement
+    expect(renderCampaignDossierCardCanvas(canvas, model)).toBe(true)
+    const qrModules = fillRectCalls.filter(([, , w, h]) => w === h && w >= 1 && w <= 10)
+    expect(qrModules.length).toBeGreaterThan(0)
+    expect(Math.min(...qrModules.map(([, , w]) => w))).toBeGreaterThanOrEqual(3)
   })
 
   it("keeps module pure, client-safe, and free of U+2014 em-dashes and forbidden jargon", () => {

@@ -1477,5 +1477,32 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(
       doc.querySelector("header.print\\:hidden [data-dossier-share] [data-campaign-dossier-card-status]")
     ).not.toBeNull()
+
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") {
+        return {
+          data: defaultTotals({
+            asset: "USDC",
+            paid_amount: 100_000,
+            disbursed_amount: 150_000,
+            refunded_amount: 0,
+            unexplained_out_count: 2,
+            unexplained_out_amount: 20_000,
+          }),
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const interimNonVndTree = await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) })
+    expect(findCardInputProp(interimNonVndTree)).toMatchObject({
+      asset: "USDC",
+      isNonVndCampaign: true,
+      isInterim: true,
+      isReconciled: false,
+      unexplainedOutCount: 2,
+    })
   })
 })
