@@ -27,7 +27,7 @@ function formatCount(value: number): string {
 export const metadata: Metadata = {
   title: "Bảng minh bạch công khai toàn nền tảng",
   description:
-    "Thẻ nhúng số liệu sổ cái công khai toàn nền tảng Give.vn — không giữ tiền hộ, 0% phí nền tảng, mọi khoản thu chi đều có sao kê.",
+    "Thẻ nhúng số liệu sổ cái công khai toàn nền tảng Give.vn: không giữ tiền hộ, 0% phí nền tảng, mọi khoản thu chi đều có sao kê.",
   alternates: { canonical: PLATFORM_EMBED_CANONICAL_PATH },
   robots: { index: false, follow: false },
 }
@@ -42,7 +42,7 @@ export interface EmbedPlatformTransparencyPageProps {
  * (`/embed/minh-bach`, Give v113E, DOS/Give#1528).
  *
  * Security, privacy (Decree 13/2023) & honesty invariants:
- * - Uses strictly anonymous `loadPlatformStats()` (`dbAs()` only — zero
+ * - Uses strictly anonymous `loadPlatformStats()` (`dbAs()` only; zero
  *   `dbService()`, zero `cookies()`, zero `headers()`, zero `<form>` mutations,
  *   zero AI calls).
  * - Covered by existing `proxy.ts` (`/embed/*` anonymous bypass, zero
@@ -194,13 +194,25 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                       <span className="font-semibold text-fg" data-embed-metric="public-campaigns">
                         {campaignCountText}
                       </span>{" "}
-                      chiến dịch · giải trình{" "}
-                      <span
-                        className={clsx("font-semibold", explainedClass)}
-                        data-embed-metric="disbursements-explained"
-                      >
-                        {explainedLabel}
-                      </span>{" "}
+                      chiến dịch ·{" "}
+                      {explainedPercent !== null ? (
+                        <>
+                          giải trình{" "}
+                          <span
+                            className={clsx("font-semibold", explainedClass)}
+                            data-embed-metric="disbursements-explained"
+                          >
+                            {explainedLabel}
+                          </span>
+                        </>
+                      ) : (
+                        <span
+                          className={clsx("font-semibold", explainedClass)}
+                          data-embed-metric="disbursements-explained"
+                        >
+                          chưa có khoản chi
+                        </span>
+                      )}{" "}
                       ·{" "}
                       <span className="font-semibold text-fg" data-embed-metric="contributors">
                         {formatCount(stats.totalContributorsCount)}
@@ -318,8 +330,8 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
           <div className="flex flex-col gap-2.5 border-t border-border pt-2.5 @sm/card:flex-row @sm/card:items-center @sm/card:justify-between @sm/card:gap-3 @sm/card:pt-3">
             <div className="min-w-0 flex-1 space-y-1">
               <p className={clsx("text-sm font-medium text-fg", options.compact && "line-clamp-2")}>
-                Give.vn không giữ tiền hộ và thu 0% phí nền tảng — mỗi chiến dịch dùng một tài khoản ngân hàng riêng
-                theo Nghị định 93/2021.
+                Give.vn không giữ tiền hộ và thu 0% phí nền tảng. Mỗi chiến dịch dùng một tài khoản ngân hàng riêng theo
+                Nghị định 93/2021.
               </p>
               {!options.compact && (
                 <p className="text-sm text-muted" data-embed-platform-fallback-note>

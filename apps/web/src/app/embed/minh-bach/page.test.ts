@@ -207,6 +207,17 @@ describe("/embed/minh-bach page rendering & honesty invariants (Give v113E, DOS/
     expect(autoRender.doc.querySelector("article")?.getAttribute("data-embed-theme")).toBe("auto")
     const malformedRender = await renderPage({ theme: "neon-evil", compact: "yes" })
     expect(malformedRender.doc.querySelector("article")?.getAttribute("data-embed-theme")).toBe("light")
+
+    // Live compact mode with zero disbursements renders grammatical "chưa có khoản chi" without "giải trình" prefix
+    state.stats = makeLiveStats({
+      totalDisbursedVnd: 0,
+      totalExplainedOutVnd: 0,
+      disbursementsExplainedPercent: null,
+    })
+    const compactNoDisbursements = await renderPage({ compact: "1" })
+    expect(compactNoDisbursements.html).toContain("chưa có khoản chi")
+    expect(compactNoDisbursements.html).not.toContain("giải trình Chưa có khoản chi")
+    expect(compactNoDisbursements.html).not.toContain("giải trình chưa có khoản chi")
   })
 
   it("strictly caps explained % at <= 99% and surfaces a neutral warning whenever totalUnexplainedOutCount > 0 (default & compact)", async () => {
@@ -388,6 +399,7 @@ describe("/embed/minh-bach page rendering & honesty invariants (Give v113E, DOS/
   it("keeps /embed/minh-bach source files strictly anonymous, semantic-token-only, jargon-free, and #1208-neutral", () => {
     for (const filename of ["page.tsx", "loading.tsx", "error.tsx"]) {
       const source = readFileSync(resolve(__dirname, filename), "utf8")
+      expect(source).not.toContain("\u2014")
       const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
       expect(withoutComments).not.toContain("dbService")
       expect(withoutComments).not.toMatch(/from\s+["']next\/headers["']/)
