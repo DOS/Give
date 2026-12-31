@@ -1660,4 +1660,40 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }
   })
+
+  it("excludes ONLY exact lowercase /to-chuc/export and /to-chuc/organizers.json routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1602)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/to-chuc/export",
+      "https://give.example/to-chuc/export/",
+      "https://give.example/to-chuc/export?v=1",
+      "https://give.example/to-chuc/export/?v=1",
+      "https://give.example/to-chuc/organizers.json",
+      "https://give.example/to-chuc/organizers.json/",
+      "https://give.example/to-chuc/organizers.json?v=1",
+      "https://give.example/to-chuc/organizers.json/?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/to-chuc",
+      "https://give.example/To-Chuc/export",
+      "https://give.example/to-chuc/EXPORT",
+      "https://give.example/to-chuc/export/extra",
+      "https://give.example/to-chuc/export-other",
+      "https://give.example/To-Chuc/organizers.json",
+      "https://give.example/to-chuc/ORGANIZERS.JSON",
+      "https://give.example/to-chuc/organizers.json/extra",
+      "https://give.example/to-chuc/organizers.json-other",
+      "https://give.example/to-chuc/organizersxjson",
+      "https://give.example/quan-ly/organizers.json",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
 })
