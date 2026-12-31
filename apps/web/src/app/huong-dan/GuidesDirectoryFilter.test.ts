@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
-import { GuidesDirectoryFilter } from "./GuidesDirectoryFilter"
+import { GUIDE_TOPIC_CHIPS, GuidesDirectoryFilter } from "./GuidesDirectoryFilter"
+
+const RAW_TAILWIND_PALETTE_REGEX =
+  /\b(?:bg|text|border(?:-[trblxyse])?|ring|outline|divide|fill|stroke|from|via|to|decoration|accent|caret|shadow|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d{2,3})?\b/
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -128,16 +135,38 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     act(() => {
       setInputValue(input, "vietqr")
     })
-    const composingEsc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    const composingEsc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
     Object.defineProperty(composingEsc, "isComposing", { value: true })
     act(() => {
       input.dispatchEvent(composingEsc)
     })
     expect(input.value).toBe("vietqr")
 
-    act(() => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    // Safari WebKit bug 165004 guard: Escape with keyCode === 229 does not clear query
+    const safariEsc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
     })
+    act(() => {
+      input.dispatchEvent(safariEsc)
+    })
+    expect(input.value).toBe("vietqr")
+
+    // Already-prevented Escape event does not clear query
+    const preventedEsc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    preventedEsc.preventDefault()
+    act(() => {
+      input.dispatchEvent(preventedEsc)
+    })
+    expect(input.value).toBe("vietqr")
+
+    const normalEsc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    act(() => {
+      input.dispatchEvent(normalEsc)
+    })
+    expect(normalEsc.defaultPrevented).toBe(true)
     expect(input.value).toBe("")
     expect(visibleGuideIds(container)).toHaveLength(8)
   })
@@ -253,5 +282,245 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     } finally {
       jumpLink.remove()
     }
+  })
+
+  it("supports global '/' focus shortcut while ignoring modals, dropdowns, editable elements, modifiers, and IME", () => {
+    act(() => {
+      root.render(renderFixture())
+    })
+
+    const input = container.querySelector<HTMLInputElement>("[data-guides-search-input]")!
+    const describedBy = input.getAttribute("aria-describedby")
+    expect(describedBy).toBeTruthy()
+    expect(container.querySelector(`#${CSS.escape(describedBy!)}`)?.textContent).toContain("gạch chéo")
+
+    const hint = container.querySelector("kbd[data-guides-search-shortcut-hint]")
+    expect(hint?.textContent).toBe("/")
+    expect(hint?.className).toContain("bg-raised")
+
+    const unrelatedInput = document.createElement("input")
+    const unrelatedTextarea = document.createElement("textarea")
+    const unrelatedSelect = document.createElement("select")
+    const editableDiv = document.createElement("div")
+    editableDiv.setAttribute("contenteditable", "true")
+    const nonEditableDiv = document.createElement("div")
+    nonEditableDiv.setAttribute("contenteditable", "false")
+    nonEditableDiv.tabIndex = 0
+    const openDialog = document.createElement("dialog")
+    openDialog.setAttribute("open", "")
+    document.body.append(unrelatedInput, unrelatedTextarea, unrelatedSelect, editableDiv, nonEditableDiv, openDialog)
+
+    try {
+      // Ignored while native <dialog open> is open
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }))
+      })
+      expect(document.activeElement).not.toBe(input)
+      openDialog.remove()
+
+      // Ignored while role="dialog" / aria-modal="true" is open
+      const ariaModal = document.createElement("div")
+      ariaModal.setAttribute("aria-modal", "true")
+      document.body.append(ariaModal)
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }))
+      })
+      expect(document.activeElement).not.toBe(input)
+      ariaModal.remove()
+
+      // Ignored while a <details data-dropdown open> menu is open
+      const dropdown = document.createElement("details")
+      dropdown.setAttribute("data-dropdown", "")
+      dropdown.setAttribute("open", "")
+      document.body.append(dropdown)
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }))
+      })
+      expect(document.activeElement).not.toBe(input)
+      dropdown.remove()
+
+      // Ignored inside input, textarea, select, and contenteditable
+      for (const el of [unrelatedInput, unrelatedTextarea, unrelatedSelect, editableDiv]) {
+        el.focus()
+        act(() => {
+          el.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }))
+        })
+        expect(document.activeElement).not.toBe(input)
+      }
+
+      // Ignored with modifier keys
+      nonEditableDiv.focus()
+      for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) {
+        const modEvent = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true, ...modifier })
+        act(() => {
+          window.dispatchEvent(modEvent)
+        })
+        expect(modEvent.defaultPrevented).toBe(false)
+        expect(document.activeElement).not.toBe(input)
+      }
+
+      // Ignored when defaultPrevented is already true
+      const preventedSlash = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true })
+      preventedSlash.preventDefault()
+      act(() => {
+        window.dispatchEvent(preventedSlash)
+      })
+      expect(document.activeElement).not.toBe(input)
+
+      // Ignored during IME composition (isComposing and Safari keyCode === 229)
+      const imeSlash = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true })
+      Object.defineProperty(imeSlash, "isComposing", { value: true })
+      act(() => {
+        window.dispatchEvent(imeSlash)
+      })
+      expect(imeSlash.defaultPrevented).toBe(false)
+      expect(document.activeElement).not.toBe(input)
+
+      const safariImeSlash = new KeyboardEvent("keydown", {
+        key: "/",
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      })
+      act(() => {
+        window.dispatchEvent(safariImeSlash)
+      })
+      expect(safariImeSlash.defaultPrevented).toBe(false)
+      expect(document.activeElement).not.toBe(input)
+
+      // Focuses input from contenteditable="false" / neutral target and hides shortcut hint while focused
+      const slashEvent = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true })
+      act(() => {
+        nonEditableDiv.dispatchEvent(slashEvent)
+      })
+      expect(slashEvent.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(input)
+      expect(container.querySelector("kbd[data-guides-search-shortcut-hint]")).toBeNull()
+
+      // Shortcut hint reappears after blur when query is empty
+      act(() => {
+        input.blur()
+      })
+      expect(container.querySelector("kbd[data-guides-search-shortcut-hint]")).not.toBeNull()
+    } finally {
+      unrelatedInput.remove()
+      unrelatedTextarea.remove()
+      unrelatedSelect.remove()
+      editableDiv.remove()
+      nonEditableDiv.remove()
+      openDialog.remove()
+    }
+  })
+
+  it("renders 4 one-tap Vietnamese topic chips with >=44px targets and wrap gap, toggling and filtering cleanly", () => {
+    expect(GUIDE_TOPIC_CHIPS.map((c) => c.label)).toEqual(["Nghị định 93", "Sao kê", "VietQR", "CSR"])
+
+    act(() => {
+      root.render(renderFixture())
+    })
+
+    const roleGroup = container.querySelector('[role="group"][aria-label="Lọc hướng dẫn theo đối tượng"]')!
+    expect(roleGroup.className).toContain("gap-y-2.5")
+
+    const topicGroup = container.querySelector(
+      '[data-guides-topic-chips][role="group"][aria-label="Lọc nhanh theo chủ đề"]'
+    )!
+    expect(topicGroup).not.toBeNull()
+    expect(topicGroup.className).toContain("flex-wrap")
+    expect(topicGroup.className).toContain("gap-y-2.5")
+
+    const topicButtons = Array.from(topicGroup.querySelectorAll<HTMLButtonElement>("button[data-guide-topic-chip]"))
+    expect(topicButtons.map((btn) => btn.getAttribute("data-guide-topic-chip"))).toEqual([
+      "Nghị định 93",
+      "Sao kê ngân hàng",
+      "VietQR",
+      "CSR",
+    ])
+    expect(topicButtons.map((btn) => btn.textContent)).toEqual(["Nghị định 93", "Sao kê", "VietQR", "CSR"])
+    for (const btn of topicButtons) {
+      expect(btn.className).toContain("min-h-11")
+      expect(btn.getAttribute("aria-pressed")).toBe("false")
+    }
+
+    const input = container.querySelector<HTMLInputElement>("[data-guides-search-input]")!
+    const status = container.querySelector("[data-guides-result-count]")!
+
+    // Clicking a topic chip resets an incompatible role filter so one-tap results are never unexpectedly empty
+    const donorChip = container.querySelector<HTMLButtonElement>('[data-guide-role-chip="donor"]')!
+    act(() => {
+      donorChip.click()
+    })
+    expect(donorChip.getAttribute("aria-pressed")).toBe("true")
+
+    const csrTopic = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="CSR"]')!
+    act(() => {
+      csrTopic.click()
+    })
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-guide-role-chip="all"]')?.getAttribute("aria-pressed")
+    ).toBe("true")
+    expect(csrTopic.getAttribute("aria-pressed")).toBe("true")
+    expect(input.value).toBe("CSR")
+    expect(visibleGuideIds(container)).toEqual(["tai-tro-doi-ung-csr"])
+    expect(status.textContent).toBe("Hiển thị 1/8 hướng dẫn")
+
+    // Clicking the active topic chip toggles it off and restores all 8 guides
+    act(() => {
+      csrTopic.click()
+    })
+    expect(csrTopic.getAttribute("aria-pressed")).toBe("false")
+    expect(input.value).toBe("")
+    expect(visibleGuideIds(container)).toHaveLength(8)
+    expect(status.textContent).toBe("Hiển thị 8/8 hướng dẫn")
+
+    // Clicking Nghị định 93, Sao kê, and VietQR each yields matching subsets
+    const decreeChip = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="Nghị định 93"]')!
+    act(() => {
+      decreeChip.click()
+    })
+    expect(decreeChip.getAttribute("aria-pressed")).toBe("true")
+    expect(visibleGuideIds(container)).toContain("gay-quy-nghi-dinh-93")
+    expect(visibleGuideIds(container).length).toBeGreaterThan(0)
+    expect(visibleGuideIds(container).length).toBeLessThan(8)
+
+    const statementChip = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="Sao kê ngân hàng"]')!
+    act(() => {
+      statementChip.click()
+    })
+    expect(statementChip.getAttribute("aria-pressed")).toBe("true")
+    expect(decreeChip.getAttribute("aria-pressed")).toBe("false")
+    expect(visibleGuideIds(container)).toEqual(["sao-ke-cong-khai", "lap-du-toan-giai-ngan"])
+    expect(status.textContent).toBe("Hiển thị 2/8 hướng dẫn")
+
+    const vietqrChip = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="VietQR"]')!
+    act(() => {
+      vietqrChip.click()
+    })
+    expect(vietqrChip.getAttribute("aria-pressed")).toBe("true")
+    expect(visibleGuideIds(container)).toEqual(["ung-ho-an-toan", "tao-chien-dich-minh-bach", "tao-poster-vietqr"])
+
+    // Accent-insensitive manual input highlights the matching topic chip
+    act(() => {
+      setInputValue(input, "nghi dinh 93")
+    })
+    expect(decreeChip.getAttribute("aria-pressed")).toBe("true")
+    expect(vietqrChip.getAttribute("aria-pressed")).toBe("false")
+  })
+
+  it("stays client-safe, zero-PII, semantic-token-only, lookbehind-free, and em-dash-free", () => {
+    const filePath = join(dirname(fileURLToPath(import.meta.url)), "GuidesDirectoryFilter.tsx")
+    const source = readFileSync(filePath, "utf8")
+    expect(source).toMatch(/^"use client"/m)
+    expect(source).not.toMatch(
+      /from\s+["'](?:@\/server\/|@\/lib\/supabase|@\/lib\/campaigns|server-only|node:|next\/cache|ai["']|@ai-sdk\/)/
+    )
+    const sourceWithoutComments = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")
+    expect(sourceWithoutComments).not.toMatch(
+      /\b(?:localStorage|sessionStorage|document\.cookie|gtag|fetch\s*\(|console\.)/
+    )
+    expect(source).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
+    expect(source).not.toContain("(?<=")
+    expect(source).not.toContain("(?<!")
+    expect(source).not.toContain("\u2014")
   })
 })
