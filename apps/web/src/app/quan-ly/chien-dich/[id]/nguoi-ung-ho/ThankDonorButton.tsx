@@ -5,10 +5,14 @@ import { Component, useRef, useState, type ReactNode } from "react"
 
 import { buttonClass, type ButtonSize } from "@/components/ui/Button"
 import { HeartIcon } from "@/components/ui/icons"
-import { ORGANIZER_THANK_DONOR_TRIGGER_LABEL, type OrganizerThankDonorInput } from "@/lib/organizer-thank-donor"
+import type { OrganizerThankDonorInput } from "@/lib/organizer-thank-donor"
 import { cn } from "@/lib/utils"
 
 import type { ThankDonorModalProps } from "./ThankDonorModal"
+
+// Inlined so `ThankDonorButton.tsx` keeps ZERO runtime imports from `organizer-thank-donor.ts`
+// and `next/dynamic({ ssr: false })` genuinely isolates Canvas 2D and PII-guard code.
+const DEFAULT_TRIGGER_LABEL = "Cảm ơn người ủng hộ"
 
 const LazyThankDonorModal = dynamic<ThankDonorModalProps>(
   () => import("./ThankDonorModal").then((mod) => mod.ThankDonorModal),
@@ -62,7 +66,7 @@ export interface ThankDonorButtonProps {
 export function ThankDonorButton({
   input,
   size = "sm",
-  label = ORGANIZER_THANK_DONOR_TRIGGER_LABEL,
+  label = DEFAULT_TRIGGER_LABEL,
   className,
 }: ThankDonorButtonProps) {
   const [open, setOpen] = useState(false)

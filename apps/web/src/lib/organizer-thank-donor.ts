@@ -2,7 +2,7 @@ import type { CampaignType } from "./campaigns"
 import { resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { formatVnd } from "./format"
 import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { detectTextPiiKinds } from "./pii-guard"
+import { detectTextPiiKinds, stripUnlabeledCurrencyAmounts } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 
 /**
@@ -12,7 +12,9 @@ import { SLUG_PATTERN } from "./slug"
  *
  * Security, Decree 13/2023 zero-PII, and zero-spend invariants:
  * - Zero server-only, Node, Supabase, or AI SDK imports; 0 VND AI Gateway spend.
- * - Lookbehind-free regexes only (Safari < 16.4 safe).
+ * - Lookbehind-free regexes inside this module; loaded lazily behind
+ *   `ThankDonorButton`'s `next/dynamic({ ssr: false })` boundary so it stays
+ *   out of the initial route JS bundle.
  * - Zero U+2014 em-dashes in rendered PNGs, model copy, or captions.
  * - Type-level exclusion of `GV...` reference codes, bank account numbers,
  *   phones, emails, contributor user IDs, and shipping addresses.
@@ -20,7 +22,7 @@ import { SLUG_PATTERN } from "./slug"
  *   `donorName` is ignored when `isAnonymous === true`.
  * - Optional `hideAmount` toggle removes all VND figures from both the PNG
  *   card and the caption.
- * - Private/draft/invalid campaign slugs never leak into share URLs or filenames.
+ * - Private/draft/invalid/PII-like slugs never leak into share URLs or filenames.
  */
 
 export const ORGANIZER_THANK_DONOR_DIMENSIONS = { width: 1080, height: 1080 } as const
@@ -30,7 +32,7 @@ export const ORGANIZER_THANK_DONOR_FALLBACK_CAMPAIGN = "chiến dịch trên Giv
 export const ORGANIZER_THANK_DONOR_HEADLINE = "Cảm ơn bạn đã chung tay!"
 export const ORGANIZER_THANK_DONOR_SUBHEADLINE = "Ban tổ chức trân trọng cảm ơn sự đồng hành quý báu của bạn."
 export const ORGANIZER_THANK_DONOR_HIDDEN_AMOUNT_NOTE = "Số tiền được ẩn để bảo vệ quyền riêng tư"
-export const ORGANIZER_THANK_DONOR_PRIVACY_NOTE = "Không chứa mã giao dịch hay thông tin cá nhân"
+export const ORGANIZER_THANK_DONOR_PRIVACY_NOTE = "Không chứa mã giao dịch, số tài khoản hay thông tin liên hệ"
 export const ORGANIZER_THANK_DONOR_FOOTER_TRUST = "0% phí nền tảng · Sao kê đối chiếu ngân hàng · Give không giữ tiền"
 export const ORGANIZER_THANK_DONOR_TRIGGER_LABEL = "Cảm ơn người ủng hộ"
 export const ORGANIZER_THANK_DONOR_COPY_LABEL = "Chép lời cảm ơn Zalo / FB"
@@ -56,38 +58,46 @@ const COLORS = {
   accentSoft: "#FFF7ED",
 } as const
 
-// Lookbehind-free character hygiene regexes (Safari < 16.4 safe).
-const INVISIBLE_AND_CONTROL_RE =
-  /[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\uE000-\uF8FF]/g
+// Whitespace controls become spaces; zero-width/bidi/non-whitespace controls are DELETED
+// so obfuscated tokens like "GV\u200b7K3M9P" or "S\u200bT\u200bK 1234" collapse and get caught.
+const WHITESPACE_CONTROL_RE = /[\u0009-\u000D\u0085]/g
+const INVISIBLE_DELETE_RE =
+  /[\u0000-\u0008\u000E-\u001F\u007F-\u0084\u0086-\u009F\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\uE000-\uF8FF]/g
 const EM_DASH_RE = /\u2014/g
 const TYPO_DASH_RE = /[\u2010-\u2015\u2212]/g
 
-// Lookbehind-free GV reference code detectors & scrubbers (handles Crockford and digit-bearing test codes).
+// Lookbehind-free GV reference code detectors & scrubbers (contiguous + separator-split).
 const GV_DEMO_CODE_SRC =
-  "(^|[^\\p{L}0-9])GV[-\\u2010-\\u2015\\u2212]DEMO[-\\u2010-\\u2015\\u2212][A-Z0-9]{2,12}(?![\\p{L}0-9])"
+  "(^|[^\\p{L}0-9])GV[-\\u2010-\\u2015\\u2212\\s._]+DEMO[-\\u2010-\\u2015\\u2212\\s._]+[A-Z0-9]{2,12}(?![\\p{L}0-9])"
 const GV_RECEIPT_CODE_SRC =
   "(^|[^\\p{L}0-9])GV(?:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}|(?=[A-Z0-9]*\\d)[A-Z0-9]{6,10})(?![\\p{L}0-9])"
+const GV_SEPARATED_CANDIDATE_RE =
+  /(^|[^\p{L}0-9])GV([\s.\-]{1,2})([A-Za-z0-9](?:[\s.\-]?[A-Za-z0-9]){5,11})(?![\p{L}0-9])/giu
+const CROCKFORD_BODY_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}$/
 
 // Lookbehind-free PII scrubbing patterns (email, phones, landlines, CCCD/CMND, bank accounts).
 const EMAIL_SCRUB_RE = /(^|[^A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const LABELED_ACCOUNT_OR_ID_RE =
-  /(^|[^\p{L}0-9])(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|cccd|cmnd|tk|acc)(?:\s*[:#.\-=])?\s*\d(?:[\s.-]?\d){6,19}(?![A-Za-z0-9])/giu
+  /(^|[^\p{L}0-9])(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|cccd|cmnd|tk|acc)(?:\s*[:#.\-=])?\s*\d(?:[\s.-]{0,3}\d){6,19}(?![A-Za-z0-9])/giu
 const LABELED_PHONE_RE =
-  /(^|[^\p{L}0-9])(?:số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo)(?:\s*[:#.\-=])?\s*(?:\+?84[\s.-]?|0)?\d(?:[\s.-]?\d){6,14}(?![A-Za-z0-9])/giu
+  /(^|[^\p{L}0-9])(?:số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo)(?:\s*[:#.\-=])?\s*(?:\+?84[\s.-]{0,3}|0)?\d(?:[\s.-]{0,3}\d){6,14}(?![A-Za-z0-9])/giu
 const BRACKETED_PHONE_RE =
-  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[235789]\d{1,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*[(\[]?\s*0?[235789]\d{1,2}\s*[)\]]?)[\s.-]*\d(?:[\s.-]?\d){5,7}(?![A-Za-z0-9])/g
+  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[235789]\d{1,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*[(\[]?\s*0?[235789]\d{1,2}\s*[)\]]?)[\s.-]{0,3}\d(?:[\s.-]{0,3}\d){5,8}(?![A-Za-z0-9])/g
+// Allows multi-char separators (" - ") and 10- or 11-digit mobile numbers starting with 0[35789].
 const VN_MOBILE_OR_LANDLINE_RE =
-  /(^|[^A-Za-z0-9.,/])(?:\+?84[\s.-]?|0)(?:[35789]\d(?:[\s.-]?\d){7}|2\d(?:[\s.-]?\d){8})(?![A-Za-z0-9]|[\s.-]\d)/g
-const GROUPED_CCCD_12_RE = /(^|[^A-Za-z0-9.,/])0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
-const STANDALONE_ACCOUNT_RE = /(^|[^A-Za-z0-9.,/])\d{8,20}(?![A-Za-z0-9]|[.,/-]\d)/g
+  /(^|[^A-Za-z0-9.,/])(?:\+?84[\s.-]{0,3}|0)(?:[35789]\d(?:[\s.-]{0,3}\d){7,8}|2\d(?:[\s.-]{0,3}\d){8})(?![A-Za-z0-9]|[\s.-]\d)/g
+const GROUPED_OR_CONTIGUOUS_ACCOUNT_RE = /(^|[^A-Za-z0-9.,/])(\d(?:[\s.-]{0,3}\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/g
+const DOTTED_VND_AMOUNT_RE = /^[1-9]\d{0,2}(?:\.\d{3})+$/
+const CALENDAR_DATE_DMY_RE = /^(?:0?[1-9]|[12]\d|3[01])[-.](?:0?[1-9]|1[0-2])[-.](?:19|20)\d{2}$/
+const CALENDAR_DATE_YMD_RE = /^(?:19|20)\d{2}[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])$/
+const UNFORMATTED_CURRENCY_SUFFIX_RE = /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/iu
 const FALLBACK_EMAIL_FRAGMENT_RE = /(^|\s)\S*@\S*/g
-const FALLBACK_LONG_DIGITS_RE = /\+?\d(?:[\s.-]?\d){6,}/g
+const FALLBACK_LONG_DIGITS_RE = /\+?\d(?:[\s.-]{0,3}\d){6,}/g
 const EMPTY_BRACKETS_RE = /[([\uFF08]\s*[:.,\-\u2013·|/]*\s*[)\]\uFF09]/g
 const ORPHAN_LABEL_RE =
   /(^|[\s\-\u2013,:;|/•·])(?:email|số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|cccd|cmnd|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo|liên\s+hệ|lh)(?:\s*[:#.\-=])?\s*$/iu
 const LEADING_SEP_RE = /^[\s\-\u2013,:;|/•·]+/u
 const TRAILING_SEP_RE = /[\s\-\u2013,:;|/•·]+$/u
-const SLUG_LONG_DIGITS_RE = /\d{9,}/
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?))?$/i
 
 /**
@@ -106,7 +116,7 @@ export interface OrganizerThankDonorInput {
   readonly isAnonymous: boolean
   /** Confirmed net received VND amount (`received_amount - refunded_amount`). */
   readonly amountVnd: number
-  /** Optional ISO timestamp of the contribution (formatted as `DD/MM/YYYY` in `Asia/Ho_Chi_Minh`). */
+  /** Optional ISO timestamp of when the contribution/pledge was created (`DD/MM/YYYY` in `Asia/Ho_Chi_Minh`). */
   readonly dateIso?: string | null
   readonly origin?: string | null
 }
@@ -152,12 +162,92 @@ function stripRegexWithPrefix(input: string, regex: RegExp): { text: string; cha
   return stripWithPrefix(input, regex.source, regex.flags)
 }
 
-/** Lookbehind-free check for `GV-DEMO-...` or `GV...` receipt/reference codes. */
+function isSeparatedGvCodeBody(sep: string, body: string): boolean {
+  const compact = body.replace(/[\s.\-]+/g, "").toUpperCase()
+  if (compact.length < 6 || compact.length > 10) return false
+  if (compact.startsWith("DEMO")) return true
+  const hasWhitespace = /\s/.test(body)
+  const hasDigit = /\d/.test(compact)
+  if (hasDigit) {
+    // Reject Vietnamese phrases like "GV lop 5A" where the first whitespace-separated token is letters only.
+    if (hasWhitespace) {
+      const firstToken = body.trim().split(/[\s.\-]+/)[0] ?? ""
+      return /\d/.test(firstToken) || (CROCKFORD_BODY_RE.test(compact) && (body.match(/\d/g)?.length ?? 0) >= 2)
+    }
+    return true
+  }
+  // All-letter body: only treat as a code when directly dash/dot-joined (e.g. "GV-ABCDEFGH") and uppercase.
+  return !hasWhitespace && sep !== " " && /^[A-Z.\-]+$/.test(body) && CROCKFORD_BODY_RE.test(compact)
+}
+
+function stripSeparatedGvCodes(input: string): { text: string; changed: boolean } {
+  const re = new RegExp(GV_SEPARATED_CANDIDATE_RE.source, GV_SEPARATED_CANDIDATE_RE.flags)
+  let changed = false
+  const text = input.replace(re, (full, prefix: string, sep: string, body: string) => {
+    if (!isSeparatedGvCodeBody(sep, body)) return full
+    changed = true
+    return `${prefix} `
+  })
+  return { text, changed }
+}
+
+function isExemptNumericRun(candidate: string, afterText: string, contextBefore: string): boolean {
+  if (DOTTED_VND_AMOUNT_RE.test(candidate)) return true
+  if (CALENDAR_DATE_DMY_RE.test(candidate) || CALENDAR_DATE_YMD_RE.test(candidate)) return true
+  // Preserve unformatted >=100M VND amounts (e.g. "150000000 đ") only when `pii-guard`'s
+  // `stripUnlabeledCurrencyAmounts` itself explicitly exempts this exact occurrence.
+  if (/^[1-9]\d{8,11}$/.test(candidate)) {
+    const suffixMatch = UNFORMATTED_CURRENCY_SUFFIX_RE.exec(afterText)
+    if (suffixMatch) {
+      const exactWithCurrency = `${candidate}${suffixMatch[0]}`
+      const sample = `${contextBefore}${exactWithCurrency}`
+      if (!stripUnlabeledCurrencyAmounts(sample).includes(exactWithCurrency)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function stripGroupedAccounts(input: string): { text: string; changed: boolean } {
+  const re = new RegExp(GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.source, GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.flags)
+  let changed = false
+  const text = input.replace(re, (full, prefix: string, candidate: string, offset: number) => {
+    const digits = candidate.replace(/\D/g, "")
+    if (digits.length < 8) return full
+    const startOfCandidate = offset + prefix.length
+    const afterText = input.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
+    const contextBefore = input.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
+    if (isExemptNumericRun(candidate, afterText, contextBefore)) return full
+    changed = true
+    return `${prefix} `
+  })
+  return { text, changed }
+}
+
+function hasUnsafeGroupedAccount(text: string): boolean {
+  const re = new RegExp(GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.source, GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.flags)
+  for (const match of text.matchAll(re)) {
+    const candidate = match[2] ?? ""
+    if (candidate.replace(/\D/g, "").length < 8) continue
+    const prefix = match[1] ?? ""
+    const startOfCandidate = (match.index ?? 0) + prefix.length
+    const afterText = text.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
+    const contextBefore = text.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
+    if (!isExemptNumericRun(candidate, afterText, contextBefore)) return true
+  }
+  return false
+}
+
+/** Lookbehind-free check for `GV-DEMO-...` or `GV...` reference codes (contiguous or separator-split). */
 export function containsGvCodeSafe(text: string): boolean {
-  const normalized = text.replace(TYPO_DASH_RE, "-")
-  const demoRe = new RegExp(GV_DEMO_CODE_SRC, "iu")
-  const receiptRe = new RegExp(GV_RECEIPT_CODE_SRC, "iu")
-  return demoRe.test(normalized) || receiptRe.test(normalized)
+  const normalized = text
+    .replace(WHITESPACE_CONTROL_RE, " ")
+    .replace(INVISIBLE_DELETE_RE, "")
+    .replace(TYPO_DASH_RE, "-")
+  if (new RegExp(GV_DEMO_CODE_SRC, "iu").test(normalized)) return true
+  if (new RegExp(GV_RECEIPT_CODE_SRC, "iu").test(normalized)) return true
+  return stripSeparatedGvCodes(normalized).changed
 }
 
 function hasUnsafeText(text: string): boolean {
@@ -165,15 +255,10 @@ function hasUnsafeText(text: string): boolean {
   if (containsGvCodeSafe(text)) return true
   if (text.includes("\u2014")) return true
   if (detectTextPiiKinds(text).length > 0) return true
-  // Belt-and-suspenders lookbehind-free checks for email/phones/accounts not already flagged.
   if (new RegExp(EMAIL_SCRUB_RE.source, "i").test(text)) return true
   if (new RegExp(BRACKETED_PHONE_RE.source, "i").test(text)) return true
   if (new RegExp(VN_MOBILE_OR_LANDLINE_RE.source, "i").test(text)) return true
-  return false
-}
-
-function hasUnsafeCaptionText(caption: string): boolean {
-  if (hasUnsafeText(caption)) return true
+  if (hasUnsafeGroupedAccount(text)) return true
   return false
 }
 
@@ -192,8 +277,10 @@ function truncateCodePoints(text: string, maxChars: number): string {
 
 function cleanTextForShare(raw: string | null | undefined, maxChars: number): string {
   if (typeof raw !== "string") return ""
-  const bounded = raw.slice(0, MAX_RAW_INPUT_CHARS)
-  let text = stripEmDash(bounded.replace(INVISIBLE_AND_CONTROL_RE, " "))
+  const bounded = Array.from(raw).slice(0, MAX_RAW_INPUT_CHARS).join("")
+  let text = stripEmDash(
+    bounded.replace(WHITESPACE_CONTROL_RE, " ").replace(INVISIBLE_DELETE_RE, "").replace(TYPO_DASH_RE, "-")
+  )
     .replace(/\u00a0/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -207,6 +294,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
 
   apply(stripWithPrefix(text, GV_DEMO_CODE_SRC, "giu"))
   apply(stripWithPrefix(text, GV_RECEIPT_CODE_SRC, "giu"))
+  apply(stripSeparatedGvCodes(text))
   apply(stripRegexWithPrefix(text, EMAIL_SCRUB_RE))
   apply(stripRegexWithPrefix(text, LABELED_ACCOUNT_OR_ID_RE))
   apply(stripRegexWithPrefix(text, LABELED_PHONE_RE))
@@ -218,8 +306,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
   }
 
   apply(stripRegexWithPrefix(text, VN_MOBILE_OR_LANDLINE_RE))
-  apply(stripRegexWithPrefix(text, GROUPED_CCCD_12_RE))
-  apply(stripRegexWithPrefix(text, STANDALONE_ACCOUNT_RE))
+  apply(stripGroupedAccounts(text))
 
   text = text.replace(/\s+/g, " ").trim()
   if (redacted) {
@@ -297,7 +384,8 @@ function resolvePublicCampaignSlug(
   const slug = input.campaignSlug.trim()
   if (!slug || slug.length > MAX_SLUG_LENGTH) return null
   if (!SLUG_PATTERN.test(slug)) return null
-  if (SLUG_LONG_DIGITS_RE.test(slug)) return null
+  // Count digits across the whole slug so hyphen-grouped accounts like "ho-tro-1903-4567-8901-23" fail closed.
+  if (slug.replace(/\D/g, "").length >= 9) return null
   if (hasUnsafeText(slug)) return null
   return slug
 }
@@ -345,12 +433,11 @@ function assembleCaption(params: {
   ].join("\n")
 
   const clean = stripEmDash(candidate)
-  if (!hasUnsafeCaptionText(clean)) return clean
+  if (!hasUnsafeText(clean)) return clean
 
   // Fail-closed fallback strips dynamic names/titles while keeping privacy & hide-amount intact.
-  const safeVerb = params.campaignType === "back" ? "đồng hành cùng dự án" : "ủng hộ chiến dịch"
   const safeFallback = [
-    `Xin chân thành cảm ơn ${ORGANIZER_THANK_DONOR_FALLBACK_NAME} đã ${safeVerb} trên Give${amountSegment}.`,
+    `Xin chân thành cảm ơn ${ORGANIZER_THANK_DONOR_FALLBACK_NAME} đã ${actionVerb} trên Give${amountSegment}.`,
     `${ORGANIZER_THANK_DONOR_FOOTER_TRUST}.`,
     `Xem chi tiết: ${CANONICAL_GIVE_SHARE_ORIGIN}`,
   ].join("\n")
@@ -400,7 +487,7 @@ export function buildOrganizerThankDonorModel(
     amountText,
     hideAmount: amountText === null,
     hiddenAmountNote: ORGANIZER_THANK_DONOR_HIDDEN_AMOUNT_NOTE,
-    dateLabel: "Ngày ghi nhận",
+    dateLabel: campaignType === "back" ? "Ngày cam kết" : "Ngày đăng ký ủng hộ",
     dateText,
     privacyNote: ORGANIZER_THANK_DONOR_PRIVACY_NOTE,
     footerTrustLine: ORGANIZER_THANK_DONOR_FOOTER_TRUST,
@@ -494,8 +581,8 @@ function drawGiveBrand(ctx: CanvasRenderingContext2D, rightEdge: number, y: numb
 
 /**
  * Renders the 1080x1080 organizer "Cảm ơn người ủng hộ" PNG card onto `canvas`.
- * Strictly zero `GV...` reference codes, zero PII, zero U+2014 em-dashes, and
- * omits every VND digit when `model.amountText === null`.
+ * Strictly zero `GV...` reference codes, zero contact/account PII, zero U+2014
+ * em-dashes, and omits every VND digit when `model.amountText === null`.
  *
  * Returns `true` when rendered, or `false` if the browser cannot supply a 2D context.
  */

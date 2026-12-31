@@ -42,6 +42,16 @@ describe("ThankDonorButton & ThankDonorModal (Give v123D, DOS/Give#1638)", () =>
     expect(buttonSrc).toContain('import dynamic from "next/dynamic"')
     expect(buttonSrc).toContain("ssr: false")
     expect(buttonSrc).toContain("./ThankDonorModal")
+    // Ensure ThankDonorButton keeps zero runtime imports from organizer-thank-donor so next/dynamic isolates it.
+    const thankDonorImports = buttonSrc
+      .split("\n")
+      .filter((line) => line.startsWith("import ") && line.includes("@/lib/organizer-thank-donor"))
+    expect(thankDonorImports.length).toBeGreaterThan(0)
+    for (const line of thankDonorImports) {
+      expect(line).toMatch(/^import type /)
+    }
+    expect(modalSrc).toContain('role="img"')
+    expect(modalSrc).not.toContain("onCopy={() => setStatus(")
 
     for (const src of [buttonSrc, modalSrc]) {
       expect(src).not.toMatch(RAW_PALETTE_CLASS)

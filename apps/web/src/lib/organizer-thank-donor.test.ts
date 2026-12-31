@@ -205,15 +205,46 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       expect(detectTextPiiKinds(model.caption)).toEqual([])
     })
 
-    it("strips digit-bearing GV reference codes such as GV01234567 or GVCONF001", () => {
+    it("strips digit-bearing and separator-split GV reference codes without flagging Vietnamese words", () => {
       expect(containsGvCodeSafe("GV01234567")).toBe(true)
       expect(containsGvCodeSafe("GVCONF001")).toBe(true)
       expect(containsGvCodeSafe("GV7K3M9P")).toBe(true)
       expect(containsGvCodeSafe("GV-DEMO-204")).toBe(true)
+      expect(containsGvCodeSafe("GV-7K3M9P")).toBe(true)
+      expect(containsGvCodeSafe("GV\u20137K3M9P")).toBe(true)
+      expect(containsGvCodeSafe("GV 7K2M-9QX")).toBe(true)
+      expect(containsGvCodeSafe("GV.7K3M9P")).toBe(true)
+      expect(containsGvCodeSafe("GV\u200b7K3M9P")).toBe(true)
+      expect(containsGvCodeSafe("GV\u200b-DEMO-204")).toBe(true)
       expect(containsGvCodeSafe("Giáo viên vùng cao")).toBe(false)
+      expect(containsGvCodeSafe("GV lớp 5A")).toBe(false)
     })
 
-    it("does not leak private/draft, invalid, or long-digit slugs and sanitizes non-give.vn origins", () => {
+    it("strips zero-width-obfuscated tokens, grouped bank accounts, 11-digit phones, and multi-char separators", () => {
+      const model = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        donorName: "Anh Hùng GV\u200b7K3M9P 1903 4567 8901 23 0912 - 345 - 678",
+        campaignTitle:
+          "Trường GV 7K2M-9QX S\u200bT\u200bK 1234 5678 9012 1903-4567-8901-23 0912 345 6789 donor\u200b@\u200bgmail.com",
+      })
+      for (const secret of ["7K3M9P", "7K2M", "1903", "1234", "0912", "6789", "gmail", "donor"]) {
+        expect(model.caption).not.toContain(secret)
+      }
+      expect(containsGvCodeSafe(model.caption)).toBe(false)
+      expect(detectTextPiiKinds(model.caption)).toEqual([])
+    })
+
+    it("preserves unformatted >=100M VND currency amounts in titles and keeps privacy note accurate", () => {
+      const model = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Quỹ 150000000 đ cho học sinh vùng cao",
+      })
+      expect(model.campaignTitle).toContain("150000000 đ")
+      expect(model.privacyNote).toBe("Không chứa mã giao dịch, số tài khoản hay thông tin liên hệ")
+      expect(detectTextPiiKinds(model.caption)).toEqual([])
+    })
+
+    it("does not leak private/draft, invalid, hyphen-grouped account, or GV-coded slugs and sanitizes non-give.vn origins", () => {
       const draftModel = buildOrganizerThankDonorModel({
         ...BASE_INPUT,
         campaignIsPublic: false,
@@ -233,11 +264,27 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       })
       expect(phoneSlugModel.shareUrl).toBe("https://give.vn")
       expect(phoneSlugModel.caption).not.toContain("0912345678")
+
+      const groupedAcctSlug = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignIsPublic: true,
+        campaignSlug: "ho-tro-1903-4567-8901-23",
+      })
+      expect(groupedAcctSlug.shareUrl).toBe("https://give.vn")
+      expect(groupedAcctSlug.caption).not.toContain("1903")
+
+      const gvSlug = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignIsPublic: true,
+        campaignSlug: "ho-tro-gv-7k3m9p",
+      })
+      expect(gvSlug.shareUrl).toBe("https://give.vn")
+      expect(gvSlug.caption).not.toContain("7k3m9p")
     })
   })
 
   describe("back campaigns, date formatting, and null 2D context safety", () => {
-    it("uses Dự án badge and wording for back campaigns and formats Vietnam dates deterministically", () => {
+    it("uses Dự án badge, honest Ngày cam kết label for back campaigns, and formats Vietnam dates deterministically", () => {
       const model = buildOrganizerThankDonorModel({
         ...BASE_INPUT,
         campaignType: "back",
@@ -245,11 +292,14 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       })
       expect(model.typeBadge).toBe("Dự án")
       expect(model.amountLabel).toBe("Số tiền đã thanh toán")
+      expect(model.dateLabel).toBe("Ngày cam kết")
       expect(model.dateText).toBe("11/11/2026")
       expect(model.caption).toContain("đồng hành cùng dự án")
       expect(buildOrganizerThankDonorCaption({ ...BASE_INPUT, campaignType: "back" })).toBe(
         buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignType: "back" }).caption
       )
+      const giveModel = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignType: "give" })
+      expect(giveModel.dateLabel).toBe("Ngày đăng ký ủng hộ")
     })
 
     it("returns null for invalid dates and false when canvas.getContext('2d') returns null", () => {

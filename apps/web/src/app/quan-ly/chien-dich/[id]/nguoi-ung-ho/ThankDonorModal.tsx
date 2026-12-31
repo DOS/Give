@@ -69,6 +69,10 @@ export function ThankDonorModal({ open, onClose, input, returnFocusRef }: ThankD
     () => buildOrganizerThankDonorModel({ ...input, origin: displayOrigin }, { hideAmount }),
     [input, displayOrigin, hideAmount]
   )
+  const modelRef = useRef(model)
+  useEffect(() => {
+    modelRef.current = model
+  }, [model])
 
   useEffect(() => {
     if (!open || !canvasRef.current) return
@@ -97,14 +101,15 @@ export function ThankDonorModal({ open, onClose, input, returnFocusRef }: ThankD
     try {
       await waitForCanvasFonts()
       if (!mountedRef.current || !canvasRef.current) return
-      const rendered = renderOrganizerThankDonorCanvas(canvasRef.current, model)
+      const activeModel = modelRef.current
+      const rendered = renderOrganizerThankDonorCanvas(canvasRef.current, activeModel)
       if (!rendered) {
         setStatus("Trình duyệt không hỗ trợ tạo ảnh PNG lúc này. Bạn có thể chép lời cảm ơn.")
         return
       }
       const outcome = await shareOrDownloadCanvasPng(canvasRef.current, {
-        filename: model.filename,
-        title: `${model.headline} - ${model.campaignTitle}`,
+        filename: activeModel.filename,
+        title: `${activeModel.headline} - ${activeModel.campaignTitle}`,
         preferShare,
       })
       if (!mountedRef.current) return
@@ -113,7 +118,7 @@ export function ThankDonorModal({ open, onClose, input, returnFocusRef }: ThankD
       } else if (outcome === "shared") {
         setStatus("Đã mở bảng chia sẻ thẻ cảm ơn PNG (1080×1080).")
       } else if (outcome === "downloaded") {
-        setStatus(`Đã tải thẻ cảm ơn PNG (${model.filename}).`)
+        setStatus(`Đã tải thẻ cảm ơn PNG (${activeModel.filename}).`)
       }
     } catch {
       if (mountedRef.current) {
@@ -148,6 +153,7 @@ export function ThankDonorModal({ open, onClose, input, returnFocusRef }: ThankD
           id={toggleId}
           type="checkbox"
           data-thank-donor-hide-amount=""
+          disabled={busy}
           checked={hideAmount}
           onChange={(event) => {
             setHideAmount(event.target.checked)
@@ -161,6 +167,7 @@ export function ThankDonorModal({ open, onClose, input, returnFocusRef }: ThankD
       <div className="mt-4 flex justify-center rounded-md bg-surface p-4">
         <canvas
           ref={canvasRef}
+          role="img"
           data-thank-donor-canvas=""
           aria-label={`Xem trước thẻ cảm ơn người ủng hộ cho chiến dịch ${model.campaignTitle}`}
           className="max-h-[300px] w-auto max-w-full rounded border border-border bg-bg"
@@ -207,7 +214,6 @@ export function ThankDonorModal({ open, onClose, input, returnFocusRef }: ThankD
           toastLabel={ORGANIZER_THANK_DONOR_TOAST_LABEL}
           data-share-action="organizer-thank-donor-caption"
           className="min-h-11 w-full justify-center"
-          onCopy={() => setStatus("Đã sao chép lời cảm ơn gửi Zalo / Facebook.")}
         />
       </div>
 
