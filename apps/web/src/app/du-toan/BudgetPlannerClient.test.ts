@@ -130,6 +130,11 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     const boundaryTile = container.querySelector("[data-contingency-total]")!
     const boundaryShareText = normalizeText(boundaryTile.lastElementChild?.textContent)
     expect(boundaryShareText).toBe("> 15% tổng dự toán")
+    const contingencyRow = container.querySelector('[data-budget-item-row="c-1"]')!
+    expect(normalizeText(contingencyRow.textContent)).toContain("> 15% tổng dự toán")
+    const breakdownCards = [...container.querySelectorAll("[data-category-breakdown] > div")]
+    const contingencyBreakdown = breakdownCards.find((card) => card.textContent?.includes("Dự phòng"))
+    expect(normalizeText(contingencyBreakdown?.textContent)).toContain("> 15% · 1 mục")
     expect(container.querySelector('[data-diagnostic="high_contingency"]')).not.toBeNull()
     window.localStorage.clear()
     act(() => root.unmount())

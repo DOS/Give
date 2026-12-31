@@ -559,4 +559,43 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     const codeArea = doc.querySelector("textarea[data-category-embed-code]")
     expect(codeArea?.textContent).toContain('src="https://give.vn/embed/danh-muc/giao-duc"')
   })
+
+  it("mounts the collapsible CategoryShareKit outside .card for both live and unavailable benchmarks without fabricating 0 VND (Give v117E, DOS/Give#1571)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    state.ledger = null
+
+    const unavailable = await renderPage("giao-duc")
+    const shareSection = unavailable.doc.querySelector("[data-category-share-section]")
+    expect(shareSection).not.toBeNull()
+    expect(shareSection?.className).toContain("print:hidden")
+    expect(unavailable.doc.querySelector(".card [data-category-share-kit]")).toBeNull()
+    const unavailableDetails = unavailable.doc.querySelector("details[data-category-share-kit]")
+    expect(unavailableDetails).not.toBeNull()
+    expect(unavailableDetails?.hasAttribute("open")).toBe(false)
+    const unavailableCaption = unavailable.doc.querySelector("textarea[data-category-share-caption]")?.textContent ?? ""
+    expect(unavailableCaption).toContain("https://give.vn/danh-muc/giao-duc")
+    expect(unavailableCaption).not.toContain("0 ₫")
+    expect(unavailableCaption).not.toMatch(/giải trình[^\n]*0%/i)
+    expect(unavailableCaption).toContain("0% phí nền tảng")
+
+    state.ledger = makeLedger({
+      isTruncated: true,
+      byCategory: [
+        {
+          ...makeLedger().byCategory[0],
+          excludedNonVndCampaignCount: 2,
+        },
+      ],
+    })
+    const live = await renderPage("giao-duc")
+    const liveCaption = live.doc.querySelector("textarea[data-category-share-caption]")?.textContent ?? ""
+    expect(liveCaption).toContain("120.000.000 ₫")
+    expect(liveCaption).toContain("100%")
+    expect(liveCaption).toContain("5.000 chiến dịch công khai đầu tiên")
+    expect(liveCaption).toContain("2 chiến dịch dùng đơn vị ngoài VND")
+    const liveCaveats = live.doc.querySelector("[data-category-share-caveats]")?.textContent ?? ""
+    expect(liveCaveats).toContain("5.000 chiến dịch công khai đầu tiên")
+    expect(liveCaveats).toContain("2 chiến dịch dùng đơn vị ngoài VND")
+    expect(live.html).not.toContain("\u2014")
+  })
 })

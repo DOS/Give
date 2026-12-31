@@ -16,6 +16,8 @@ import {
 } from "@/lib/csr-executive-brief"
 import { cn } from "@/lib/utils"
 
+import { CsrExecutiveCardExportButton } from "./CsrExecutiveCardExportButton"
+
 const noSubscribe = () => () => {}
 
 export interface CsrExecutiveBriefCardProps {
@@ -34,8 +36,9 @@ export interface CsrExecutiveBriefCardProps {
  * - Zero extra DB queries, zero network calls, 0 VND Vercel AI Gateway spend.
  * - Semantic design tokens only (zero raw Tailwind palette classes).
  * - Borderless `bg-surface` panel (`rounded-md`, zero nested `.card .card`),
- *   secondary `CopyButton` (`min-h-11`, preserving single `.btn-primary` in Hero),
- *   and `print:hidden` so A4 print output stays clean.
+ *   secondary `CopyButton` and lazy 1080x1080 PNG export button (`min-h-11`,
+ *   preserving single `.btn-primary` in Hero), and `print:hidden` so A4 print
+ *   output stays clean.
  * - Collapsed-by-default native `<details>` preview with zero headings and zero
  *   interactive controls inside `<summary>` (Modern Web Guidance), keyboard
  *   `focus-visible:outline-primary`, and an explicit rotating `ChevronDownIcon`.
@@ -67,7 +70,7 @@ export function CsrExecutiveBriefCard({
       data-csr-executive-brief=""
       className={cn("mt-6 max-w-3xl min-w-0 rounded-md bg-surface p-4 sm:p-6 print:hidden", className)}
     >
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+      <div className="flex flex-col gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <MessageIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
           <div className="min-w-0">
@@ -84,21 +87,27 @@ export function CsrExecutiveBriefCard({
               </InfoTip>
             </div>
             <p className="mt-1 max-w-[60ch] text-sm text-muted">
-              Sao chép sẵn tóm tắt 6 dòng để gửi nhanh qua Zalo, Teams hoặc Email trong 5 giây.
+              Sao chép sẵn tóm tắt 6 dòng hoặc tải thẻ ảnh PNG 1080×1080 để gửi nhanh qua Zalo, Teams hoặc Email trong 5
+              giây.
             </p>
           </div>
         </div>
 
-        <span data-csr-executive-brief-copy-wrap="" className="inline-flex shrink-0 max-md:w-full">
-          <CopyButton
-            value={brief}
-            label={CSR_EXECUTIVE_BRIEF_COPY_LABEL}
-            toastLabel={CSR_EXECUTIVE_BRIEF_TOAST_LABEL}
-            data-share-action="csr-executive-brief"
-            onCopy={() => recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })}
-            className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
-          />
-        </span>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <span data-csr-executive-brief-copy-wrap="" className="inline-flex shrink-0 max-sm:w-full">
+            <CopyButton
+              value={brief}
+              label={CSR_EXECUTIVE_BRIEF_COPY_LABEL}
+              toastLabel={CSR_EXECUTIVE_BRIEF_TOAST_LABEL}
+              data-share-action="csr-executive-brief"
+              onCopy={() => recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })}
+              className="min-h-11 py-2 text-center max-sm:w-full [&_svg]:shrink-0"
+            />
+          </span>
+          <span data-csr-executive-card-export-wrap="" className="inline-flex shrink-0 max-sm:w-full">
+            <CsrExecutiveCardExportButton origin={resolvedOrigin} stats={stats} />
+          </span>
+        </div>
       </div>
 
       <details

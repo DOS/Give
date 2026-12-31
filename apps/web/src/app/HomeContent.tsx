@@ -169,7 +169,7 @@ export async function HomeContent({ searchParams }: { searchParams: Promise<{ lo
               Gây quỹ minh&nbsp;bạch, từng đồng đều có sao kê
             </h1>
             <p className="mt-3 max-w-[52ch] text-base text-muted sm:mt-6 sm:text-lg">
-              Tiền đi thẳng vào tài khoản chiến dịch — 0% phí nền tảng, ai cũng xem được từng đồng sao kê.
+              Tiền đi thẳng vào tài khoản chiến dịch · 0% phí nền tảng, ai cũng xem được từng đồng sao kê.
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               {/* With 0 live campaigns, keep 1 primary CTA (/tao-chien-dich) + quiet link to interactive /demo. */}

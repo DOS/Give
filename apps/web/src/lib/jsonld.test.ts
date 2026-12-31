@@ -352,6 +352,8 @@ describe("buildProfilePageJsonLd", () => {
       handle: "0912345678\u0007",
       displayName: "   ",
     })
+    expect(piiHandleResult.url).toBe("https://give.vn/u/0912345678")
+    expect(piiHandleResult.mainEntity.url).toBe("https://give.vn/u/0912345678")
     expect(piiHandleResult.mainEntity.name).toBe("@••••678")
     expect(piiHandleResult.mainEntity.alternateName).toBe("@••••678")
 
@@ -368,6 +370,8 @@ describe("buildProfilePageJsonLd", () => {
       handle: "   ",
       displayName: "Quỹ Bản Mây",
     })
+    expect("url" in blankHandleResult).toBe(false)
+    expect("url" in blankHandleResult.mainEntity).toBe(false)
     expect(blankHandleResult.mainEntity.name).toBe("Quỹ Bản Mây")
     expect("alternateName" in blankHandleResult.mainEntity).toBe(false)
   })
