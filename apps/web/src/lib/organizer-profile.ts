@@ -16,6 +16,7 @@ import {
   ORGANIZER_HANDLE_TAKEN_MESSAGE,
   safeAvatarUrl,
 } from "./organizer-handle"
+import { callReadonlyRpc } from "./rpc-retry"
 
 /**
  * Public organizer profile data layer over the DOS.Me RPCs added in
@@ -71,7 +72,7 @@ export async function getPublicOrganizerProfile(db: Db, rawHandle: string): Prom
   const handle = normalizeOrganizerHandle(rawHandle)
   if (!isValidOrganizerHandleFormat(handle) || isReservedOrganizerHandle(handle)) return null
 
-  const { data, error } = await db.rpc("public_organizer_profile", { p_handle: handle })
+  const { data, error } = await callReadonlyRpc(db, "public_organizer_profile", { p_handle: handle })
   if (error) throw error
 
   const row = ((data ?? []) as RawProfileRow[])[0]

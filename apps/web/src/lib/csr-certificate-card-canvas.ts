@@ -7,7 +7,7 @@ import {
   type CsrCertificateAmountLike,
 } from "./csr-certificate-caption"
 import { CANONICAL_GIVE_SHARE_ORIGIN, containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { detectTextPiiKinds } from "./pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
 import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
 
 /**
@@ -48,6 +48,31 @@ const MAX_VND_BIGINT = 1_000_000_000_000_000_000n
 const MAX_SAFE_ROUNDS = 10_000
 const SAFE_RATIO_LABEL_RE = /^[1-9]\d{0,2}:[1-9]\d{0,2}$/
 const MAX_DISPLAY_SPONSORS = 2
+const FALLBACK_CAMPAIGN_TITLE = "Chiến dịch tài trợ đối ứng trên Give.vn"
+const FORBIDDEN_LEGAL_TAX_RE =
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|(?<![\p{L}\p{N}])khấu\s*trừ(?![\p{L}\p{N}])(?:\s+thuế(?![\p{L}\p{N}]))?|(?<![\p{L}\p{N}])khau\s*tru(?![\p{L}\p{N}])(?:\s+thue(?![\p{L}\p{N}]))?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/iu
+const FORBIDDEN_LEGAL_TAX_ACRONYM_RE = /\bCIT\b/
+
+function foldAsciiForGuard(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐðÐ]/g, "d")
+}
+
+function hasForbiddenLegalTaxClaim(raw: string): boolean {
+  const cleaned = raw.replace(INVISIBLE_CHARS_RE, "")
+  const nfkc = cleaned.normalize("NFKC")
+  const folded = foldAsciiForGuard(cleaned)
+  return (
+    FORBIDDEN_LEGAL_TAX_RE.test(cleaned) ||
+    FORBIDDEN_LEGAL_TAX_RE.test(nfkc) ||
+    FORBIDDEN_LEGAL_TAX_RE.test(folded) ||
+    FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(cleaned) ||
+    FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(nfkc)
+  )
+}
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -188,7 +213,7 @@ function buildSponsorSummary(sponsorNames?: readonly string[] | null): string | 
     const clean = scrubCsrCertificateEntityName(normalizeEmDashes(raw))
     if (!clean) continue
     const normalized = normalizeEmDashes(clean)
-    if (!normalized) continue
+    if (!normalized || hasForbiddenLegalTaxClaim(normalized)) continue
     const key = normalized.toLocaleLowerCase("vi-VN")
     if (seen.has(key)) continue
     seen.add(key)
@@ -312,13 +337,16 @@ export function buildCsrCertificateCardModel(input: CsrCertificateCardInput): Cs
       ? `Chưa cộng thực nhận · ${formatGroupedInt(pendingCount)} đợt chưa chuyển khoản`
       : "Đã hoàn tất đối soát các đợt"
 
-  const cleanTitle =
+  const rawCleanTitle =
     normalizeEmDashes(stripSpoofedVerifiedBadge(scrubCsrCertificateCampaignTitle(normalizeEmDashes(rawTitle)))) ||
-    "Chiến dịch tài trợ đối ứng trên Give.vn"
+    FALLBACK_CAMPAIGN_TITLE
+  const cleanTitle = hasForbiddenLegalTaxClaim(rawCleanTitle) ? FALLBACK_CAMPAIGN_TITLE : rawCleanTitle
   const sponsorSummary = buildSponsorSummary(input.sponsorNames)
   const rawCleanOrganizer =
     typeof input.organizerName === "string" ? scrubCsrCertificateEntityName(normalizeEmDashes(input.organizerName)) : ""
-  const cleanOrganizer = normalizeEmDashes(rawCleanOrganizer)
+  const normalizedOrganizer = normalizeEmDashes(rawCleanOrganizer)
+  const cleanOrganizer =
+    normalizedOrganizer && !hasForbiddenLegalTaxClaim(normalizedOrganizer) ? normalizedOrganizer : ""
   const organizerLabel = cleanOrganizer
     ? `${cleanOrganizer}${input.organizerVerified === true ? " (Đã xác minh)" : ""}`
     : null
@@ -326,7 +354,8 @@ export function buildCsrCertificateCardModel(input: CsrCertificateCardInput): Cs
   const entityParts: string[] = []
   if (sponsorSummary) entityParts.push(`Đồng hành: ${sponsorSummary}`)
   if (organizerLabel) entityParts.push(`Tổ chức: ${organizerLabel}`)
-  const candidateEntitiesLine = entityParts.length > 0 ? entityParts.join(" · ") : null
+  const rawEntitiesLine = entityParts.length > 0 ? entityParts.join(" · ") : null
+  const candidateEntitiesLine = rawEntitiesLine && !hasForbiddenLegalTaxClaim(rawEntitiesLine) ? rawEntitiesLine : null
 
   const baseModel = {
     width: CSR_CERTIFICATE_CARD_SIZE,
@@ -380,6 +409,7 @@ export function buildCsrCertificateCardModel(input: CsrCertificateCardInput): Cs
   ]
 
   if (
+    !hasForbiddenLegalTaxClaim(cleanTitle) &&
     isNonUrlTextClean(
       [...staticTexts, cleanTitle, ...(candidateEntitiesLine ? [candidateEntitiesLine] : [])],
       verificationUrl,
@@ -395,7 +425,7 @@ export function buildCsrCertificateCardModel(input: CsrCertificateCardInput): Cs
     }
   }
 
-  const fallbackTitle = "Chiến dịch tài trợ đối ứng trên Give.vn"
+  const fallbackTitle = FALLBACK_CAMPAIGN_TITLE
   if (isNonUrlTextClean([...staticTexts, fallbackTitle], verificationUrl, shortVerificationUrl)) {
     return {
       ...baseModel,

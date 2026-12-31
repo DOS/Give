@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { fakeDb, op, type Call } from "@/test/fake-db"
 
@@ -187,5 +187,59 @@ describe("organizer-profile data layer (DOS/Give#251, #261)", () => {
     const campaigns = await listOrganizerPublicCampaigns(db as any, "quy-ban-may")
     expect(campaigns).toHaveLength(1)
     expect(campaigns[0].starts_at).toBe("2099-12-01T00:00:00Z")
+  })
+
+  it("retries public_organizer_profile once on a transient socket drop and does not retry Postgres errors (DOS/Give#1562)", async () => {
+    vi.useFakeTimers()
+    try {
+      const socketErr = new TypeError("fetch failed")
+      ;(socketErr as { cause?: unknown }).cause = Object.assign(new Error("other side closed"), {
+        name: "SocketError",
+        code: "UND_ERR_SOCKET",
+      })
+      const rpc = vi
+        .fn()
+        .mockRejectedValueOnce(socketErr)
+        .mockResolvedValueOnce({
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              bio: null,
+              created_at: "2026-10-01T00:00:00Z",
+              phone: "0901234567",
+            },
+          ],
+          error: null,
+        })
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const pending = getPublicOrganizerProfile({ rpc } as any, "quy-ban-may")
+      await vi.runAllTimersAsync()
+      const profile = await pending
+
+      expect(rpc).toHaveBeenCalledTimes(2)
+      expect(profile).toEqual({
+        handle: "quy-ban-may",
+        display_name: "Quỹ Bản Mây",
+        avatar_url: null,
+        kind: "organization",
+        verification_status: "verified",
+        bio: null,
+        created_at: "2026-10-01T00:00:00Z",
+      })
+
+      const deniedRpc = vi.fn().mockResolvedValue({ data: null, error: { code: "42501", message: "denied" } })
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await expect(getPublicOrganizerProfile({ rpc: deniedRpc } as any, "quy-ban-may")).rejects.toMatchObject({
+        code: "42501",
+      })
+      expect(deniedRpc).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

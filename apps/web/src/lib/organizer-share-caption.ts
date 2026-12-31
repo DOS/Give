@@ -69,7 +69,7 @@ const HANDLE_BENIGN_DATE_RE =
 // from bare phrases so partial parens like "(Đã xác minh - Give)" stay balanced.
 const SPOOFED_VERIFIED_PHRASE_SRC =
   "[đdð][aàáảãạ](?:[\\s.\\-_·/]+[đdð][uùúủũụưừứửữự][oòóỏõọơờớởỡợ]c)?[\\s.\\-_·/]+x[aàáảãạ]c[\\s.\\-_·/]+(?:m[iìíỉĩị]nh|th[uùúủũụưừứửữự]c)"
-const SPOOFED_VERIFIED_CLAIM_RE = new RegExp(
+export const SPOOFED_VERIFIED_CLAIM_RE = new RegExp(
   `\\(\\s*${SPOOFED_VERIFIED_PHRASE_SRC}\\s*\\)|(?<![\\p{L}0-9])${SPOOFED_VERIFIED_PHRASE_SRC}(?![\\p{L}0-9])`,
   "giu"
 )

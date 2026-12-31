@@ -905,4 +905,65 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
       "public_account_changes",
     ])
   })
+
+  function readJsonLd(html: string): Record<string, unknown>[] {
+    return Array.from(html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g), (match) =>
+      JSON.parse(match[1] ?? "null")
+    )
+  }
+
+  it("emits WebPage and BreadcrumbList JSON-LD while keeping noindex metadata (Give v118E, DOS/Give#1580)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const params = Promise.resolve({ slug: SLUG })
+    const blocks = readJsonLd(renderToStaticMarkup(await CsrImpactCertificatePage({ params })))
+
+    expect(blocks.map((block) => block["@type"])).toEqual(["WebPage", "BreadcrumbList"])
+    expect(blocks[0]).toMatchObject({
+      "@context": "https://schema.org",
+      name: "Chứng nhận Tác động Tài trợ Đối ứng: Xây trường Bản Mây",
+      url: `https://give.vn/chien-dich/${SLUG}/doi-ung`,
+      inLanguage: "vi",
+    })
+    expect(blocks[1]?.itemListElement).toEqual([
+      { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+      { "@type": "ListItem", position: 2, name: "Khám phá", item: "https://give.vn/chien-dich" },
+      { "@type": "ListItem", position: 3, name: "Xây trường Bản Mây", item: `https://give.vn/chien-dich/${SLUG}` },
+      {
+        "@type": "ListItem",
+        position: 4,
+        name: "Chứng nhận Tác động Tài trợ Đối ứng",
+        item: `https://give.vn/chien-dich/${SLUG}/doi-ung`,
+      },
+    ])
+    const meta = await generateMetadata({ params })
+    expect(meta.robots).toEqual({ index: false, follow: false })
+    expect(meta.description).toBe(blocks[0]?.description)
+  })
+
+  it("keeps PII, GV receipt codes, em dashes, and script breakouts out of the JSON-LD (Give v118E, DOS/Give#1580)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) =>
+      call.target === "campaigns"
+        ? {
+            data: {
+              ...campaignFixture("live", "give"),
+              title: "Xây trường \u2014 Bản Mây 0912345678 lienhe@banmay.vn GVABC234 </script><b>x</b>",
+            },
+          }
+        : baseHandler(call)
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const blocks = readJsonLd(html)
+    expect(blocks).toHaveLength(2)
+    const text = JSON.stringify(blocks)
+    expect(text).toContain("Xây trường - Bản Mây")
+    expect(text).not.toMatch(/0912345678|lienhe@banmay|GVABC234|\u2014/)
+  })
+
+  it("omits JSON-LD when no site origin is configured (Give v118E, DOS/Give#1580)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(readJsonLd(html)).toEqual([])
+  })
 })

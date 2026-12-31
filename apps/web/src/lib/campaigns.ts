@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { VIA_CONTACT_EMAIL } from "./contact"
+import { callReadonlyRpc } from "./rpc-retry"
 
 /**
  * Campaign data layer over the shared Supabase `give` schema (DDL lives in
@@ -553,7 +554,7 @@ export async function listPublicCampaigns(
     if (!category) return { campaigns: [], total: 0 }
     categoryId = category.id
   }
-  const { data, error } = await db.rpc("discover_campaigns", {
+  const { data, error } = await callReadonlyRpc(db, "discover_campaigns", {
     p_status: filters.status,
     p_type: filters.type,
     p_category_id: categoryId,
@@ -610,7 +611,7 @@ export async function listCampaignOrganizers(
     for (const batch of chunks(chunks(uniqueIds, ORGANIZERS_PER_CALL), CONCURRENT_ORGANIZER_CHUNKS)) {
       const pages = await Promise.all(
         batch.map(async (chunk) => {
-          const { data, error } = await db.rpc("public_campaign_organizers", {
+          const { data, error } = await callReadonlyRpc(db, "public_campaign_organizers", {
             p_campaign_ids: chunk,
           })
           if (error) throw error
@@ -650,7 +651,7 @@ export async function listCampaignStatementFreshness(
   if (uniqueIds.length === 0) return freshness
   try {
     for (const chunk of chunks(uniqueIds, IDS_PER_REQUEST)) {
-      const { data, error } = await db.rpc("public_campaign_statement_freshness", {
+      const { data, error } = await callReadonlyRpc(db, "public_campaign_statement_freshness", {
         p_campaign_ids: chunk,
       })
       if (error) throw error
@@ -730,7 +731,7 @@ export async function listPublishedUpdates(db: Db, campaignId: string): Promise<
  * PostgreSQL for everyone else.
  */
 export async function listViewerCampaignUpdates(db: Db, campaignId: string): Promise<ViewerCampaignUpdate[]> {
-  const { data, error } = await db.rpc("list_campaign_updates_for_viewer", { p_campaign_id: campaignId })
+  const { data, error } = await callReadonlyRpc(db, "list_campaign_updates_for_viewer", { p_campaign_id: campaignId })
   if (error) throw error
   return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
     const visibility: CampaignUpdateVisibility = row.visibility === "backers" ? "backers" : "public"
@@ -750,7 +751,7 @@ export async function listViewerCampaignUpdates(db: Db, campaignId: string): Pro
 
 /** Display name, kind, verification and optional handle of a published campaign's organizer. */
 export async function getPublicOrganizer(db: Db, campaignId: string): Promise<PublicOrganizer | null> {
-  const { data, error } = await db.rpc("public_organizer", { p_campaign_id: campaignId })
+  const { data, error } = await callReadonlyRpc(db, "public_organizer", { p_campaign_id: campaignId })
   if (error) throw error
   const row = ((data ?? []) as PublicOrganizer[])[0]
   if (!row) return null

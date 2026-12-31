@@ -12,13 +12,44 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v116 LIVE → Give v117 on
-> `dev`).** **Give v116** is LIVE on Production (`https://give.vn`, `PR #1574`,
-> `edcb23884a3ae986c0ce03ac40a257ded7d93c14`, `dev`
-> `9bc2a75c5897aaad7c9a90f5afcc217acf03dbfb`, Vercel
-> `dpl_JDAYdumgseeirL5eJ5ksPXmEndv7` / `https://give-d0azk5di5-metados.vercel.app`,
-> `● Ready`, build `1m27s`, `12/12` live checks PASS with `0 Set-Cookie`; closed
-> `#1555`–`#1559` `Done`, `0` DB migrations, `0 VND` AI Gateway spend).
+> **Status (2026-12-31): Active Development (Give v117 LIVE → Give v118 on
+> `dev`).** **Give v117** is LIVE on Production (`https://give.vn`, `PR #1583`,
+> `dc1580b6dd70328a3120de6c5c40596e07ba44c6`, `dev`
+> `a121d00bb87a5cffce74ad4eef19a86a31c61991`, Vercel
+> `dpl_Agj7vuKGTS79Vn4tQQhhUNgtwmZC` / `https://give-cxmfokz26-metados.vercel.app`,
+> `● Ready`, build `1m25s`, `13/13` live checks PASS with `0 Set-Cookie`; closed
+> `#1567`–`#1571` `Done`, `0` DB migrations, `0 VND` AI Gateway spend).
+
+- Give v118A: Post-v117 hardening & docs sync (register 4 Give v117 client-safe
+  libs and 4 UI surfaces in `client-boundary.test.ts` &
+  `plain-language-guard.test.ts`; pass `{ matchedCampaignCount: 0, ... }` to
+  `CsrExecutiveBriefCard` when `showcase !== null && showcase.campaigns.length === 0`;
+  select and filter `.is("payments_stopped_at", null)` + TS guard in
+  `/chien-dich/feed.xml` & `/chien-dich/feed.json`; replace 3 literal U+2014
+  em-dashes in `budget-planner.ts` export strings; export
+  `SPOOFED_VERIFIED_CLAIM_RE` from `organizer-share-caption.ts`; fold in v117
+  promo review hardening: `FORBIDDEN_LEGAL_TAX_RE` on `cleanTitle` &
+  `candidateEntitiesLine` in `csr-certificate-card-canvas.ts`, post-await
+  `typeof document === "undefined"` guard & ASCII-folded
+  `CLIENT_FORBIDDEN_TAX_RE` in `CategoryShareKit.tsx`, and explicit overflow
+  caveat indicator in `category-cause-card.ts`) & Give v117 LIVE docs sync
+  (`#1578`).
+
+### Give v117 (2026-12-31)
+
+Promoted to Production via `PR #1583` (`main`
+`dc1580b6dd70328a3120de6c5c40596e07ba44c6`, `dev`
+`a121d00bb87a5cffce74ad4eef19a86a31c61991`, Vercel
+`dpl_Agj7vuKGTS79Vn4tQQhhUNgtwmZC` / `https://give-cxmfokz26-metados.vercel.app`,
+`● Ready`, build `1m25s`, aliased to `https://give.vn`). Verified `13/13`
+endpoints on `https://give.vn` (`0 Set-Cookie`): `/` zero hero em-dash,
+`/doanh-nghiep`, `/danh-muc/disaster-relief`, `/chien-dich/feed.json` &
+`/huong-dan/feed.json` (`Speculation-Rules` absent),
+`/embed/danh-muc/disaster-relief` & `/embed/to-chuc` (`frame-ancestors *`),
+`HTTP/2 404` regression checks, and core routes. Closed `#1567`–`#1571`
+`Done` (`0` DB migrations, `0 VND` AI Gateway spend). Rollback baseline: Give
+v116 (`PR #1574`, `edcb23884a3ae986c0ce03ac40a257ded7d93c14`, Vercel
+`dpl_JDAYdumgseeirL5eJ5ksPXmEndv7`).
 
 - Give v117A: Post-v116 P2 hardening (register 4 Give v116 client-safe libs and
   3 UI surfaces in `client-boundary.test.ts` & `plain-language-guard.test.ts`;
@@ -31,7 +62,19 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   em-dash in `HomeContent.tsx` hero subtitle; `typeof document === "undefined"`
   guard in `OrganizerPitchCardExportButton.tsx`; exclude `feed.json` alongside
   `feed.xml` in `next.config.ts` & `speculation-rules.ts`) & Give v116 LIVE
-  docs sync (`#1567`).
+  docs sync (`#1567` / `#1577`, `c253357f`).
+- Give v117B: `/doanh-nghiep` 1080×1080 PNG Corporate CSR Executive Pitch Card
+  (`csr-executive-card-canvas.ts`, `CsrExecutiveCardExportButton.tsx`) (`#1568`
+  / `#1576`, `20aa5af1`).
+- Give v117C: `/chien-dich/[slug]/doi-ung` 1080×1080 PNG CSR Impact Certificate
+  Proof Card (`csr-certificate-card-canvas.ts`,
+  `CsrCertificateCardExportButton.tsx`) (`#1569` / `#1575`, `98b95f18`).
+- Give v117D: `/u/[handle]/report` 1-click 1080×1080 PNG Organizer Transparency
+  Dossier Card (`organizer-dossier-card-canvas.ts`,
+  `OrganizerDossierCardExportButton.tsx`) (`#1570` / `#1581`, `75abeda8`).
+- Give v117E: `/danh-muc/[slug]` 1-click Cause Hub Share Kit & 1080×1080 PNG
+  Category Benchmark Card (`category-cause-card.ts`, `CategoryShareKit.tsx`)
+  (`#1571` / `#1582`, `a121d00b`).
 
 ### Give v116 (2026-12-31)
 

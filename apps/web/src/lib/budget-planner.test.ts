@@ -692,5 +692,20 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     expect(emptyCsv).toContain("Chưa có hạng mục nào")
     expect(emptyCsv).toContain("Chưa thiết lập đợt giải ngân")
     expect(emptyCsv).toContain("Tổng dự toán (VND),0,0%")
+
+    // Exported plain-text and Markdown summaries must not contain literal U+2014 em-dashes (DOS/Give#1578).
+    const emptyDraft = {
+      presetId: "scholarship" as const,
+      campaignTitle: "",
+      campaignType: "charity" as const,
+      items: [],
+      milestones: [],
+    }
+    expect(buildPlainTextBudgetSummary(emptyDraft)).not.toContain("\u2014")
+    expect(buildMarkdownBudgetSummary(emptyDraft)).not.toContain("\u2014")
+    expect(buildMarkdownBudgetSummary(emptyDraft)).toContain("| - | - | Chưa có hạng mục |")
+    expect(buildMarkdownBudgetSummary(emptyDraft)).toContain("| - | Chưa thiết lập đợt giải ngân | - |")
+    expect(buildPlainTextBudgetSummary(hugeDraft)).not.toContain("\u2014")
+    expect(buildMarkdownBudgetSummary(hugeDraft)).not.toContain("\u2014")
   })
 })

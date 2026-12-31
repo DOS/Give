@@ -374,6 +374,10 @@ describe("proxy session refresh", () => {
       "/manifest.webmanifest/",
       "/icon",
       "/icon/",
+      "/icon-512",
+      "/icon-512/",
+      "/icon-512-maskable",
+      "/icon-512-maskable/",
       "/apple-icon",
       "/apple-icon/",
     ]) {
@@ -566,6 +570,17 @@ describe("proxy session refresh", () => {
       "/icon-other",
       "/icons",
       "/quan-ly/icon",
+      "/ICON-512",
+      "/Icon-512",
+      "/icon-512/extra",
+      "/icon-512-other",
+      "/icon-512-maskable/extra",
+      "/icon-512-maskable-other",
+      "/ICON-512-MASKABLE",
+      "/Icon-512-Maskable",
+      "/icon-maskable",
+      "/quan-ly/icon-512",
+      "/admin/icon-512-maskable",
       "/APPLE-ICON",
       "/Apple-Icon",
       "/apple-icon/extra",
@@ -1524,7 +1539,7 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
     }
   })
 
-  it("excludes ONLY exact lowercase /manifest.webmanifest, /icon, and /apple-icon routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1525)", async () => {
+  it("excludes ONLY exact lowercase /manifest.webmanifest, /icon, /icon-512, /icon-512-maskable, and /apple-icon routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1525, DOS/Give#1563)", async () => {
     ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
     const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
 
@@ -1537,6 +1552,14 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/icon/",
       "https://give.example/icon?a1b2c3d4",
       "https://give.example/icon/?a1b2c3d4",
+      "https://give.example/icon-512",
+      "https://give.example/icon-512/",
+      "https://give.example/icon-512?a1b2c3d4",
+      "https://give.example/icon-512/?a1b2c3d4",
+      "https://give.example/icon-512-maskable",
+      "https://give.example/icon-512-maskable/",
+      "https://give.example/icon-512-maskable?a1b2c3d4",
+      "https://give.example/icon-512-maskable/?a1b2c3d4",
       "https://give.example/apple-icon",
       "https://give.example/apple-icon/",
       "https://give.example/apple-icon?a1b2c3d4",
@@ -1561,6 +1584,17 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/icon-other",
       "https://give.example/icons",
       "https://give.example/quan-ly/icon",
+      "https://give.example/ICON-512",
+      "https://give.example/Icon-512",
+      "https://give.example/icon-512/extra",
+      "https://give.example/icon-512-other",
+      "https://give.example/icon-512-maskable/extra",
+      "https://give.example/icon-512-maskable-other",
+      "https://give.example/ICON-512-MASKABLE",
+      "https://give.example/Icon-512-Maskable",
+      "https://give.example/icon-maskable",
+      "https://give.example/quan-ly/icon-512",
+      "https://give.example/admin/icon-512-maskable",
       "https://give.example/APPLE-ICON",
       "https://give.example/Apple-Icon",
       "https://give.example/apple-icon/extra",

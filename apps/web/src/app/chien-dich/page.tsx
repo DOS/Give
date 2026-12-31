@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 
+import { CAMPAIGNS_JSON_FEED_PATH, CAMPAIGNS_JSON_FEED_TITLE } from "@/lib/json-feed"
 import { CAMPAIGNS_RSS_PATH, CAMPAIGNS_RSS_TITLE } from "@/lib/rss-feed"
 
 import { CampaignsContent } from "./CampaignsContent"
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
     canonical: "/chien-dich",
     types: {
       "application/rss+xml": [{ url: CAMPAIGNS_RSS_PATH, title: CAMPAIGNS_RSS_TITLE }],
+      "application/feed+json": [{ url: CAMPAIGNS_JSON_FEED_PATH, title: CAMPAIGNS_JSON_FEED_TITLE }],
     },
   },
   openGraph: {

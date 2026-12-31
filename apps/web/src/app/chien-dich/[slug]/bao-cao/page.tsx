@@ -39,6 +39,7 @@ import { statementHref } from "@/lib/statement"
 import type { BreakdownTone } from "@/lib/statement-breakdown"
 import { loadPublicDecree93ReportData } from "@/server/decree-93-report/loader"
 
+import { CampaignDossierCardExportButton } from "./CampaignDossierCardExportButton"
 import { ReportToolbar } from "./ReportToolbar"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -272,7 +273,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         <h1 className="text-h1-phone tracking-tight sm:text-h1">{dossier.documentTitle}</h1>
         <p className="text-h2 text-fg">{dossier.title}</p>
         {dossier.summary && <p className="max-w-[68ch] text-fg">{dossier.summary}</p>}
-        <div data-dossier-share className="pt-2">
+        <div data-dossier-share className="space-y-2 pt-2">
           <ShareButtons
             path={campaignReportHref(dossier.slug)}
             title={`${dossier.documentTitle}: ${dossier.title}`}
@@ -294,6 +295,31 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               explainedPercent: bigIntLedger.disbursementsExplainedPercent,
               isInterim: caveats.isInterim,
               isReconciled: bigIntLedger.isReconciled,
+            }}
+          />
+          <CampaignDossierCardExportButton
+            input={{
+              campaignTitle: dossier.title,
+              slug: dossier.slug,
+              organizerName: dossier.organizer?.displayName ?? null,
+              organizerVerified: dossier.organizer?.isVerified ?? false,
+              organizerKindLabel: dossier.organizer?.kindLabel ?? null,
+              isInterim: caveats.isInterim,
+              isReconciled: bigIntLedger.isReconciled,
+              asset: bigIntLedger.asset,
+              isNonVndCampaign: bigIntLedger.isNonVndCampaign,
+              excludedNonVndCount: bigIntLedger.excludedNonVndCount,
+              paidVnd: bigIntLedger.paidVnd.toString(),
+              disbursedVnd: bigIntLedger.disbursedVnd.toString(),
+              refundedVnd: bigIntLedger.refundedVnd.toString(),
+              remainingVnd: bigIntLedger.remainingVnd.toString(),
+              explainedOutVnd: bigIntLedger.explainedOutVnd.toString(),
+              unexplainedOutVnd: bigIntLedger.unexplainedOutVnd.toString(),
+              unexplainedOutCount: bigIntLedger.unexplainedOutCount,
+              disbursementsExplainedPercent: bigIntLedger.disbursementsExplainedPercent,
+              lastStatementAt: dossier.lastStatementAt,
+              generatedAt: dossier.generatedAtIso,
+              origin: verificationQrs.origin,
             }}
           />
         </div>

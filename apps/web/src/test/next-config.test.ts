@@ -75,6 +75,8 @@ describe("response headers", () => {
       "/huong-dan/feed.json",
       "/manifest.webmanifest",
       "/icon",
+      "/icon-512",
+      "/icon-512-maskable",
       "/apple-icon",
     ]) {
       const headers = await resolveHeadersForPath(path)
@@ -238,6 +240,10 @@ describe("response headers", () => {
       "/manifest.webmanifest/",
       "/icon",
       "/icon/",
+      "/icon-512",
+      "/icon-512/",
+      "/icon-512-maskable",
+      "/icon-512-maskable/",
       "/apple-icon",
       "/apple-icon/",
       "/llms.txt",
@@ -439,6 +445,8 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
       "/email/unsubscribe",
       "/manifest.webmanifest",
       "/icon",
+      "/icon-512",
+      "/icon-512-maskable",
       "/apple-icon",
     ]) {
       expect(await resolveRedirectForPath(preserved), preserved).toBeNull()
