@@ -121,7 +121,7 @@ export function Decree93CardExportButton({
         disabled={isExporting}
         aria-busy={isExporting}
         data-export-decree93-card
-        className={cn("min-h-11 print:hidden", className)}
+        className="min-h-11 w-full print:hidden"
       >
         <ImageIcon width={20} height={20} />
         {isExporting ? "Đang tạo thẻ ảnh…" : DECREE_93_CARD_EXPORT_BUTTON_LABEL}

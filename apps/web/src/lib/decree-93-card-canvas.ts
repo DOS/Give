@@ -1,4 +1,4 @@
-import { scrubCampaignShareTitle } from "./campaign-share-caption"
+import { sanitizeCampaignShareSlug, scrubCampaignShareTitle } from "./campaign-share-caption"
 import { resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { csvFilenameSlug } from "./csv"
 import {
@@ -59,9 +59,12 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   "giu"
 )
 const DECREE_13_MASKED_TAIL_RE = new RegExp(
-  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}\\s*)?(?:•|\\*){3,}\\s*\\d{2,6}(?!\\d)`,
+  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}[\\s.\\-\\u2010-\\u2015\\u2212]*)?(?:•|\\*){3,}[\\s.\\-\\u2010-\\u2015\\u2212]*\\d{2,6}(?!\\d)`,
   "giu"
 )
+const DIGIT_COMBINING_MARKS_RE = /(?<=\d)[\u0300-\u036f]+/gu
+const PUNCT_BRIDGED_DIGITS_RE = /(?<!\d)\d+(?:[\s&;|':~^%$#@!?*+./_,·\-\u2010-\u2015\u2212()[\]]{1,5}\d+)+/g
+const NON_STANDARD_BRIDGE_RE = /[&;|':~^%$#@!?*+]/
 
 const PHASE_ORDER: readonly Decree93PhaseId[] = ["before", "during", "after"]
 
@@ -158,35 +161,103 @@ function stripDecree13MaskArtifacts(raw: string): string {
   return raw.replace(DECREE_13_MASK_BRACKET_RE, " ").replace(DECREE_13_MASKED_TAIL_RE, " ")
 }
 
+function foldAsciiForGuard(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+}
+
+function stripPunctBridgedPiiDigits(raw: string): string {
+  return raw.replace(PUNCT_BRIDGED_DIGITS_RE, (match) => {
+    if (!NON_STANDARD_BRIDGE_RE.test(match)) return match
+    const parts = match.split(/\D+/).filter(Boolean)
+    if (parts.length === 2 && parts.every((part) => /^20\d{2}$/.test(part))) {
+      return match
+    }
+    const totalDigits = parts.reduce((sum, part) => sum + part.length, 0)
+    return totalDigits >= 8 ? " " : match
+  })
+}
+
+function stripFoldedGvTokens(raw: string): string {
+  return raw
+    .split(/\s+/)
+    .filter((token) => !containsGvCode(foldAsciiForGuard(token)))
+    .join(" ")
+    .trim()
+}
+
+function isSlugifiedTextPiiFree(text: string): boolean {
+  const folded = foldAsciiForGuard(text)
+  if (detectTextPiiKinds(folded).length > 0 || containsGvCode(folded)) return false
+  // Validate every <= 80-char hyphenated window against sanitizeCampaignShareSlug
+  // so PII or GV… sequences past character 80 cannot evade filename-length truncation.
+  const fullSlug = folded
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  if (!fullSlug) return true
+  if (fullSlug.length <= 80) {
+    return sanitizeCampaignShareSlug(fullSlug) !== null
+  }
+  const parts = fullSlug.split("-")
+  let chunk = ""
+  for (const part of parts) {
+    if (part.length > 80) return false
+    const candidate = chunk ? `${chunk}-${part}` : part
+    if (candidate.length <= 80) {
+      chunk = candidate
+    } else {
+      if (sanitizeCampaignShareSlug(chunk) === null) return false
+      chunk = part
+    }
+  }
+  return chunk ? sanitizeCampaignShareSlug(chunk) !== null : true
+}
+
 /**
  * Scrubs accidental Decree 13 PII (phones, CCCD/CMND, bank accounts, emails,
- * pre-masked tokens like `0792****1234` / `••••678`), `GV…` codes, raw HTML
- * angle brackets, URLs, and internal vendor jargon from a draft campaign title
- * before drawing it onto the 1080×1080 PNG card or embedding it in a filename.
+ * pre-masked tokens like `0792****1234` / `0912 - **** - 678` / `••••678`,
+ * punctuation-bridged digits, combining-mark-obfuscated digits), `GV…` codes
+ * (including diacritic-obfuscated lookalikes), raw HTML angle brackets, URLs,
+ * and internal vendor jargon from a draft campaign title before drawing it onto
+ * the 1080×1080 PNG card or embedding it in a filename.
  *
- * Enforces a strict fail-closed `detectTextPiiKinds(out).length === 0 && !containsGvCode(out)`
- * gate, returning `""` when nothing safe remains.
+ * Enforces a strict fail-closed `detectTextPiiKinds === [] && !containsGvCode`
+ * and slug-sequence gate across both raw and diacritic-folded forms, returning
+ * `""` when nothing safe remains.
  */
 export function scrubDecree93CardTitle(rawTitle?: string | null): string {
   if (typeof rawTitle !== "string") return ""
-  const preCleaned = stripDecree13MaskArtifacts(
-    rawTitle
-      .slice(0, MAX_RAW_TITLE_CHARS)
-      .normalize("NFKC")
-      .replace(INVISIBLE_CHARS_RE, "")
-      .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
-      .replace(/["“”]/g, "")
-      .replace(/[<>]/g, " ")
-      .replace(URL_RE, " ")
+  const preCleaned = stripPunctBridgedPiiDigits(
+    stripDecree13MaskArtifacts(
+      rawTitle
+        .slice(0, MAX_RAW_TITLE_CHARS)
+        .normalize("NFKC")
+        .replace(INVISIBLE_CHARS_RE, "")
+        .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
+        .replace(DIGIT_COMBINING_MARKS_RE, "")
+        .replace(/["“”]/g, "")
+        .replace(/[<>]/g, " ")
+        .replace(URL_RE, " ")
+    )
   ).trim()
   if (!preCleaned) return ""
 
   let scrubbed = scrubCampaignShareTitle(preCleaned, DECREE_93_PROOF_CARD_TITLE_MAX)
   if (!scrubbed) return ""
 
-  const afterArtifactStrip = stripDecree13MaskArtifacts(scrubbed).replace(/\s+/g, " ").trim()
+  const afterArtifactStrip = stripPunctBridgedPiiDigits(stripDecree13MaskArtifacts(scrubbed))
+    .replace(/\s+/g, " ")
+    .trim()
   if (afterArtifactStrip !== scrubbed) {
     scrubbed = scrubCampaignShareTitle(afterArtifactStrip, DECREE_93_PROOF_CARD_TITLE_MAX)
+  }
+
+  if (scrubbed && containsGvCode(foldAsciiForGuard(scrubbed))) {
+    const withoutFoldedGv = stripFoldedGvTokens(scrubbed)
+    scrubbed = withoutFoldedGv ? scrubCampaignShareTitle(withoutFoldedGv, DECREE_93_PROOF_CARD_TITLE_MAX) : ""
   }
 
   if (scrubbed && (detectTextPiiKinds(scrubbed).length > 0 || containsGvCode(scrubbed))) {
@@ -194,7 +265,12 @@ export function scrubDecree93CardTitle(rawTitle?: string | null): string {
     scrubbed = scrubCampaignShareTitle(masked, DECREE_93_PROOF_CARD_TITLE_MAX)
   }
 
-  if (!scrubbed || detectTextPiiKinds(scrubbed).length > 0 || containsGvCode(scrubbed)) {
+  if (
+    !scrubbed ||
+    detectTextPiiKinds(scrubbed).length > 0 ||
+    containsGvCode(scrubbed) ||
+    !isSlugifiedTextPiiFree(scrubbed)
+  ) {
     return ""
   }
   return scrubbed
@@ -203,6 +279,7 @@ export function scrubDecree93CardTitle(rawTitle?: string | null): string {
 function isFilenameSegmentClean(segment: string): boolean {
   const fullName = `give-nghi-dinh-93-${segment}.png`
   return (
+    sanitizeCampaignShareSlug(segment) !== null &&
     detectTextPiiKinds(segment).length === 0 &&
     !containsGvCode(segment) &&
     detectTextPiiKinds(fullName).length === 0 &&
@@ -263,36 +340,66 @@ function buildReceivingWindowPill(dateRange?: Decree93DateRangeEvaluation | null
     case "article_8_within_90_days": {
       const days = sanitizeCalendarDays(dateRange.referenceDays)
       if (days === null) return null
+      if (dateRange.measuredFromLaunchDate && dateRange.launchToEndDays === dateRange.referenceDays) {
+        return {
+          days,
+          text: `Tính từ ngày phát động: ${days} ngày (≤ 90 ngày, Khoản 2 Điều 8)`,
+          tone: "neutral",
+        }
+      }
+      if (dateRange.launchAfterReceivingStart) {
+        return {
+          days,
+          text: `Thời gian tiếp nhận: ${days} ngày (cần rà soát lại ngày phát động)`,
+          tone: "neutral",
+        }
+      }
       return {
         days,
-        text: `Thời gian tiếp nhận: ${days} ngày (≤ 90 ngày, Khoản 2 Điều 8)`,
-        tone: "brand",
+        text: `Thời gian tiếp nhận: ${days} ngày (chưa nhập ngày phát động, K2 Đ8)`,
+        tone: "neutral",
       }
     }
     case "article_8_over_90_days": {
       const days = sanitizeCalendarDays(dateRange.referenceDays)
       if (days === null) return null
+      const prefix =
+        dateRange.measuredFromLaunchDate && dateRange.launchToEndDays === dateRange.referenceDays
+          ? "Tính từ ngày phát động"
+          : "Thời gian tiếp nhận"
       return {
         days,
-        text: `Thời gian tiếp nhận: ${days} ngày (> 90 ngày, xem Khoản 2 Điều 8)`,
+        text: `${prefix}: ${days} ngày (> 90 ngày, xem Khoản 2 Điều 8)`,
         tone: "warning",
       }
     }
     case "article_8_exception_documented": {
       const days = sanitizeCalendarDays(dateRange.referenceDays)
       if (days === null) return null
+      const prefix =
+        dateRange.measuredFromLaunchDate && dateRange.launchToEndDays === dateRange.referenceDays
+          ? "Tính từ ngày phát động"
+          : "Thời gian tiếp nhận"
       return {
         days,
-        text: `Thời gian tiếp nhận: ${days} ngày (nêu căn cứ kéo dài Điều 8)`,
+        text: `${prefix}: ${days} ngày (nêu căn cứ kéo dài Điều 8)`,
         tone: "neutral",
       }
     }
     case "advisory_individual": {
       const days = sanitizeCalendarDays(dateRange.days)
       if (days === null) return null
+      const basisLabel =
+        dateRange.campaignPurpose === "disaster_relief"
+          ? "Cá nhân · Điều 17"
+          : dateRange.campaignPurpose === "serious_illness"
+            ? "Cá nhân · Điều 22–24"
+            : dateRange.campaignPurpose === "other_charitable"
+              ? "Cá nhân · tham khảo ngoài Điều 8/17"
+              : "Cá nhân · tham khảo"
       return {
         days,
-        text: `Thời gian tiếp nhận: ${days} ngày (Cá nhân · Điều 17)`,
+        text: `Thời gian tiếp nhận: ${days} ngày (${basisLabel})`,
         tone: "neutral",
       }
     }
@@ -642,7 +749,7 @@ export function renderDecree93ProofCardCanvas(canvas: HTMLCanvasElement, model: 
   ctx.textBaseline = "top"
   ctx.font = `600 18px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  ctx.fillText("KẾT QUẢ TỰ RÀ SOÁT THAM KHẢO", innerX, summaryY + 28)
+  ctx.fillText("KẾT QUẢ TỰ RÀ SOÁT THAM KHẢO", innerX, summaryY + 28, innerW - 460 - 16)
 
   const tierColors = resolvePillColors(model.tierPillTone)
   drawRightAlignedPill(ctx, model.tierPillText, innerRight, summaryY + 20, {
@@ -772,11 +879,11 @@ export function renderDecree93ProofCardCanvas(canvas: HTMLCanvasElement, model: 
   ctx.textBaseline = "top"
   ctx.font = `700 23px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillText(model.footerLine, size / 2, footerDividerY + 22)
+  ctx.fillText(model.footerLine, size / 2, footerDividerY + 22, contentW)
 
   ctx.font = `500 19px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  ctx.fillText(model.footerSubline, size / 2, footerDividerY + 58)
+  ctx.fillText(model.footerSubline, size / 2, footerDividerY + 58, contentW)
   ctx.textAlign = "left"
 
   return true

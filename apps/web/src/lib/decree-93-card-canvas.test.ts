@@ -215,7 +215,7 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
       "0/4 tiêu chí · 0%",
     ])
 
-    // 7/10 individual + advisory individual date range
+    // 7/10 individual across all campaignPurpose branches (Điều 17, Điều 22–24, other, unspecified)
     const partialEval = evaluateDecree93Checklist(DECREE_93_CRITERIA.slice(0, 7).map((c) => c.id))
     const indivRange = evaluateDecree93DateRange("01/01/2027", "30/01/2027", {
       organizerType: "individual",
@@ -243,16 +243,55 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
       "1/4 tiêu chí · 25%",
     ])
 
-    // 10/10 organization + Article 8 within 90 days & over 90 days
+    const indivIllness = evaluateDecree93DateRange("01/01/2027", "30/01/2027", {
+      organizerType: "individual",
+      campaignPurpose: "serious_illness",
+    })
+    expect(
+      buildDecree93ProofCardModel({ evaluation: partialEval, organizerType: "individual", dateRange: indivIllness })
+        .receivingWindowPill
+    ).toEqual({
+      days: 30,
+      text: "Thời gian tiếp nhận: 30 ngày (Cá nhân · Điều 22–24)",
+      tone: "neutral",
+    })
+
+    const indivOther = evaluateDecree93DateRange("01/01/2027", "30/01/2027", {
+      organizerType: "individual",
+      campaignPurpose: "other_charitable",
+    })
+    expect(
+      buildDecree93ProofCardModel({ evaluation: partialEval, organizerType: "individual", dateRange: indivOther })
+        .receivingWindowPill
+    ).toEqual({
+      days: 30,
+      text: "Thời gian tiếp nhận: 30 ngày (Cá nhân · tham khảo ngoài Điều 8/17)",
+      tone: "neutral",
+    })
+
+    const indivUnspecified = evaluateDecree93DateRange("01/01/2027", "30/01/2027", {
+      organizerType: "individual",
+      campaignPurpose: "unspecified",
+    })
+    expect(
+      buildDecree93ProofCardModel({ evaluation: partialEval, organizerType: "individual", dateRange: indivUnspecified })
+        .receivingWindowPill
+    ).toEqual({
+      days: 30,
+      text: "Thời gian tiếp nhận: 30 ngày (Cá nhân · tham khảo)",
+      tone: "neutral",
+    })
+
+    // 10/10 organization + Article 8 within 90 days (with & without launchDate), over 90 days, and documented exception
     const fullEval = evaluateDecree93Checklist(DECREE_93_CRITERIA.map((c) => c.id))
-    const within90 = evaluateDecree93DateRange("01/01/2026", "31/03/2026", {
+    const within90NoLaunch = evaluateDecree93DateRange("01/01/2026", "31/03/2026", {
       organizerType: "article_6_organization",
       campaignPurpose: "disaster_relief",
     })
     const fullModel = buildDecree93ProofCardModel({
       evaluation: fullEval,
       organizerType: "article_6_organization",
-      dateRange: within90,
+      dateRange: within90NoLaunch,
       campaignTitle: "Cứu trợ bão lũ miền Trung 2026",
     })
     expect(fullModel.scoreSummaryText).toBe("10/10 tiêu chí (100%)")
@@ -261,13 +300,49 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
     expect(fullModel.organizerTypeLabel).toBe("Tổ chức")
     expect(fullModel.receivingWindowPill).toEqual({
       days: 90,
-      text: "Thời gian tiếp nhận: 90 ngày (≤ 90 ngày, Khoản 2 Điều 8)",
-      tone: "brand",
+      text: "Thời gian tiếp nhận: 90 ngày (chưa nhập ngày phát động, K2 Đ8)",
+      tone: "neutral",
     })
     expect(fullModel.footerUrl).toBe(DECREE_93_PROOF_CARD_FOOTER_URL)
     expect(fullModel.disclaimer).toContain(
       "Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP — không thay thế xác nhận pháp lý"
     )
+
+    // Earlier launchDate: launch 01/01/2026 -> start 01/02/2026 -> end 31/03/2026 (receiving 59d, from launch 90d)
+    const within90FromLaunch = evaluateDecree93DateRange("01/02/2026", "31/03/2026", {
+      organizerType: "article_6_organization",
+      campaignPurpose: "disaster_relief",
+      launchDate: "01/01/2026",
+    })
+    expect(
+      buildDecree93ProofCardModel({
+        evaluation: fullEval,
+        organizerType: "article_6_organization",
+        dateRange: within90FromLaunch,
+      }).receivingWindowPill
+    ).toEqual({
+      days: 90,
+      text: "Tính từ ngày phát động: 90 ngày (≤ 90 ngày, Khoản 2 Điều 8)",
+      tone: "neutral",
+    })
+
+    // Launch after receiving start -> neutral caveat
+    const launchAfterStart = evaluateDecree93DateRange("01/01/2026", "01/03/2026", {
+      organizerType: "article_6_organization",
+      campaignPurpose: "disaster_relief",
+      launchDate: "10/01/2026",
+    })
+    expect(
+      buildDecree93ProofCardModel({
+        evaluation: fullEval,
+        organizerType: "article_6_organization",
+        dateRange: launchAfterStart,
+      }).receivingWindowPill
+    ).toEqual({
+      days: 60,
+      text: "Thời gian tiếp nhận: 60 ngày (cần rà soát lại ngày phát động)",
+      tone: "neutral",
+    })
 
     const over90 = evaluateDecree93DateRange("01/01/2027", "05/04/2027", {
       organizerType: "article_6_organization",
@@ -284,9 +359,28 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
       tone: "warning",
     })
 
-    const documentedExt = evaluateDecree93DateRange("01/01/2027", "05/04/2027", {
+    // Earlier launchDate pushes 89-day receiving window to 95 days from launch -> must label "Tính từ ngày phát động"
+    const over90FromLaunch = evaluateDecree93DateRange("01/01/2026", "30/03/2026", {
       organizerType: "article_6_organization",
       campaignPurpose: "disaster_relief",
+      launchDate: "26/12/2025",
+    })
+    expect(
+      buildDecree93ProofCardModel({
+        evaluation: fullEval,
+        organizerType: "article_6_organization",
+        dateRange: over90FromLaunch,
+      }).receivingWindowPill
+    ).toEqual({
+      days: 95,
+      text: "Tính từ ngày phát động: 95 ngày (> 90 ngày, xem Khoản 2 Điều 8)",
+      tone: "warning",
+    })
+
+    const documentedExt = evaluateDecree93DateRange("01/01/2026", "30/03/2026", {
+      organizerType: "article_6_organization",
+      campaignPurpose: "disaster_relief",
+      launchDate: "26/12/2025",
       extensionBasis: "committee_decision",
     })
     expect(
@@ -297,7 +391,7 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
       }).receivingWindowPill
     ).toEqual({
       days: 95,
-      text: "Thời gian tiếp nhận: 95 ngày (nêu căn cứ kéo dài Điều 8)",
+      text: "Tính từ ngày phát động: 95 ngày (nêu căn cứ kéo dài Điều 8)",
       tone: "neutral",
     })
 
@@ -342,6 +436,7 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
   it("enforces strict Decree 13 zero-PII & zero-GV… scrubbing on titles, filenames, and ignores extra Mẫu 1/2 PII properties", () => {
     // Preserves benign Vietnamese titles, dates, year ranges, and VND amounts
     expect(scrubDecree93CardTitle("Áo ấm vùng cao 2026 - 2027")).toBe("Áo ấm vùng cao 2026 - 2027")
+    expect(scrubDecree93CardTitle("Áo ấm 2026 & 2027")).toBe("Áo ấm 2026 & 2027")
     expect(scrubDecree93CardTitle("Xây cầu 150.000.000 ₫ đợt 15/12/2026")).toBe("Xây cầu 150.000.000 ₫ đợt 15/12/2026")
     expect(scrubDecree93CardTitle("Bữa cơm vùng cao 2026-2027 500 suất")).toBe("Bữa cơm vùng cao 2026-2027 500 suất")
 
@@ -352,11 +447,25 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
       { input: "Áo ấm CCCD 001203045678", forbiddenToken: "001203045678" },
       { input: "Áo ấm STK 19034567890123", forbiddenToken: "19034567890123" },
       { input: "Áo ấm 190345–6789012", forbiddenToken: "6789012" },
+      { input: "Áo ấm 1903 & 4567 & 8901", forbiddenToken: "4567" },
+      { input: "Áo ấm 1903;4567;8901;23", forbiddenToken: "4567" },
+      { input: "Áo ấm 0912;345;678", forbiddenToken: "0912" },
+      { input: "Áo ấm 0912|345|678", forbiddenToken: "0912" },
+      { input: "Áo ấm 0912'345'678", forbiddenToken: "0912" },
+      { input: "Áo ấm 0912:345:678", forbiddenToken: "0912" },
+      { input: "Áo ấm 0912 & 345 & 678", forbiddenToken: "0912" },
+      { input: "Áo ấm 09\u030112\u030134\u030156\u030178", forbiddenToken: "09" },
       { input: "Áo ấm 0912345🌱678", forbiddenToken: "0912345" },
       { input: "Áo ấm lienhe@example.vn", forbiddenToken: "lienhe@example.vn" },
       { input: "Áo ấm mã GVA7K3M9P", forbiddenToken: "GVA7K3M9P" },
       { input: "Áo ấm mã GV-DEMO-204", forbiddenToken: "GV-DEMO-204" },
+      { input: "Áo ấm G\u1E7EA7K3M9P", forbiddenToken: "A7K3M9P" },
+      { input: "Áo ấm GV\u0301A7K3M9P", forbiddenToken: "A7K3M9P" },
+      { input: "Áo ấm GV-D\u1EB8MO-204", forbiddenToken: "204" },
       { input: "Áo ấm 0792****1234 [đã ẩn]", forbiddenToken: "0792****1234" },
+      { input: "Áo ấm 0912 - **** - 678", forbiddenToken: "0912" },
+      { input: "Áo ấm 0912.****.678", forbiddenToken: "0912" },
+      { input: "Áo ấm STK 0912-****-1234", forbiddenToken: "1234" },
       { input: 'Áo ấm 0792"****"1234', forbiddenToken: "0792" },
       { input: 'Áo ấm [đã "ẩn" SĐT]', forbiddenToken: "đã ẩn" },
       { input: "Áo ấm 0912 **** 67890", forbiddenToken: "67890" },
@@ -408,15 +517,20 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
     const adversarialFilenames = [
       buildDecree93ProofCardFilename({ campaignTitle: "0912345678 GVA7K3M9P" }),
       buildDecree93ProofCardFilename({ campaignTitle: "Áo ấm 0912 & 345 & 678" }),
+      buildDecree93ProofCardFilename({ campaignTitle: "Áo ấm 1903 & 4567 & 8901" }),
+      buildDecree93ProofCardFilename({ campaignTitle: "Áo ấm 1903;4567;8901;23" }),
+      buildDecree93ProofCardFilename({ campaignTitle: "Áo ấm 0912 - **** - 678" }),
       buildDecree93ProofCardFilename({ campaignTitle: "Áo ấm GV DEMO 204" }),
       buildDecree93ProofCardFilename({ campaignTitle: "Áo ấm GṾA7K3M9P" }),
     ]
     for (const fn of adversarialFilenames) {
-      expect(fn).toBe("give-nghi-dinh-93-tu-ra-soat.png")
+      expect(fn).not.toMatch(/0912|1903|4567|8901|678|gva7k3m9p|gv-demo/i)
       expect(fn).not.toContain("_")
       expect(detectTextPiiKinds(fn), fn).toEqual([])
       expect(containsGvCode(fn), fn).toBe(false)
     }
+    expect(adversarialFilenames[0]).toBe("give-nghi-dinh-93-tu-ra-soat.png")
+    expect(adversarialFilenames[5]).toBe("give-nghi-dinh-93-tu-ra-soat.png")
   })
 
   it("renders a 1080x1080 canvas with resolved body font, DESIGN.md palette, zero truncation on wide glyphs, and degrades cleanly without 2D context", () => {

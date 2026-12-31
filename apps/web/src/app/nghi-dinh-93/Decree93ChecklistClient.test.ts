@@ -936,7 +936,7 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     const joinedDrawn = drawnTexts.join(" | ")
     expect(joinedDrawn).toContain("7/10 tiêu chí (70%)")
     expect(joinedDrawn).toContain("Tổ chức")
-    expect(joinedDrawn).toContain("Thời gian tiếp nhận: 90 ngày (≤ 90 ngày, Khoản 2 Điều 8)")
+    expect(joinedDrawn).toContain("Thời gian tiếp nhận: 90 ngày (chưa nhập ngày phát động, K2 Đ8)")
     expect(joinedDrawn).toContain("Trước vận động")
     expect(joinedDrawn).toContain("Trong vận động")
     expect(joinedDrawn).toContain("Kết thúc & sao kê")
