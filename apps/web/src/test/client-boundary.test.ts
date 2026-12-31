@@ -90,6 +90,9 @@ const CLIENT_SAFE_SHARED_MODULES = [
   "lib/decree-93-card-canvas.ts",
   "lib/csr-card-canvas.ts",
   "lib/category-embed.ts",
+  "lib/statement-checker/audit-card-canvas.ts",
+  "lib/organizer-pitch-card-canvas.ts",
+  "lib/guide-card-canvas.ts",
 ] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep

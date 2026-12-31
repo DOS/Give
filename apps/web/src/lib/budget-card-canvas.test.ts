@@ -323,6 +323,8 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
     }
     const boundaryOver15Model = buildBudgetProofCardModel(boundaryOver15Draft)
     expect(boundaryOver15Model.contingencyBps).toBe(1500)
+    expect(boundaryOver15Model.contingencyShareText).toBe("> 15%")
+    expect(boundaryOver15Model.topCategories.find((cat) => cat.isContingency)?.shareText).toBe("> 15%")
     expect(boundaryOver15Model.isContingencyHigh).toBe(true)
     expect(boundaryOver15Model.contingencyPillTone).toBe("warning")
     expect(boundaryOver15Model.contingencyPillText).toBe("Dự phòng > 15% (nên giảm)")
@@ -337,6 +339,8 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
     }
     const boundaryUnder15Model = buildBudgetProofCardModel(boundaryUnder15Draft)
     expect(boundaryUnder15Model.contingencyBps).toBe(1500)
+    expect(boundaryUnder15Model.contingencyShareText).toBe("15%")
+    expect(boundaryUnder15Model.topCategories.find((cat) => cat.isContingency)?.shareText).toBe("15%")
     expect(boundaryUnder15Model.isContingencyHigh).toBe(false)
     expect(boundaryUnder15Model.contingencyPillTone).toBe("brand")
     expect(boundaryUnder15Model.contingencyPillText).toBe("Dự phòng 15% (≤ 15%)")
@@ -422,6 +426,10 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
       { input: "Học bổng mã GVA7K3M9P", forbiddenToken: "GVA7K3M9P" },
       { input: "Học bổng mã GV-DEMO-204", forbiddenToken: "GV-DEMO-204" },
       { input: "Học bổng 0792****1234 [đã ẩn]", forbiddenToken: "0792****1234" },
+      { input: "Học bổng ****-1234", forbiddenToken: "1234" },
+      { input: "Học bổng 0792-****-1234", forbiddenToken: "0792" },
+      { input: "Học bổng STK ••••–123456", forbiddenToken: "123456" },
+      { input: "Học bổng 0912.****\u22126789", forbiddenToken: "6789" },
       { input: 'Học bổng 0792"****"1234', forbiddenToken: "0792" },
       { input: 'Học bổng [đã "ẩn" SĐT]', forbiddenToken: "đã ẩn" },
       { input: "Học bổng 0912 **** 67890", forbiddenToken: "67890" },

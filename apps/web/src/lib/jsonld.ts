@@ -240,7 +240,9 @@ export function buildProfilePageJsonLd({
 }: ProfilePageJsonLdInput) {
   const baseUrl = canonicalJsonLdOrigin(origin) ?? ""
   const profileUrl = toJsonLdUrl(`/u/${encodeURIComponent(handle)}`, baseUrl)
-  const safeDisplayName = sanitizePublicJsonLdText(displayName) || `@${handle}`
+  const safeHandle = sanitizePublicJsonLdText(handle)
+  const safeAlternateName = safeHandle ? `@${safeHandle}` : undefined
+  const safeDisplayName = sanitizePublicJsonLdText(displayName) || safeAlternateName || ""
   const safeBio = sanitizePublicJsonLdText(bio)
   const safeImage = safeAvatarUrl(avatarUrl)
   const validDateCreated = validIsoDate(dateCreated)
@@ -253,7 +255,7 @@ export function buildProfilePageJsonLd({
     mainEntity: {
       "@type": kind === "organization" ? "Organization" : "Person",
       name: safeDisplayName,
-      alternateName: `@${handle}`,
+      ...(safeAlternateName ? { alternateName: safeAlternateName } : {}),
       url: profileUrl,
       ...(safeBio ? { description: safeBio } : {}),
       ...(safeImage ? { image: safeImage } : {}),
