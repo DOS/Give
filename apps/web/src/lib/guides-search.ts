@@ -51,7 +51,9 @@ export function normalizeGuideSearchText(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐ]/g, "d")
     .toLowerCase()
-    .replace(/(?<!\p{N})[:/]|[:/](?!\p{N})/gu, " ")
+    .replace(/[:/]/g, (match, offset: number, source: string) =>
+      /\p{N}/u.test(source[offset - 1] ?? "") && /\p{N}/u.test(source[offset + 1] ?? "") ? match : " "
+    )
     .replace(/[^\p{L}\p{N}:/\s]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
