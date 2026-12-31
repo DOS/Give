@@ -84,7 +84,8 @@ const GLUED_GROUPED_DIGITS_RE =
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
 
 /** Standalone chronological year ranges (e.g. `2025-2026`), shielded before glued grouped digit scans. */
-const YEAR_RANGE_SHIELD_RE = /(^|[^\p{L}\d\-./])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?=$|[^\p{L}\d\-./])/gu
+const YEAR_RANGE_SHIELD_RE =
+  /(^|[^\p{L}\d\-./])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?=$|[^\p{L}\d\-./])(?!\s+\d{3,})/gu
 
 /** Non-digit date & dot-formatted VND protections (applied ONLY during standalone digit-run scans). */
 const DATE_TOKEN_RE =
@@ -215,6 +216,16 @@ function isExemptCurrencySuffix(after: string, digits: string): boolean {
   return /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/iu.test(after) && /^[1-9]\d{8,11}$/.test(digits)
 }
 
+function isLetterGluedCohortDateOrYearRange(lead: string, body: string): boolean {
+  if (!/^\p{L}$/u.test(lead)) return false
+  const match = /^0\d\s+([\s\S]+)$/.exec(body)
+  if (!match) return false
+  const rest = match[1].trim()
+  const yearRange = /^((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(rest)
+  if (yearRange) return Number(yearRange[1]) <= Number(yearRange[2])
+  return isSafeDateOrRangeCluster(rest)
+}
+
 function shieldSafeNumbers(text: string): { text: string; restore: (value: string) => string } {
   const tokens: { placeholder: string; original: string }[] = []
   const stash = (original: string) => {
@@ -281,7 +292,9 @@ export function containsAmbassadorCardPii(raw: string): boolean {
   if (new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
-  if (new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  for (const match of text.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
+    if (!isLetterGluedCohortDateOrYearRange(match[1] ?? "", match[2] ?? "")) return true
+  }
 
   const safeStripped = stripSafeNumbers(text)
   if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(safeStripped)) return true
@@ -330,7 +343,9 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
     cleaned = cleaned.replace(new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
     cleaned = cleaned.replace(new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
     cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
-    cleaned = cleaned.replace(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
+    cleaned = cleaned.replace(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"), (full, lead: string, body: string) =>
+      isLetterGluedCohortDateOrYearRange(lead, body) ? full : `${lead} `
+    )
 
     // Shield dates, chronological year ranges, and dotted VND amounts before grouped digit scans
     // so cohort+amount/date titles (`K65 50.000.000 đ`, `K65 20/12/2026`, `1.000.000.000 đồng`) stay intact.

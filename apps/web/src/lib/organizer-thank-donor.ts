@@ -399,13 +399,17 @@ function isBenignBracketedOrdinalFollowup(
   allowOrdinalExemption: boolean
 ): boolean {
   if (!allowOrdinalExemption) return false
+  const before = input.slice(Math.max(0, offset - 48), offset)
+  if (BENIGN_RANGE_PII_PREFIX_RE.test(before)) return false
   const closeIdx = Math.max(match.indexOf(")"), match.indexOf("]"))
   if (closeIdx === -1) return false
   const prefix = match.slice(0, closeIdx + 1)
   if (!PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE.test(prefix)) return false
   const tail = match.slice(closeIdx + 1).trim()
+  if (CALENDAR_DATE_DMY_RE.test(tail) || CALENDAR_DATE_YMD_RE.test(tail)) return true
   if (DOTTED_VND_AMOUNT_RE.test(tail)) {
-    const after = input.slice(offset + match.length, offset + match.length + 16)
+    const after = input.slice(offset + match.length, offset + match.length + 24)
+    if (/^[ \t]*đồng\s+hành(?=$|[^\p{L}0-9])/iu.test(after)) return false
     return UNFORMATTED_CURRENCY_SUFFIX_RE.test(after)
   }
   const yearRange = /^((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(tail)
