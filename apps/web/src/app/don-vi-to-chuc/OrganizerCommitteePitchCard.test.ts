@@ -3,7 +3,9 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import * as canvasCards from "@/lib/canvas-cards"
 import { buildOrganizerCommitteePitch, ORGANIZER_COMMITTEE_PITCH_COPY_LABEL } from "@/lib/organizer-committee-pitch"
+import * as pitchCard from "@/lib/organizer-pitch-card-canvas"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -142,4 +144,24 @@ describe("OrganizerCommitteePitchCard (Give v108D, DOS/Give#1471)", () => {
     expect(writeText).toHaveBeenCalledWith(previewText)
     expect(detectTextPiiKinds(previewText)).toEqual([])
   })
+
+  it.each([true, false])(
+    "mounts the PNG card export and passes realtimeEnabled=%s through (Give v115D, #1549)",
+    async (flag) => {
+      vi.spyOn(canvasCards, "waitForCanvasFonts").mockResolvedValue(undefined)
+      vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+      const render = vi.spyOn(pitchCard, "renderOrganizerPitchCardCanvas").mockReturnValue(true)
+
+      act(() => {
+        root.render(createElement(OrganizerCommitteePitchCard, { origin: "https://give.vn", realtimeEnabled: flag }))
+      })
+      const exportButton = container.querySelector<HTMLButtonElement>("[data-export-organizer-pitch-card]")
+      expect(exportButton?.closest("details")).toBeNull()
+
+      await act(async () => {
+        exportButton?.click()
+      })
+      expect(render.mock.calls[0]?.[1]).toEqual(pitchCard.buildOrganizerPitchCardModel({ realtimeEnabled: flag }))
+    }
+  )
 })
