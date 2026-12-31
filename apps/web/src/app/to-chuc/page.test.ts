@@ -409,6 +409,18 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     expect(jsonLink?.hasAttribute("data-no-prefetch")).toBe(true)
     expect(jsonLink?.className).toContain("min-h-11")
     expect(jsonLink?.textContent?.trim()).toBe("JSON mở")
+
+    // 1-click 1080x1080 PNG Organizer Directory Benchmark Card export & caption copy (Give v122E, DOS/Give#1627)
+    const cardExport = downloads?.querySelector("[data-organizer-directory-card-export]")
+    expect(cardExport).not.toBeNull()
+    expect(cardExport?.className).toContain("print:hidden")
+    const pngBtn = cardExport?.querySelector("button[data-export-organizer-directory-card]")
+    expect(pngBtn?.className).toContain("min-h-11")
+    expect(pngBtn?.className).toContain("print:hidden")
+    expect(pngBtn?.textContent).toContain("Tải thẻ ảnh PNG")
+    const captionBtn = cardExport?.querySelector('button[data-share-action="organizer-directory-caption"]')
+    expect(captionBtn?.className).toContain("min-h-11")
+    expect(captionBtn?.className).toContain("print:hidden")
     expect(state.loadCalls).toBe(1)
   })
 
