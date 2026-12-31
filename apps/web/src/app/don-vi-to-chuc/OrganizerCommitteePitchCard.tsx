@@ -14,6 +14,8 @@ import {
 } from "@/lib/organizer-committee-pitch"
 import { cn } from "@/lib/utils"
 
+import { OrganizerPitchCardExportButton } from "./OrganizerPitchCardExportButton"
+
 const noSubscribe = () => () => {}
 
 export interface OrganizerCommitteePitchCardProps {
@@ -26,14 +28,14 @@ export interface OrganizerCommitteePitchCardProps {
 
 /**
  * Compact 1-click Organizer Committee Pitch strip mounted on `/don-vi-to-chuc`
- * (Give v108D, DOS/Give#1471).
+ * (Give v108D, DOS/Give#1471), with a 1080×1080 PNG card export (v115D, #1549).
  *
  * Design, accessibility & privacy invariants:
  * - Zero extra DB queries, zero network calls, $0 Vercel AI Gateway spend.
  * - Semantic design tokens only (zero raw Tailwind palette classes).
  * - Borderless `bg-surface` panel (`rounded-md`, zero nested `.card .card`),
- *   secondary `CopyButton` (`min-h-11`, preserving single `.btn-primary` in Hero),
- *   and `print:hidden` so A4 print output stays clean.
+ *   secondary export and copy buttons (`min-h-11`, preserving single `.btn-primary`
+ *   in Hero), and `print:hidden` so A4 print output stays clean.
  * - Optional collapsed-by-default native `<details>` preview with zero headings
  *   and zero interactive controls inside `<summary>` (Modern Web Guidance),
  *   plus an explicit rotating `ChevronDownIcon` cue.
@@ -68,7 +70,7 @@ export function OrganizerCommitteePitchCard({
       data-organizer-committee-pitch=""
       className={cn("mt-6 max-w-3xl min-w-0 rounded-md bg-surface p-4 sm:p-6 print:hidden", className)}
     >
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+      <div className="flex flex-col gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <MessageIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
           <div className="min-w-0">
@@ -85,19 +87,22 @@ export function OrganizerCommitteePitchCard({
               </InfoTip>
             </div>
             <p className="mt-1 max-w-[60ch] text-sm text-muted">
-              Sao chép sẵn tóm tắt 6 dòng để gửi nhanh qua Zalo hoặc Email trong 5 giây.
+              Tải thẻ ảnh 1080×1080 hoặc chép tóm tắt 6 dòng để gửi nhanh qua Zalo hoặc Email.
             </p>
           </div>
         </div>
 
-        <span data-organizer-committee-pitch-copy-wrap="" className="inline-flex shrink-0 max-md:w-full">
-          <CopyButton
-            value={pitch}
-            label={ORGANIZER_COMMITTEE_PITCH_COPY_LABEL}
-            toastLabel={ORGANIZER_COMMITTEE_PITCH_TOAST_LABEL}
-            className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
-          />
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <OrganizerPitchCardExportButton realtimeEnabled={realtimeEnabled} className="max-sm:w-full" />
+          <span data-organizer-committee-pitch-copy-wrap="" className="inline-flex shrink-0 max-sm:w-full">
+            <CopyButton
+              value={pitch}
+              label={ORGANIZER_COMMITTEE_PITCH_COPY_LABEL}
+              toastLabel={ORGANIZER_COMMITTEE_PITCH_TOAST_LABEL}
+              className="min-h-11 py-2 text-center max-sm:w-full [&_svg]:shrink-0"
+            />
+          </span>
+        </div>
       </div>
 
       <details
