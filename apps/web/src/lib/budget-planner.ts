@@ -1031,6 +1031,14 @@ function escapeMarkdownCell(text: string): string {
   return sanitizeBudgetText(text, 160).replace(/\|/g, "\\|")
 }
 
+function formatContingencyShare(
+  evaluation: Pick<BudgetPlanEvaluation, "isContingencyHigh" | "contingencyBps">
+): string {
+  return evaluation.isContingencyHigh && evaluation.contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS
+    ? "> 15%"
+    : formatBpsPercent(evaluation.contingencyBps)
+}
+
 /**
  * Generates an XSS-safe plain-text budget & milestone summary ready to paste
  * straight into Zalo, Facebook, or messaging apps (zero raw HTML).
@@ -1048,7 +1056,7 @@ export function buildPlainTextBudgetSummary(
     `Phân loại: ${typeLabel}`,
     `Tổng dự toán: ${formatVndBigInt(evaluation.grandTotalVnd)}`,
     `- Chi trực tiếp & triển khai: ${formatVndBigInt(evaluation.directProgramTotalVnd)} (${formatBpsPercent(computeShareBps(evaluation.directProgramTotalVnd, evaluation.grandTotalVnd))})`,
-    `- Dự phòng phát sinh: ${formatVndBigInt(evaluation.contingencyTotalVnd)} (${formatBpsPercent(evaluation.contingencyBps)})`,
+    `- Dự phòng phát sinh: ${formatVndBigInt(evaluation.contingencyTotalVnd)} (${formatContingencyShare(evaluation)})`,
     "",
     "I. CHI TIẾT HẠNG MỤC DỰ TOÁN",
   ]
@@ -1124,7 +1132,7 @@ export function buildMarkdownBudgetSummary(
     `- **Phân loại:** ${typeLabel}`,
     `- **Tổng dự toán:** **${formatVndBigInt(evaluation.grandTotalVnd)}**`,
     `- **Chi trực tiếp & triển khai:** ${formatVndBigInt(evaluation.directProgramTotalVnd)} (${formatBpsPercent(computeShareBps(evaluation.directProgramTotalVnd, evaluation.grandTotalVnd))})`,
-    `- **Dự phòng phát sinh:** ${formatVndBigInt(evaluation.contingencyTotalVnd)} (${formatBpsPercent(evaluation.contingencyBps)})`,
+    `- **Dự phòng phát sinh:** ${formatVndBigInt(evaluation.contingencyTotalVnd)} (${formatContingencyShare(evaluation)})`,
     "",
     "### 1. Bảng hạng mục chi tiết",
     "",
@@ -1216,11 +1224,7 @@ export function buildBudgetCsv(
     ["Trạng thái cân đối", evaluation.statusLabel],
     ["Tổng dự toán (VND)", evaluation.grandTotalVnd.toString(), totalShareLabel],
     ["Chi trực tiếp & triển khai (VND)", evaluation.directProgramTotalVnd.toString(), formatBpsPercent(directShareBps)],
-    [
-      "Dự phòng phát sinh (VND)",
-      evaluation.contingencyTotalVnd.toString(),
-      formatBpsPercent(evaluation.contingencyBps),
-    ],
+    ["Dự phòng phát sinh (VND)", evaluation.contingencyTotalVnd.toString(), formatContingencyShare(evaluation)],
     [],
     ["I. CHI TIẾT HẠNG MỤC DỰ TOÁN"],
     ["STT", "Nhóm chi", "Tên hạng mục", "Số lượng", "Đơn giá (VND)", "Thành tiền (VND)", "Tỷ trọng", "Ghi chú"],

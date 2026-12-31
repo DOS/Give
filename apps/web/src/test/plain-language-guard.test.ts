@@ -170,6 +170,12 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/embed/danh-muc/[slug]/error.tsx",
   "app/embed/danh-muc/[slug]/loading.tsx",
   "app/embed/danh-muc/not-found.tsx",
+  "lib/statement-checker/audit-card-canvas.ts",
+  "lib/organizer-pitch-card-canvas.ts",
+  "lib/guide-card-canvas.ts",
+  "app/kiem-tra-sao-ke/StatementAuditCardExportButton.tsx",
+  "app/don-vi-to-chuc/OrganizerPitchCardExportButton.tsx",
+  "app/huong-dan/[slug]/GuideChecklistCardExportButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

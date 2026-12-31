@@ -12,19 +12,42 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v114 LIVE → Give v115 on
-> `dev`).** **Give v114** is LIVE on Production (`https://give.vn`, `PR #1545`,
-> `98b79d0e7468b81f544c0798a65e21febc3e2ded`, Vercel
-> `dpl_2rbYoNo2SfczznxHAypiqMHjDKtu`, `● Ready`, `13/13` endpoints verified with
-> `0 Set-Cookie`: `/embed/danh-muc/disaster-relief` &
-> `?variant=compact&theme=dark` (`200 noindex frame-ancestors *`),
-> `/embed/danh-muc/khong-ton-tai` (`noindex not-found`),
-> `/danh-muc/disaster-relief`, `/nghi-dinh-93`, `/de-xuat-csr`, `/`, and 6
-> Schema.org pages (`/gioi-thieu` `AboutPage`+`BreadcrumbList`,
-> `/don-vi-to-chuc` `WebPage`+`BreadcrumbList`, `/to-chuc`
-> `CollectionPage`+`BreadcrumbList`, `/lien-he` `ContactPage`+`BreadcrumbList`,
-> `/bao-mat` `WebPage`+`BreadcrumbList`, `/dieu-khoan`
-> `WebPage`+`BreadcrumbList`)).
+> **Status (2026-12-31): Active Development (Give v115 LIVE → Give v116 on
+> `dev`).** **Give v115** is LIVE on Production (`https://give.vn`, `PR #1561`,
+> `afc5c9c7f860edbf69bde2d4cb406358ab7b54a6`, Vercel
+> `dpl_8MsTx3AJHX778RuiSFjBqY4qGYq1`, `● Ready`, build `1m21s`, `26/26` live
+> checks verified with `0 Set-Cookie`: `18/18` missing & wildcard routes return
+> true `HTTP/2 404` across default UA & `Googlebot/2.1`, `8/8` live routes
+> `HTTP/2 200`; closed `#1546`–`#1550` `Done`, `0` DB migrations, `0 VND` AI
+> Gateway spend).
+
+- Give v116A: Post-v115 P2 hardening (unified 6th `DECREE_13_MASKED_TAIL_RE`
+  separator pattern in `budget-card-canvas.ts`; aligned `contingencyBps`
+  `> 15%` display across `budget-planner.ts` & `budget-card-canvas.ts` when
+  `isContingencyHigh && contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS`;
+  `topUpFailed` degraded notice in `/embed/danh-muc/[slug]/page.tsx` when 0
+  first-page rows survive and top-up fails; `sanitizePublicJsonLdText`
+  defense-in-depth on `handle` / `alternateName` in `buildProfilePageJsonLd`;
+  batch guard registration of the 3 Give v115 client-safe libs and 3 UI
+  surfaces in `client-boundary.test.ts` & `plain-language-guard.test.ts`) & Give
+  v115 LIVE docs sync (`#1555`).
+
+### Give v115 (2026-12-31)
+
+Promoted to Production via `PR #1561` (`main`
+`afc5c9c7f860edbf69bde2d4cb406358ab7b54a6`, `dev`
+`fcddb264ad3a8b300416c50b7365f25d3f3653d4`, Vercel
+`dpl_8MsTx3AJHX778RuiSFjBqY4qGYq1` / `https://give-m0exwkqfo-metados.vercel.app`,
+`● Ready`, build `1m21s`, aliased to `https://give.vn`, merged
+`2026-12-31T11:40+07:00`). Verified `26/26` endpoints on `https://give.vn`
+(`0 Set-Cookie`): `18/18` missing & wildcard routes return true `HTTP/2 404`
+across default UA & `Googlebot/2.1`, and `8/8` live routes return `HTTP/2 200`
+(`/`, `/chien-dich`, `/danh-muc`, `/huong-dan`, `/huong-dan/ung-ho-an-toan`,
+`/kiem-tra-sao-ke`, `/don-vi-to-chuc`, `/embed/danh-muc/disaster-relief`).
+Closed `#1546`–`#1550` `Done` (`0` DB migrations, `0 VND` AI Gateway spend).
+Rollback baseline: Give v114 (`PR #1545`,
+`98b79d0e7468b81f544c0798a65e21febc3e2ded`, Vercel
+`dpl_2rbYoNo2SfczznxHAypiqMHjDKtu`).
 
 - Give v115A: Post-v114 P2 hardening (fail-closed payment-stop filter,
   neutral degraded-state notice `"tạm thời chưa tải được"`, and single top-up
@@ -38,7 +61,21 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `buildProfilePageJsonLd` and inline JSON-LD origin alignment on `/bao-mat`,
   `/dieu-khoan`, `/to-chuc`, and `/u/[handle]`; batch guard registration of the
   3 Give v114 shared libs and 7 UI surfaces in `client-boundary.test.ts` &
-  `plain-language-guard.test.ts`) & Give v114 LIVE docs sync (`#1546`).
+  `plain-language-guard.test.ts`) & Give v114 LIVE docs sync (`#1546` /
+  `#1552`, `3771adc7`).
+- Give v115B: True `HTTP 404` for missing dynamic public routes & zero-DB Edge
+  wildcard fast-`404` in `proxy.ts`, resolving Google Search Console
+  _Excluded by 'noindex' tag_ soft-404 root cause (`#1547` / `#1553`,
+  `2146deae`).
+- Give v115C: `/kiem-tra-sao-ke` 1-click 1080×1080 PNG Public Statement Audit
+  Proof Card (`statement-checker/audit-card-canvas.ts`,
+  `StatementAuditCardExportButton.tsx`) (`#1548` / `#1551`, `765c76d1`).
+- Give v115D: `/don-vi-to-chuc` 1-click 1080×1080 PNG 0%-Fee Organizer Pitch
+  Card (`organizer-pitch-card-canvas.ts`,
+  `OrganizerPitchCardExportButton.tsx`) (`#1549` / `#1554`, `0dc2feb7`).
+- Give v115E: `/huong-dan/[slug]` 1-click 1080×1080 PNG Guide Visual Checklist
+  Card (`guide-card-canvas.ts`, `GuideChecklistCardExportButton.tsx`) (`#1550`
+  / `#1560`, `fcddb264`).
 
 ### Give v114 (2026-12-31)
 

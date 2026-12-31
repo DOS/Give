@@ -346,6 +346,30 @@ describe("buildProfilePageJsonLd", () => {
     })
     expect(invalidResult.url).toBe("/u/quy-ban-may")
     expect(invalidResult.mainEntity.name).toBe("@quy-ban-may")
+
+    const piiHandleResult = buildProfilePageJsonLd({
+      origin: "https://give.vn",
+      handle: "0912345678\u0007",
+      displayName: "   ",
+    })
+    expect(piiHandleResult.mainEntity.name).toBe("@••••678")
+    expect(piiHandleResult.mainEntity.alternateName).toBe("@••••678")
+
+    const emailHandleResult = buildProfilePageJsonLd({
+      origin: "https://give.vn",
+      handle: "donor@example.com",
+      displayName: "",
+    })
+    expect(emailHandleResult.mainEntity.name).toBe("@[đã ẩn email theo NĐ 13]")
+    expect(emailHandleResult.mainEntity.alternateName).toBe("@[đã ẩn email theo NĐ 13]")
+
+    const blankHandleResult = buildProfilePageJsonLd({
+      origin: "https://give.vn",
+      handle: "   ",
+      displayName: "Quỹ Bản Mây",
+    })
+    expect(blankHandleResult.mainEntity.name).toBe("Quỹ Bản Mây")
+    expect("alternateName" in blankHandleResult.mainEntity).toBe(false)
   })
 })
 

@@ -60,7 +60,7 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   "giu"
 )
 const DECREE_13_MASKED_TAIL_RE = new RegExp(
-  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}\\s*)?(?:•|\\*){3,}\\s*\\d{2,6}(?!\\d)`,
+  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}[\\s.\\-\\u2010-\\u2015\\u2212]*)?(?:•|\\*){3,}[\\s.\\-\\u2010-\\u2015\\u2212]*\\d{2,6}(?!\\d)`,
   "giu"
 )
 const VALID_PRESET_IDS = new Set<string>(BUDGET_PLANNER_PRESETS.map((preset) => preset.id))
@@ -304,7 +304,10 @@ export function buildBudgetProofCardModel(
     balanceStatusText: balance.text,
     balanceTone: balance.tone,
     contingencyBps: evaluation.contingencyBps,
-    contingencyShareText: formatBpsPercent(evaluation.contingencyBps),
+    contingencyShareText:
+      evaluation.isContingencyHigh && evaluation.contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS
+        ? "> 15%"
+        : formatBpsPercent(evaluation.contingencyBps),
     isContingencyHigh: evaluation.isContingencyHigh,
     contingencyPillText: contingencyPill.text,
     contingencyPillTone: contingencyPill.tone,

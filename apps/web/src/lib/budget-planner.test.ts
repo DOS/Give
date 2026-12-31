@@ -272,6 +272,9 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     expect(evalAt14996.isContingencyHigh).toBe(false)
     expect(evalAt14996.status).toBe("ready")
     expect(evalAt14996.diagnostics).toHaveLength(0)
+    expect(buildPlainTextBudgetSummary(at14996, evalAt14996)).toContain("(15%)")
+    expect(buildMarkdownBudgetSummary(at14996, evalAt14996)).toContain("(15%)")
+    expect(buildBudgetCsv(at14996, evalAt14996)).toContain("Dự phòng phát sinh (VND),14996000,15%")
 
     // 15.004% -> rounds half-up to 1500 bps (15%) but exact BigInt share is strictly > 15%
     const at15004: BudgetPlanDraft = {
@@ -288,6 +291,17 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     const diag15004 = evalAt15004.diagnostics.find((d) => d.code === "high_contingency")
     expect(diag15004?.severity).toBe("warning")
     expect(diag15004?.title).toBe("Tỷ lệ dự phòng cao (> 15%)")
+    expect(buildPlainTextBudgetSummary(at15004, evalAt15004)).toContain("Dự phòng phát sinh: 15.004.000\u00a0₫ (> 15%)")
+    expect(buildPlainTextBudgetSummary(at15004, evalAt15004)).not.toContain(
+      "Dự phòng phát sinh: 15.004.000\u00a0₫ (15%)"
+    )
+    expect(buildMarkdownBudgetSummary(at15004, evalAt15004)).toContain(
+      "**Dự phòng phát sinh:** 15.004.000\u00a0₫ (> 15%)"
+    )
+    expect(buildMarkdownBudgetSummary(at15004, evalAt15004)).not.toContain(
+      "**Dự phòng phát sinh:** 15.004.000\u00a0₫ (15%)"
+    )
+    expect(buildBudgetCsv(at15004, evalAt15004)).toContain("Dự phòng phát sinh (VND),15004000,> 15%")
 
     // 16% -> warning
     const at16: BudgetPlanDraft = {
