@@ -1452,4 +1452,30 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(text).not.toContain("Còn lại 0 ₫")
     expect(text).not.toContain("Còn lại")
   })
+
+  it("passes matchedCampaignCount: 0 stats (not null) to CsrExecutiveBriefCard when showcase succeeds with zero campaigns (DOS/Give#1578)", async () => {
+    const csrBriefMod = await import("@/lib/csr-executive-brief")
+    const spy = vi.spyOn(csrBriefMod, "buildCsrExecutiveBrief")
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") return { data: [] }
+      return undefined
+    }
+    try {
+      await renderSponsorsPage()
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stats: expect.objectContaining({
+            matchedCampaignCount: 0,
+            activeCampaignCount: 0,
+            distinctSponsorCount: 0,
+            totalMatchCapVnd: 0n,
+            totalVerifiedMatchedVnd: 0n,
+            isTruncated: false,
+          }),
+        })
+      )
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

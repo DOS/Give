@@ -955,14 +955,23 @@ export function renderCategoryCauseCardCanvas(canvas: HTMLCanvasElement, model: 
       const caveatLineH = 20
       const caveatPadY = 12
       const maxLines = Math.max(1, Math.floor((caveatAvailH - caveatPadY * 2) / caveatLineH))
-      const perCaveatMax = model.caveatLines.length >= 3 && maxLines <= model.caveatLines.length + 1 ? 1 : 2
+      const perCaveatMax = model.caveatLines.length > 1 && maxLines < model.caveatLines.length * 2 ? 1 : 2
       const wrappedCaveats: string[] = []
+      let droppedCaveatCount = 0
       ctx.font = `500 16px ${sansFont}`
-      for (const raw of model.caveatLines) {
+      for (let i = 0; i < model.caveatLines.length; i++) {
+        const raw = model.caveatLines[i]!
         const remaining = maxLines - wrappedCaveats.length
-        if (remaining <= 0) break
+        if (remaining <= 0) {
+          droppedCaveatCount = model.caveatLines.length - i
+          break
+        }
         const lines = wrapCanvasLines(ctx, raw, contentW - 48, Math.min(perCaveatMax, remaining))
         wrappedCaveats.push(...lines.slice(0, remaining))
+      }
+      if (droppedCaveatCount > 0 && wrappedCaveats.length > 0) {
+        wrappedCaveats[wrappedCaveats.length - 1] =
+          `+${formatGroupedInt(droppedCaveatCount + 1)} lưu ý phạm vi khác; xem chi tiết trực tiếp trên danh mục.`
       }
       if (wrappedCaveats.length > 0) {
         const boxH = Math.min(caveatAvailH, wrappedCaveats.length * caveatLineH + caveatPadY * 2)

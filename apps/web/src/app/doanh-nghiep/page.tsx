@@ -288,16 +288,26 @@ export default async function ForSponsorsPage() {
     description: PAGE_DESCRIPTION,
   })
   const executiveBriefStats: CsrExecutiveBriefStats | null =
-    showcase !== null && showcase.campaigns.length > 0
-      ? {
-          matchedCampaignCount: showcase.totals.matchedCampaignCount,
-          activeCampaignCount: showcase.totals.activeCampaignCount,
-          distinctSponsorCount: showcase.totals.distinctSponsorCount,
-          totalMatchCapVnd: showcase.totals.totalMatchCapVnd,
-          totalVerifiedMatchedVnd: showcase.totals.totalVerifiedMatchedVnd,
-          isTruncated: showcase.isTruncated,
-          scanLimit: SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
-        }
+    showcase !== null
+      ? showcase.campaigns.length > 0
+        ? {
+            matchedCampaignCount: showcase.totals.matchedCampaignCount,
+            activeCampaignCount: showcase.totals.activeCampaignCount,
+            distinctSponsorCount: showcase.totals.distinctSponsorCount,
+            totalMatchCapVnd: showcase.totals.totalMatchCapVnd,
+            totalVerifiedMatchedVnd: showcase.totals.totalVerifiedMatchedVnd,
+            isTruncated: showcase.isTruncated,
+            scanLimit: SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
+          }
+        : {
+            matchedCampaignCount: 0,
+            activeCampaignCount: 0,
+            distinctSponsorCount: 0,
+            totalMatchCapVnd: 0n,
+            totalVerifiedMatchedVnd: 0n,
+            isTruncated: showcase.isTruncated,
+            scanLimit: SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
+          }
       : null
 
   return (

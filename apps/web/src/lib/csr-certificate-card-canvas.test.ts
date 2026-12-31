@@ -239,6 +239,39 @@ describe("buildCsrCertificateCardModel (Give v117C, DOS/Give#1569)", () => {
     expect(model!.campaignTitle).toContain(" - ")
   })
 
+  it("rejects accented and ASCII-folded #1208 tax claims per entity while preserving benign co-sponsors and Vietnamese words", () => {
+    const model = buildCsrCertificateCardModel(
+      baseInput({
+        campaignTitle: "Hỗ trợ giáo dục khấu trừ thuế 20% TT 96/2015",
+        sponsorNames: ["Công ty Giảm Thuế TNDN CIT", "Tập đoàn Mùa Xuân"],
+        organizerName: "Quỹ Khau Tru Thue",
+        organizerVerified: true,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.campaignTitle).toBe("Chiến dịch tài trợ đối ứng trên Give.vn")
+    expect(model!.sponsorSummary).toBe("Tập đoàn Mùa Xuân")
+    expect(model!.organizerLabel).toBeNull()
+    expect(model!.entitiesLine).toBe("Đồng hành: Tập đoàn Mùa Xuân")
+    const text = modelText(model!)
+    expect(text).not.toMatch(FORBIDDEN_1208_TAX_CLAIMS)
+    expect(text).not.toMatch(/khau tru thue|giam thue|TT 96/i)
+
+    // Regression: Unicode word boundaries must NOT false-positive on "khẩu Trường" / "khẩu Trung".
+    const benign = buildCsrCertificateCardModel(
+      baseInput({
+        campaignTitle: "Hỗ trợ trẻ em cửa khẩu Trung tâm",
+        sponsorNames: ["Công ty Xuất Nhập Khẩu Trường Thành"],
+        organizerName: "Quỹ Cửa Khẩu Xanh",
+        organizerVerified: true,
+      })
+    )
+    expect(benign).not.toBeNull()
+    expect(benign!.campaignTitle).toBe("Hỗ trợ trẻ em cửa khẩu Trung tâm")
+    expect(benign!.sponsorSummary).toBe("Công ty Xuất Nhập Khẩu Trường Thành")
+    expect(benign!.organizerLabel).toBe("Quỹ Cửa Khẩu Xanh (Đã xác minh)")
+  })
+
   it("builds Decree-13-safe and GV-free filenames with fallback for dated/unsafe slugs", () => {
     expect(buildCsrCertificateCardFilename("xay-truong-ban-may")).toBe("give-chung-nhan-doi-ung-xay-truong-ban-may.png")
     expect(buildCsrCertificateCardFilename("GV-DEMO-204")).toBe(CSR_CERTIFICATE_CARD_FILENAME_FALLBACK)

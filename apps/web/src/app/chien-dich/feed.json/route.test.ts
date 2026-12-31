@@ -188,6 +188,7 @@ describe("GET & HEAD /chien-dich/feed.json (Give v116D, DOS/Give#1558)", () => {
     expect(approvedCall).toBeDefined()
     for (const q of [datedCall, approvedCall]) {
       expect(op(q, "eq")).toEqual(["status", "live"])
+      expect(op(q, "is")).toEqual(["payments_stopped_at", null])
       expect(op(q, "or")?.[0]).toMatch(/^ends_at\.is\.null,ends_at\.gt\.\d{4}-\d{2}-\d{2}T/)
       expect(op(q, "limit")).toEqual([CAMPAIGNS_JSON_FEED_LIMIT])
     }
@@ -398,6 +399,60 @@ describe("GET & HEAD /chien-dich/feed.json (Give v116D, DOS/Give#1558)", () => {
       expect(doc.items.map((i) => i.url)).toEqual(["https://give.vn/chien-dich/da-mo-hop-le"])
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it("excludes payment-stopped live campaigns via SQL filter and defensive TS guard (DOS/Give#1578)", async () => {
+    state.handler = (call) => {
+      if (call.target !== "campaigns") return { data: [] }
+      if (op(call, "not")?.[0] === "starts_at") {
+        return {
+          data: [
+            {
+              id: "c-stopped-1",
+              slug: "tam-dung-nhan-tien",
+              type: "back",
+              title: "Dự án đã bị tạm dừng nhận tiền",
+              summary: "Không được xuất hiện trong JSON feed",
+              goal_amount: 50_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2026-12-20T00:00:00.000Z",
+              approved_at: "2026-12-19T12:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              payments_stopped_at: "2026-12-25T00:00:00.000Z",
+              created_at: "2026-12-19T00:00:00.000Z",
+              updated_at: "2026-12-25T00:00:00.000Z",
+            },
+            {
+              id: "c-ok-1",
+              slug: "hop-le-binh-thuong",
+              type: "give",
+              title: "Chiến dịch hợp lệ",
+              summary: "Xuất hiện bình thường",
+              goal_amount: 50_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2026-12-21T00:00:00.000Z",
+              approved_at: "2026-12-19T12:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              payments_stopped_at: null,
+              created_at: "2026-12-19T00:00:00.000Z",
+              updated_at: "2026-12-21T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const res = await GET()
+    expect(res.status).toBe(200)
+    const doc = (await res.json()) as JsonFeedDocument
+    expect(doc.items.map((i) => i.url)).toEqual(["https://give.vn/chien-dich/hop-le-binh-thuong"])
+    for (const q of state.calls.filter((c) => c.target === "campaigns")) {
+      expect(op(q, "select")?.[0]).toContain("payments_stopped_at")
+      expect(op(q, "is")).toEqual(["payments_stopped_at", null])
     }
   })
 

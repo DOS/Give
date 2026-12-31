@@ -14,6 +14,7 @@ import {
   ORGANIZER_SHARE_CAPTION_VERIFY_LINE,
   sanitizeOrganizerShareHandle,
   scrubOrganizerShareDisplayName,
+  SPOOFED_VERIFIED_CLAIM_RE,
 } from "./organizer-share-caption"
 import { detectTextPiiKinds } from "./pii-guard"
 
@@ -569,5 +570,14 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
         badHandle
       ).toBeNull()
     }
+  })
+
+  it("exports SPOOFED_VERIFIED_CLAIM_RE matching accented, homoglyph, and parenthesized verification claims (DOS/Give#1578)", () => {
+    expect(SPOOFED_VERIFIED_CLAIM_RE).toBeInstanceOf(RegExp)
+    const clean = (input: string) => input.replace(SPOOFED_VERIFIED_CLAIM_RE, "").trim()
+    expect(clean("Quỹ A (Đã xác minh)")).toBe("Quỹ A")
+    expect(clean("Quỹ B Ðã xác-thực")).toBe("Quỹ B")
+    expect(clean("Quỹ C đã được xác minh")).toBe("Quỹ C")
+    expect(clean("Quỹ Ánh Dương")).toBe("Quỹ Ánh Dương")
   })
 })

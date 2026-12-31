@@ -1103,7 +1103,7 @@ export function buildPlainTextBudgetSummary(
       const phase = sanitizeBudgetText(entry.milestone.plannedPhase, 80) || "Chưa ấn định thời gian"
       const proof = getProofTypeMeta(entry.milestone.proofType).label
       lines.push(
-        `${idx + 1}. ${mTitle} — ${formatVndBigInt(entry.resolvedAmountVnd)} (${formatBpsPercent(entry.shareBps)})`
+        `${idx + 1}. ${mTitle} - ${formatVndBigInt(entry.resolvedAmountVnd)} (${formatBpsPercent(entry.shareBps)})`
       )
       lines.push(`   Thời điểm: ${phase} | Chứng từ: ${proof}`)
     })
@@ -1156,7 +1156,7 @@ export function buildMarkdownBudgetSummary(
   ]
 
   if (evaluation.items.length === 0) {
-    lines.push("| — | — | Chưa có hạng mục | 0 | 0\u00a0₫ | 0\u00a0₫ | 0% |")
+    lines.push("| - | - | Chưa có hạng mục | 0 | 0\u00a0₫ | 0\u00a0₫ | 0% |")
   } else {
     evaluation.items.forEach((entry, idx) => {
       const cat = escapeMarkdownCell(getBudgetCategoryMeta(entry.item.category).shortLabel)
@@ -1179,7 +1179,7 @@ export function buildMarkdownBudgetSummary(
   )
 
   if (evaluation.milestones.length === 0) {
-    lines.push("| — | Chưa thiết lập đợt giải ngân | — | 0\u00a0₫ | 0% | — |")
+    lines.push("| - | Chưa thiết lập đợt giải ngân | - | 0\u00a0₫ | 0% | - |")
   } else {
     evaluation.milestones.forEach((entry, idx) => {
       const mTitle = escapeMarkdownCell(entry.milestone.title) || `Đợt ${idx + 1}`
