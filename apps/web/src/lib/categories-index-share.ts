@@ -81,6 +81,7 @@ export interface CategoriesIndexSummaryInput {
   readonly category: {
     readonly slug: string
     readonly name: string
+    readonly applies_to?: "give" | "back" | "both"
   }
   readonly benchmark: CategoriesIndexBenchmarkInput | null
 }
@@ -282,8 +283,8 @@ function isMalformedNonNullishAmount(value: CategoriesIndexAmountLike | null | u
 }
 
 function parseNonNegativeIntOrNull(value: number | null | undefined): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null
-  return Math.min(MAX_SAFE_COUNT, Math.trunc(value))
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || !Number.isInteger(value)) return null
+  return Math.min(MAX_SAFE_COUNT, value)
 }
 
 function parsePositiveCeilCount(value: number | null | undefined): number {
@@ -293,7 +294,8 @@ function parsePositiveCeilCount(value: number | null | undefined): number {
 
 function parsePositiveLimitOrNull(value: number | null | undefined): number | null {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null
-  return Math.min(MAX_SAFE_COUNT, Math.trunc(value))
+  const truncated = Math.trunc(value)
+  return truncated > 0 ? Math.min(MAX_SAFE_COUNT, truncated) : null
 }
 
 function isMalformedNonNullishCount(value: number | null | undefined): boolean {
@@ -575,9 +577,14 @@ function extractTopCauseRows(summaries: readonly CategoriesIndexSummaryInput[]):
     if (!safeName || !isSafeCategoriesIndexCardText(safeName)) continue
 
     const inflow = parseNonNegativeBigIntOrNull(b.verifiedInflowVnd)
+    const hasMalformedInflow = isMalformedNonNullishAmount(b.verifiedInflowVnd)
     const excludedNonVnd = parsePositiveCeilCount(b.excludedNonVndCampaignCount)
     const allNonVnd =
       excludedNonVnd >= campaignCount &&
+      !hasMalformedInflow &&
+      !hasMalformedDisbursed &&
+      !hasMalformedExplained &&
+      !hasMalformedUnexplainedVnd &&
       (inflow ?? 0n) === 0n &&
       (disbursed ?? 0n) === 0n &&
       (explained ?? 0n) === 0n &&
@@ -673,6 +680,7 @@ export function buildCategoriesIndexCardModel(input: CategoriesIndexCardInput = 
   const disbursedVnd = parseNonNegativeBigIntOrNull(overview.disbursedVnd)
   const explainedOutVnd = parseNonNegativeBigIntOrNull(overview.explainedOutVnd)
   const explicitUnexplainedOutVnd = parseNonNegativeBigIntOrNull(overview.unexplainedOutVnd)
+  const hasMalformedInflow = isMalformedNonNullishAmount(overview.verifiedInflowVnd)
   const hasMalformedDisbursed = isMalformedNonNullishAmount(overview.disbursedVnd)
   const hasMalformedExplainedOut = isMalformedNonNullishAmount(overview.explainedOutVnd)
   const hasMalformedUnexplainedVnd = isMalformedNonNullishAmount(overview.unexplainedOutVnd)
@@ -720,6 +728,10 @@ export function buildCategoriesIndexCardModel(input: CategoriesIndexCardInput = 
   const hasUncertainExcludedNonVnd = isMalformedNonNullishCount(overview.excludedNonVndCampaignCount)
   const allCampaignsNonVnd =
     excludedNonVndCampaignCount >= publicCampaignCount &&
+    !hasMalformedInflow &&
+    !hasMalformedDisbursed &&
+    !hasMalformedExplainedOut &&
+    !hasMalformedUnexplainedVnd &&
     (verifiedInflowVnd ?? 0n) === 0n &&
     (disbursedVnd ?? 0n) === 0n &&
     (explainedOutVnd ?? 0n) === 0n &&
@@ -778,12 +790,22 @@ export function buildCategoriesIndexCardModel(input: CategoriesIndexCardInput = 
 
   let explainedMetric: CategoriesIndexCardMetric
   if (allCampaignsNonVnd) {
-    explainedMetric = {
-      label: "CHI TIÊU ĐÃ GIẢI TRÌNH",
-      valueText: "Chưa có",
-      subText: "Xem trực tiếp trên sổ cái công khai",
-      tone: "neutral",
-    }
+    explainedMetric = hasUnexplained
+      ? {
+          label: "CHI TIÊU ĐÃ GIẢI TRÌNH",
+          valueText: "Chưa có",
+          subText:
+            effectiveUnexplainedCount > 0
+              ? `Còn ${formatGroupedInt(effectiveUnexplainedCount)} khoản chưa giải trình`
+              : "Cần đối chiếu trực tiếp trên sổ cái",
+          tone: "warning",
+        }
+      : {
+          label: "CHI TIÊU ĐÃ GIẢI TRÌNH",
+          valueText: "Chưa có",
+          subText: "Xem trực tiếp trên sổ cái công khai",
+          tone: "neutral",
+        }
   } else if (explainedPercent !== null) {
     const isFull = explainedPercent === 100 && !hasUnexplained
     explainedMetric = {
@@ -862,12 +884,17 @@ export function buildCategoriesIndexCardModel(input: CategoriesIndexCardInput = 
     caveatLines.push("Lưu ý: sổ cái có thể gồm chiến dịch dùng đơn vị ngoài VND không cộng vào tổng VND.")
   }
 
+  if (typeFilter !== null && (input.summaries ?? []).some((s) => s?.category?.applies_to === "both")) {
+    caveatLines.push("Lưu ý: danh mục dùng chung có thể gồm số liệu cả Từ thiện và Dự án sáng tạo.")
+  }
+
   caveatLines.push(...truncatedCaveatLines)
 
   const title = scopeLabel ? `Chỉ số minh bạch · ${scopeLabel}` : "Chỉ số minh bạch theo lĩnh vực"
+  const subtitleScope = scopeLabel ? "nhóm danh mục phù hợp" : "toàn danh mục"
   const subtitle = verifiedDate
-    ? `Tổng hợp từ sao kê công khai toàn danh mục · Cập nhật ${verifiedDate} (giờ VN)`
-    : "Tổng hợp từ sao kê ngân hàng công khai theo từng lĩnh vực trên Give.vn"
+    ? `Tổng hợp từ sao kê công khai (${subtitleScope}) · Cập nhật ${verifiedDate} (giờ VN)`
+    : `Tổng hợp từ sao kê ngân hàng công khai (${subtitleScope}) trên Give.vn`
 
   const liveModel: CategoriesIndexCardModel = {
     width: CATEGORIES_INDEX_CARD_SIZE,
@@ -991,7 +1018,7 @@ export function buildCategoriesIndexShareCaption(model: CategoriesIndexCardModel
       return isSafeCategoriesIndexCardText(`- Chi tiêu đã giải trình: [PCT]${line.slice(percentPrefix.length)}`)
     }
     if (line.startsWith("  · ")) {
-      const scrubbedPct = line.replace(/giải trình (?:100|[1-9]?\d)%/, "giải trình [PCT]")
+      const scrubbedPct = line.replace(/giải trình (?:100|[1-9]?\d)%$/, "giải trình [PCT]")
       return isSafeCategoriesIndexCardText(scrubbedPct)
     }
     return isSafeCategoriesIndexCardText(line, { skipJargonCheck: idx === lines.length - 1 })
@@ -1172,10 +1199,12 @@ export function renderCategoriesIndexCardCanvas(canvas: HTMLCanvasElement, model
 
   if (model.mode === "live" && model.metrics) {
     const hasTopCauses = model.topCauses.length > 0
+    const hasCaveats = model.caveatLines.length > 0
+    const compactForCaveats = hasTopCauses && hasCaveats
     const colGap = 18
-    const rowGap = 16
+    const rowGap = compactForCaveats ? 12 : 16
     const colW = Math.floor((contentW - colGap) / 2)
-    const tileH = hasTopCauses ? 148 : 188
+    const tileH = compactForCaveats ? 126 : hasTopCauses ? 148 : 188
 
     model.metrics.forEach((metric, index) => {
       const col = index % 2
@@ -1195,18 +1224,34 @@ export function renderCategoriesIndexCardCanvas(canvas: HTMLCanvasElement, model
       ctx.font = `700 15px ${sansFont}`
       ctx.fillStyle = labelColor
       const labelLine = wrapCanvasLines(ctx, metric.label, colW - 48, 1)[0] ?? metric.label
-      ctx.fillText(labelLine, x + 24, y + (hasTopCauses ? 20 : 28), colW - 48)
+      ctx.fillText(labelLine, x + 24, y + (compactForCaveats ? 16 : hasTopCauses ? 20 : 28), colW - 48)
 
-      const valueFontSize = metric.valueText.length >= 16 ? (hasTopCauses ? 30 : 34) : hasTopCauses ? 36 : 42
+      const valueFontSize =
+        metric.valueText.length >= 16
+          ? compactForCaveats
+            ? 28
+            : hasTopCauses
+              ? 30
+              : 34
+          : compactForCaveats
+            ? 32
+            : hasTopCauses
+              ? 36
+              : 42
       ctx.font = `700 ${valueFontSize}px ${sansFont}`
       ctx.fillStyle = valueColor
-      ctx.fillText(metric.valueText, x + 24, y + (hasTopCauses ? 48 : 66), colW - 48)
+      ctx.fillText(metric.valueText, x + 24, y + (compactForCaveats ? 40 : hasTopCauses ? 48 : 66), colW - 48)
 
-      ctx.font = `500 ${hasTopCauses ? 17 : 19}px ${sansFont}`
+      ctx.font = `500 ${compactForCaveats ? 16 : hasTopCauses ? 17 : 19}px ${sansFont}`
       ctx.fillStyle = metric.tone === "warning" ? CARD_COLORS.warning : CARD_COLORS.muted
-      const subLines = wrapCanvasLines(ctx, metric.subText, colW - 48, 2)
+      const subLines = wrapCanvasLines(ctx, metric.subText, colW - 48, compactForCaveats ? 2 : 2)
       subLines.forEach((line, lineIdx) => {
-        ctx.fillText(line, x + 24, y + (hasTopCauses ? 96 : 124) + lineIdx * 21, colW - 48)
+        ctx.fillText(
+          line,
+          x + 24,
+          y + (compactForCaveats ? 80 : hasTopCauses ? 96 : 124) + lineIdx * (compactForCaveats ? 19 : 21),
+          colW - 48
+        )
       })
     })
 
@@ -1214,20 +1259,20 @@ export function renderCategoriesIndexCardCanvas(canvas: HTMLCanvasElement, model
 
     // Compact cross-cause breakdown strip (up to 3 top causes)
     if (hasTopCauses) {
-      const stripTopY = bodyBottomY + 20
-      const headerH = 38
-      const rowH = 48
-      const stripH = headerH + model.topCauses.length * rowH + 14
+      const stripTopY = bodyBottomY + (compactForCaveats ? 14 : 20)
+      const headerH = compactForCaveats ? 32 : 38
+      const rowH = compactForCaveats ? 40 : 48
+      const stripH = headerH + model.topCauses.length * rowH + (compactForCaveats ? 10 : 14)
       fillRoundedRect(ctx, padX, stripTopY, contentW, stripH, 12, CARD_COLORS.surface, CARD_COLORS.border, 2)
 
       ctx.textAlign = "left"
       ctx.textBaseline = "middle"
       ctx.font = `700 15px ${sansFont}`
       ctx.fillStyle = CARD_COLORS.muted
-      ctx.fillText("LĨNH VỰC NỔI BẬT", padX + 24, stripTopY + 24)
+      ctx.fillText("LĨNH VỰC NỔI BẬT", padX + 24, stripTopY + (compactForCaveats ? 19 : 24))
 
       ctx.textAlign = "right"
-      ctx.fillText("ĐÃ NHẬN (VND) · GIẢI TRÌNH", padX + contentW - 24, stripTopY + 24)
+      ctx.fillText("ĐÃ NHẬN (VND) · GIẢI TRÌNH", padX + contentW - 24, stripTopY + (compactForCaveats ? 19 : 24))
 
       model.topCauses.forEach((row, idx) => {
         const rowY = stripTopY + headerH + idx * rowH
@@ -1251,7 +1296,7 @@ export function renderCategoriesIndexCardCanvas(canvas: HTMLCanvasElement, model
 
         ctx.textAlign = "right"
         ctx.font = `700 19px ${sansFont}`
-        ctx.fillStyle = row.explainedTone === "warning" ? CARD_COLORS.warning : CARD_COLORS.primary
+        ctx.fillStyle = resolveToneColors(row.explainedTone).fg
         ctx.fillText(row.explainedText, padX + contentW - 24, midY)
 
         const explainedWidth = ctx.measureText(row.explainedText).width
@@ -1315,7 +1360,7 @@ export function renderCategoriesIndexCardCanvas(canvas: HTMLCanvasElement, model
       const caveatLineH = 20
       const caveatPadY = 12
       const maxLines = Math.max(1, Math.floor((caveatAvailH - caveatPadY * 2) / caveatLineH))
-      const perCaveatMax = model.caveatLines.length > 1 && maxLines < model.caveatLines.length * 2 ? 1 : 2
+      const perCaveatMax = model.caveatLines.length > 1 ? 1 : 2
       const wrappedCaveats: string[] = []
       let droppedCaveatCount = 0
       ctx.font = `500 16px ${sansFont}`

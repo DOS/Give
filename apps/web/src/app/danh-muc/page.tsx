@@ -307,14 +307,17 @@ export default async function CategoriesIndexPage({
   const overview = computeCategoryHubsOverview(summaries, ledger)
 
   const origin = siteOrigin()
-  const shareCardModel = buildCategoriesIndexCardModel({
-    overview,
-    summaries,
-    typeFilter,
-    origin,
-  })
-  const shareCaption = buildCategoriesIndexShareCaption(shareCardModel)
-  const shareCaveatLines = shareCardModel.caveatLines
+  const shareCardModel =
+    summaries.length > 0
+      ? buildCategoriesIndexCardModel({
+          overview,
+          summaries,
+          typeFilter,
+          origin,
+        })
+      : null
+  const shareCaption = shareCardModel ? buildCategoriesIndexShareCaption(shareCardModel) : undefined
+  const shareCaveatLines = shareCardModel?.caveatLines ?? []
   const collectionJsonLd = origin
     ? buildCategoriesIndexJsonLd({
         origin,
@@ -411,7 +414,7 @@ export default async function CategoriesIndexPage({
 
       {overview && <CategoriesBenchmarkStrip overview={overview} />}
 
-      {summaries.length > 0 && (
+      {shareCardModel && (
         <div
           className="mt-6 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden"
           data-categories-index-share-section=""

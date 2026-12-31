@@ -157,6 +157,7 @@ export function CategoriesBenchmarkShareKit({
       })
 
       if (typeof document === "undefined") {
+        if (!mountedRef.current) return
         setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
         return
       }

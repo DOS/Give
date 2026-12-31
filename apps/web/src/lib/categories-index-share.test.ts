@@ -334,6 +334,70 @@ describe("categories-index-share (Give v120E, DOS/Give#1604)", () => {
 
     const noCtx = { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement
     expect(renderCategoriesIndexCardCanvas(noCtx, liveModel)).toBe(false)
+
+    // Neutral top-cause row ("Chưa có" when no disbursements yet) uses muted gray, never brand green
+    const fillStylesAtChuaCo: string[] = []
+    const neutralCanvas = createMockCanvas()
+    const origFillText = neutralCanvas.ctx.fillText
+    neutralCanvas.ctx.fillText = vi.fn((text: string) => {
+      if (text === "Chưa có") fillStylesAtChuaCo.push(neutralCanvas.ctx.fillStyle)
+      origFillText(text)
+    })
+    const neutralModel = buildCategoriesIndexCardModel({
+      overview: {
+        ...SAMPLE_OVERVIEW,
+        isTruncated: true,
+        excludedNonVndCampaignCount: 1,
+        unexplainedOutCount: 1,
+        disbursementsExplainedPercent: 99,
+      },
+      summaries: [
+        {
+          category: { slug: "y-te", name: "Y tế", applies_to: "both" },
+          benchmark: {
+            campaignCount: 2,
+            verifiedInflowVnd: 100_000_000,
+            disbursedVnd: 0,
+            explainedOutVnd: 0,
+            unexplainedOutCount: 0,
+            disbursementsExplainedPercent: null,
+          },
+        },
+        ...SAMPLE_SUMMARIES.slice(1, 3),
+      ],
+      typeFilter: "give",
+      origin: "https://give.vn",
+    })
+    expect(neutralModel.subtitle).toContain("nhóm danh mục phù hợp")
+    expect(neutralModel.subtitle).not.toContain("toàn danh mục")
+    expect(neutralModel.caveatLines.some((l) => l.includes("danh mục dùng chung"))).toBe(true)
+    expect(renderCategoriesIndexCardCanvas(neutralCanvas.canvas, neutralModel)).toBe(true)
+    expect(fillStylesAtChuaCo).toContain("#5B6270")
+    expect(fillStylesAtChuaCo).not.toContain("#047857")
+    expect(neutralCanvas.texts.join("\n")).toContain("Phạm vi tổng hợp")
+
+    // Fractional 0 < count/limit < 1 fails closed instead of fabricating 0
+    const fractional = buildCategoriesIndexCardModel({
+      overview: { ...SAMPLE_OVERVIEW, publicCampaignCount: 0.5, isTruncated: true, limit: 0.5 },
+      origin: "https://give.vn",
+    })
+    expect(fractional.fallbackReason).toBe("unavailable")
+    expect(fractional.caveatLines[0]).not.toContain("mới tính 0 ")
+
+    // Malformed non-VND amounts never trigger allCampaignsNonVnd and warning tone stays visible
+    const malformedNonVnd = buildCategoriesIndexCardModel({
+      overview: {
+        categoryCount: 1,
+        publicCampaignCount: 2,
+        verifiedInflowVnd: Number.NaN,
+        disbursedVnd: 0,
+        explainedOutVnd: 0,
+        unexplainedOutCount: 1,
+        excludedNonVndCampaignCount: 2,
+      },
+      origin: "https://give.vn",
+    })
+    expect(malformedNonVnd.metrics?.[2].tone).toBe("warning")
   })
 
   it("stays strictly client-safe with zero server/Supabase/AI imports and zero U+2014 em-dashes", () => {
