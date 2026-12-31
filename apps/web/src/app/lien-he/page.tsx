@@ -6,12 +6,22 @@ import { PartnerFaqAccordion, type PartnerFaqItem } from "@/components/partners/
 import { Badge } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { HeartIcon, MessageIcon, ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
+import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import {
+  buildBreadcrumbListJsonLd,
+  buildFaqPageJsonLd,
+  buildStaticWebPageJsonLd,
+  canonicalJsonLdOrigin,
+  safeJsonLd,
+} from "@/lib/jsonld"
 
 const PAGE_TITLE = "Liên hệ & Hỗ trợ"
 const PAGE_DESCRIPTION =
   "Kênh liên hệ chính thức của Give.vn qua email hi@give.vn: hỗ trợ người ủng hộ, tư vấn tổ chức mở chiến dịch 0% phí, hợp tác tài trợ đối ứng CSR doanh nghiệp, báo chí truyền thông và tiếp nhận báo cáo vi phạm khẩn cấp."
+/** JSON-LD copy without the email address, which the Decree 13 masking would replace with a placeholder. */
+const PAGE_JSON_LD_DESCRIPTION =
+  "Kênh liên hệ chính thức của Give.vn: hỗ trợ người ủng hộ, tư vấn tổ chức mở chiến dịch 0% phí, hợp tác tài trợ đối ứng CSR doanh nghiệp, báo chí truyền thông và tiếp nhận báo cáo vi phạm khẩn cấp."
 
 /**
  * Route-scoped A4 portrait print stylesheet for `/lien-he` (DOS/Give#1337).
@@ -179,11 +189,31 @@ export const CONTACT_FAQS: readonly PartnerFaqItem[] = [
  */
 export default function ContactPage() {
   const faqJsonLd = buildFaqPageJsonLd(CONTACT_FAQS)
+  const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const webPageJsonLd = buildStaticWebPageJsonLd({
+    origin: canonicalOrigin,
+    type: "ContactPage",
+    path: "/lien-he",
+    name: PAGE_TITLE,
+    description: PAGE_JSON_LD_DESCRIPTION,
+  })
+  const breadcrumbJsonLd = canonicalOrigin
+    ? buildBreadcrumbListJsonLd(canonicalOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: "Liên hệ", path: "/lien-he" },
+      ])
+    : null
 
   return (
     <div data-contact-page-root="" className="min-w-0">
       <style data-contact-page-print-css="">{CONTACT_A4_PRINT_CSS}</style>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
+      {webPageJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
+      )}
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
 
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">

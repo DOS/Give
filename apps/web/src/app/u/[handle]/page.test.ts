@@ -401,7 +401,7 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     ).toEqual(["campaign_id", [LIVE_ID, PAST_ID]])
   })
 
-  it("emits safe ProfilePage JSON-LD when siteOrigin() is configured and omits it when unset", async () => {
+  it("emits safe ProfilePage and BreadcrumbList JSON-LD when siteOrigin() is configured and omits both when unset", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn/ignored")
     const htmlWithOrigin = renderToStaticMarkup(
       await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
@@ -411,7 +411,7 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     const doc = new Window().document
     doc.body.innerHTML = htmlWithOrigin
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-    expect(scripts).toHaveLength(1)
+    expect(scripts).toHaveLength(2)
     expect(JSON.parse(scripts[0].textContent ?? "")).toStrictEqual({
       "@context": "https://schema.org",
       "@type": "ProfilePage",
@@ -426,6 +426,15 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
         image: "https://cdn.dos.me/avatars/ban-may.webp",
       },
     })
+    expect(JSON.parse(scripts[1].textContent ?? "")).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Người tổ chức minh bạch", item: "https://give.vn/to-chuc" },
+        { "@type": "ListItem", position: 3, name: "Quỹ Bản Mây", item: "https://give.vn/u/quy-ban-may" },
+      ],
+    })
     // Zero PII in JSON-LD.
     expect(scripts[0].textContent).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
     expect(scripts[0].textContent).not.toContain("0909999888")
@@ -438,6 +447,24 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     const noOriginDoc = new Window().document
     noOriginDoc.body.innerHTML = htmlWithoutOrigin
     expect(noOriginDoc.querySelector('script[type="application/ld+json"]')).toBeNull()
+  })
+
+  it("masks PII and escapes markup in the BreadcrumbList display name (DOS/Give#1539)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    state.handler = (call) => {
+      const result = defaultHandler(call)
+      if (call.target !== "rpc:public_organizer_profile" || !result) return result
+      const rows = result.data as Record<string, unknown>[]
+      return { ...result, data: rows.map((row) => ({ ...row, display_name: "Quỹ A 0912345678 </script><b>" })) }
+    }
+    const html = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    )
+    const raw = html.match(/<script type="application\/ld\+json">([^<]*"BreadcrumbList"[^<]*)<\/script>/)?.[1]
+    expect(raw).toBeDefined()
+    expect(raw).not.toContain("0912345678")
+    expect(raw).toContain("\\u003c/script>")
+    expect(JSON.parse(raw!).itemListElement[2].name).toBe("Quỹ A ••••678 </script><b>")
   })
 
   it("renders the Organizer Transparency Scorecard with verified public aggregates and graceful zero-disbursement fallback (DOS/Give#359)", async () => {

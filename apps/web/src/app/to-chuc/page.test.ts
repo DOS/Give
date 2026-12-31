@@ -59,6 +59,8 @@ async function renderPage(params: Record<string, string | string[] | undefined> 
 }
 
 beforeEach(() => {
+  // CI sets NEXT_PUBLIC_SITE_URL for every job; tests opt in to an origin explicitly.
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
   state.loadCalls = 0
   state.snapshot = null
 })
@@ -205,7 +207,7 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
 
     // CollectionPage + ItemList JSON-LD
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-    expect(scripts).toHaveLength(1)
+    expect(scripts).toHaveLength(2)
     const parsed = JSON.parse(scripts[0].textContent ?? "")
     expect(parsed["@context"]).toBe("https://schema.org")
     expect(parsed["@type"]).toBe("CollectionPage")
@@ -213,6 +215,16 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     expect(parsed.mainEntity["@type"]).toBe("ItemList")
     expect(parsed.mainEntity.numberOfItems).toBe(2)
     expect(parsed.mainEntity.itemListElement[0].url).toBe("https://give.vn/u/quy-ban-may")
+
+    // BreadcrumbList JSON-LD (Give v114E, DOS/Give#1539)
+    expect(JSON.parse(scripts[1].textContent ?? "")).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Người tổ chức minh bạch", item: "https://give.vn/to-chuc" },
+      ],
+    })
   })
 
   it("applies search (?q=), kind, activity, and sort filters and shows active filter chips", async () => {
