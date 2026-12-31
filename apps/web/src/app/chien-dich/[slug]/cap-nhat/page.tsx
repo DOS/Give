@@ -422,6 +422,7 @@ export default async function CampaignUpdatesHubPage({
               nextMilestoneFundingPercent: model.roadmapSummary.nextMilestone?.fundingPercent ?? null,
               publishedUpdatesCount: counts.totalAll,
               latestPublishedAtText: counts.latestPublishedAtText,
+              displayOptions: campaign.display_options,
               origin,
             }}
           />

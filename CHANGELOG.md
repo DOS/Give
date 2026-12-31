@@ -23,21 +23,25 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > Gateway spend).
 
 - Give v120A: Post-v119 hardening, guard registration & Give v119 LIVE docs
-  sync (`global-error.tsx` Light-default fallback CSS matching `globals.css`;
+  sync (`global-error.tsx` Light-default fallback CSS matching `globals.css`
+  and re-applying stored `dark`/`system` theme on mount via `useLayoutEffect`;
   `(?!\s*TNDN)` negative lookahead on `ACCENTED_RENT_TERM_RE` across
   `category-cause-card.ts`, `csr-certificate-card-canvas.ts`,
   `CategoryShareKit.tsx`, `campaign-dossier-card-canvas.ts`, and
   `campaign-updates-card-canvas.ts`; multi-space collapse in
-  `csr-certificate-card-canvas.ts`; `ACCENTED_FACE_TERM_RE` neutralization in
-  `CategoryShareKit.tsx`; export `cleanDanglingPunctuation` from
-  `organizer-share-caption.ts` and reuse it in `campaign-dossier-card-canvas.ts`
+  `csr-certificate-card-canvas.ts` and `category-cause-card.ts`;
+  `ACCENTED_FACE_TERM_RE` neutralization in `CategoryShareKit.tsx` and
+  `category-cause-card.ts`; export `cleanDanglingPunctuation` from
+  `organizer-share-caption.ts` and reuse it in both
+  `campaign-dossier-card-canvas.ts` and `campaign-updates-card-canvas.ts`
   plus simplify `foldAsciiForGuard` to `NFKD`; full `#1208`/jargon guard parity,
   ambiguous `mien-thue`/`hoan-thue` slug disambiguation via accented title,
-  `displayOptions` support (`progress_bar`/`backers_count`), `back` headline
-  pledge wording, and 2-line caveat spacing polish in
-  `campaign-updates-card-canvas.ts`; add `"src/app/.well-known/**/*.ts"` to
-  `apps/web/tsconfig.json`; register v119/v119C/v119D/v119E modules in
-  `client-boundary.test.ts` and `plain-language-guard.test.ts`) (`#1600`).
+  `displayOptions` support (`progress_bar`/`backers_count`) wired from
+  `cap-nhat/page.tsx`, `back` headline pledge wording, and 2-line caveat
+  spacing polish in `campaign-updates-card-canvas.ts`; add
+  `"src/app/.well-known/**/*.ts"` to `apps/web/tsconfig.json`; register
+  v119/v119C/v119D/v119E modules in `client-boundary.test.ts` and
+  `plain-language-guard.test.ts`) (`#1600`).
 
 ### Give v119 (2026-12-31)
 

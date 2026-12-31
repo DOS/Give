@@ -4,7 +4,11 @@ import type { MoneyProgressStatus } from "./campaign-updates-hub"
 import type { CampaignType } from "./campaigns"
 import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { CANONICAL_GIVE_SHARE_ORIGIN, containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { scrubOrganizerShareDisplayName, SPOOFED_VERIFIED_CLAIM_RE } from "./organizer-share-caption"
+import {
+  cleanDanglingPunctuation,
+  scrubOrganizerShareDisplayName,
+  SPOOFED_VERIFIED_CLAIM_RE,
+} from "./organizer-share-caption"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
 import { encodeQrMatrix, truncateCodePoints, type QrMatrix } from "./viral-sharing"
 
@@ -71,7 +75,6 @@ const ALLOWED_STATUS_LABELS: ReadonlyMap<string, { label: string; tone: Campaign
 const SAFE_VIETNAM_DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/
 const COMPUTED_PERCENT_VALUE_RE = /^(?:100|[1-9]?\d)%$/
 const EXTRA_INVISIBLE_FILLERS_RE = /[\u115f\u1160\u17b4\u17b5\u2065\u206a-\u206f]/g
-const EMPTY_BRACKETS_RE = /[([\uFF08]\s*[:.,\-\u2013\u2014·|/]*\s*[)\]\uFF09]/g
 const MAX_SPOOF_STRIP_PASSES = 5
 
 const FORBIDDEN_LEGAL_TAX_ACCENTED_RE =
@@ -261,12 +264,7 @@ function stripSpoofedVerifiedClaims(raw: string): string {
   let cleaned = raw.normalize("NFC")
   let passes = 0
   while (passes < MAX_SPOOF_STRIP_PASSES) {
-    const next = cleaned
-      .replace(SPOOFED_VERIFIED_CLAIM_RE, " ")
-      .replace(EMPTY_BRACKETS_RE, " ")
-      .replace(/\s{2,}/g, " ")
-      .replace(/^[\s\-\u2013\u2014·|,:;]+|[\s\-\u2013\u2014·|,:;]+$/g, "")
-      .trim()
+    const next = cleanDanglingPunctuation(cleaned.replace(SPOOFED_VERIFIED_CLAIM_RE, " "))
     passes += 1
     if (next === cleaned) return next
     cleaned = next

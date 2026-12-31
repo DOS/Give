@@ -385,6 +385,8 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     for (const badTaxName of [
       "Hỗ trợ miễn thuê TNDN",
       "Hỗ trợ miễn thuế",
+      "Hỗ trợ miễn  thuế",
+      "Chứng từ 96/2015",
       "Hỗ trợ miễn thuế".normalize("NFD"),
       "Hỗ trợ miễn thue",
     ]) {
@@ -396,6 +398,27 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
       })!
       expect(m.mode, badTaxName).toBe("charter")
       expect(m.fallbackReason, badTaxName).toBe("guard")
+    }
+
+    // Benign accented "bốn mặt" is preserved while "bốn mắt" / "bốn mat" stay blocked (parity with CategoryShareKit)
+    const fourFaces = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Lớp học bốn mặt đón nắng",
+      benchmark: makeBenchmark(),
+      origin: "https://give.vn",
+    })!
+    expect(fourFaces.mode).toBe("live")
+    expect(fourFaces.categoryName).toBe("Lớp học bốn mặt đón nắng")
+
+    for (const badJargon of ["Duyệt bốn mắt", "Duyệt bốn mat"]) {
+      const m = buildCategoryCauseCardModel({
+        slug: "giao-duc",
+        categoryName: badJargon,
+        benchmark: makeBenchmark(),
+        origin: "https://give.vn",
+      })!
+      expect(m.mode, badJargon).toBe("charter")
+      expect(m.fallbackReason, badJargon).toBe("guard")
     }
   })
 
