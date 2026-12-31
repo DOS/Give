@@ -4,7 +4,7 @@ import type { Metadata } from "next"
 import { VerificationBadge } from "@/components/badges"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
-import { ShieldIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import { formatVnd } from "@/lib/format"
 import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
@@ -304,10 +304,23 @@ export default async function EmbedOrganizersDirectoryPage({ searchParams }: Emb
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span className="min-w-0 truncate text-sm font-semibold">{row.safeDisplayName}</span>
-                            {!options.compact && entry.verificationStatus === "verified" && (
-                              <span className="hidden shrink-0 @sm/card:inline-flex">
-                                <VerificationBadge status={entry.verificationStatus} />
-                              </span>
+                            {entry.verificationStatus === "verified" && (
+                              <>
+                                {!options.compact && (
+                                  <span className="hidden shrink-0 @sm/card:inline-flex">
+                                    <VerificationBadge status={entry.verificationStatus} />
+                                  </span>
+                                )}
+                                <span
+                                  className={clsx(
+                                    "inline-flex shrink-0 items-center text-primary",
+                                    !options.compact && "@sm/card:hidden"
+                                  )}
+                                >
+                                  <CheckBadgeIcon width={16} height={16} aria-hidden />
+                                  <span className="sr-only">Đã xác minh</span>
+                                </span>
+                              </>
                             )}
                           </div>
                           <p className="truncate text-sm text-muted">

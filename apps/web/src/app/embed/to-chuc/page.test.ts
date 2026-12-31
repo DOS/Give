@@ -158,6 +158,7 @@ describe("EmbedOrganizersDirectoryPage (/embed/to-chuc, Give v116C, DOS/Give#155
     expect(rootArticle?.getAttribute("data-embed-theme")).toBe("dark")
     expect(rootArticle?.getAttribute("data-embed-organizers-variant")).toBe("compact")
     expect(compactDark.doc.querySelectorAll("[data-embed-organizer-link]")).toHaveLength(3)
+    expect(compactDark.html).toContain("Đã xác minh")
   })
 
   it("applies verified=1 and kind=organization|individual filters and preserves them on outbound CTA", async () => {
