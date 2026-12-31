@@ -497,6 +497,27 @@ describe("audit-card-canvas (Give v115C, DOS/Give#1548)", () => {
     expect(renderStatementAuditCardCanvas(warnMock.canvas, discrepancyModel)).toBe(true)
     expect(warnMock.fillStyles).toContain("#B54708")
 
+    // Worst-case layout: 2-line bank title + SHA-256 + AI override + PDF/row truncation + skipped rows
+    // MUST still render the full Decree 13/2023 & #1208 disclaimer without dropping or truncating it.
+    const worstCaseResult = makeLocalResult({
+      bankId: "custom",
+      bankName: "Ngân hàng TMCP Ngoại thương Việt Nam Chi nhánh Trung tâm",
+      detectionMethod: "ai-override",
+      discrepancy: true,
+      skippedInvalidRows: 5,
+      truncated: true,
+      pdfMeta: { totalPages: 220, processedPages: 150, truncatedByPages: true },
+    })
+    const worstCaseModel = buildStatementAuditCardModel(worstCaseResult, { sha256Hex: VALID_SHA256 })
+    const wideMock = mockCanvas(10.5)
+    expect(renderStatementAuditCardCanvas(wideMock.canvas, worstCaseModel)).toBe(true)
+    const wideJoined = wideMock.drawnTexts.join(" ")
+    expect(wideJoined).toContain("Nghị định 13/2023")
+    expect(wideJoined).toContain("không thay thế xác nhận của ngân hàng.")
+    for (const drawn of wideMock.drawnTexts) {
+      assertCleanCardText(drawn, "worst_case_drawn")
+    }
+
     // Missing 2D context returns false cleanly
     const nullCanvas = {
       width: 0,

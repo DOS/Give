@@ -465,23 +465,34 @@ function drawBadge(
   text: string,
   x: number,
   y: number,
-  options: { bg: string; fg: string; fontSize?: number; height?: number; padX?: number; sansFont: string }
+  options: {
+    bg: string
+    fg: string
+    fontSize?: number
+    height?: number
+    padX?: number
+    maxWidth?: number
+    sansFont: string
+  }
 ): number {
   const fontSize = options.fontSize ?? 18
   const height = options.height ?? 42
   const padX = options.padX ?? 16
   ctx.font = `700 ${fontSize}px ${options.sansFont}`
-  const textWidth = ctx.measureText(text).width
+  const maxTextWidth =
+    options.maxWidth !== undefined ? Math.max(48, options.maxWidth - padX * 2) : Number.POSITIVE_INFINITY
+  const safeText = options.maxWidth !== undefined ? (wrapCanvasLines(ctx, text, maxTextWidth, 1)[0] ?? text) : text
+  const textWidth = Math.min(ctx.measureText(safeText).width, maxTextWidth)
   const width = Math.ceil(textWidth + padX * 2)
   fillRoundedRect(ctx, x, y, width, height, 6, options.bg)
   ctx.fillStyle = options.fg
   ctx.textAlign = "left"
   ctx.textBaseline = "middle"
-  ctx.fillText(text, x + padX, y + height / 2 + 1)
+  ctx.fillText(safeText, x + padX, y + height / 2 + 1)
   return width
 }
 
-function drawGiveBrand(ctx: CanvasRenderingContext2D, rightEdge: number, y: number, sansFont: string) {
+function drawGiveBrand(ctx: CanvasRenderingContext2D, rightEdge: number, y: number, sansFont: string): number {
   ctx.font = `700 32px ${sansFont}`
   const labelWidth = ctx.measureText("Give").width
   const markSize = 42
@@ -499,6 +510,7 @@ function drawGiveBrand(ctx: CanvasRenderingContext2D, rightEdge: number, y: numb
   ctx.fillStyle = CARD_COLORS.text
   ctx.font = `700 32px ${sansFont}`
   ctx.fillText("Give", startX + markSize + gap, y + markSize / 2 + 1)
+  return startX
 }
 
 /**
@@ -527,33 +539,39 @@ export function renderStatementAuditCardCanvas(canvas: HTMLCanvasElement, model:
   ctx.fillStyle = topBarColor
   ctx.fillRect(0, 0, size, 16)
 
-  // 2. Header row: eyebrow badge + source badge + Give wordmark
+  // 2. Header row: Give wordmark (drawn first for explicit collision bound) + eyebrow + source badge
   const headerY = 48
+  const giveStartX = drawGiveBrand(ctx, size - padX, headerY, sansFont)
   const eyebrowW = drawBadge(ctx, model.eyebrow, padX, headerY, {
     bg: CARD_COLORS.surface,
     fg: CARD_COLORS.muted,
     fontSize: 18,
+    maxWidth: giveStartX - padX - 16,
     sansFont,
   })
-  const sourceColors = resolveToneColors(model.sourceBadgeTone)
-  drawBadge(ctx, model.sourceBadgeText, padX + eyebrowW + 12, headerY, {
-    bg: sourceColors.bg,
-    fg: sourceColors.fg,
-    fontSize: 18,
-    sansFont,
-  })
-  drawGiveBrand(ctx, size - padX, headerY, sansFont)
+  const sourceBadgeX = padX + eyebrowW + 12
+  const sourceBadgeMaxW = giveStartX - 16 - sourceBadgeX
+  if (sourceBadgeMaxW >= 96) {
+    const sourceColors = resolveToneColors(model.sourceBadgeTone)
+    drawBadge(ctx, model.sourceBadgeText, sourceBadgeX, headerY, {
+      bg: sourceColors.bg,
+      fg: sourceColors.fg,
+      fontSize: 18,
+      maxWidth: sourceBadgeMaxW,
+      sansFont,
+    })
+  }
 
   // 3. Headline (max 2 lines) + aggregate counts subtitle
-  let cursorY = 118
+  let cursorY = 114
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
-  ctx.font = `700 36px ${sansFont}`
+  ctx.font = `700 35px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.text
   const titleLines = wrapCanvasLines(ctx, model.title, contentW, 2)
   for (const line of titleLines) {
     ctx.fillText(line, padX, cursorY)
-    cursorY += 46
+    cursorY += 44
   }
 
   cursorY += 6
@@ -563,8 +581,8 @@ export function renderStatementAuditCardCanvas(canvas: HTMLCanvasElement, model:
   ctx.fillText(countsLine, padX, cursorY)
 
   // 4. Neutral balance continuity hero panel
-  const balanceY = Math.max(cursorY + 38, 224)
-  const balanceH = 156
+  const balanceY = Math.max(cursorY + 34, 212)
+  const balanceH = 142
   const balanceColors = resolveToneColors(model.balanceTone)
   fillRoundedRect(ctx, padX, balanceY, contentW, balanceH, 10, balanceColors.bg, CARD_COLORS.border, 2)
 
@@ -572,26 +590,26 @@ export function renderStatementAuditCardCanvas(canvas: HTMLCanvasElement, model:
   ctx.textBaseline = "top"
   ctx.font = `600 17px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  ctx.fillText(model.balanceSectionLabel, padX + 28, balanceY + 20)
+  ctx.fillText(model.balanceSectionLabel, padX + 28, balanceY + 18)
 
-  ctx.font = `700 30px ${sansFont}`
+  ctx.font = `700 29px ${sansFont}`
   ctx.fillStyle = model.balanceTone === "neutral" ? CARD_COLORS.text : balanceColors.fg
   const headlineText = wrapCanvasLines(ctx, model.balanceHeadline, contentW - 56, 1)[0] ?? model.balanceHeadline
-  ctx.fillText(headlineText, padX + 28, balanceY + 48)
+  ctx.fillText(headlineText, padX + 28, balanceY + 44)
 
-  ctx.font = `500 19px ${sansFont}`
+  ctx.font = `500 18px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   const detailLines = wrapCanvasLines(ctx, model.balanceDetail, contentW - 56, 2)
   detailLines.forEach((line, idx) => {
-    ctx.fillText(line, padX + 28, balanceY + 94 + idx * 25)
+    ctx.fillText(line, padX + 28, balanceY + 86 + idx * 23)
   })
 
   // 5. 2x2 aggregate KPI metrics grid (zero PII, zero GV codes)
-  const gridTopY = balanceY + balanceH + 20
+  const gridTopY = balanceY + balanceH + 18
   const colGap = 20
-  const rowGap = 20
+  const rowGap = 16
   const colW = Math.floor((contentW - colGap) / 2)
-  const tileH = 122
+  const tileH = 114
 
   model.metrics.forEach((metric, index) => {
     const col = index % 2
@@ -605,66 +623,96 @@ export function renderStatementAuditCardCanvas(canvas: HTMLCanvasElement, model:
 
     ctx.textAlign = "left"
     ctx.textBaseline = "top"
-    ctx.font = `600 17px ${sansFont}`
+    ctx.font = `600 16px ${sansFont}`
     ctx.fillStyle = metric.highlight ? CARD_COLORS.primary : CARD_COLORS.muted
-    ctx.fillText(metric.label, x + 24, y + 18, colW - 48)
+    ctx.fillText(metric.label, x + 24, y + 16, colW - 48)
 
-    ctx.font = `700 32px ${sansFont}`
+    ctx.font = `700 31px ${sansFont}`
     ctx.fillStyle = valueColor
-    ctx.fillText(metric.valueText, x + 24, y + 46, colW - 48)
+    ctx.fillText(metric.valueText, x + 24, y + 42, colW - 48)
 
-    ctx.font = `500 19px ${sansFont}`
+    ctx.font = `500 18px ${sansFont}`
     ctx.fillStyle = metric.highlight ? CARD_COLORS.text : CARD_COLORS.muted
-    ctx.fillText(metric.subText, x + 24, y + 88, colW - 48)
+    ctx.fillText(metric.subText, x + 24, y + 82, colW - 48)
   })
 
-  let sectionCursorY = gridTopY + tileH * 2 + rowGap + 20
+  let sectionCursorY = gridTopY + tileH * 2 + rowGap + 18
 
   // 6. Optional local SHA-256 12-hex fingerprint band (local files only)
   if (model.sha256Short) {
-    const shaH = 60
+    const shaH = 54
     fillRoundedRect(ctx, padX, sectionCursorY, contentW, shaH, 8, CARD_COLORS.surface, CARD_COLORS.border, 2)
+
+    const hashDisplay = `${model.sha256Short}…`
+    ctx.font = `700 23px ${MONO_FONT}`
+    const hashWidth = Math.ceil(ctx.measureText(hashDisplay).width)
+    const labelMaxW = Math.max(120, contentW - 48 - hashWidth - 20)
 
     ctx.textAlign = "left"
     ctx.textBaseline = "middle"
-    ctx.font = `500 18px ${sansFont}`
+    ctx.font = `500 17px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
-    ctx.fillText(model.sha256Label, padX + 24, sectionCursorY + shaH / 2, contentW - 250)
+    const safeShaLabel = wrapCanvasLines(ctx, model.sha256Label, labelMaxW, 1)[0] ?? model.sha256Label
+    ctx.fillText(safeShaLabel, padX + 24, sectionCursorY + shaH / 2, labelMaxW)
 
     ctx.textAlign = "right"
-    ctx.font = `700 24px ${MONO_FONT}`
+    ctx.font = `700 23px ${MONO_FONT}`
     ctx.fillStyle = CARD_COLORS.text
-    ctx.fillText(`${model.sha256Short}…`, padX + contentW - 24, sectionCursorY + shaH / 2)
+    ctx.fillText(hashDisplay, padX + contentW - 24, sectionCursorY + shaH / 2)
     ctx.textAlign = "left"
 
-    sectionCursorY += shaH + 16
+    sectionCursorY += shaH + 14
   }
 
-  // 7. Honest scope caveats & neutral Decree 13 / #1208 note band
+  // 7. Honest scope caveats & GUARANTEED Decree 13 / #1208 neutral note band
   const footerDividerY = 968
-  const caveatMaxY = footerDividerY - 18
-  const caveatH = Math.max(92, caveatMaxY - sectionCursorY)
+  const caveatMaxY = footerDividerY - 16
+  const caveatH = Math.max(96, caveatMaxY - sectionCursorY)
   fillRoundedRect(ctx, padX, sectionCursorY, contentW, caveatH, 10, CARD_COLORS.surface)
 
-  const lineHeight = 23
-  const maxCaveatLines = Math.max(2, Math.floor((caveatH - 24) / lineHeight))
+  const caveatPadY = 12
+  const lineHeight = 21
+  const maxTotalLines = Math.max(2, Math.floor((caveatH - caveatPadY * 2) / lineHeight))
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
-  ctx.font = `500 17px ${sansFont}`
-  ctx.fillStyle = CARD_COLORS.muted
+  ctx.font = `500 16px ${sansFont}`
 
-  let textY = sectionCursorY + 14
-  let renderedLines = 0
-  for (const rawCaveat of model.caveatLines) {
-    const remaining = maxCaveatLines - renderedLines
+  // Always reserve full space for the mandatory neutral Decree 13 / #1208 disclaimer first.
+  const disclaimerText =
+    model.caveatLines.length > 0 ? model.caveatLines[model.caveatLines.length - 1]! : STATEMENT_AUDIT_CARD_NEUTRAL_NOTE
+  const optionalCaveats = model.caveatLines.length > 1 ? model.caveatLines.slice(0, -1) : []
+  const disclaimerLines = wrapCanvasLines(ctx, disclaimerText, contentW - 48, Math.min(3, maxTotalLines))
+  const optionalBudget = Math.max(0, maxTotalLines - disclaimerLines.length)
+
+  const scopeLinesToDraw: string[] = []
+  for (const rawCaveat of optionalCaveats) {
+    const remaining = optionalBudget - scopeLinesToDraw.length
     if (remaining <= 0) break
     const wrapped = wrapCanvasLines(ctx, rawCaveat, contentW - 48, Math.min(2, remaining))
     for (const line of wrapped) {
-      if (renderedLines >= maxCaveatLines) break
-      ctx.fillText(line, padX + 24, textY)
-      textY += lineHeight
-      renderedLines += 1
+      if (scopeLinesToDraw.length >= optionalBudget) break
+      scopeLinesToDraw.push(line)
     }
+  }
+
+  let textY = sectionCursorY + caveatPadY
+  ctx.fillStyle = CARD_COLORS.muted
+  for (const line of scopeLinesToDraw) {
+    ctx.fillText(line, padX + 24, textY)
+    textY += lineHeight
+  }
+
+  if (
+    scopeLinesToDraw.length > 0 &&
+    textY + disclaimerLines.length * lineHeight <= sectionCursorY + caveatH - caveatPadY
+  ) {
+    const remainingGap = sectionCursorY + caveatH - caveatPadY - disclaimerLines.length * lineHeight - textY
+    textY += Math.min(8, Math.max(0, remainingGap))
+  }
+  ctx.fillStyle = CARD_COLORS.text
+  for (const line of disclaimerLines) {
+    ctx.fillText(line, padX + 24, textY)
+    textY += lineHeight
   }
 
   // 8. Footer attribution band

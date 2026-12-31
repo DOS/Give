@@ -239,7 +239,7 @@ describe("StatementAuditCardExportButton (Give v115C, DOS/Give#1548)", () => {
     expect(joined).not.toContain("\u2014")
 
     expect(status.textContent).toContain("Đã tải thẻ ảnh báo cáo sao kê PNG 1080×1080")
-    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "statement_checker" })
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -266,7 +266,7 @@ describe("StatementAuditCardExportButton (Give v115C, DOS/Give#1548)", () => {
       button.click()
     })
     expect(status.textContent).toContain("Đã mở bảng chia sẻ thẻ ảnh báo cáo sao kê PNG 1080×1080")
-    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "native", surface: "other" })
+    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "native", surface: "statement_checker" })
 
     gtagSpy.mockClear()
     await act(async () => {
@@ -340,6 +340,48 @@ describe("StatementAuditCardExportButton (Give v115C, DOS/Give#1548)", () => {
 
     expect(shareSpy).toHaveBeenCalledTimes(1)
     expect(button.disabled).toBe(false)
+  })
+
+  it("disables export when totalRows is zero/NaN and skips download/telemetry if unmounted during font loading", async () => {
+    const base = makeSampleResult()
+    const malformed = {
+      ...base,
+      summary: { ...base.summary, totalRows: 0 },
+    }
+    act(() => {
+      root.render(createElement(StatementAuditCardExportButton, { result: malformed }))
+    })
+    expect(container.querySelector<HTMLButtonElement>("[data-export-statement-audit-card]")!.disabled).toBe(true)
+
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let resolveFonts: (() => void) | null = null
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFonts = resolve
+        })
+    )
+    const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    act(() => {
+      root.render(createElement(StatementAuditCardExportButton, { result: base }))
+    })
+    const button = container.querySelector<HTMLButtonElement>("[data-export-statement-audit-card]")!
+    await act(async () => {
+      button.click()
+    })
+    act(() => {
+      root.unmount()
+    })
+    await act(async () => {
+      resolveFonts?.()
+    })
+    expect(shareSpy).not.toHaveBeenCalled()
+    expect(gtagSpy).not.toHaveBeenCalled()
+    // Re-create root cleanly for afterEach unmount
+    root = createRoot(container)
   })
 
   it("keeps StatementAuditCardExportButton.tsx strictly client-safe with zero server imports, zero banned jargon, zero em-dashes, and zero raw Tailwind palette classes", () => {

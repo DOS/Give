@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { ImageIcon } from "@/components/ui/icons"
@@ -43,8 +43,17 @@ export function StatementAuditCardExportButton({
   const [isExporting, setIsExporting] = useState(false)
   const [statusMessage, setStatusMessage] = useState("")
   const busyRef = useRef(false)
+  const mountedRef = useRef(true)
 
-  const isUnavailable = disabled || result.rows.length === 0
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const isUnavailable =
+    disabled || result.rows.length === 0 || !Number.isFinite(result.summary.totalRows) || result.summary.totalRows <= 0
 
   async function handleExportCard() {
     if (busyRef.current || isUnavailable) return
@@ -59,6 +68,8 @@ export function StatementAuditCardExportButton({
 
     try {
       await waitForCanvasFonts()
+      if (!mountedRef.current) return
+
       const model = buildStatementAuditCardModel(result, { sha256Hex })
       const canvas = document.createElement("canvas")
       const rendered = renderStatementAuditCardCanvas(canvas, model)
@@ -76,13 +87,14 @@ export function StatementAuditCardExportButton({
         title: model.title,
         preferShare: true,
       })
+      if (!mountedRef.current) return
 
       if (outcome === "shared") {
-        recordGaPublicEvent("share_click", { channel: "native", surface: "other" })
+        recordGaPublicEvent("share_click", { channel: "native", surface: "statement_checker" })
         setStatusMessage(`Đã mở bảng chia sẻ thẻ ảnh báo cáo sao kê PNG 1080×1080 (${filename}).`)
         toast({ title: "Đã mở bảng chia sẻ thẻ ảnh báo cáo sao kê PNG", tone: "success" })
       } else if (outcome === "downloaded") {
-        recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })
+        recordGaPublicEvent("share_click", { channel: "copy", surface: "statement_checker" })
         setStatusMessage(`Đã tải thẻ ảnh báo cáo sao kê PNG 1080×1080 (${filename}).`)
         toast({ title: "Đã tải thẻ ảnh báo cáo sao kê PNG sắc nét", tone: "success" })
       } else if (outcome === null) {
@@ -92,12 +104,15 @@ export function StatementAuditCardExportButton({
         toast({ title: "Không xuất được tệp ảnh PNG lúc này", tone: "danger" })
       }
     } catch {
+      if (!mountedRef.current) return
       const msg = "Không tạo được thẻ ảnh PNG lúc này. Bạn có thể thử lại hoặc dùng nút Tải CSV / In biên bản A4."
       setStatusMessage(msg)
       toast({ title: "Không tạo được thẻ ảnh PNG lúc này", tone: "danger" })
     } finally {
       busyRef.current = false
-      setIsExporting(false)
+      if (mountedRef.current) {
+        setIsExporting(false)
+      }
     }
   }
 
