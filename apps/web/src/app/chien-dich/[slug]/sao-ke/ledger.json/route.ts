@@ -119,7 +119,7 @@ async function handleRequest(
 
     const headers = {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": PUBLIC_JSON_CACHE_CONTROL,
+      "Cache-Control": searchFilters.q ? "no-store" : PUBLIC_JSON_CACHE_CONTROL,
       "X-Content-Type-Options": "nosniff",
       "X-Give-Truncated": truncated ? "true" : "false",
       "X-Robots-Tag": "noindex, nofollow",
@@ -133,7 +133,7 @@ async function handleRequest(
     const pairs = new Map<string, StatementPair>()
     for (let i = 0; i < returnedRows.length; i += PAIR_IDS_PER_REQUEST) {
       const chunk = returnedRows.slice(i, i + PAIR_IDS_PER_REQUEST)
-      const chunkPairs = await listStatementPairs(db, campaign.id, chunk).catch(() => new Map<string, StatementPair>())
+      const chunkPairs = await listStatementPairs(db, campaign.id, chunk)
       for (const [id, pair] of chunkPairs) pairs.set(id, pair)
     }
 

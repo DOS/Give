@@ -40,8 +40,10 @@ import {
  *   phones, `reference_code`s, `refund_contribution_id`s, bank account numbers
  *   (not even masked), raw transfer memos, or evidence URLs.
  * - Exact `BigInt` integer VND arithmetic serialized as lossless base-10 integer
- *   strings (matching `decree-93-report.ts` so sums never drift above
- *   `Number.MAX_SAFE_INTEGER`).
+ *   strings (matching `decree-93-report.ts` so cross-campaign sums never drift
+ *   above `Number.MAX_SAFE_INTEGER`; note upstream `statement.ts` /
+ *   `organizer-dossier.ts` loaders currently coerce PostgREST bigint values to
+ *   JS `number` before passing them into these pure builders).
  * - Honesty cap: `disbursements_explained_percent` is `null` when
  *   `disbursed_vnd === 0n` and strictly capped at `99` whenever any outgoing
  *   disbursement remains unexplained (`unexplained_out_count > 0` or
@@ -65,6 +67,8 @@ const DISBURSEMENTS_EXPLAINED_FORMULA =
   "floor(explained_out_vnd * 100 / disbursed_vnd), capped at 99 when unexplained_out_count > 0 or unexplained_out_vnd > 0, null when disbursed_vnd = 0"
 const RETURN_BANK_FEE_NOTE =
   "return_bank_fee_vnd appears on both legs of a returned transfer pair; do not sum it across rows."
+const PUBLIC_DISPLAY_NOTE =
+  "counterparty reflects only public statement labels (donor-chosen display name or 'Ẩn danh', never bank account-holder names, bank numbers, emails, phones, reference codes, or raw transfer memos); details reflects organizer-entered disbursement purpose or system return notes."
 
 export interface PublicJsonMethodology {
   verified_inflow_formula: string
@@ -72,6 +76,7 @@ export interface PublicJsonMethodology {
   public_statuses: readonly CampaignStatus[]
   zero_custody: true
   pii_included: false
+  public_display_note?: string
   return_bank_fee_note?: string
 }
 
@@ -377,7 +382,9 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
       counterparty = `Ngân hàng trả lại ${pair.is_refund ? "khoản hoàn tiền" : "khoản chi"}`
     }
     status = row.returned_at ? `Give ghi nhận ngày ${formatDate(row.returned_at)}` : "Ngân hàng trả lại"
-    details = returnedTransferText(row, pair)
+    details = isVnd
+      ? returnedTransferText(row, pair)
+      : "Tiền chiến dịch đã chuyển đi quay về (đơn vị tiền tệ khác VND), không tính vào tổng đã nhận."
   } else if (explainedNotDonation(row)) {
     group = "Không phải tiền ủng hộ"
     status = row.in_explained_at ? `Give giải trình ngày ${formatDate(row.in_explained_at)}` : "Đã giải trình"
@@ -397,8 +404,10 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
     }
     if (row.returned_by) {
       status = row.returned_at ? `Bị ngân hàng trả lại (${formatDate(row.returned_at)})` : "Bị ngân hàng trả lại"
-      const returnNote = returnedTransferText(row, pair)
-      details = row.purpose ? `${row.purpose} — ${returnNote}` : returnNote
+      const returnNote = isVnd
+        ? returnedTransferText(row, pair)
+        : "Khoản này bị ngân hàng trả lại (đơn vị tiền tệ khác VND)."
+      details = row.purpose ? `${row.purpose} - ${returnNote}` : returnNote
     } else {
       status = row.explained_at ? `Đã giải trình (${formatDate(row.explained_at)})` : "Đã giải trình"
       details = row.purpose ?? ""
@@ -487,6 +496,7 @@ export function buildCampaignStatementLedgerJson(
       public_statuses: [...PUBLIC_STATUSES],
       zero_custody: true,
       pii_included: false,
+      public_display_note: PUBLIC_DISPLAY_NOTE,
       return_bank_fee_note: RETURN_BANK_FEE_NOTE,
     },
     limit: safeLimit,

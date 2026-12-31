@@ -130,7 +130,7 @@ describe("GET / HEAD /chien-dich/[slug]/sao-ke/ledger.json (DOS/Give#1614)", () 
     expect(state.dbAsTokens).toEqual([undefined])
 
     expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8")
-    expect(res.headers.get("cache-control")).toBe("public, s-maxage=300, stale-while-revalidate=600")
+    expect(res.headers.get("cache-control")).toBe("no-store")
     expect(res.headers.get("x-content-type-options")).toBe("nosniff")
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow")
     expect(res.headers.get("x-give-truncated")).toBe("false")
@@ -264,6 +264,27 @@ describe("GET / HEAD /chien-dich/[slug]/sao-ke/ledger.json (DOS/Give#1614)", () 
     expect(res.headers.get("cache-control")).toBe("no-store")
     expect(res.headers.get("x-content-type-options")).toBe("nosniff")
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow")
+    expect(await res.json()).toEqual({ error: "statement_ledger_unavailable" })
+    errorSpy.mockRestore()
+  })
+
+  it("fails closed 503 no-store when returned-transfer pair lookup fails", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") {
+        if (op(call, "in")) {
+          return { data: null, error: { code: "57014", message: "pair timeout" } }
+        }
+        return { data: [statementRow({ id: "tx-ret", direction: "in", return_of: "tx-out", matched: false })] }
+      }
+      return undefined
+    }
+
+    const res = await GET(makeRequest(), { params: Promise.resolve({ slug: SLUG }) })
+    expect(res.status).toBe(503)
+    expect(res.headers.get("cache-control")).toBe("no-store")
     expect(await res.json()).toEqual({ error: "statement_ledger_unavailable" })
     errorSpy.mockRestore()
   })

@@ -406,7 +406,7 @@ export default async function StatementPage({
 
   const loginHref = `/auth/login?return_path=${encodeURIComponent(statementHref(campaign.slug, filter, page, activeFilters))}`
   const exportHref = statementExportHref(campaign.slug, filter, activeFilters)
-  const ledgerJsonHref = campaignStatementLedgerJsonHref(campaign.slug, filter, activeFilters)
+  const ledgerJsonHref = campaignStatementLedgerJsonHref(campaign.slug, filter, { ...activeFilters, q: null })
   const safeSlug = csvFilenameSlug(campaign.slug, "sao-ke")
   const canonicalPath = `/chien-dich/${encodeURIComponent(campaign.slug)}/sao-ke`
   const origin = siteOrigin()

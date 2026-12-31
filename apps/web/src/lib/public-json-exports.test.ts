@@ -234,9 +234,24 @@ describe("public-json-exports", () => {
         direction: "in",
         asset: "usd",
         amount: 100,
-        matched: true,
+        matched: false,
+        return_of: "tx-usd-out",
         donor_name: "Overseas Donor",
         donor_anonymous: false,
+      }),
+      makeRow({
+        id: "tx-out-returned",
+        direction: "out",
+        amount: 100_000,
+        matched: false,
+        explained: true,
+        category: "goods",
+        recipient: "Nhà sách B",
+        purpose: "Mua bàn ghế",
+        returned_by: "tx-returned-in",
+        returned_at: "2026-12-04T04:00:00.000Z",
+        donor_name: null,
+        donor_anonymous: null,
       }),
       // Duplicate row ID must be deduplicated defensively.
       makeRow({
@@ -285,7 +300,7 @@ describe("public-json-exports", () => {
     expect(payload.methodology.pii_included).toBe(false)
     expect(payload.truncated).toBe(true)
     expect(payload.limit).toBe(5_000)
-    expect(payload.row_count).toBe(6)
+    expect(payload.row_count).toBe(7)
     expect(payload.filters.q_applied).toBe(true)
 
     // BigInt exact totals & <= 99% cap when unexplained_out_count > 0.
@@ -318,7 +333,8 @@ describe("public-json-exports", () => {
     expect(serialized).not.toContain("counterparty_account_masked")
     expect(serialized).not.toContain("DUPLICATE_ROW")
 
-    // Anonymous row displays "Ẩn danh"; returned row carries fee; non-VND row emits amount_vnd: null.
+    // Anonymous row displays "Ẩn danh"; returned row carries fee; non-VND row emits amount_vnd: null and no ₫;
+    // returned explained payout uses ASCII hyphen instead of em dash.
     expect(payload.rows[1].counterparty).toBe("Ẩn danh")
     expect(payload.rows[4]).toMatchObject({
       id: "tx-returned-in",
@@ -331,6 +347,9 @@ describe("public-json-exports", () => {
       asset: "USD",
       amount_vnd: null,
     })
+    expect(payload.rows[5].details).not.toContain("₫")
+    expect(payload.rows[6].details).toContain("Mua bàn ghế - ")
+    expect(payload.rows[6].details).not.toContain("—")
   })
 
   it("preserves BigInt precision above Number.MAX_SAFE_INTEGER and emits null VND totals for non-VND campaigns", () => {

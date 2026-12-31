@@ -1991,11 +1991,11 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     expect(findCardInput(await load())).toMatchObject({ asset: "USD", isNonVndCampaign: true, isReconciled: false })
   })
 
-  it("renders a quiet JSON ledger link inside the export dropdown preserving active statement filters (DOS/Give#1614)", async () => {
+  it("renders a quiet JSON ledger link inside the export dropdown preserving active statement filters without leaking ?q= (DOS/Give#1614)", async () => {
     const html = renderToStaticMarkup(
       await StatementPage({
         params: Promise.resolve({ slug: SLUG }),
-        searchParams: Promise.resolve({ filter: "out", category: "goods" }),
+        searchParams: Promise.resolve({ filter: "out", category: "goods", q: "GV999999" }),
       })
     )
     const doc = parseDoc(html)
