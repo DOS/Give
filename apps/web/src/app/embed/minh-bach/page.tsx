@@ -50,8 +50,10 @@ export interface EmbedPlatformTransparencyPageProps {
  * - Applies `data-embed-theme` (`light | dark | auto`) using Give's semantic
  *   tokens (`globals.css`, zero raw Tailwind palette classes).
  * - Fails honestly: shows static zero-custody / `0% phí` charter without
- *   fabricating `0 ₫` when stats are unavailable or empty, and caps explained
- *   `%` at `<= 99%` whenever `totalUnexplainedOutCount > 0`.
+ *   fabricating `0 ₫` when stats are unavailable or empty, caps explained `%`
+ *   at `<= 99%` whenever unexplained outflows or ledger deltas exist, and
+ *   surfaces every active caveat (unexplained, truncation, non-VND exclusion)
+ *   in both default and compact modes.
  */
 export default async function EmbedPlatformTransparencyPage({ searchParams }: EmbedPlatformTransparencyPageProps = {}) {
   const [stats, resolvedSearchParams] = await Promise.all([
@@ -85,16 +87,52 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
     hasPublicStats && Number.isFinite(stats.totalUnexplainedOutCount) && stats.totalUnexplainedOutCount > 0
       ? Math.ceil(stats.totalUnexplainedOutCount)
       : 0
+  const hasUncertainUnexplained =
+    hasPublicStats && (!Number.isFinite(stats.totalUnexplainedOutCount) || stats.totalUnexplainedOutCount < 0)
+  const hasLedgerUnexplainedDelta =
+    hasPublicStats &&
+    !allCampaignsNonVnd &&
+    Number.isFinite(stats.totalDisbursedVnd) &&
+    Number.isFinite(stats.totalExplainedOutVnd) &&
+    stats.totalDisbursedVnd > 0 &&
+    stats.totalExplainedOutVnd < stats.totalDisbursedVnd
+  const hasUnexplainedWarning = unexplainedCount > 0 || hasUncertainUnexplained || hasLedgerUnexplainedDelta
 
-  const liveHelperNote = !hasPublicStats
-    ? null
-    : unexplainedCount > 0
-      ? `Còn ${formatCount(unexplainedCount)} khoản chi chưa giải trình công khai`
-      : stats.isTruncated
-        ? `Tổng hợp từ ${formatCount(PLATFORM_STATS_CAMPAIGN_LIMIT)} chiến dịch công khai đầu tiên`
-        : stats.excludedNonVndCampaignCount > 0
-          ? `Tổng tiền chỉ tính bằng VND (${formatCount(stats.excludedNonVndCampaignCount)} chiến dịch dùng đơn vị khác)`
-          : "Give.vn không giữ tiền · 0% phí nền tảng"
+  const excludedNonVndCount =
+    hasPublicStats && Number.isFinite(stats.excludedNonVndCampaignCount) && stats.excludedNonVndCampaignCount > 0
+      ? Math.ceil(stats.excludedNonVndCampaignCount)
+      : 0
+
+  const defaultCaveats: string[] = []
+  const compactCaveats: string[] = []
+  if (hasPublicStats) {
+    if (unexplainedCount > 0) {
+      defaultCaveats.push(`Còn ${formatCount(unexplainedCount)} khoản chi chưa giải trình công khai`)
+      compactCaveats.push(`Còn ${formatCount(unexplainedCount)} khoản chưa giải trình`)
+    } else if (hasUncertainUnexplained || hasLedgerUnexplainedDelta) {
+      defaultCaveats.push("Có khoản chi chưa giải trình cần đối chiếu trên sổ cái")
+      compactCaveats.push("Có khoản chi cần đối chiếu")
+    }
+    if (stats.isTruncated) {
+      defaultCaveats.push(`Mới tổng hợp ${formatCount(PLATFORM_STATS_CAMPAIGN_LIMIT)} chiến dịch công khai đầu tiên`)
+      compactCaveats.push(`Tối đa ${formatCount(PLATFORM_STATS_CAMPAIGN_LIMIT)} chiến dịch`)
+    }
+    if (excludedNonVndCount > 0) {
+      if (allCampaignsNonVnd) {
+        defaultCaveats.push(
+          `${formatCount(excludedNonVndCount)} chiến dịch dùng đơn vị ngoài VND (không cộng vào tổng VND)`
+        )
+        compactCaveats.push(`${formatCount(excludedNonVndCount)} chiến dịch ngoài VND`)
+      } else {
+        defaultCaveats.push(`Tổng VND chưa gồm ${formatCount(excludedNonVndCount)} chiến dịch ngoài VND`)
+        compactCaveats.push(`Chưa gồm ${formatCount(excludedNonVndCount)} chiến dịch ngoài VND`)
+      }
+    }
+  }
+
+  const defaultNoteText =
+    defaultCaveats.length > 0 ? defaultCaveats.join(" · ") : "Give.vn không giữ tiền · 0% phí nền tảng"
+  const compactCaveatText = compactCaveats.length > 0 ? compactCaveats.join(" · ") : null
 
   return (
     <article
@@ -108,23 +146,30 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
       <div
         className={clsx(
           "flex min-w-0 flex-1 flex-col justify-between",
-          options.compact ? "gap-2 p-3" : "gap-3 p-3 @xs/card:p-4"
+          options.compact ? "gap-2 p-2.5 @xs/card:p-3" : "gap-2.5 p-3 @xs/card:gap-3 @xs/card:p-4"
         )}
       >
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
-              <ShieldIcon width={20} height={20} />
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              className={clsx(
+                "inline-flex shrink-0 items-center justify-center rounded bg-primary-soft text-primary",
+                options.compact ? "size-7" : "size-8 @sm/card:size-9"
+              )}
+            >
+              <ShieldIcon width={options.compact ? 16 : 20} height={options.compact ? 16 : 20} />
             </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h1 className="truncate text-base font-semibold text-fg @sm/card:text-h3">
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
+                <h1 className="min-w-0 truncate text-base font-semibold text-fg @sm/card:text-h3">
                   Sổ cái công khai toàn nền tảng
                 </h1>
-                <Badge tone="brand">0% phí</Badge>
+                <Badge tone="brand" className="shrink-0">
+                  0% phí
+                </Badge>
               </div>
               {!options.compact && (
-                <p className="truncate text-sm text-muted">
+                <p className="hidden truncate text-sm text-muted @xs/card:block">
                   Give.vn không giữ tiền · Mọi khoản vào và ra đều có sao kê
                 </p>
               )}
@@ -172,7 +217,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                     <span className="font-semibold" data-embed-metric="contributors">
                       {formatCount(stats.totalContributorsCount)}
                     </span>{" "}
-                    lượt ủng hộ (đơn vị ngoài VND)
+                    lượt ủng hộ
                   </p>
                 )}
               </div>
@@ -194,7 +239,12 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
             </div>
           ) : (
             <>
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-3 @xs/card:gap-x-4 @md/card:grid-cols-4">
+              <dl
+                className={clsx(
+                  "grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-2.5 @xs/card:gap-x-4 @sm/card:pt-3",
+                  !allCampaignsNonVnd && "@md/card:grid-cols-4"
+                )}
+              >
                 <div className="min-w-0">
                   <dt className="truncate text-sm text-muted">Chiến dịch công khai</dt>
                   <dd
@@ -237,15 +287,15 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                 </div>
               </dl>
 
-              <div className="flex flex-col gap-2 border-t border-border pt-3 @sm/card:flex-row @sm/card:items-center @sm/card:justify-between">
+              <div className="flex flex-col gap-2 border-t border-border pt-2.5 @sm/card:flex-row @sm/card:items-center @sm/card:justify-between @sm/card:pt-3">
                 <p
                   data-embed-platform-note
                   className={clsx(
-                    "min-w-0 flex-1 truncate text-sm",
-                    unexplainedCount > 0 ? "font-medium text-warning" : "text-muted"
+                    "min-w-0 flex-1 text-sm break-words",
+                    hasUnexplainedWarning ? "font-medium text-warning" : "text-muted"
                   )}
                 >
-                  {liveHelperNote}
+                  {defaultNoteText}
                 </p>
                 <a
                   href={ledgerUrl}
@@ -265,17 +315,19 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
             </>
           )
         ) : (
-          <div className="flex flex-col gap-3 border-t border-border pt-3 @sm/card:flex-row @sm/card:items-center @sm/card:justify-between">
+          <div className="flex flex-col gap-2.5 border-t border-border pt-2.5 @sm/card:flex-row @sm/card:items-center @sm/card:justify-between @sm/card:gap-3 @sm/card:pt-3">
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm font-medium text-fg">
+              <p className={clsx("text-sm font-medium text-fg", options.compact && "line-clamp-2")}>
                 Give.vn không giữ tiền hộ và thu 0% phí nền tảng — mỗi chiến dịch dùng một tài khoản ngân hàng riêng
                 theo Nghị định 93/2021.
               </p>
-              <p className="text-sm text-muted" data-embed-platform-fallback-note>
-                {stats === null
-                  ? "Số liệu trực tiếp tạm thời chưa tải được. Xem sổ cái công khai mới nhất trực tiếp trên Give.vn."
-                  : "Số liệu toàn nền tảng sẽ tự cập nhật từ sao kê ngay khi chiến dịch công khai đầu tiên nhận đóng góp."}
-              </p>
+              {!options.compact && (
+                <p className="text-sm text-muted" data-embed-platform-fallback-note>
+                  {stats === null
+                    ? "Số liệu trực tiếp tạm thời chưa tải được. Xem sổ cái công khai mới nhất trực tiếp trên Give.vn."
+                    : "Số liệu toàn nền tảng sẽ tự cập nhật từ sao kê ngay khi chiến dịch công khai đầu tiên nhận đóng góp."}
+                </p>
+              )}
             </div>
             <a
               href={ledgerUrl}
@@ -306,9 +358,15 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
             <span className="sr-only"> (mở thẻ mới)</span>
           </a>
           {options.compact ? (
-            unexplainedCount > 0 ? (
-              <span data-embed-platform-note className="truncate font-medium text-warning tabular-nums">
-                Còn {formatCount(unexplainedCount)} khoản chưa giải trình
+            compactCaveatText ? (
+              <span
+                data-embed-platform-note
+                className={clsx(
+                  "min-w-0 text-sm break-words tabular-nums",
+                  hasUnexplainedWarning ? "font-medium text-warning" : "text-muted"
+                )}
+              >
+                {compactCaveatText}
               </span>
             ) : null
           ) : (

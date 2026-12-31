@@ -147,13 +147,21 @@ describe("platform-embed helpers (Give v113E, DOS/Give#1528)", () => {
       })
     ).toBe(99)
 
-    // Capped at 99% when unexplained count is malformed
+    // Capped at 99% when unexplained count is malformed (NaN or negative)
     expect(
       resolvePlatformEmbedExplainedPercent({
         disbursementsExplainedPercent: 100,
         totalDisbursedVnd: 100_000_000,
         totalExplainedOutVnd: 100_000_000,
         totalUnexplainedOutCount: Number.NaN,
+      })
+    ).toBe(99)
+    expect(
+      resolvePlatformEmbedExplainedPercent({
+        disbursementsExplainedPercent: 100,
+        totalDisbursedVnd: 100_000_000,
+        totalExplainedOutVnd: 100_000_000,
+        totalUnexplainedOutCount: -1,
       })
     ).toBe(99)
 
@@ -167,7 +175,7 @@ describe("platform-embed helpers (Give v113E, DOS/Give#1528)", () => {
       })
     ).toBe(85)
 
-    // Returns null when no disbursements or explicit null
+    // Returns null when no disbursements, explicit null, or malformed disbursementsExplainedPercent
     expect(
       resolvePlatformEmbedExplainedPercent({
         disbursementsExplainedPercent: null,
@@ -181,6 +189,22 @@ describe("platform-embed helpers (Give v113E, DOS/Give#1528)", () => {
         disbursementsExplainedPercent: 100,
         totalDisbursedVnd: 0,
         totalExplainedOutVnd: 0,
+        totalUnexplainedOutCount: 0,
+      })
+    ).toBeNull()
+    expect(
+      resolvePlatformEmbedExplainedPercent({
+        disbursementsExplainedPercent: Number.NaN,
+        totalDisbursedVnd: 100_000_000,
+        totalExplainedOutVnd: 100_000_000,
+        totalUnexplainedOutCount: 0,
+      })
+    ).toBeNull()
+    expect(
+      resolvePlatformEmbedExplainedPercent({
+        disbursementsExplainedPercent: -10,
+        totalDisbursedVnd: 100_000_000,
+        totalExplainedOutVnd: 100_000_000,
         totalUnexplainedOutCount: 0,
       })
     ).toBeNull()

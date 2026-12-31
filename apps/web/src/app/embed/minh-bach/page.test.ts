@@ -236,15 +236,55 @@ describe("/embed/minh-bach page rendering & honesty invariants (Give v113E, DOS/
     )
   })
 
-  it("discloses truncated scans and non-VND exclusions without fabricating 0 ₫ when all public campaigns are non-VND", async () => {
+  it("discloses combined caveats (unexplained + truncated + non-VND) and ledger delta in both default and compact modes without fabricating 0 ₫ when all public campaigns are non-VND", async () => {
+    // 1. Combined unexplained + truncated + mixed non-VND: ALL 3 caveats visible together in default AND compact
     state.stats = makeLiveStats({
       publicCampaignCount: 5000,
+      disbursementsExplainedPercent: 100,
+      totalDisbursedVnd: 200_000_000,
+      totalExplainedOutVnd: 199_900_000,
+      totalUnexplainedOutCount: 2,
+      excludedNonVndCampaignCount: 3,
       isTruncated: true,
     })
-    const truncated = await renderPage()
-    expect(truncated.doc.querySelector('[data-embed-metric="public-campaigns"]')?.textContent?.trim()).toBe("5.000+")
-    expect(truncated.doc.querySelector("[data-embed-platform-note]")?.textContent).toContain("5.000 chiến dịch")
+    const combinedDefault = await renderPage()
+    expect(combinedDefault.doc.querySelector('[data-embed-metric="public-campaigns"]')?.textContent?.trim()).toBe(
+      "5.000+"
+    )
+    expect(
+      combinedDefault.doc.querySelector('[data-embed-metric="disbursements-explained"]')?.textContent?.trim()
+    ).toBe("99%")
+    const combinedDefaultNote = combinedDefault.doc.querySelector("[data-embed-platform-note]")?.textContent ?? ""
+    expect(combinedDefaultNote).toContain("Còn 2 khoản chi chưa giải trình công khai")
+    expect(combinedDefaultNote).toContain("5.000 chiến dịch công khai đầu tiên")
+    expect(combinedDefaultNote).toContain("3 chiến dịch ngoài VND")
 
+    const combinedCompact = await renderPage({ theme: "dark", compact: "1" })
+    const combinedCompactNote = combinedCompact.doc.querySelector("[data-embed-platform-note]")?.textContent ?? ""
+    expect(combinedCompactNote).toContain("Còn 2 khoản chưa giải trình")
+    expect(combinedCompactNote).toContain("5.000 chiến dịch")
+    expect(combinedCompactNote).toContain("3 chiến dịch ngoài VND")
+
+    // 2. Ledger delta (explained < disbursed with unexplained count 0) caps at <= 99% and emits neutral warning
+    state.stats = makeLiveStats({
+      disbursementsExplainedPercent: 100,
+      totalDisbursedVnd: 200_000_000,
+      totalExplainedOutVnd: 199_900_000,
+      totalUnexplainedOutCount: 0,
+    })
+    const ledgerDeltaDefault = await renderPage()
+    expect(
+      ledgerDeltaDefault.doc.querySelector('[data-embed-metric="disbursements-explained"]')?.textContent?.trim()
+    ).toBe("99%")
+    expect(ledgerDeltaDefault.doc.querySelector("[data-embed-platform-note]")?.textContent).toContain(
+      "Có khoản chi chưa giải trình cần đối chiếu"
+    )
+    const ledgerDeltaCompact = await renderPage({ compact: "1" })
+    expect(ledgerDeltaCompact.doc.querySelector("[data-embed-platform-note]")?.textContent).toContain(
+      "Có khoản chi cần đối chiếu"
+    )
+
+    // 3. All non-VND campaigns: never fabricates 0 ₫ and avoids empty 4-col grid
     state.stats = makeLiveStats({
       publicCampaignCount: 2,
       totalVerifiedInflowVnd: 0,
@@ -256,6 +296,8 @@ describe("/embed/minh-bach page rendering & honesty invariants (Give v113E, DOS/
     const allNonVnd = await renderPage()
     expect(allNonVnd.doc.querySelector('[data-embed-metric="verified-inflow"]')).toBeNull()
     expect(allNonVnd.html).not.toContain("0 ₫")
+    expect(allNonVnd.doc.querySelector("dl")?.className).not.toContain("@md/card:grid-cols-4")
+    expect(allNonVnd.doc.querySelector("[data-embed-platform-note]")?.textContent).toContain("2 chiến dịch")
   })
 
   it("fails honestly when stats are unavailable (null) or empty (0 campaigns) by showing static zero-custody / 0% phí charter without fabricating 0 ₫", async () => {
@@ -327,6 +369,20 @@ describe("/embed/minh-bach page rendering & honesty invariants (Give v113E, DOS/
     })
     expect(retryMock).toHaveBeenCalledTimes(1)
     expect(resetMock).not.toHaveBeenCalled()
+
+    // Fallback to reset() when retry is omitted
+    act(() => {
+      root.render(
+        createElement(EmbedPlatformTransparencyErrorPage, {
+          error: secretError,
+          reset: resetMock,
+        })
+      )
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>("button")!.click()
+    })
+    expect(resetMock).toHaveBeenCalledTimes(1)
   })
 
   it("keeps /embed/minh-bach source files strictly anonymous, semantic-token-only, jargon-free, and #1208-neutral", () => {

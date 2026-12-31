@@ -24,8 +24,8 @@ export const PLATFORM_EMBED_PATH = "/embed/minh-bach"
 export const PLATFORM_EMBED_CANONICAL_PATH = "/minh-bach"
 export const PLATFORM_EMBED_CHECKER_PATH = "/kiem-tra"
 
-export const PLATFORM_EMBED_HEIGHT_DEFAULT = 300
-export const PLATFORM_EMBED_HEIGHT_COMPACT = 200
+export const PLATFORM_EMBED_HEIGHT_DEFAULT = 380
+export const PLATFORM_EMBED_HEIGHT_COMPACT = 250
 
 export const PLATFORM_EMBED_DEFAULT_TITLE = "Bảng minh bạch công khai toàn nền tảng · Give.vn"
 
@@ -130,7 +130,10 @@ export function resolvePlatformEmbedExplainedPercent(stats: PlatformEmbedExplain
   const unexplainedCount = stats.totalUnexplainedOutCount
 
   if (
-    stats.disbursementsExplainedPercent === null ||
+    typeof stats.disbursementsExplainedPercent !== "number" ||
+    !Number.isFinite(stats.disbursementsExplainedPercent) ||
+    stats.disbursementsExplainedPercent < 0 ||
+    stats.disbursementsExplainedPercent > 100 ||
     !Number.isFinite(disbursed) ||
     disbursed <= 0 ||
     !Number.isFinite(explained) ||
@@ -141,16 +144,7 @@ export function resolvePlatformEmbedExplainedPercent(stats: PlatformEmbedExplain
 
   const clampedExplained = Math.min(disbursed, explained)
   const computedFromLedger = Math.floor((clampedExplained * 100) / disbursed)
-
-  let rawPercent = computedFromLedger
-  if (
-    typeof stats.disbursementsExplainedPercent === "number" &&
-    Number.isFinite(stats.disbursementsExplainedPercent) &&
-    stats.disbursementsExplainedPercent >= 0 &&
-    stats.disbursementsExplainedPercent <= 100
-  ) {
-    rawPercent = Math.min(Math.floor(stats.disbursementsExplainedPercent), computedFromLedger)
-  }
+  const rawPercent = Math.min(Math.floor(stats.disbursementsExplainedPercent), computedFromLedger)
 
   const hasUnexplained =
     !Number.isFinite(unexplainedCount) || unexplainedCount < 0 || unexplainedCount > 0 || clampedExplained < disbursed
