@@ -177,6 +177,13 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(sixDigit).not.toContain("123456")
     expect(detectTextPiiKinds(sixDigit)).toEqual([])
 
+    // Dot-grouped VND amounts after account wording must remain intact (never corrupted by 6-7 digit mask).
+    const vndAfterAccountLabel = sanitizeRssText("Chuyển vào tài khoản 500.000 ₫ và tài khoản 1.500.000 ₫ hỗ trợ.")
+    expect(vndAfterAccountLabel).toContain("tài khoản 500.000 ₫")
+    expect(vndAfterAccountLabel).toContain("tài khoản 1.500.000 ₫")
+    expect(vndAfterAccountLabel).not.toContain("••••")
+    expect(detectTextPiiKinds(vndAfterAccountLabel)).toEqual([])
+
     // Year-range-shaped labeled account (`STK 2025–2026`) is still flagged by
     // `detectTextPiiKinds` after Pass 3 because year ranges are guarded; the
     // final fail-closed check must return "" rather than leak unmasked digits.

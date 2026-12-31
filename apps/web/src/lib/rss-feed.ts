@@ -273,8 +273,10 @@ function applyDecree13Masks(text: string): string {
       const digits = num.replace(/\D/g, "")
       return `${prefix}••••${digits.slice(-4)}`
     })
-    .replace(LABELED_ACCOUNT_RE, (_full, prefix: string, num: string) => {
+    .replace(LABELED_ACCOUNT_RE, (full, prefix: string, num: string) => {
+      if (VND_GROUPED_FRAGMENT_RE.test(num)) return full
       const digits = num.replace(/\D/g, "")
+      if (digits.length < 8 && !/^\d{6,7}$/.test(num)) return full
       return `${prefix}••••${digits.slice(-4)}`
     })
 }
