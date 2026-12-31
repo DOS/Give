@@ -11,6 +11,7 @@ import { ScrollRow } from "@/components/ui/ScrollRow"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import { siteOrigin } from "@/lib/auth/origin"
 import { loadCachedPublicCategories, type Category } from "@/lib/campaigns"
+import { buildCategoriesIndexCardModel, buildCategoriesIndexShareCaption } from "@/lib/categories-index-share"
 import {
   buildCategoriesIndexBreadcrumbJsonLd,
   buildCategoriesIndexJsonLd,
@@ -28,6 +29,8 @@ import {
 import { formatVnd } from "@/lib/format"
 import { safeJsonLd } from "@/lib/jsonld"
 import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
+
+import { CategoriesBenchmarkShareKit } from "./CategoriesBenchmarkShareKit"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // expensive public ledger aggregates are cached for 300s at the data layer via unstable_cache.
@@ -304,6 +307,14 @@ export default async function CategoriesIndexPage({
   const overview = computeCategoryHubsOverview(summaries, ledger)
 
   const origin = siteOrigin()
+  const shareCardModel = buildCategoriesIndexCardModel({
+    overview,
+    summaries,
+    typeFilter,
+    origin,
+  })
+  const shareCaption = buildCategoriesIndexShareCaption(shareCardModel)
+  const shareCaveatLines = shareCardModel.caveatLines
   const collectionJsonLd = origin
     ? buildCategoriesIndexJsonLd({
         origin,
@@ -399,6 +410,23 @@ export default async function CategoriesIndexPage({
       </section>
 
       {overview && <CategoriesBenchmarkStrip overview={overview} />}
+
+      {summaries.length > 0 && (
+        <div
+          className="mt-6 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden"
+          data-categories-index-share-section=""
+        >
+          <CategoriesBenchmarkShareKit
+            overview={overview}
+            summaries={summaries}
+            typeFilter={typeFilter}
+            origin={origin}
+            initialCaption={shareCaption}
+            initialCaveatLines={shareCaveatLines}
+            isGuarded={shareCardModel.fallbackReason === "guard"}
+          />
+        </div>
+      )}
     </div>
   )
 }

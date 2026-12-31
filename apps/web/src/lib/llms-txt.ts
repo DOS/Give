@@ -129,6 +129,18 @@ export const LLMS_CORE_PLATFORM_LINKS: readonly LlmsLinkEntry[] = [
       "Tra cứu hồ sơ công khai, trạng thái xác minh và lịch sử công khai sao kê của các tổ chức, quỹ và nhóm thiện nguyện trên Give.vn.",
   },
   {
+    path: "/to-chuc/organizers.json",
+    title: "Dữ liệu danh bạ đơn vị tổ chức (JSON)",
+    description:
+      "Ảnh chụp dữ liệu danh bạ đơn vị tổ chức công khai định dạng JSON chỉ đọc dành cho kiểm chứng độc lập, báo chí và phân tích dữ liệu mở, hoàn toàn không chứa dữ liệu cá nhân (PII).",
+  },
+  {
+    path: "/to-chuc/export",
+    title: "Xuất danh bạ đơn vị tổ chức (CSV)",
+    description:
+      "Tệp CSV công khai của danh bạ đơn vị tổ chức trên Give.vn giúp cộng đồng và kiểm toán viên tự đối chiếu số liệu bằng bảng tính.",
+  },
+  {
     path: "/trai-nghiem",
     title: "Trải nghiệm chiến dịch mẫu",
     description:
@@ -291,6 +303,18 @@ export const LLMS_SYNDICATION_AND_EMBED_LINKS: readonly LlmsLinkEntry[] = [
     title: "Web App Manifest cài đặt ứng dụng web Give.vn",
     description:
       "Tệp cấu hình ứng dụng web chuẩn cho phép thêm Give.vn lên màn hình chính trên điện thoại và máy tính để truy cập nhanh sổ cái minh bạch cùng các công cụ cộng đồng miễn phí.",
+  },
+  {
+    path: "/opensearch.xml",
+    title: "Mô tả tìm kiếm OpenSearch 1.1 cho chiến dịch Give.vn",
+    description:
+      "Tệp cấu hình OpenSearch 1.1 giúp thêm công cụ tìm kiếm chiến dịch từ thiện và dự án sáng tạo minh bạch trực tiếp vào thanh địa chỉ trình duyệt.",
+  },
+  {
+    path: "/.well-known/security.txt",
+    title: "Thông tin liên hệ bảo mật (RFC 9116)",
+    description:
+      "Tệp security.txt chuẩn RFC 9116 công bố địa chỉ liên hệ bảo mật và kênh tiếp nhận phản ánh dấu hiệu giả mạo hoặc vi phạm trên Give.vn.",
   },
 ] as const
 

@@ -263,6 +263,18 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
     expect(html).toContain("Hỗ trợ học bổng và xây dựng điểm trường vùng cao.")
     expect(html).toContain("Còn 1 khoản chi chưa giải trình")
 
+    // Cross-cause benchmark PNG share kit mounts right below benchmark strip (DOS/Give#1604)
+    const shareSection = doc.querySelector("[data-categories-index-share-section]")
+    expect(shareSection).not.toBeNull()
+    expect(shareSection?.className).toContain("print:hidden")
+    expect(html.indexOf('data-category-hubs-kpi="live"')).toBeLessThan(
+      html.indexOf('data-categories-index-share-section=""')
+    )
+    const shareCaption = doc.querySelector("textarea[data-categories-index-share-caption]")?.textContent ?? ""
+    expect(shareCaption).toContain("200.000.000 ₫")
+    expect(shareCaption).toContain("91%")
+    expect(shareCaption).toContain("https://give.vn/danh-muc")
+
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
     expect(scripts).toHaveLength(2)
     const parsed = [...scripts].map((s) => JSON.parse(s.textContent ?? ""))
@@ -297,9 +309,13 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
     const note = doc.querySelector("[data-category-hubs-scope-notes]")?.textContent ?? ""
     expect(note).toContain("5.000 chiến dịch công khai đầu tiên")
     expect(doc.querySelector('[data-slot="infotip-popover"] [data-category-hubs-scope-notes]')).toBeNull()
+    expect(doc.querySelector("[data-categories-index-share-caveats]")?.textContent).toContain(
+      "5.000 chiến dịch công khai đầu tiên"
+    )
   })
 
   it("filters causes by ?type= and keeps 'Tất cả' reset pill pointing cleanly to /danh-muc", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     state.ledger = makeLedger()
 
     const { doc } = await renderPage({ type: "give" })
@@ -309,6 +325,9 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
 
     const resetTab = [...doc.querySelectorAll("nav a")].find((a) => a.textContent?.trim() === "Tất cả")
     expect(resetTab?.getAttribute("href")).toBe("/danh-muc")
+
+    const shareCaption = doc.querySelector("textarea[data-categories-index-share-caption]")?.textContent ?? ""
+    expect(shareCaption).toContain("https://give.vn/danh-muc?type=give")
   })
 
   it("links /danh-muc under the Gây quỹ column in SiteFooter", () => {

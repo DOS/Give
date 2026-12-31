@@ -64,7 +64,7 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     // Cross-links to /llms-full.txt
     expect(markdown).toContain("(https://give.vn/llms-full.txt)")
 
-    // Core platform & open ledger links (all 8 required paths)
+    // Core platform & open ledger links (including v120C organizer directory JSON/CSV exports)
     const expectedCorePaths = [
       "/",
       "/minh-bach",
@@ -73,6 +73,8 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       "/chien-dich",
       "/danh-muc",
       "/to-chuc",
+      "/to-chuc/organizers.json",
+      "/to-chuc/export",
       "/trai-nghiem",
     ]
     expect(LLMS_CORE_PLATFORM_LINKS.map((item) => item.path)).toEqual(expectedCorePaths)
@@ -104,7 +106,7 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(markdown, `guide title ${guide.id}`).toContain(guide.title)
     }
 
-    // Syndication feeds (RSS 2.0 & JSON Feed 1.1), public embed widgets & web manifest (v115 parity, DOS/Give#1558)
+    // Syndication feeds, public embed widgets, web manifest & v119C discovery endpoints (DOS/Give#1558, #1604)
     const expectedSyndicationPaths = [
       "/chien-dich/feed.xml",
       "/huong-dan/feed.xml",
@@ -115,6 +117,8 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       "/embed/to-chuc",
       "/embed/kiem-tra",
       "/manifest.webmanifest",
+      "/opensearch.xml",
+      "/.well-known/security.txt",
     ]
     expect(LLMS_SYNDICATION_AND_EMBED_LINKS.map((item) => item.path)).toEqual(expectedSyndicationPaths)
     expect(markdown).toContain("## Nguồn cấp dữ liệu, Thẻ nhúng & Ứng dụng web")
@@ -219,9 +223,17 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     expect(betaIndex).toContain("https://beta.give.vn/chien-dich/feed.json")
     expect(betaIndex).toContain("https://beta.give.vn/huong-dan/feed.json")
     expect(betaIndex).toContain("https://beta.give.vn/manifest.webmanifest")
+    expect(betaIndex).toContain("https://beta.give.vn/opensearch.xml")
+    expect(betaIndex).toContain("https://beta.give.vn/.well-known/security.txt")
+    expect(betaIndex).toContain("https://beta.give.vn/to-chuc/organizers.json")
+    expect(betaIndex).toContain("https://beta.give.vn/to-chuc/export")
     expect(betaFull).toContain("https://beta.give.vn/llms.txt")
     expect(betaFull).toContain("https://beta.give.vn/huong-dan/kiem-tra-tu-thien")
     expect(betaFull).toContain("https://beta.give.vn/embed/minh-bach")
+    expect(betaFull).toContain("https://beta.give.vn/opensearch.xml")
+    expect(betaFull).toContain("https://beta.give.vn/.well-known/security.txt")
+    expect(betaFull).toContain("https://beta.give.vn/to-chuc/organizers.json")
+    expect(betaFull).toContain("https://beta.give.vn/to-chuc/export")
 
     for (const fallbackInput of [
       undefined,
