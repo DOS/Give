@@ -285,7 +285,7 @@ describe("csr-card-canvas (Give v114C, DOS/Give#1537)", () => {
     expect(hugeModel.sponsorSharePercent).toBe(60)
     expect(hugeModel.capStatusText).toBe("Khóa trần tối đa 15.000.000.000.000.003 ₫")
 
-    // Zero budget -> safe 0 ₫ display, 0%/0% shares, no NaN or division-by-zero
+    // Zero budget -> safe 0 ₫ display, 0%/0% shares, honest singleDonorLine, no NaN or division-by-zero
     const zeroModel = buildCsrBriefCardModel({
       sectorId: "giao-duc",
       communityTargetVnd: 0n,
@@ -300,6 +300,33 @@ describe("csr-card-canvas (Give v114C, DOS/Give#1537)", () => {
     expect(zeroModel.sponsorSharePercent).toBe(0)
     expect(zeroModel.durationDays).toBe(7)
     expect(zeroModel.estimatedDonors).toBe(0n)
+    expect(zeroModel.singleDonorLine).toBe("Chưa đặt trần đối ứng")
+
+    // Positive cap with zero community target never shows contradictory "200.000 -> 400.000" arrow
+    const zeroCommunityModel = buildCsrBriefCardModel({
+      sectorId: "giao-duc",
+      communityTargetVnd: 0n,
+      maxSponsorMatchVnd: 100_000_000n,
+    })
+    expect(zeroCommunityModel.singleDonorLine).toBe("Chưa đặt mục tiêu cộng đồng")
+
+    // Positive community with zero cap never shows tautological "200.000 -> 200.000" arrow
+    const zeroCapModel = buildCsrBriefCardModel({
+      sectorId: "giao-duc",
+      communityTargetVnd: 100_000_000n,
+      maxSponsorMatchVnd: 0n,
+    })
+    expect(zeroCapModel.singleDonorLine).toBe("Chưa đặt trần đối ứng")
+
+    // Tiny avg gift under 1:2 where sponsorMatchVnd === 0n never shows tautological "1 -> 1" arrow
+    const tinyGiftModel = buildCsrBriefCardModel({
+      sectorId: "giao-duc",
+      ratioId: "1:2",
+      communityTargetVnd: 100_000_000n,
+      maxSponsorMatchVnd: 100_000_000n,
+      avgDonorGiftVnd: 1n,
+    })
+    expect(tinyGiftModel.singleDonorLine).toBe("Chưa phát sinh đối ứng")
   })
 
   it("enforces strict Decree 13 zero-PII & zero-GV… isolation across all 5 free-text fields, ignores contact PII at runtime, and sanitizes .png filenames fail-closed", () => {
@@ -320,6 +347,8 @@ describe("csr-card-canvas (Give v114C, DOS/Give#1537)", () => {
       { input: "Học bổng lienhe@example.vn", forbiddenToken: "lienhe@example.vn" },
       { input: "Học bổng mã GVA7K3M9P", forbiddenToken: "GVA7K3M9P" },
       { input: "Học bổng mã GV-DEMO-204", forbiddenToken: "GV-DEMO-204" },
+      { input: "Học bổng mã GV DEMO 204", forbiddenToken: "GV DEMO 204" },
+      { input: "Học bổng mã GṾA7K3M9P", forbiddenToken: "GṾA7K3M9P" },
       { input: "Học bổng 0792****1234 [đã ẩn]", forbiddenToken: "0792****1234" },
       { input: 'Học bổng 0792"****"1234', forbiddenToken: "0792" },
       { input: 'Học bổng [đã "ẩn" SĐT]', forbiddenToken: "đã ẩn" },
@@ -399,12 +428,24 @@ describe("csr-card-canvas (Give v114C, DOS/Give#1537)", () => {
     expect(piiOnlyModel.impactSummary).toBeNull()
     expect(piiOnlyModel.contextLine).toBeNull()
 
+    // Cross-field contextLine never bridges digits across organizer/sponsor + locality
+    const bridgedContextModel = buildCsrBriefCardModel({
+      sectorId: "giao-duc",
+      organizerName: "Quỹ 0912",
+      targetLocality: "345 678",
+    })
+    expect(bridgedContextModel.contextLine).toBe("Đơn vị: Quỹ 0912 · Địa bàn: 345 678")
+    expect(detectTextPiiKinds(bridgedContextModel.contextLine ?? "")).toEqual([])
+    expect(detectTextPiiKinds((bridgedContextModel.contextLine ?? "").replace(/\s*·\s*/g, " "))).toEqual([])
+
     // Adversarial .png filename checks: fail-closed ASCII dashed filenames, zero underscores/PII/GV…
     const adversarialFilenames = [
       buildCsrBriefCardFilename({ campaignTitle: "0912345678 GVA7K3M9P", sectorId: "nuoc-sach-moi-truong" }),
       buildCsrBriefCardFilename({ campaignTitle: "Học bổng 0912 & 345 & 678", sectorId: "giao-duc" }),
+      buildCsrBriefCardFilename({ campaignTitle: "Học bổng 1903 & 4567 & 8901 & 23", sectorId: "giao-duc" }),
       buildCsrBriefCardFilename({ campaignTitle: "Học bổng GV DEMO 204", sectorId: "giao-duc" }),
       buildCsrBriefCardFilename({ campaignTitle: "Học bổng GṾA7K3M9P", sectorId: "giao-duc" }),
+      buildCsrBriefCardFilename({ campaignTitle: "Học bổng GV & DEMO & 204", sectorId: "giao-duc" }),
       buildCsrBriefCardFilename({
         campaignTitle: "0912345678",
         sectorId: "0912345678-GVA7K3M9P" as CsrBriefCardInput["sectorId"],
@@ -413,8 +454,10 @@ describe("csr-card-canvas (Give v114C, DOS/Give#1537)", () => {
     expect(adversarialFilenames[0]).toBe("give-csr-nuoc-sach-moi-truong.png")
     expect(adversarialFilenames[1]).toBe("give-csr-giao-duc.png")
     expect(adversarialFilenames[2]).toBe("give-csr-giao-duc.png")
-    expect(adversarialFilenames[3]).toBe("give-csr-giao-duc.png")
-    expect(adversarialFilenames[4]).toBe("give-csr-de-xuat-csr.png")
+    expect(adversarialFilenames[3]).toBe("give-csr-hoc-bong.png")
+    expect(adversarialFilenames[4]).toBe("give-csr-hoc-bong.png")
+    expect(adversarialFilenames[5]).toBe("give-csr-giao-duc.png")
+    expect(adversarialFilenames[6]).toBe("give-csr-de-xuat-csr.png")
     for (const fn of adversarialFilenames) {
       expect(fn).not.toContain("_")
       expect(detectTextPiiKinds(fn), fn).toEqual([])

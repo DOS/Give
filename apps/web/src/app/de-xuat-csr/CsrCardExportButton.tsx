@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { ImageIcon } from "@/components/ui/icons"
@@ -37,6 +37,14 @@ export function CsrCardExportButton({ input }: CsrCardExportButtonProps) {
   const [isExporting, setIsExporting] = useState(false)
   const [statusMessage, setStatusMessage] = useState("")
   const busyRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   async function handleExportCard() {
     if (busyRef.current) return
@@ -51,10 +59,12 @@ export function CsrCardExportButton({ input }: CsrCardExportButtonProps) {
 
     try {
       await waitForCanvasFonts()
+      if (!mountedRef.current) return
       const model = buildCsrBriefCardModel(input)
       const canvas = document.createElement("canvas")
       const rendered = renderCsrBriefCardCanvas(canvas, model)
       if (!rendered) {
+        if (!mountedRef.current) return
         const msg =
           "Trình duyệt không hỗ trợ tạo thẻ ảnh PNG lúc này. Bạn có thể dùng nút Sao chép hoặc In / Lưu PDF A4."
         setStatusMessage(msg)
@@ -68,6 +78,7 @@ export function CsrCardExportButton({ input }: CsrCardExportButtonProps) {
         title: model.campaignTitle,
         preferShare: true,
       })
+      if (!mountedRef.current) return
 
       if (outcome === "shared") {
         recordGaPublicEvent("share_click", { channel: "native", surface: "other" })
@@ -83,12 +94,15 @@ export function CsrCardExportButton({ input }: CsrCardExportButtonProps) {
         toast({ title: "Không xuất được tệp ảnh PNG lúc này", tone: "danger" })
       }
     } catch {
+      if (!mountedRef.current) return
       const msg = "Không tạo được thẻ ảnh PNG lúc này. Bạn có thể thử lại hoặc dùng nút Sao chép văn bản."
       setStatusMessage(msg)
       toast({ title: "Không tạo được thẻ ảnh CSR PNG lúc này", tone: "danger" })
     } finally {
       busyRef.current = false
-      setIsExporting(false)
+      if (mountedRef.current) {
+        setIsExporting(false)
+      }
     }
   }
 

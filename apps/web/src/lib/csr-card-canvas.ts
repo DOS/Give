@@ -1,4 +1,4 @@
-import { scrubCampaignShareTitle } from "./campaign-share-caption"
+import { sanitizeCampaignShareSlug, scrubCampaignShareTitle } from "./campaign-share-caption"
 import { resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { csvFilenameSlug } from "./csv"
 import {
@@ -69,6 +69,9 @@ const DECREE_13_MASKED_TAIL_RE = new RegExp(
   "giu"
 )
 const PLACEHOLDER_BRACKET_RE = /^\[[^\]]{1,80}\]$/
+const GV_DEMO_SPACED_RE =
+  /(?<![\p{L}0-9])GV[\s_\-\u2010-\u2015\u2212]+DEMO[\s_\-\u2010-\u2015\u2212]+[A-Z0-9]{2,12}(?![\p{L}0-9])/giu
+const GV_DEMO_SPACED_TEST_RE = new RegExp(GV_DEMO_SPACED_RE.source, "iu")
 const VALID_SECTOR_IDS = new Set<string>(CSR_SECTOR_PRESETS.map((preset) => preset.id))
 
 /** DESIGN.md semantic light palette for crisp 1080×1080 boardroom & chat PNG cards. */
@@ -148,6 +151,26 @@ export interface CsrBriefCardModel {
   readonly footerSubline: string
 }
 
+function stripDiacriticsForGvCheck(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+}
+
+function hasAnyGvCode(raw: string): boolean {
+  if (containsGvCode(raw) || GV_DEMO_SPACED_TEST_RE.test(raw)) return true
+  const asciiFolded = stripDiacriticsForGvCheck(raw)
+  return containsGvCode(asciiFolded) || GV_DEMO_SPACED_TEST_RE.test(asciiFolded)
+}
+
+function stripDiacriticGvTokens(raw: string): string {
+  return raw
+    .split(/\s+/)
+    .filter((token) => !hasAnyGvCode(token))
+    .join(" ")
+}
+
 function stripDecree13MaskArtifacts(raw: string): string {
   return raw.replace(DECREE_13_MASK_BRACKET_RE, " ").replace(DECREE_13_MASKED_TAIL_RE, " ")
 }
@@ -176,10 +199,14 @@ export function scrubCsrCardText(raw?: string | null, maxLength = CSR_BRIEF_CARD
       .replace(/["“”]/g, "")
       .replace(/[<>]/g, " ")
       .replace(URL_RE, " ")
+      .replace(GV_DEMO_SPACED_RE, " ")
   ).trim()
   if (!preCleaned || PLACEHOLDER_BRACKET_RE.test(preCleaned)) return ""
 
-  let scrubbed = scrubCampaignShareTitle(preCleaned, maxLength)
+  const withoutDiacriticGv = hasAnyGvCode(preCleaned) ? stripDiacriticGvTokens(preCleaned).trim() : preCleaned
+  if (!withoutDiacriticGv) return ""
+
+  let scrubbed = scrubCampaignShareTitle(withoutDiacriticGv, maxLength)
   if (!scrubbed) return ""
 
   const afterArtifactStrip = stripDecree13MaskArtifacts(scrubbed).replace(/\s+/g, " ").trim()
@@ -187,25 +214,26 @@ export function scrubCsrCardText(raw?: string | null, maxLength = CSR_BRIEF_CARD
     scrubbed = scrubCampaignShareTitle(afterArtifactStrip, maxLength)
   }
 
-  if (scrubbed && (detectTextPiiKinds(scrubbed).length > 0 || containsGvCode(scrubbed))) {
+  if (scrubbed && (detectTextPiiKinds(scrubbed).length > 0 || hasAnyGvCode(scrubbed))) {
     const masked = stripDecree13MaskArtifacts(maskStatementDescription(scrubbed).masked)
     scrubbed = scrubCampaignShareTitle(masked, maxLength)
   }
 
   if (!scrubbed || PLACEHOLDER_BRACKET_RE.test(scrubbed)) return ""
-  if (detectTextPiiKinds(scrubbed).length > 0 || containsGvCode(scrubbed)) {
+  if (detectTextPiiKinds(scrubbed).length > 0 || hasAnyGvCode(scrubbed)) {
     return ""
   }
   return scrubbed
 }
 
 function isFilenameSegmentClean(segment: string): boolean {
+  if (sanitizeCampaignShareSlug(segment) === null) return false
   const fullName = `give-csr-${segment}.png`
   return (
     detectTextPiiKinds(segment).length === 0 &&
-    !containsGvCode(segment) &&
+    !hasAnyGvCode(segment) &&
     detectTextPiiKinds(fullName).length === 0 &&
-    !containsGvCode(fullName)
+    !hasAnyGvCode(fullName)
   )
 }
 
@@ -223,6 +251,43 @@ export function buildCsrBriefCardFilename(input: Pick<CsrBriefCardInput, "campai
   const candidateSlug = csvFilenameSlug(cleanTitle, fallbackSlug)
   const safeSlug = isFilenameSegmentClean(candidateSlug) ? candidateSlug : fallbackSlug
   return `give-csr-${safeSlug}.png`
+}
+
+function buildSingleDonorLine(math: CsrProposalMath): string {
+  if (math.maxSponsorMatchVnd === 0n) {
+    return "Chưa đặt trần đối ứng"
+  }
+  if (math.communityTargetVnd === 0n) {
+    return "Chưa đặt mục tiêu cộng đồng"
+  }
+  if (math.singleDonorExample.sponsorMatchVnd === 0n) {
+    return "Chưa phát sinh đối ứng"
+  }
+  return `Mỗi ${formatCleanVnd(math.singleDonorExample.donationVnd)} → ${formatCleanVnd(math.singleDonorExample.totalImpactVnd)}`
+}
+
+function assembleSafeContextLine(
+  sponsorCompanyName: string | null,
+  organizerName: string | null,
+  targetLocality: string | null
+): string | null {
+  const contextParts: string[] = []
+  if (sponsorCompanyName) contextParts.push(`Đồng hành: ${sponsorCompanyName}`)
+  if (organizerName) contextParts.push(`Đơn vị: ${organizerName}`)
+  if (targetLocality) contextParts.push(`Địa bàn: ${targetLocality}`)
+  if (contextParts.length === 0) return null
+
+  const candidate = contextParts.join(" · ")
+  const flattened = candidate.replace(/\s*·\s*/g, " ")
+  if (
+    detectTextPiiKinds(candidate).length > 0 ||
+    detectTextPiiKinds(flattened).length > 0 ||
+    hasAnyGvCode(candidate) ||
+    hasAnyGvCode(flattened)
+  ) {
+    return null
+  }
+  return candidate
 }
 
 function buildCapStatusText(math: CsrProposalMath, maxText: string): string {
@@ -281,18 +346,14 @@ export function buildCsrBriefCardModel(input: CsrBriefCardInput = {}): CsrBriefC
       ? scrubCsrCardText(preset.defaultImpactSummary, CSR_BRIEF_CARD_SUMMARY_MAX) || null
       : scrubCsrCardText(input.impactSummary, CSR_BRIEF_CARD_SUMMARY_MAX) || null
 
-  const contextParts: string[] = []
-  if (sponsorCompanyName) contextParts.push(`Đồng hành: ${sponsorCompanyName}`)
-  if (organizerName) contextParts.push(`Đơn vị: ${organizerName}`)
-  if (targetLocality) contextParts.push(targetLocality)
-  const contextLine = contextParts.length > 0 ? contextParts.join(" · ") : null
+  const contextLine = assembleSafeContextLine(sponsorCompanyName, organizerName, targetLocality)
 
   const communityTargetText = formatCleanVnd(math.communityTargetVnd)
   const maxSponsorMatchText = formatCleanVnd(math.maxSponsorMatchVnd)
   const actualMatchedText = formatCleanVnd(math.actualMatchedVnd)
   const totalProjectedImpactText = formatCleanVnd(math.totalProjectedImpactVnd)
   const avgDonorGiftText = formatCleanVnd(math.avgDonorGiftVnd)
-  const singleDonorLine = `Mỗi ${formatCleanVnd(math.singleDonorExample.donationVnd)} → ${formatCleanVnd(math.singleDonorExample.totalImpactVnd)}`
+  const singleDonorLine = buildSingleDonorLine(math)
 
   return {
     width: CSR_BRIEF_CARD_SIZE,
@@ -495,7 +556,7 @@ export function renderCsrBriefCardCanvas(canvas: HTMLCanvasElement, model: CsrBr
   // 4. Hero financial matching panel (exact BigInt equation + stacked funding bar)
   const heroY = 330
   const heroH = 348
-  fillRoundedRect(ctx, padX, heroY, contentW, heroH, 8, CARD_COLORS.surface, CARD_COLORS.border, 2)
+  fillRoundedRect(ctx, padX, heroY, contentW, heroH, 6, CARD_COLORS.surface, CARD_COLORS.border, 2)
 
   const innerX = padX + 32
   const innerW = contentW - 64
@@ -546,38 +607,45 @@ export function renderCsrBriefCardCanvas(canvas: HTMLCanvasElement, model: CsrBr
   ctx.fillStyle = CARD_COLORS.muted
   ctx.fillText(model.capStatusText, rightTileX + 20, tileY + 84, tileW - 40)
 
-  // Total projected impact highlight band
+  // Total projected impact highlight band (strictly disjoint left/right text budgets with 24px gutter)
   const totalBandY = tileY + tileH + 18
   const totalBandH = 104
+  const totalPadX = 24
+  const totalRightMaxW = 296
+  const totalGap = 24
+  const totalLeftX = innerX + totalPadX
+  const totalRightX = innerRight - totalPadX
+  const totalLeftMaxW = innerW - totalPadX * 2 - totalRightMaxW - totalGap
   fillRoundedRect(ctx, innerX, totalBandY, innerW, totalBandH, 6, CARD_COLORS.primarySoft)
-
-  ctx.textAlign = "left"
-  ctx.textBaseline = "top"
-  ctx.font = `700 17px ${sansFont}`
-  ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillText(`= ${model.totalRowLabel.toUpperCase()}`, innerX + 24, totalBandY + 16, 540)
-
-  ctx.font = `700 44px ${sansFont}`
-  ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillText(model.totalProjectedImpactText, innerX + 24, totalBandY + 42, 540)
 
   // Right side of total band: effective multiplier badge + single-donor example
   const multText = `Hệ số ${model.effectiveMultiplierLabel}`
   ctx.font = `700 18px ${sansFont}`
   const multPadX = 14
-  const multW = Math.ceil(ctx.measureText(multText).width + multPadX * 2)
-  const multX = innerRight - 24 - multW
+  const multW = Math.min(totalRightMaxW, Math.ceil(ctx.measureText(multText).width + multPadX * 2))
+  const multX = totalRightX - multW
   fillRoundedRect(ctx, multX, totalBandY + 16, multW, 34, 6, CARD_COLORS.bg)
   ctx.fillStyle = CARD_COLORS.primary
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
-  ctx.fillText(multText, multX + multW / 2, totalBandY + 34)
+  ctx.fillText(multText, multX + multW / 2, totalBandY + 34, multW - multPadX)
+
+  const totalLabelMaxW = Math.max(180, Math.min(totalLeftMaxW, multX - totalLeftX - 16))
+  ctx.textAlign = "left"
+  ctx.textBaseline = "top"
+  ctx.font = `700 17px ${sansFont}`
+  ctx.fillStyle = CARD_COLORS.primary
+  ctx.fillText(`= ${model.totalRowLabel.toUpperCase()}`, totalLeftX, totalBandY + 16, totalLabelMaxW)
+
+  ctx.font = `700 44px ${sansFont}`
+  ctx.fillStyle = CARD_COLORS.primary
+  ctx.fillText(model.totalProjectedImpactText, totalLeftX, totalBandY + 42, totalLeftMaxW)
 
   ctx.textAlign = "right"
   ctx.textBaseline = "top"
   ctx.font = `600 17px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.text
-  ctx.fillText(model.singleDonorLine, innerRight - 24, totalBandY + 62, 290)
+  ctx.fillText(model.singleDonorLine, totalRightX, totalBandY + 62, totalRightMaxW)
   ctx.textAlign = "left"
 
   // Visual stacked funding bar (Community + Corporate Matching)
@@ -685,11 +753,11 @@ export function renderCsrBriefCardCanvas(canvas: HTMLCanvasElement, model: CsrBr
   ctx.textBaseline = "top"
   ctx.font = `700 23px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillText(model.footerLine, size / 2, footerDividerY + 20)
+  ctx.fillText(model.footerLine, size / 2, footerDividerY + 20, contentW)
 
   ctx.font = `500 18px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  ctx.fillText(model.footerSubline, size / 2, footerDividerY + 56)
+  ctx.fillText(model.footerSubline, size / 2, footerDividerY + 56, contentW)
   ctx.textAlign = "left"
 
   return true

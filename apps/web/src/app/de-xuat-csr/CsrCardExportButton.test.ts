@@ -324,6 +324,42 @@ describe("CsrCardExportButton (Give v114C, DOS/Give#1537)", () => {
     expect(button.disabled).toBe(false)
   })
 
+  it("does not emit GA4 events or throw if unmounted while async export is pending", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let resolveFonts: (() => void) | null = null
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFonts = resolve
+        })
+    )
+    const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    act(() => {
+      root.render(createElement(CsrCardExportButton, { input: SAMPLE_INPUT }))
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("[data-export-csr-card]")!
+    await act(async () => {
+      button.click()
+    })
+
+    act(() => {
+      root.unmount()
+    })
+
+    await act(async () => {
+      resolveFonts?.()
+      await Promise.resolve()
+    })
+
+    expect(shareSpy).not.toHaveBeenCalled()
+    expect(gtagSpy).not.toHaveBeenCalled()
+    root = createRoot(container)
+  })
+
   it("keeps CsrCardExportButton.tsx strictly client-safe with zero server imports, zero banned jargon, #1208 neutrality, and zero raw Tailwind palette classes", () => {
     const entry = join(SRC, "app", "de-xuat-csr", "CsrCardExportButton.tsx")
     const chains = reachable(entry)
