@@ -201,6 +201,7 @@ describe.each(LOADING_BOUNDARIES)("$route loading.tsx", ({ relPath, Component, l
 
     const html = renderToStaticMarkup(createElement(Component))
     container.innerHTML = html
+    container.querySelector("noscript")?.remove()
     const status = container.firstElementChild
     expect(status?.getAttribute("role")).toBe("status")
     expect(status?.getAttribute("aria-busy")).toBe("true")
@@ -211,6 +212,13 @@ describe.each(LOADING_BOUNDARIES)("$route loading.tsx", ({ relPath, Component, l
     for (const layoutClass of ["container-page", ...layoutClasses]) expect(html).toContain(layoutClass)
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
     expect(container.querySelectorAll("a, button, form, input")).toHaveLength(0)
+  })
+
+  it("tells a reader without JavaScript how to stop", () => {
+    const html = renderToStaticMarkup(createElement(Component))
+    const fallback = /<noscript>(.*?)<\/noscript>/s.exec(html)?.[1]
+    expect(fallback).toContain("Hãy bật JavaScript rồi tải lại")
+    expect(fallback).toContain('href="mailto:hi@give.vn"')
   })
 
   it("hides every shimmer block from screen readers and stops it for reduced motion", () => {

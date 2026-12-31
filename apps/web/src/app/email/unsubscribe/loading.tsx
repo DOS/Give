@@ -1,10 +1,25 @@
 import { Skeleton } from "@/components/ui/Skeleton"
+import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 
-/** Loading skeleton for `/email/unsubscribe`, in the shape of its confirmation card (DOS/Give#1616). */
+/**
+ * Loading skeleton for `/email/unsubscribe`, in the shape of its confirmation card (DOS/Give#1616).
+ * The page itself streams in by script, so without JavaScript the `noscript`
+ * line is what still tells the reader how to stop.
+ */
 export default function UnsubscribeLoading() {
   return (
     <div role="status" aria-busy="true" aria-live="polite" aria-label="Đang tải trang hủy nhận email...">
       <span className="sr-only">Đang tải trang hủy nhận email...</span>
+
+      <noscript>
+        <p className="container-page pt-8 text-center text-fg">
+          Trang này cần JavaScript để hiển thị. Hãy bật JavaScript rồi tải lại, hoặc gửi email tới{" "}
+          <a href={GIVE_CONTACT_HREF} className="link">
+            {GIVE_CONTACT_EMAIL}
+          </a>{" "}
+          để Give hỗ trợ hủy nhận email.
+        </p>
+      </noscript>
 
       <div className="container-page flex flex-col items-center py-16 sm:py-24">
         <Skeleton className="h-10 w-10" />
