@@ -64,7 +64,7 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   "giu"
 )
 const DECREE_13_MASKED_TAIL_RE = new RegExp(
-  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}\\s*)?(?:•|\\*){3,}\\s*\\d{2,6}(?!\\d)`,
+  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}[\\s.\\-\\u2010-\\u2015\\u2212]*)?(?:•|\\*){3,}[\\s.\\-\\u2010-\\u2015\\u2212]*\\d{2,6}(?!\\d)`,
   "giu"
 )
 const MAX_ENTITY_NAME_CHARS = 80

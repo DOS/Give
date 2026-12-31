@@ -369,7 +369,10 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
     expect(scrubStatementAuditBankLabel("Vietcombank STK 0792 **** 12")).toBe("Vietcombank")
     expect(scrubStatementAuditBankLabel("Techcombank ••••12")).toBe("Techcombank")
     expect(scrubStatementAuditBankLabel("BIDV 0912 **** 67890")).toBe("BIDV")
+    expect(scrubStatementAuditBankLabel("BIDV 0912 - **** - 67890")).toBe("BIDV")
+    expect(scrubStatementAuditBankLabel("Techcombank 0912.****.12")).toBe("Techcombank")
     expect(scrubStatementAuditBankLabel("ACB CCCD: 0792 •••• 123456")).toBe("ACB")
+    expect(scrubStatementAuditBankLabel("ACB STK 0792–••••–123456")).toBe("ACB")
     expect(scrubStatementAuditBankLabel("")).toBe("ngân hàng")
 
     const adversarialResult = makeLocalStatementResult({

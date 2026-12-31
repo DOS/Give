@@ -36,6 +36,7 @@ import {
   clampPercent,
   clampQuantity,
   computeShareBps,
+  CONTINGENCY_WARNING_THRESHOLD_BPS,
   createDraftFromPreset,
   type DisbursementMilestone,
   evaluateBudgetPlan,
@@ -496,7 +497,10 @@ export function BudgetPlannerClient() {
                 evaluation.isContingencyHigh ? "font-semibold text-warning" : "text-muted"
               )}
             >
-              {formatBpsPercent(evaluation.contingencyBps)} tổng dự toán
+              {evaluation.isContingencyHigh && evaluation.contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS
+                ? "> 15%"
+                : formatBpsPercent(evaluation.contingencyBps)}{" "}
+              tổng dự toán
             </p>
           </div>
 

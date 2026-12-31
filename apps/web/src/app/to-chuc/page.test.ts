@@ -225,6 +225,19 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
         { "@type": "ListItem", position: 2, name: "Người tổ chức minh bạch", item: "https://give.vn/to-chuc" },
       ],
     })
+
+    // Canonicalizes www/untrusted origins for CollectionPage + BreadcrumbList alike (Give v115A, DOS/Give#1546)
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.give.vn")
+    const canonicalRender = await renderPage()
+    const canonicalScripts = canonicalRender.doc.querySelectorAll('script[type="application/ld+json"]')
+    expect(canonicalScripts).toHaveLength(2)
+    expect(JSON.parse(canonicalScripts[0].textContent ?? "").url).toBe("https://give.vn/to-chuc")
+    expect(JSON.parse(canonicalScripts[1].textContent ?? "").itemListElement[1].item).toBe("https://give.vn/to-chuc")
+
+    // Omits both JSON-LD blocks on invalid origin
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "javascript:alert(1)")
+    const invalidRender = await renderPage()
+    expect(invalidRender.doc.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(0)
   })
 
   it("applies search (?q=), kind, activity, and sort filters and shows active filter chips", async () => {

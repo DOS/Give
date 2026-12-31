@@ -305,8 +305,9 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
     })
     expect(fullModel.footerUrl).toBe(DECREE_93_PROOF_CARD_FOOTER_URL)
     expect(fullModel.disclaimer).toContain(
-      "Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP — không thay thế xác nhận pháp lý"
+      "Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP, không thay thế xác nhận pháp lý"
     )
+    expect(fullModel.disclaimer).not.toContain("\u2014")
 
     // Earlier launchDate: launch 01/01/2026 -> start 01/02/2026 -> end 31/03/2026 (receiving 59d, from launch 90d)
     const within90FromLaunch = evaluateDecree93DateRange("01/02/2026", "31/03/2026", {
@@ -585,7 +586,8 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
     expect(drawnTexts.some((t) => t.includes("Kết thúc & sao kê"))).toBe(true)
     expect(drawnTexts.some((t) => t.includes("give.vn/nghi-dinh-93"))).toBe(true)
     const joined = drawnTexts.join(" ")
-    expect(joined).toContain("Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP — không thay thế xác nhận pháp lý")
+    expect(joined).toContain("Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP, không thay thế xác nhận pháp lý")
+    expect(joined).not.toContain("\u2014")
     expect(joined).toContain("hồ sơ và chứng từ.")
     expect(drawnTexts.some((t) => t.endsWith("…"))).toBe(false)
 
@@ -619,8 +621,9 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
 
     const source = readFileSync(entry, "utf8")
     expect(DECREE_93_PROOF_CARD_DISCLAIMER).toContain(
-      "Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP — không thay thế xác nhận pháp lý"
+      "Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP, không thay thế xác nhận pháp lý"
     )
+    expect(DECREE_93_PROOF_CARD_DISCLAIMER).not.toContain("\u2014")
     for (const str of extractVisibleStrings(source, "decree-93-card-canvas.ts")) {
       expect(str.text, `line ${str.line}`).not.toMatch(FORBIDDEN_1208_CLAIMS)
       for (const rule of BANNED_JARGON_RULES) {

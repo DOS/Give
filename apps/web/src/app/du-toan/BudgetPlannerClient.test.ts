@@ -105,6 +105,40 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     })
     expect(container.querySelector('[data-diagnostic="high_contingency"]')).not.toBeNull()
 
+    // Exact BigInt boundary: 15.004% rounds to 1500 bps ("15%") while isContingencyHigh is true -> label shows "> 15%"
+    const customDraft = createDraftFromPreset("scholarship")
+    window.localStorage.setItem(
+      BUDGET_PLANNER_STORAGE_KEY,
+      serializeBudgetDraft({
+        ...customDraft,
+        items: [
+          {
+            id: "d-1",
+            category: "direct_aid",
+            label: "Chi trực tiếp",
+            quantity: 1,
+            unitCostVnd: "8499600000",
+            notes: "",
+          },
+          { id: "c-1", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "1500400000", notes: "" },
+        ],
+      })
+    )
+    act(() => root.unmount())
+    root = createRoot(container)
+    renderPlanner()
+    const boundaryTile = container.querySelector("[data-contingency-total]")!
+    const boundaryShareText = normalizeText(boundaryTile.lastElementChild?.textContent)
+    expect(boundaryShareText).toBe("> 15% tổng dự toán")
+    expect(container.querySelector('[data-diagnostic="high_contingency"]')).not.toBeNull()
+    window.localStorage.clear()
+    act(() => root.unmount())
+    root = createRoot(container)
+    renderPlanner()
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-preset-button="clean_water"]')!.click()
+    })
+
     // Add and then remove a milestone
     const addMilestoneBtn = container.querySelector<HTMLButtonElement>("[data-add-milestone]")!
     act(() => {

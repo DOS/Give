@@ -312,6 +312,41 @@ describe("buildProfilePageJsonLd", () => {
       }).dateCreated
     ).toBe("2026-10-01")
   })
+
+  it("locks origin via canonicalJsonLdOrigin and masks Decree 13 PII in displayName and bio (Give v115A, DOS/Give#1546)", () => {
+    for (const badOrigin of [
+      "https://www.give.vn",
+      "https://evil.example",
+      "https://give-git-feat-metados.vercel.app",
+    ]) {
+      const result = buildProfilePageJsonLd({
+        origin: badOrigin,
+        handle: "quy-ban-may",
+        displayName: "Quỹ Bản Mây 0912345678",
+        kind: "organization",
+        bio: "Liên hệ donor@example.com\nSTK 19036888999012.",
+      })
+      expect(result.url, badOrigin).toBe("https://give.vn/u/quy-ban-may")
+      expect(result.mainEntity.url, badOrigin).toBe("https://give.vn/u/quy-ban-may")
+      expect(result.mainEntity.name, badOrigin).toBe("Quỹ Bản Mây ••••678")
+      expect(result.mainEntity.description, badOrigin).toBe("Liên hệ [đã ẩn email theo NĐ 13] STK ••••9012.")
+    }
+
+    const betaResult = buildProfilePageJsonLd({
+      origin: "https://beta.give.vn",
+      handle: "quy-ban-may",
+      displayName: "Quỹ Bản Mây",
+    })
+    expect(betaResult.url).toBe("https://beta.give.vn/u/quy-ban-may")
+
+    const invalidResult = buildProfilePageJsonLd({
+      origin: "javascript:alert(1)",
+      handle: "quy-ban-may",
+      displayName: "   ",
+    })
+    expect(invalidResult.url).toBe("/u/quy-ban-may")
+    expect(invalidResult.mainEntity.name).toBe("@quy-ban-may")
+  })
 })
 
 describe("buildBreadcrumbListJsonLd", () => {

@@ -113,8 +113,8 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   `${MASK_LABEL_PREFIX_SRC}\\[\\s*đã\\s+ẩn(?:\\s+[^\\]]{1,40})?\\s*\\]`,
   "giu"
 )
-const DECREE_13_MASKED_TOKEN_RE = new RegExp(
-  `${MASK_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}\\s*)?(?:•|\\*){3,}\\s*\\d{2,6}(?!\\d)`,
+const DECREE_13_MASKED_TAIL_RE = new RegExp(
+  `${MASK_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}[\\s.\\-\\u2010-\\u2015\\u2212]*)?(?:•|\\*){3,}[\\s.\\-\\u2010-\\u2015\\u2212]*\\d{2,6}(?!\\d)`,
   "giu"
 )
 const EMPTY_BRACKETS_RE = /[([<\uFF08]\s*[:.,\-\u2013\u2014·|/]*\s*[)\]>\uFF09]/g
@@ -233,7 +233,7 @@ export function scrubStatementAuditBankLabel(rawBankName: string | null | undefi
     .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, "g"), " ")
 
   cleaned = maskStatementDescription(cleaned).masked
-  cleaned = cleaned.replace(DECREE_13_MASK_BRACKET_RE, " ").replace(DECREE_13_MASKED_TOKEN_RE, " ")
+  cleaned = cleaned.replace(DECREE_13_MASK_BRACKET_RE, " ").replace(DECREE_13_MASKED_TAIL_RE, " ")
   cleaned = stripGroupedDigitRuns(cleaned).replace(/\d{6,}/g, " ")
 
   for (const pattern of BANNED_BANK_LABEL_JARGON_RE) {
