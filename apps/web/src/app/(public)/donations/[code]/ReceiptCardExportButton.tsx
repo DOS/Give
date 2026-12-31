@@ -38,7 +38,7 @@ export class ReceiptCardErrorBoundary extends Component<{ children: ReactNode },
           data-receipt-card-error=""
           className="mt-2 rounded-md border border-border bg-surface p-3 text-sm text-muted"
         >
-          Công cụ tạo ảnh tạm thời chưa tải được. Bạn vẫn có thể in hoặc lưu PDF ở trên.
+          Công cụ tạo ảnh tạm thời chưa tải được. Bạn vẫn có thể in hoặc lưu PDF trên trang.
         </div>
       )
     }
@@ -73,8 +73,9 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
   const [includeReferenceCode, setIncludeReferenceCode] = useState(false)
   const [modules, setModules] = useState<LoadedReceiptModules | null>(null)
   const [loadError, setLoadError] = useState(false)
-  const [isExporting, setIsExporting] = useState(false)
+  const [exportMode, setExportMode] = useState<"share" | "download" | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
+  const isExporting = exportMode !== null
 
   const titleId = useId()
   const toggleId = useId()
@@ -202,7 +203,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
     }
 
     busyRef.current = true
-    setIsExporting(true)
+    setExportMode(preferShare ? "share" : "download")
     setStatusMessage("")
 
     try {
@@ -227,7 +228,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
         return
       }
 
-      const exportCanvas = canvasRef.current ?? document.createElement("canvas")
+      const exportCanvas = document.createElement("canvas")
       const rendered = loaded.renderReceiptCardCanvas(exportCanvas, freshModel)
       if (!rendered) {
         reportExportFailure()
@@ -254,7 +255,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
       if (mountedRef.current) reportExportFailure()
     } finally {
       busyRef.current = false
-      if (mountedRef.current) setIsExporting(false)
+      if (mountedRef.current) setExportMode(null)
     }
   }
 
@@ -293,6 +294,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
               <Checkbox
                 id={toggleId}
                 checked={includeReferenceCode}
+                disabled={isExporting}
                 onCheckedChange={(checked) => {
                   setIncludeReferenceCode(checked === true)
                   setStatusMessage("")
@@ -315,6 +317,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
               ) : model ? (
                 <canvas
                   ref={canvasRef}
+                  role="img"
                   aria-label={`Xem trước ảnh biên nhận đối soát cho chiến dịch ${model.campaignTitle}`}
                   data-receipt-card-canvas=""
                   className="max-h-[320px] w-auto max-w-full rounded border border-border bg-bg"
@@ -345,26 +348,26 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
                   variant="primary"
                   size="md"
                   disabled={isExporting || !model}
-                  aria-busy={isExporting}
+                  aria-busy={exportMode === "share"}
                   data-receipt-card-share=""
                   onClick={() => void handleExport(true)}
                   className="min-h-11 w-full"
                 >
                   <ShareIcon width={20} height={20} />
-                  <span>{isExporting ? "Đang tạo ảnh…" : "Chia sẻ / Lưu ảnh"}</span>
+                  <span>{exportMode === "share" ? "Đang tạo ảnh…" : "Chia sẻ / Lưu ảnh"}</span>
                 </Button>
               )}
               <Button
                 variant={supportsFileShare ? "secondary" : "primary"}
                 size="md"
                 disabled={isExporting || !model}
-                aria-busy={isExporting}
+                aria-busy={exportMode === "download"}
                 data-receipt-card-download=""
                 onClick={() => void handleExport(false)}
                 className="min-h-11 w-full"
               >
                 <DownloadIcon width={20} height={20} />
-                <span>{!supportsFileShare && isExporting ? "Đang tạo ảnh…" : "Tải ảnh PNG (1080×1080)"}</span>
+                <span>{exportMode === "download" ? "Đang tạo ảnh…" : "Tải ảnh PNG (1080×1080)"}</span>
               </Button>
               <p
                 className="min-h-5 text-center text-sm text-muted"

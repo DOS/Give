@@ -45,6 +45,7 @@ export const RECEIPT_CARD_QR_EYEBROW = "MÃ QR XÁC THỰC (KHÔNG PHẢI VIETQR
 export const RECEIPT_CARD_QR_CAPTION = "Quét để đối chiếu sao kê công khai"
 export const RECEIPT_CARD_PRIVACY_NOTE = "Ẩn tên người ủng hộ, số tài khoản & nội dung chuyển khoản (Nghị định 13)"
 export const RECEIPT_CARD_PUBLIC_UNAVAILABLE_NOTE = NON_PUBLIC_STATEMENT_NOTE
+export const RECEIPT_CARD_UNTRUSTED_QR_NOTE = "Chưa có liên kết sao kê công khai give.vn để tạo mã QR trên ảnh."
 
 const MAX_HOSTNAME_LENGTH = 253
 const GIVE_SUBDOMAIN_SUFFIX = ".give.vn"
@@ -134,6 +135,7 @@ export interface ReceiptCardModel {
   readonly issuedAtText: string | null
   readonly qrTarget: SafeReceiptQrTarget | null
   readonly qr: QrMatrix | null
+  readonly qrUnavailableNote: string
   readonly qrEyebrow: string
   readonly qrCaption: string
   readonly privacyNote: string
@@ -171,14 +173,14 @@ function isSafeDisplayText(text: string): boolean {
 function sanitizeCampaignTitle(rawTitle: string | null | undefined): string {
   if (typeof rawTitle !== "string") return RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE
   const cleaned = stripGvCodesSafe(normalizeText(rawTitle))
-  if (!cleaned || !isSafeDisplayText(cleaned)) return RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE
+  if (!cleaned || cleaned === "-" || !isSafeDisplayText(cleaned)) return RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE
   return cleaned
 }
 
 function sanitizeOrganizerName(rawName: string | null | undefined): string | null {
   if (typeof rawName !== "string") return null
   const cleaned = stripGvCodesSafe(normalizeText(rawName))
-  if (!cleaned || !isSafeDisplayText(cleaned)) return null
+  if (!cleaned || cleaned === "-" || !isSafeDisplayText(cleaned)) return null
   return cleaned
 }
 
@@ -194,10 +196,7 @@ function sanitizeDisclaimer(raw: string | null | undefined): string {
   const fallback = normalizeText(NON_TAX_INVOICE_DISCLAIMER)
   if (typeof raw !== "string") return fallback
   const cleaned = normalizeText(raw)
-  if (!cleaned) return fallback
-  if (containsGvCodeSafe(cleaned) || detectTextPiiKinds(cleaned).length > 0) return fallback
-  if (!cleaned.toLowerCase().includes("không phải")) return fallback
-  return cleaned
+  return cleaned === fallback ? cleaned : fallback
 }
 
 function sanitizeFooterNote(raw: string | null | undefined): string {
@@ -238,7 +237,7 @@ function isSafeGiveSubdomain(subPart: string): boolean {
 export function sanitizeReceiptQrUrl(rawUrl: string | null | undefined): SafeReceiptQrTarget | null {
   if (typeof rawUrl !== "string") return null
   const candidate = rawUrl.trim()
-  if (!candidate) return null
+  if (!candidate || candidate.includes("?") || candidate.includes("#")) return null
 
   let parsed: URL
   try {
@@ -331,6 +330,8 @@ export function buildReceiptCardModel(
   const issuedAtText = sanitizeMetadataText(input.issuedAtText)
   const qrTarget = sanitizeReceiptQrUrl(input.statementQrUrl)
   const qr = qrTarget ? encodeQrMatrix(qrTarget.url) : null
+  const hasRawQrUrl = typeof input.statementQrUrl === "string" && input.statementQrUrl.trim().length > 0
+  const qrUnavailableNote = hasRawQrUrl ? RECEIPT_CARD_UNTRUSTED_QR_NOTE : RECEIPT_CARD_PUBLIC_UNAVAILABLE_NOTE
 
   const disclaimer = sanitizeDisclaimer(input.disclaimer)
   const footerNote = sanitizeFooterNote(input.footerNote)
@@ -355,6 +356,7 @@ export function buildReceiptCardModel(
     issuedAtText,
     qrTarget,
     qr,
+    qrUnavailableNote,
     qrEyebrow: RECEIPT_CARD_QR_EYEBROW,
     qrCaption: RECEIPT_CARD_QR_CAPTION,
     privacyNote: RECEIPT_CARD_PRIVACY_NOTE,
@@ -455,53 +457,57 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
   ctx.fillStyle = CARD_COLORS.bg
   ctx.fillRect(0, 0, size, size)
   ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillRect(0, 0, size, 16)
+  ctx.fillRect(0, 0, size, 14)
 
   // Header row: status badge + type badge + Give wordmark
-  const headerY = 50
+  const headerY = 34
   const statusW = drawBadge(ctx, model.statusLabel.toUpperCase(), padX, headerY, {
     bg: CARD_COLORS.primarySoft,
     fg: CARD_COLORS.primary,
+    fontSize: 20,
+    height: 40,
     sansFont,
   })
   const isBack = model.campaignTypeLabel === "Dự án"
   drawBadge(ctx, model.campaignTypeLabel, padX + statusW + 12, headerY, {
     bg: isBack ? CARD_COLORS.accentSoft : CARD_COLORS.surface,
     fg: isBack ? CARD_COLORS.accent : CARD_COLORS.muted,
+    fontSize: 20,
+    height: 40,
     sansFont,
   })
-  drawGiveBrand(ctx, size - padX, headerY + 1, sansFont)
+  drawGiveBrand(ctx, size - padX, headerY - 1, sansFont)
 
   // Title & subtitle
-  let cursorY = 122
+  let cursorY = 88
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
-  ctx.font = `700 40px ${sansFont}`
+  ctx.font = `700 34px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.text
   ctx.fillText(model.title, padX, cursorY)
-  cursorY += 50
+  cursorY += 42
 
-  ctx.font = `500 22px ${sansFont}`
+  ctx.font = `500 19px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   const subtitleLine = wrapCanvasLines(ctx, model.subtitle, contentW, 1)[0] ?? model.subtitle
   ctx.fillText(subtitleLine, padX, cursorY)
-  cursorY += 46
+  cursorY += 34
 
   // Hero verified amount card
-  const heroH = 152
+  const heroH = 124
   fillRoundedRect(ctx, padX, cursorY, contentW, heroH, 8, CARD_COLORS.primarySoft, CARD_COLORS.border, 2)
-  ctx.font = `500 22px ${sansFont}`
-  ctx.fillStyle = CARD_COLORS.muted
-  ctx.fillText("Số tiền đã đối soát", padX + 32, cursorY + 24)
-
-  ctx.font = `700 54px ${sansFont}`
-  ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillText(model.amountText, padX + 32, cursorY + 58, contentW - 64)
-
   ctx.font = `500 19px ${sansFont}`
+  ctx.fillStyle = CARD_COLORS.muted
+  ctx.fillText("Số tiền đã đối soát", padX + 28, cursorY + 18)
+
+  ctx.font = `700 46px ${sansFont}`
+  ctx.fillStyle = CARD_COLORS.primary
+  ctx.fillText(model.amountText, padX + 28, cursorY + 46, contentW - 56)
+
+  ctx.font = `500 17px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.text
-  ctx.fillText("Khoản ủng hộ đã vào tài khoản nhận của chiến dịch.", padX + 32, cursorY + 118, contentW - 64)
-  cursorY += heroH + 22
+  ctx.fillText("Khoản ủng hộ đã vào tài khoản nhận của chiến dịch.", padX + 28, cursorY + 94, contentW - 56)
+  cursorY += heroH + 16
 
   // Details card (zero PII)
   const detailsX = padX
@@ -510,47 +516,47 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
   const detailsInnerW = detailsW - 56
   const detailsTop = cursorY
 
-  ctx.font = `700 26px ${sansFont}`
+  ctx.font = `700 24px ${sansFont}`
   const campaignLines = wrapCanvasLines(ctx, model.campaignTitle, detailsInnerW, 2)
 
-  let detailsH = 26 + 28 + campaignLines.length * 34 + 14
-  if (model.organizerLabel) detailsH += 34
-  if (model.planPeriodLabel) detailsH += 34
-  detailsH += 2 + 18 + 64 // divider + ref code row
-  if (model.createdAtText || model.issuedAtText) detailsH += 44
-  detailsH += 18
+  let detailsH = 16 + 24 + campaignLines.length * 30 + 6
+  if (model.organizerLabel) detailsH += 26
+  if (model.planPeriodLabel) detailsH += 26
+  detailsH += 10 + 2 + 12 + 24 + 34 // divider + ref code row
+  if (model.createdAtText || model.issuedAtText) detailsH += 26
+  detailsH += 16
 
   fillRoundedRect(ctx, detailsX, detailsTop, detailsW, detailsH, 8, CARD_COLORS.surface, CARD_COLORS.border, 2)
 
-  let rowY = detailsTop + 22
-  ctx.font = `500 19px ${sansFont}`
+  let rowY = detailsTop + 16
+  ctx.font = `500 17px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   ctx.fillText("Chiến dịch", detailsInnerX, rowY)
-  rowY += 28
+  rowY += 24
 
-  ctx.font = `700 26px ${sansFont}`
+  ctx.font = `700 24px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.text
   for (const line of campaignLines) {
     ctx.fillText(line, detailsInnerX, rowY)
-    rowY += 34
+    rowY += 30
   }
 
   if (model.organizerLabel) {
-    rowY += 4
-    ctx.font = `500 20px ${sansFont}`
+    rowY += 2
+    ctx.font = `500 18px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
     const orgLine = wrapCanvasLines(ctx, `Người tổ chức: ${model.organizerLabel}`, detailsInnerW, 1)[0] ?? ""
     ctx.fillText(orgLine, detailsInnerX, rowY)
-    rowY += 30
+    rowY += 24
   }
 
   if (model.planPeriodLabel) {
-    rowY += 4
-    ctx.font = `500 20px ${sansFont}`
+    rowY += 2
+    ctx.font = `500 18px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
     const periodLine = wrapCanvasLines(ctx, `Kỳ ủng hộ: ${model.planPeriodLabel}`, detailsInnerW, 1)[0] ?? ""
     ctx.fillText(periodLine, detailsInnerX, rowY)
-    rowY += 30
+    rowY += 24
   }
 
   rowY += 10
@@ -560,11 +566,11 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
   ctx.moveTo(detailsInnerX, rowY)
   ctx.lineTo(detailsInnerX + detailsInnerW, rowY)
   ctx.stroke()
-  rowY += 18
+  rowY += 12
 
   // Reference code (masked by default)
   ctx.textAlign = "left"
-  ctx.font = `500 19px ${sansFont}`
+  ctx.font = `500 17px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   ctx.fillText("Mã đối chiếu", detailsInnerX, rowY)
 
@@ -573,59 +579,66 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
   ctx.fillText(model.referenceCodeNote, detailsInnerX + detailsInnerW, rowY)
 
   ctx.textAlign = "left"
-  rowY += 26
-  ctx.font = `700 28px ${MONO_FONT}`
+  rowY += 24
+  ctx.font = `700 26px ${MONO_FONT}`
   ctx.fillStyle = CARD_COLORS.text
   ctx.fillText(model.referenceCodeDisplay, detailsInnerX, rowY, detailsInnerW)
-  rowY += 40
+  rowY += 34
 
   if (model.createdAtText || model.issuedAtText) {
     const timeParts: string[] = []
-    if (model.createdAtText) timeParts.push(`Ghi nhận: ${model.createdAtText}`)
+    if (model.createdAtText) timeParts.push(`Tạo khoản: ${model.createdAtText}`)
     if (model.issuedAtText) timeParts.push(`Xuất: ${model.issuedAtText}`)
-    ctx.font = `500 18px ${sansFont}`
+    ctx.font = `500 17px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
     const timeLine = wrapCanvasLines(ctx, `${timeParts.join(" · ")} (GMT+7)`, detailsInnerW, 1)[0] ?? ""
     ctx.fillText(timeLine, detailsInnerX, rowY)
   }
 
-  cursorY = detailsTop + detailsH + 22
+  cursorY = detailsTop + detailsH + 16
 
-  // Verification QR strip (or non-public text-only notice)
-  const footerReserveH = 148
-  const qrAreaH = Math.max(150, size - footerReserveH - cursorY - 20)
+  // Verification QR strip (or text-only notice) sized to keep >= 4px/module on long 80-char slugs.
+  const footerReserveH = 140
+  const qrAreaH = Math.max(200, size - footerReserveH - cursorY - 16)
   fillRoundedRect(ctx, padX, cursorY, contentW, qrAreaH, 8, CARD_COLORS.bg, CARD_COLORS.border, 2)
 
   if (model.qr && model.qrTarget) {
-    const qrBoxSize = Math.min(136, qrAreaH - 36)
+    const minRecommendedBox = model.qr.size * 4
+    const qrBoxSize = Math.min(Math.max(minRecommendedBox, 212), Math.max(160, qrAreaH - 36))
     const qrX = padX + 24
     const qrY = Math.floor(cursorY + (qrAreaH - qrBoxSize) / 2)
     fillRoundedRect(ctx, qrX - 8, qrY - 8, qrBoxSize + 16, qrBoxSize + 16, 6, "#FFFFFF", CARD_COLORS.border, 2)
     drawQrMatrix(ctx, model.qr, qrX, qrY, qrBoxSize)
 
-    const textX = qrX + qrBoxSize + 32
+    const textX = qrX + qrBoxSize + 36
     const textW = padX + contentW - 24 - textX
-    let textY = qrY + 4
+    let textY = qrY + Math.max(10, Math.floor((qrBoxSize - 168) / 2))
 
     ctx.textAlign = "left"
     ctx.textBaseline = "top"
-    ctx.font = `700 17px ${sansFont}`
+    ctx.font = `700 18px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.primary
     ctx.fillText(model.qrEyebrow, textX, textY, textW)
-    textY += 28
-
-    ctx.font = `700 22px ${sansFont}`
-    ctx.fillStyle = CARD_COLORS.text
-    const qrTitle = wrapCanvasLines(ctx, model.qrCaption, textW, 1)[0] ?? model.qrCaption
-    ctx.fillText(qrTitle, textX, textY)
     textY += 32
 
+    ctx.font = `700 24px ${sansFont}`
+    ctx.fillStyle = CARD_COLORS.text
+    const qrTitleLines = wrapCanvasLines(ctx, model.qrCaption, textW, 2)
+    for (const line of qrTitleLines) {
+      ctx.fillText(line, textX, textY)
+      textY += 32
+    }
+
+    textY += 4
     ctx.font = `600 18px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.primary
-    const shortUrlLine = wrapCanvasLines(ctx, model.qrTarget.shortUrl, textW, 1)[0] ?? model.qrTarget.shortUrl
-    ctx.fillText(shortUrlLine, textX, textY)
-    textY += 30
+    const shortUrlLines = wrapCanvasLines(ctx, model.qrTarget.shortUrl, textW, 2)
+    for (const line of shortUrlLines) {
+      ctx.fillText(line, textX, textY)
+      textY += 24
+    }
 
+    textY += 8
     ctx.font = `400 16px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
     const privLines = wrapCanvasLines(ctx, model.privacyNote, textW, 2)
@@ -638,7 +651,7 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
     ctx.textBaseline = "middle"
     ctx.font = `600 20px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
-    const noteLines = wrapCanvasLines(ctx, RECEIPT_CARD_PUBLIC_UNAVAILABLE_NOTE, contentW - 56, 2)
+    const noteLines = wrapCanvasLines(ctx, model.qrUnavailableNote, contentW - 56, 2)
     const startY = cursorY + qrAreaH / 2 - ((noteLines.length - 1) * 28) / 2
     noteLines.forEach((line, idx) => {
       ctx.fillText(line, padX + 28, startY + idx * 28)
@@ -658,22 +671,22 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
 
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
-  ctx.font = `400 17px ${sansFont}`
+  ctx.font = `400 15px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   const disclaimerText = `Lưu ý minh bạch: ${model.disclaimer}`
-  const disclaimerLines = wrapCanvasLines(ctx, disclaimerText, contentW, 3)
-  let dY = footerTop + 20
+  const disclaimerLines = wrapCanvasLines(ctx, disclaimerText, contentW, 4)
+  let dY = footerTop + 14
   for (const line of disclaimerLines) {
     ctx.fillText(line, padX, dY)
-    dY += 24
+    dY += 21
   }
 
   ctx.textAlign = "center"
   ctx.textBaseline = "bottom"
-  ctx.font = `600 18px ${sansFont}`
+  ctx.font = `600 17px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.primary
   const footerLine = wrapCanvasLines(ctx, model.footerNote, contentW, 1)[0] ?? model.footerNote
-  ctx.fillText(footerLine, size / 2, size - 24)
+  ctx.fillText(footerLine, size / 2, size - 16)
   ctx.textAlign = "left"
 
   return true

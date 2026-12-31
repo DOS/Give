@@ -137,6 +137,7 @@ describe("ReceiptCardExportButton (Give v124D, DOS/Give#1650)", () => {
     expect(dialog.querySelector("[data-receipt-card-code-preview]")?.textContent).toBe("GV•••••FG")
     expect(dialog.textContent).not.toContain("GVABCDEFG")
     expect(dialog.querySelector("[data-receipt-code-warning]")).toBeNull()
+    expect(dialog.querySelector("[data-receipt-card-canvas]")?.getAttribute("role")).toBe("img")
     expect(renderSpy).toHaveBeenCalled()
 
     // Toggle in-memory reference code visibility ON

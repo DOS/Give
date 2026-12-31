@@ -13,6 +13,7 @@ import {
   RECEIPT_CARD_PUBLIC_UNAVAILABLE_NOTE,
   RECEIPT_CARD_QR_EYEBROW,
   RECEIPT_CARD_SIZE,
+  RECEIPT_CARD_UNTRUSTED_QR_NOTE,
   RECEIPT_CARD_VISIBLE_CODE_NOTE,
   renderReceiptCardCanvas,
   sanitizeReceiptQrUrl,
@@ -125,7 +126,7 @@ describe("receipt-card-canvas (Give v124D, DOS/Give#1650)", () => {
         organizerName: "Quỹ khấu trừ thuế CIT",
         createdAtText: "—",
         issuedAtText: "0912345678",
-        disclaimer: "Chứng từ khấu trừ thuế 20%",
+        disclaimer: "Đây không phải quà tặng, đây là chứng từ khấu trừ thuế CIT",
         footerNote: "GVABCDEFG",
       })
     )!
@@ -137,6 +138,9 @@ describe("receipt-card-canvas (Give v124D, DOS/Give#1650)", () => {
     expect(model.disclaimer).toBe(NON_TAX_INVOICE_DISCLAIMER)
     expect(model.footerNote).toBe(VERIFIED_RECEIPT_FOOTER)
     expect(detectTextPiiKinds(`${model.campaignTitle} ${model.disclaimer} ${model.footerNote}`)).toEqual([])
+
+    const dashOnly = buildReceiptCardModel(makeInput({ campaignTitle: "GVABCDEFG-GV234567" }))!
+    expect(dashOnly.campaignTitle).toBe(RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE)
   })
 
   it("strictly enforces public /chien-dich/<slug>/sao-ke allowlist for QR URLs", () => {
@@ -155,7 +159,9 @@ describe("receipt-card-canvas (Give v124D, DOS/Give#1650)", () => {
     // Rejects query strings, hash, non-https, untrusted domains, preview aliases, and non-statement paths
     for (const bad of [
       "https://give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG",
+      "https://give.vn/chien-dich/nuoi-em/sao-ke?",
       "https://give.vn/chien-dich/nuoi-em/sao-ke#top",
+      "https://give.vn/chien-dich/nuoi-em/sao-ke#",
       "http://give.vn/chien-dich/nuoi-em/sao-ke",
       "https://evil.com/chien-dich/nuoi-em/sao-ke",
       "https://give-git-dev-metados.vercel.app/chien-dich/nuoi-em/sao-ke",
@@ -176,7 +182,34 @@ describe("receipt-card-canvas (Give v124D, DOS/Give#1650)", () => {
     const noQrModel = buildReceiptCardModel(makeInput({ statementQrUrl: "https://evil.com/chien-dich/a/sao-ke" }))!
     expect(noQrModel.qrTarget).toBeNull()
     expect(noQrModel.qr).toBeNull()
+    expect(noQrModel.qrUnavailableNote).toBe(RECEIPT_CARD_UNTRUSTED_QR_NOTE)
     expect(noQrModel.filename).toBe(RECEIPT_CARD_FILENAME_FALLBACK)
+  })
+
+  it("keeps >= 4px per QR module even with an 80-char slug, 2-line title, organizer, and monthly plan", () => {
+    const longSlug = "xay-truong-hoc-va-bua-trua-cho-cac-em-nho-vung-cao-ban-may-nam-2026-dot-mot-test"
+    expect(longSlug.length).toBe(80)
+    const model = buildReceiptCardModel(
+      makeInput({
+        campaignTitle:
+          "Chương trình xây trường học và hỗ trợ bữa ăn bán trú dài hạn cho trẻ em vùng cao đặc biệt khó khăn",
+        organizerName: "Quỹ Hỗ Trợ Giáo Dục Miền Núi Phía Bắc",
+        planPeriodLabel: "Tháng 11/2026",
+        statementQrUrl: `https://give.vn/chien-dich/${longSlug}/sao-ke`,
+      })
+    )!
+    expect(model.qr).not.toBeNull()
+    const { canvas, ctx, fillTexts } = makeMockCanvas()
+    expect(renderReceiptCardCanvas(canvas, model)).toBe(true)
+
+    const qrWhiteBgCall = ctx.fillRect.mock.calls.find(
+      (call: number[]) => call[2] === call[3] && call[2] >= 100 && call[2] < 1080
+    )
+    expect(qrWhiteBgCall).toBeDefined()
+    const renderedBoxSize = qrWhiteBgCall![2] as number
+    expect(Math.floor(renderedBoxSize / model.qr!.size)).toBeGreaterThanOrEqual(4)
+    expect(fillTexts.join(" ")).toContain("Tạo khoản:")
+    expect(fillTexts.join(" ")).not.toContain("Ghi nhận:")
   })
 
   it("renders a 1080x1080 canvas with masked code, non-VietQR eyebrow, disclaimer, and zero em-dashes", () => {
@@ -193,6 +226,8 @@ describe("receipt-card-canvas (Give v124D, DOS/Give#1650)", () => {
     expect(joined).not.toContain("GVABCDEFG")
     expect(joined).toContain(RECEIPT_CARD_QR_EYEBROW)
     expect(joined).toContain("give.vn/chien-dich/nuoi-em/sao-ke")
+    expect(joined).toContain("Tạo khoản:")
+    expect(joined).not.toContain("Ghi nhận:")
     expect(joined).toContain("không phải hóa đơn tài chính")
     expect(joined).not.toContain("\u2014")
   })
