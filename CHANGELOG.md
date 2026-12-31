@@ -12,14 +12,43 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v115 LIVE → Give v116 on
-> `dev`).** **Give v115** is LIVE on Production (`https://give.vn`, `PR #1561`,
-> `afc5c9c7f860edbf69bde2d4cb406358ab7b54a6`, Vercel
-> `dpl_8MsTx3AJHX778RuiSFjBqY4qGYq1`, `● Ready`, build `1m21s`, `26/26` live
-> checks verified with `0 Set-Cookie`: `18/18` missing & wildcard routes return
-> true `HTTP/2 404` across default UA & `Googlebot/2.1`, `8/8` live routes
-> `HTTP/2 200`; closed `#1546`–`#1550` `Done`, `0` DB migrations, `0 VND` AI
-> Gateway spend).
+> **Status (2026-12-31): Active Development (Give v116 LIVE → Give v117 on
+> `dev`).** **Give v116** is LIVE on Production (`https://give.vn`, `PR #1574`,
+> `edcb23884a3ae986c0ce03ac40a257ded7d93c14`, `dev`
+> `9bc2a75c5897aaad7c9a90f5afcc217acf03dbfb`, Vercel
+> `dpl_JDAYdumgseeirL5eJ5ksPXmEndv7` / `https://give-d0azk5di5-metados.vercel.app`,
+> `● Ready`, build `1m27s`, `12/12` live checks PASS with `0 Set-Cookie`; closed
+> `#1555`–`#1559` `Done`, `0` DB migrations, `0 VND` AI Gateway spend).
+
+- Give v117A: Post-v116 P2 hardening (register 4 Give v116 client-safe libs and
+  3 UI surfaces in `client-boundary.test.ts` & `plain-language-guard.test.ts`;
+  consistent `> 15%` contingency boundary display across item badges, category
+  subtotal, PlainText, Markdown, and CSV via shared `formatBudgetItemShare` &
+  `formatContingencyShare`; `listIncomplete` state in
+  `/embed/danh-muc/[slug]/page.tsx` when top-up succeeds with 0 active rows
+  while `rawPage.total > rawPage.campaigns.length`; strip control chars and
+  guard blank handle in `buildProfilePageJsonLd`; remove pre-existing U+2014
+  em-dash in `HomeContent.tsx` hero subtitle; `typeof document === "undefined"`
+  guard in `OrganizerPitchCardExportButton.tsx`; exclude `feed.json` alongside
+  `feed.xml` in `next.config.ts` & `speculation-rules.ts`) & Give v116 LIVE
+  docs sync (`#1567`).
+
+### Give v116 (2026-12-31)
+
+Promoted to Production via `PR #1574` (`main`
+`edcb23884a3ae986c0ce03ac40a257ded7d93c14`, `dev`
+`9bc2a75c5897aaad7c9a90f5afcc217acf03dbfb`, Vercel
+`dpl_JDAYdumgseeirL5eJ5ksPXmEndv7` / `https://give-d0azk5di5-metados.vercel.app`,
+`● Ready`, build `1m27s`, aliased to `https://give.vn`). Verified `12/12`
+endpoints on `https://give.vn` (`0 Set-Cookie`): `/minh-bach`, `/embed/to-chuc`
+& `?compact=1&theme=dark` (`frame-ancestors *`, `noindex`), `/to-chuc`
+disclosure, `/chien-dich/feed.json` & `/huong-dan/feed.json`
+(`application/feed+json`, `noindex/follow`, `nosniff`, JSON Feed 1.1),
+`/llms.txt` + `/llms-full.txt`, `/gioi-thieu`, plus `HTTP/2 404` regression
+checks on `/chien-dich/chien-dich-1` & `/chien-dich/*`. Closed `#1555`–`#1559`
+`Done` (`0` DB migrations, `0 VND` AI Gateway spend). Rollback baseline: Give
+v115 (`PR #1561`, `afc5c9c7f860edbf69bde2d4cb406358ab7b54a6`, Vercel
+`dpl_8MsTx3AJHX778RuiSFjBqY4qGYq1`).
 
 - Give v116A: Post-v115 P2 hardening (unified 6th `DECREE_13_MASKED_TAIL_RE`
   separator pattern in `budget-card-canvas.ts`; aligned `contingencyBps`
@@ -30,7 +59,18 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   defense-in-depth on `handle` / `alternateName` in `buildProfilePageJsonLd`;
   batch guard registration of the 3 Give v115 client-safe libs and 3 UI
   surfaces in `client-boundary.test.ts` & `plain-language-guard.test.ts`) & Give
-  v115 LIVE docs sync (`#1555`).
+  v115 LIVE docs sync (`#1555` / `#1565`, `747db36a`).
+- Give v116B: `/minh-bach` 1-click 1080×1080 PNG Platform Transparency Proof
+  Card (`platform-card-canvas.ts`, `PlatformCardExportButton.tsx`) (`#1556` /
+  `#1564`, `0a20aafc`).
+- Give v116C: Live Embeddable Organizers Directory Widget (`/embed/to-chuc`) &
+  1-click Embed Kit (`organizer-directory-embed.ts`,
+  `OrganizerDirectoryEmbedDisclosure.tsx`) (`#1557` / `#1566`, `4fdf12ff`).
+- Give v116D: JSON Feed 1.1 (`/chien-dich/feed.json`, `/huong-dan/feed.json`) &
+  `llms.txt` v115 parity (`json-feed.ts`) (`#1558` / `#1572`, `674f2664`).
+- Give v116E: `/gioi-thieu` Press Fact Sheet Kit & 1080×1080 PNG Fact Card
+  (`about-fact-card.ts`, `AboutPressKitCard.tsx`) (`#1559` / `#1573`,
+  `9bc2a75c`).
 
 ### Give v115 (2026-12-31)
 

@@ -246,7 +246,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       // First section is the hero: plain-Vietnamese subcopy, strictly 1 primary CTA (/tao-chien-dich), quiet link (/trai-nghiem), and SampleFeaturedReceipt.
       const hero = doc.querySelector("section")!
       expect(hero.textContent).toContain(
-        "Tiền đi thẳng vào tài khoản chiến dịch — 0% phí nền tảng, ai cũng xem được từng đồng sao kê."
+        "Tiền đi thẳng vào tài khoản chiến dịch · 0% phí nền tảng, ai cũng xem được từng đồng sao kê."
       )
       expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')?.textContent.trim()).toBe(

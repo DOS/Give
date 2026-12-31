@@ -239,7 +239,8 @@ export function buildProfilePageJsonLd({
   dateCreated,
 }: ProfilePageJsonLdInput) {
   const baseUrl = canonicalJsonLdOrigin(origin) ?? ""
-  const profileUrl = toJsonLdUrl(`/u/${encodeURIComponent(handle)}`, baseUrl)
+  const cleanedHandle = typeof handle === "string" ? handle.replace(CONTROL_CHARS_RE, "").trim() : ""
+  const profileUrl = cleanedHandle ? toJsonLdUrl(`/u/${encodeURIComponent(cleanedHandle)}`, baseUrl) : undefined
   const safeHandle = sanitizePublicJsonLdText(handle)
   const safeAlternateName = safeHandle ? `@${safeHandle}` : undefined
   const safeDisplayName = sanitizePublicJsonLdText(displayName) || safeAlternateName || ""
@@ -250,13 +251,13 @@ export function buildProfilePageJsonLd({
   return {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
-    url: profileUrl,
+    ...(profileUrl ? { url: profileUrl } : {}),
     ...(validDateCreated ? { dateCreated: validDateCreated } : {}),
     mainEntity: {
       "@type": kind === "organization" ? "Organization" : "Person",
       name: safeDisplayName,
       ...(safeAlternateName ? { alternateName: safeAlternateName } : {}),
-      url: profileUrl,
+      ...(profileUrl ? { url: profileUrl } : {}),
       ...(safeBio ? { description: safeBio } : {}),
       ...(safeImage ? { image: safeImage } : {}),
     },

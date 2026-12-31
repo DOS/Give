@@ -745,6 +745,37 @@ describe("/embed/danh-muc/[slug] page rendering, Decree 13 safety & honesty inva
     expect(totalsFailStd.html).toContain("tạm thời chưa tải được")
   })
 
+  it("shows listIncomplete notice instead of false empty state when top-up succeeds with 0 active rows and more rows remain", async () => {
+    const expiredRows = Array.from({ length: 20 }, (_, i) =>
+      makeCampaign({
+        id: `camp-inc-${i + 1}`,
+        slug: `het-han-inc-${i + 1}`,
+        title: `Hết hạn inc ${i + 1}`,
+        ends_at: "2020-01-01T00:00:00Z",
+      })
+    )
+    // Total = 20 > topUpLimit (9 + 9 = 18): both initial fetch and top-up return 0 active rows.
+    state.campaigns = expiredRows
+    state.totals = new Map()
+    state.listLimits = []
+    state.totalsCallCount = 0
+    state.totalsThrowOnCall = null
+    state.listThrowOnCall = null
+
+    const std = await renderPage("giao-duc")
+    expect(state.listLimits).toEqual([9, 18])
+    expect(std.doc.querySelector("[data-embed-category-campaigns-incomplete]")).not.toBeNull()
+    expect(std.doc.querySelector("[data-embed-category-empty-campaigns]")).toBeNull()
+    expect(std.doc.querySelector("[data-embed-category-campaigns-unavailable]")).toBeNull()
+    expect(std.html).toContain("Chưa hiển thị hết các chiến dịch trong danh mục này")
+
+    state.listLimits = []
+    const compact = await renderPage("giao-duc", { variant: "compact" })
+    expect(compact.doc.querySelector("[data-embed-category-campaigns-incomplete]")).not.toBeNull()
+    expect(compact.doc.querySelector("[data-embed-category-empty-campaigns]")).toBeNull()
+    expect(compact.html).toContain("Xem danh sách chiến dịch đầy đủ trên Give.vn.")
+  })
+
   it("caps explained % at <= 99%, surfaces combined caveats in both variants, clamps malformed numbers, and never fabricates 0 ₫ when unavailable, empty, or all non-VND", async () => {
     // 1. Combined unexplained + truncated + non-VND caveats in both standard and compact
     state.ledger = makeLedger({

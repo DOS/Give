@@ -1031,12 +1031,27 @@ function escapeMarkdownCell(text: string): string {
   return sanitizeBudgetText(text, 160).replace(/\|/g, "\\|")
 }
 
-function formatContingencyShare(
+export function formatContingencyShare(
   evaluation: Pick<BudgetPlanEvaluation, "isContingencyHigh" | "contingencyBps">
 ): string {
   return evaluation.isContingencyHigh && evaluation.contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS
     ? "> 15%"
     : formatBpsPercent(evaluation.contingencyBps)
+}
+
+export function formatBudgetItemShare(
+  entry: Pick<EvaluatedLineItem, "item" | "lineTotalVnd" | "shareBps">,
+  grandTotalVnd: bigint
+): string {
+  if (
+    entry.item.category === "contingency" &&
+    grandTotalVnd > 0n &&
+    entry.lineTotalVnd * 10000n > grandTotalVnd * BigInt(CONTINGENCY_WARNING_THRESHOLD_BPS) &&
+    entry.shareBps <= CONTINGENCY_WARNING_THRESHOLD_BPS
+  ) {
+    return "> 15%"
+  }
+  return formatBpsPercent(entry.shareBps)
 }
 
 /**
@@ -1070,7 +1085,7 @@ export function buildPlainTextBudgetSummary(
       const note = sanitizeBudgetText(entry.item.notes, 120)
       const qty = clampQuantity(entry.item.quantity)
       lines.push(
-        `${idx + 1}. [${cat}] ${itemLabel}: ${qty} × ${formatVndBigInt(entry.unitCostVnd)} = ${formatVndBigInt(entry.lineTotalVnd)} (${formatBpsPercent(entry.shareBps)})`
+        `${idx + 1}. [${cat}] ${itemLabel}: ${qty} × ${formatVndBigInt(entry.unitCostVnd)} = ${formatVndBigInt(entry.lineTotalVnd)} (${formatBudgetItemShare(entry, evaluation.grandTotalVnd)})`
       )
       if (note) {
         lines.push(`   Ghi chú: ${note}`)
@@ -1150,7 +1165,7 @@ export function buildMarkdownBudgetSummary(
       const labelWithNote = note ? `${label} (${note})` : label
       const qty = clampQuantity(entry.item.quantity)
       lines.push(
-        `| ${idx + 1} | ${cat} | ${labelWithNote} | ${qty} | ${formatVndBigInt(entry.unitCostVnd)} | **${formatVndBigInt(entry.lineTotalVnd)}** | ${formatBpsPercent(entry.shareBps)} |`
+        `| ${idx + 1} | ${cat} | ${labelWithNote} | ${qty} | ${formatVndBigInt(entry.unitCostVnd)} | **${formatVndBigInt(entry.lineTotalVnd)}** | ${formatBudgetItemShare(entry, evaluation.grandTotalVnd)} |`
       )
     })
   }
@@ -1246,7 +1261,7 @@ export function buildBudgetCsv(
         qty,
         entry.unitCostVnd.toString(),
         entry.lineTotalVnd.toString(),
-        formatBpsPercent(entry.shareBps),
+        formatBudgetItemShare(entry, evaluation.grandTotalVnd),
         notes,
       ])
     })

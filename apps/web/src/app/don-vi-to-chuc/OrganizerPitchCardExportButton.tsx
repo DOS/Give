@@ -47,6 +47,10 @@ export function OrganizerPitchCardExportButton({ realtimeEnabled, className }: O
 
   async function handleExportCard() {
     if (busyRef.current) return
+    if (typeof document === "undefined") {
+      setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+      return
+    }
     busyRef.current = true
     setIsExporting(true)
     setStatusMessage("")
