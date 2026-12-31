@@ -93,7 +93,9 @@ const DATE_TOKEN_RE =
   /(^|[^\p{L}\d])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?=$|[^\p{L}\d])/gu
 const GROUPED_VND_TOKEN_RE =
   /(^|[^\p{L}\d.,/])[1-9]\d{0,2}(?:\.\d{3})+(?:\s*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d])))?(?=$|[^\p{L}\d])/giu
-const UNFORMATTED_VND_SUFFIX_RE = /(^|[^\p{L}\d.,/])([1-9]\d{8,11})\s*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/giu
+const UNFORMATTED_VND_SUFFIX_RE =
+  /(^|[^\p{L}\d.,/])([1-9]\d{8,11})\s*(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d]))/giu
+const DONG_HANH_SUFFIX_RE = /^[ \t]*đồng\s+hành(?=$|[^\p{L}\d])/iu
 
 /** Unlabeled grouped CCCD/STK/phone digit sequences (e.g. `001 203 045 678`, `1903 4567 8901 23`, `0912😀345😀678`). */
 const GROUPED_SENSITIVE_DIGITS_RE =
@@ -201,11 +203,28 @@ function countDigits(value: string): number {
   return count
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
 function isSafeDateOrRangeCluster(raw: string): boolean {
   const compact = raw.replace(/\s+/g, "")
-  if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(compact)) return true
-  if (/^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}$/.test(compact)) return true
-  if (/^(?:19|20)\d{2}-(19|20)\d{2}$/.test(compact)) return true
+  const dmy = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
+  if (dmy) {
+    const day = Number(dmy[1])
+    const month = Number(dmy[3])
+    const yearRaw = dmy[4]
+    const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw)
+    return isValidCalendarDate(year, month, day)
+  }
+  const ymd = /^((?:19|20)\d{2})([/.-])(\d{1,2})\2(\d{1,2})$/.exec(compact)
+  if (ymd) {
+    return isValidCalendarDate(Number(ymd[1]), Number(ymd[3]), Number(ymd[4]))
+  }
+  const yearRange = /^((?:19|20)\d{2})-((?:19|20)\d{2})$/.exec(compact)
+  if (yearRange) return Number(yearRange[1]) <= Number(yearRange[2])
   return false
 }
 
@@ -214,6 +233,7 @@ function isExemptDottedVnd(body: string): boolean {
 }
 
 function isExemptCurrencySuffix(after: string, digits: string): boolean {
+  if (DONG_HANH_SUFFIX_RE.test(after)) return false
   return /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/iu.test(after) && /^[1-9]\d{8,11}$/.test(digits)
 }
 
@@ -268,7 +288,7 @@ function shieldSafeNumbers(text: string): { text: string; restore: (value: strin
 
   let shielded = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) => {
     const body = full.slice(lead.length)
-    return `${lead}${stash(body)}`
+    return isSafeDateOrRangeCluster(body) ? `${lead}${stash(body)}` : full
   })
   const yearSource = shielded
   shielded = yearSource.replace(
@@ -298,7 +318,9 @@ function shieldSafeNumbers(text: string): { text: string; restore: (value: strin
 }
 
 function stripSafeNumbers(text: string): string {
-  let out = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), "$1 ")
+  let out = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) =>
+    isSafeDateOrRangeCluster(full.slice(lead.length)) ? `${lead} ` : full
+  )
   const yearSource = out
   out = yearSource.replace(
     new RegExp(YEAR_RANGE_SHIELD_RE.source, YEAR_RANGE_SHIELD_RE.flags),

@@ -74,6 +74,15 @@ const GENERIC_INTL_PHONE_TOKEN_RE =
 const VN_PHONE_TOKEN_RE =
   /(^|[^\p{L}\d])((?:\+?84|0)(?:[35789]|2\d)(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]{0,3}\d){8})(?=$|[^\p{L}\d])/gu
 
+/** Glued letter-adjacent phone & account matchers (e.g. `Lan0912345678`, `VCB19034567890123`, `Lan0912 345 678`). */
+const GLUED_VN_PHONE_TOKEN_RE =
+  /(^|[^\d])((?:\+?84|0)(?:[35789]|2\d)(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]{0,3}\d){8})(?!\d)/gu
+const GLUED_GENERIC_INTL_PHONE_TOKEN_RE =
+  /(^|[^\d])(\+\d{1,3}[\s._\-/\u2022\u00b7()]*(?:\(\d{1,4}\)[\s._\-/\u2022\u00b7()]*)?\d(?:[\s._\-/\u2022\u00b7()]?\d){6,13})(?!\d)/gu
+const GLUED_GROUPED_DIGITS_RE =
+  /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
+const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
+
 /** Unlabeled grouped CCCD/STK/phone digit sequences. */
 const GROUPED_SENSITIVE_DIGITS_RE =
   /(^|[^\p{L}\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?=$|[^\p{L}\d])/gu
@@ -205,11 +214,20 @@ export function containsAnnualCardPii(raw: string): boolean {
   if (new RegExp(LABELED_ID_OR_STK_RE.source, "iu").test(text)) return true
   if (new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "iu").test(text)) return true
   if (new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  if (new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
+  if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
 
   const groupedRe = new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu")
   for (const match of text.matchAll(groupedRe)) {
+    const candidate = match[2] ?? ""
+    if (countDigits(candidate) >= 9) return true
+  }
+
+  const gluedGroupedRe = new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu")
+  for (const match of text.matchAll(gluedGroupedRe)) {
     const candidate = match[2] ?? ""
     if (countDigits(candidate) >= 9) return true
   }
