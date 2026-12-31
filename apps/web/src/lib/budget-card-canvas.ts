@@ -1,5 +1,6 @@
 import {
   BUDGET_CATEGORIES,
+  BUDGET_PLANNER_PRESETS,
   CONTINGENCY_WARNING_THRESHOLD_BPS,
   computeShareBps,
   evaluateBudgetPlan,
@@ -59,9 +60,10 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   "giu"
 )
 const DECREE_13_MASKED_TAIL_RE = new RegExp(
-  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4})?(?:•|\\*){3,}\\s*\\d{3,4}(?!\\d)`,
+  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4}\\s*)?(?:•|\\*){3,}\\s*\\d{2,6}(?!\\d)`,
   "giu"
 )
+const VALID_PRESET_IDS = new Set<string>(BUDGET_PLANNER_PRESETS.map((preset) => preset.id))
 
 /** DESIGN.md semantic light palette for crisp Zalo / Facebook 1080×1080 export cards. */
 const CARD_COLORS = {
@@ -150,6 +152,7 @@ export function scrubBudgetCardTitle(rawTitle?: string | null): string {
       .normalize("NFKC")
       .replace(INVISIBLE_CHARS_RE, "")
       .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
+      .replace(/["“”]/g, "")
       .replace(/[<>]/g, " ")
       .replace(URL_RE, " ")
   ).trim()
@@ -158,7 +161,12 @@ export function scrubBudgetCardTitle(rawTitle?: string | null): string {
   let scrubbed = scrubCampaignShareTitle(preCleaned, BUDGET_PROOF_CARD_TITLE_MAX)
   if (!scrubbed) return ""
 
-  if (detectTextPiiKinds(scrubbed).length > 0 || containsGvCode(scrubbed)) {
+  const afterArtifactStrip = stripDecree13MaskArtifacts(scrubbed).replace(/\s+/g, " ").trim()
+  if (afterArtifactStrip !== scrubbed) {
+    scrubbed = scrubCampaignShareTitle(afterArtifactStrip, BUDGET_PROOF_CARD_TITLE_MAX)
+  }
+
+  if (scrubbed && (detectTextPiiKinds(scrubbed).length > 0 || containsGvCode(scrubbed))) {
     const masked = stripDecree13MaskArtifacts(maskStatementDescription(scrubbed).masked)
     scrubbed = scrubCampaignShareTitle(masked, BUDGET_PROOF_CARD_TITLE_MAX)
   }
@@ -169,15 +177,30 @@ export function scrubBudgetCardTitle(rawTitle?: string | null): string {
   return scrubbed
 }
 
+function isFilenameSegmentClean(segment: string): boolean {
+  const fullName = `give-du-toan-${segment}.png`
+  return (
+    detectTextPiiKinds(segment).length === 0 &&
+    !containsGvCode(segment) &&
+    detectTextPiiKinds(fullName).length === 0 &&
+    !containsGvCode(fullName)
+  )
+}
+
 /**
  * Builds a Decree-13-safe ASCII `.png` filename slug (dashes only, zero
- * underscores, zero raw PII, zero `GV…` codes).
+ * underscores, zero raw PII, zero `GV…` codes, allowlisted preset fallback).
  */
 export function buildBudgetProofCardFilename(draft: Pick<BudgetPlanDraft, "campaignTitle" | "presetId">): string {
+  const safePresetId = typeof draft.presetId === "string" && VALID_PRESET_IDS.has(draft.presetId) ? draft.presetId : ""
+  const fallbackSlug = safePresetId ? csvFilenameSlug(safePresetId, "du-toan") : "du-toan"
   const cleanTitle = scrubBudgetCardTitle(draft.campaignTitle)
-  const fallbackSlug = csvFilenameSlug(draft.presetId || "du-toan", "du-toan")
-  const slug = cleanTitle ? csvFilenameSlug(cleanTitle, fallbackSlug) : fallbackSlug
-  return `give-du-toan-${slug}.png`
+  if (!cleanTitle) {
+    return `give-du-toan-${fallbackSlug}.png`
+  }
+  const candidateSlug = csvFilenameSlug(cleanTitle, fallbackSlug)
+  const safeSlug = isFilenameSegmentClean(candidateSlug) ? candidateSlug : fallbackSlug
+  return `give-du-toan-${safeSlug}.png`
 }
 
 function buildBalanceSummary(evaluation: BudgetPlanEvaluation): {
@@ -194,9 +217,11 @@ function buildBalanceSummary(evaluation: BudgetPlanEvaluation): {
     return { text: "Giải ngân khớp 100%", tone: "brand" }
   }
   if (evaluation.unallocatedVnd < 0n) {
-    return { text: `Phân bổ vượt ${formatBpsPercent(evaluation.allocatedBps)}`, tone: "danger" }
+    const displayPct = evaluation.allocatedBps <= 10000 ? "> 100%" : formatBpsPercent(evaluation.allocatedBps)
+    return { text: `Vượt dự toán (${displayPct})`, tone: "danger" }
   }
-  return { text: `Đã phân bổ ${formatBpsPercent(evaluation.allocatedBps)}`, tone: "warning" }
+  const displayPct = evaluation.allocatedBps >= 10000 ? "99,99%" : formatBpsPercent(evaluation.allocatedBps)
+  return { text: `Đã phân bổ ${displayPct}`, tone: "warning" }
 }
 
 function buildContingencyPill(evaluation: BudgetPlanEvaluation): {
@@ -208,7 +233,7 @@ function buildContingencyPill(evaluation: BudgetPlanEvaluation): {
   }
   const pct = formatBpsPercent(evaluation.contingencyBps)
   if (evaluation.contingencyBps > CONTINGENCY_WARNING_THRESHOLD_BPS) {
-    return { text: `Dự phòng ${pct} (> 15% · cân nhắc giảm)`, tone: "warning" }
+    return { text: `Dự phòng ${pct} (> 15%, nên giảm)`, tone: "warning" }
   }
   return { text: `Dự phòng ${pct} (≤ 15%)`, tone: "brand" }
 }
@@ -370,9 +395,9 @@ function drawRightAlignedPill(
     padX?: number
   }
 ) {
-  const fontSize = options.fontSize ?? 20
+  const fontSize = options.fontSize ?? 18
   const height = options.height ?? 42
-  const padX = options.padX ?? 16
+  const padX = options.padX ?? 14
   ctx.font = `700 ${fontSize}px ${options.sansFont}`
   const safeText = wrapCanvasLines(ctx, text, Math.max(80, options.maxWidth - padX * 2), 1)[0] ?? text
   const textWidth = Math.min(ctx.measureText(safeText).width, Math.max(80, options.maxWidth - padX * 2))
@@ -473,7 +498,7 @@ export function renderBudgetProofCardCanvas(canvas: HTMLCanvasElement, model: Bu
 
   const innerX = padX + 32
   const innerRight = padX + contentW - 32
-  const leftMaxW = 500
+  const leftMaxW = 430
   const rightPillMaxW = contentW - 64 - leftMaxW - 20
 
   ctx.textAlign = "left"
@@ -522,7 +547,7 @@ export function renderBudgetProofCardCanvas(canvas: HTMLCanvasElement, model: Bu
   ctx.textAlign = "left"
 
   const barsTopY = breakdownHeaderY + 44
-  const noteY = 856
+  const noteY = 852
 
   if (model.topCategories.length === 0) {
     const emptyH = noteY - barsTopY - 24
@@ -549,12 +574,12 @@ export function renderBudgetProofCardCanvas(canvas: HTMLCanvasElement, model: Bu
       ctx.font = `600 22px ${sansFont}`
       ctx.fillStyle = CARD_COLORS.text
       const labelText = `${cat.label} (${cat.itemCount} mục)`
-      ctx.fillText(labelText, padX, rowY, contentW * 0.56)
+      ctx.fillText(labelText, padX, rowY, contentW * 0.54)
 
       ctx.textAlign = "right"
       ctx.font = `700 22px ${sansFont}`
       ctx.fillStyle = isWarningBar ? CARD_COLORS.warning : CARD_COLORS.text
-      ctx.fillText(`${cat.totalText} · ${cat.shareText}`, size - padX, rowY, contentW * 0.44)
+      ctx.fillText(`${cat.totalText} · ${cat.shareText}`, size - padX, rowY, contentW * 0.42)
       ctx.textAlign = "left"
 
       const barY = rowY + 32
@@ -568,15 +593,15 @@ export function renderBudgetProofCardCanvas(canvas: HTMLCanvasElement, model: Bu
   }
 
   // 6. Decree 93/2021 neutral reference note band
-  const noteH = 92
+  const noteH = 96
   fillRoundedRect(ctx, padX, noteY, contentW, noteH, 10, CARD_COLORS.surface)
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
-  ctx.font = `500 20px ${sansFont}`
+  ctx.font = `500 18px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  const noteLines = wrapCanvasLines(ctx, model.decree93Note, contentW - 48, 2)
+  const noteLines = wrapCanvasLines(ctx, model.decree93Note, contentW - 48, 3)
   noteLines.forEach((line, idx) => {
-    ctx.fillText(line, padX + 24, noteY + 18 + idx * 28)
+    ctx.fillText(line, padX + 24, noteY + 14 + idx * 24)
   })
 
   // 7. Footer attribution band

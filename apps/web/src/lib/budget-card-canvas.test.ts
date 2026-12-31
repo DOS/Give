@@ -141,7 +141,7 @@ function collectModelStrings(model: ReturnType<typeof buildBudgetProofCardModel>
   ]
 }
 
-function mockCanvas() {
+function mockCanvas(pxPerChar = 10) {
   const fonts: string[] = []
   const drawnTexts: string[] = []
   const fillStyles: string[] = []
@@ -177,7 +177,7 @@ function mockCanvas() {
     fillText: vi.fn((text: string) => {
       drawnTexts.push(text)
     }),
-    measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+    measureText: vi.fn((text: string) => ({ width: text.length * pxPerChar })),
   } as unknown as CanvasRenderingContext2D
 
   const canvas = {
@@ -300,16 +300,53 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
     expect(highContModel.isContingencyHigh).toBe(true)
     expect(highContModel.contingencyShareText).toBe("31%")
     expect(highContModel.contingencyPillTone).toBe("warning")
-    expect(highContModel.contingencyPillText).toBe("Dự phòng 31% (> 15% · cân nhắc giảm)")
+    expect(highContModel.contingencyPillText).toBe("Dự phòng 31% (> 15%, nên giảm)")
 
-    // Over-allocated milestones -> danger tone
+    // Over-allocated milestones -> clear non-ambiguous wording & danger tone
     const overDraft: BudgetPlanDraft = {
       ...scholarshipDraft,
       milestones: scholarshipDraft.milestones.map((m, idx) => (idx === 0 ? { ...m, percent: 80 } : m)),
     }
     const overModel = buildBudgetProofCardModel(overDraft)
     expect(overModel.balanceTone).toBe("danger")
-    expect(overModel.balanceStatusText).toBe("Phân bổ vượt 160%")
+    expect(overModel.balanceStatusText).toBe("Vượt dự toán (160%)")
+
+    // 1-VND under-allocation & 1-VND over-allocation never render contradictory "100%" pills
+    const underOneVndDraft: BudgetPlanDraft = {
+      ...scholarshipDraft,
+      milestones: [
+        {
+          id: "u1",
+          title: "Đợt 1",
+          allocationMode: "amount",
+          percent: 100,
+          amountVnd: "149999999",
+          plannedPhase: "Tuần 1",
+          proofType: "red_invoice",
+        },
+      ],
+    }
+    const underOneVndModel = buildBudgetProofCardModel(underOneVndDraft)
+    expect(underOneVndModel.balanceTone).toBe("warning")
+    expect(underOneVndModel.balanceStatusText).toBe("Đã phân bổ 99,99%")
+
+    const overOneVndDraft: BudgetPlanDraft = {
+      ...scholarshipDraft,
+      milestones: [
+        {
+          id: "o1",
+          title: "Đợt 1",
+          allocationMode: "amount",
+          percent: 100,
+          amountVnd: "150000001",
+          plannedPhase: "Tuần 1",
+          proofType: "red_invoice",
+        },
+      ],
+    }
+    const overOneVndModel = buildBudgetProofCardModel(overOneVndDraft)
+    expect(overOneVndModel.balanceTone).toBe("danger")
+    expect(overOneVndModel.balanceStatusText).toBe("Vượt dự toán (> 100%)")
 
     // Empty budget -> safe neutral defaults, zero items/milestones, zero division-by-zero
     const emptyDraft: BudgetPlanDraft = {
@@ -346,6 +383,9 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
       { input: "Học bổng mã GVA7K3M9P", forbiddenToken: "GVA7K3M9P" },
       { input: "Học bổng mã GV-DEMO-204", forbiddenToken: "GV-DEMO-204" },
       { input: "Học bổng 0792****1234 [đã ẩn]", forbiddenToken: "0792****1234" },
+      { input: 'Học bổng 0792"****"1234', forbiddenToken: "0792" },
+      { input: 'Học bổng [đã "ẩn" SĐT]', forbiddenToken: "đã ẩn" },
+      { input: "Học bổng 0912 **** 67890", forbiddenToken: "67890" },
       { input: "Học bổng <script>alert(1)</script> 2026", forbiddenToken: "<script>" },
       { input: "Học bổng qua Tingee NAPAS DOSafe", forbiddenToken: "Tingee" },
     ]
@@ -404,6 +444,25 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
     expect(filename).not.toContain("_")
     expect(filename).not.toContain("0912345678")
     expect(filename).not.toContain("gva7k3m9p")
+
+    // Filename post-slug fail-closed checks: punctuation-collapsed phone, GV-DEMO, NFD-collapsed GV, and unvalidated presetId
+    const adversarialFilenames = [
+      buildBudgetProofCardFilename({ campaignTitle: "Học bổng 0912 & 345 & 678", presetId: "scholarship" }),
+      buildBudgetProofCardFilename({ campaignTitle: "Học bổng GV DEMO 204", presetId: "scholarship" }),
+      buildBudgetProofCardFilename({ campaignTitle: "Học bổng GṾA7K3M9P", presetId: "scholarship" }),
+      buildBudgetProofCardFilename({
+        campaignTitle: "0912345678",
+        presetId: "0912345678-GVA7K3M9P" as BudgetPlanDraft["presetId"],
+      }),
+    ]
+    expect(adversarialFilenames[0]).toBe("give-du-toan-scholarship.png")
+    expect(adversarialFilenames[1]).toBe("give-du-toan-scholarship.png")
+    expect(adversarialFilenames[2]).toBe("give-du-toan-scholarship.png")
+    expect(adversarialFilenames[3]).toBe("give-du-toan-du-toan.png")
+    for (const fn of adversarialFilenames) {
+      expect(detectTextPiiKinds(fn), fn).toEqual([])
+      expect(containsGvCode(fn), fn).toBe(false)
+    }
   })
 
   it("renders a 1080x1080 canvas using resolved body font, DESIGN.md palette, and degrades safely without 2D context", () => {
@@ -429,6 +488,20 @@ describe("budget-card-canvas (Give v113D, DOS/Give#1527)", () => {
     expect(drawnTexts.some((t) => t.includes("Dự phòng 5% (≤ 15%)"))).toBe(true)
     expect(drawnTexts.some((t) => t.includes("give.vn/du-toan"))).toBe(true)
     expect(drawnTexts.some((t) => t.includes("Nghị định 93/2021/NĐ-CP"))).toBe(true)
+
+    // Wide glyph metrics (11.5px/char): high-contingency pill with 2 decimals and full #1208 disclaimer never truncate
+    const scholarshipBase = createDraftFromPreset("scholarship")
+    const wideHighContDraft: BudgetPlanDraft = {
+      ...scholarshipBase,
+      items: scholarshipBase.items.map((item, idx) => (idx === 3 ? { ...item, unitCostVnd: "62500000" } : item)),
+    }
+    const wideHighContModel = buildBudgetProofCardModel(wideHighContDraft)
+    const wideMock = mockCanvas(11.5)
+    expect(renderBudgetProofCardCanvas(wideMock.canvas, wideHighContModel)).toBe(true)
+    expect(wideMock.drawnTexts).toContain(wideHighContModel.contingencyPillText)
+    const wideJoined = wideMock.drawnTexts.join(" ")
+    expect(wideJoined).toContain("không phải chứng nhận pháp lý.")
+    expect(wideMock.drawnTexts.some((t) => t.endsWith("…"))).toBe(false)
 
     // Empty budget renders safely without NaN
     const emptyModel = buildBudgetProofCardModel({

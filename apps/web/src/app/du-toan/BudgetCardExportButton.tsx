@@ -45,6 +45,7 @@ export function BudgetCardExportButton({ draft, evaluation }: BudgetCardExportBu
 
     busyRef.current = true
     setIsExporting(true)
+    setStatusMessage("")
 
     try {
       await waitForCanvasFonts()
