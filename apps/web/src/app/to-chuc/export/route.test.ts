@@ -130,6 +130,27 @@ describe("GET/HEAD /to-chuc/export (Give v120C, DOS/Give#1602)", () => {
     }
   })
 
+  it("derives CSV filename from cached snapshot.generatedAt across midnight UTC+7 to match JSON exports", async () => {
+    vi.useFakeTimers()
+    // Wall clock is already 2027-01-01 in Asia/Ho_Chi_Minh, but cached snapshot is from 2026-12-31.
+    vi.setSystemTime(new Date("2026-12-31T17:05:00.000Z"))
+    state.snapshot = {
+      organizers: [makeEntry()],
+      scannedCampaignCount: 3,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+      generatedAt: "2026-12-31T16:59:59.000Z", // 2026-12-31T23:59:59+07:00
+    }
+
+    const getRes = await GET()
+    expect(getRes.status).toBe(200)
+    expect(getRes.headers.get("content-disposition")).toBe('attachment; filename="give-nguoi-to-chuc-2026-12-31.csv"')
+
+    const headRes = await HEAD()
+    expect(headRes.status).toBe(200)
+    expect(headRes.headers.get("content-disposition")).toBe('attachment; filename="give-nguoi-to-chuc-2026-12-31.csv"')
+  })
+
   it("supports HEAD with empty body and identical headers", async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-12-31T10:00:00.000Z"))

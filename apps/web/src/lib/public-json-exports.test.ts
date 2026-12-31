@@ -388,6 +388,83 @@ describe("public-json-exports", () => {
     expect(usdPayload.totals.disbursements_explained_percent).toBeNull()
   })
 
+  it("masks phone, ID, bank account, email, pre-masked tokens, and obfuscated PII in outgoing recipient/purpose while preserving safe text and VND amounts", () => {
+    const payload = buildCampaignStatementLedgerJson({
+      campaign: { slug: SLUG, title: "Safe outgoing", type: "give", status: "live" },
+      totals: makeTotals(),
+      rows: [
+        makeRow({
+          id: "tx-out-pii",
+          direction: "out",
+          amount: 500_000,
+          matched: false,
+          explained: true,
+          category: "goods",
+          recipient: "Nhà sách A 0912345678 a@b.vn c@d.vn",
+          purpose: "Chuyển 150.000.000 đ STK 19034567890123 CCCD 001203045678 TK ****9999",
+          donor_name: null,
+          donor_anonymous: null,
+        }),
+        makeRow({
+          id: "tx-out-obfuscated",
+          direction: "out",
+          amount: 200_000,
+          matched: false,
+          explained: true,
+          category: "goods",
+          recipient: "Cửa hàng 0912🌱345678",
+          purpose: "Liên hệ 0012 0304 5678",
+          returned_by: "tx-ret-in",
+          returned_at: "2026-12-04T04:00:00.000Z",
+          donor_name: null,
+          donor_anonymous: null,
+        }),
+        makeRow({
+          id: "tx-out-clean-vnd",
+          direction: "out",
+          amount: 150_000_000,
+          matched: false,
+          explained: true,
+          category: "goods",
+          recipient: "Công ty xây dựng ABC",
+          purpose: "Thanh toán 150000000 đ đợt 1",
+          donor_name: null,
+          donor_anonymous: null,
+        }),
+      ],
+    })
+
+    expect(payload.methodology.public_display_note).toContain("organizer-entered")
+    expect(payload.methodology.public_display_note).toContain("pattern-masked")
+    expect(payload.methodology.public_display_note).toContain("may still contain recipient names")
+
+    const row1 = payload.rows[0]
+    expect(row1.counterparty).toBe("Nhà sách A [đã ẩn] [đã ẩn] [đã ẩn]")
+    expect(row1.details).toBe("Chuyển 150.000.000 đ STK [đã ẩn] CCCD [đã ẩn] TK [đã ẩn]")
+
+    const row2 = payload.rows[1]
+    expect(row2.counterparty).toBe("[đã ẩn]")
+    expect(row2.details.startsWith("[đã ẩn] - ")).toBe(true)
+
+    const row3 = payload.rows[2]
+    expect(row3.counterparty).toBe("Công ty xây dựng ABC")
+    expect(row3.details).toBe("Thanh toán 150000000 đ đợt 1")
+
+    const serialized = JSON.stringify(payload)
+    for (const leaked of [
+      "0912345678",
+      "a@b.vn",
+      "c@d.vn",
+      "19034567890123",
+      "001203045678",
+      "****9999",
+      "0123",
+      "5678",
+    ]) {
+      expect(serialized).not.toContain(leaked)
+    }
+  })
+
   it("rejects non-public campaign status and non-navigable organizer handle defensively", () => {
     expect(() =>
       buildCampaignStatementLedgerJson({

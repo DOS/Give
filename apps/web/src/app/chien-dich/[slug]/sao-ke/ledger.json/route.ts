@@ -125,16 +125,16 @@ async function handleRequest(
       "X-Robots-Tag": "noindex, nofollow",
     }
 
-    if (!includeBody) {
-      return new NextResponse(null, { status: 200, headers })
-    }
-
     const returnedRows = exportedRows.filter((row) => row.return_of || row.returned_by)
     const pairs = new Map<string, StatementPair>()
     for (let i = 0; i < returnedRows.length; i += PAIR_IDS_PER_REQUEST) {
       const chunk = returnedRows.slice(i, i + PAIR_IDS_PER_REQUEST)
       const chunkPairs = await listStatementPairs(db, campaign.id, chunk)
       for (const [id, pair] of chunkPairs) pairs.set(id, pair)
+    }
+
+    if (!includeBody) {
+      return new NextResponse(null, { status: 200, headers })
     }
 
     const payload = buildCampaignStatementLedgerJson({

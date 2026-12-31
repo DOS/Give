@@ -10,6 +10,7 @@ import {
   ORGANIZER_DIRECTORY_EXPORT_LIMIT,
   ORGANIZER_DIRECTORY_EXPORT_SCHEMA_VERSION,
   organizerDirectoryCsvFilename,
+  resolveOrganizerDirectoryGeneratedAt,
 } from "@/lib/organizer-directory-export"
 
 function makeEntry(overrides: Partial<OrganizerDirectoryEntry> = {}): OrganizerDirectoryEntry {
@@ -243,6 +244,13 @@ describe("organizer-directory-export (Give v120C, DOS/Give#1602)", () => {
 
     const payload = buildOrganizerDirectoryJsonPayload(snapshot)
     expect(payload.generated_at).toBe("2026-12-31T12:34:56.000Z")
+    expect(resolveOrganizerDirectoryGeneratedAt(snapshot)).toBe("2026-12-31T12:34:56.000Z")
+    expect(resolveOrganizerDirectoryGeneratedAt(snapshot, { generatedAt: "2027-01-01T00:00:00.000Z" })).toBe(
+      "2027-01-01T00:00:00.000Z"
+    )
+    expect(organizerDirectoryCsvFilename(resolveOrganizerDirectoryGeneratedAt(snapshot))).toBe(
+      "give-nguoi-to-chuc-2026-12-31.csv"
+    )
     expect(payload.organizers).toHaveLength(1)
     expect(payload.organizers[0]?.handle).toBe("quy-an-toan")
     expect(payload.organizers[0]?.display_name).toBe("Quỹ Ánh Sáng")
