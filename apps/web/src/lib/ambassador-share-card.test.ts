@@ -187,6 +187,21 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(cohortModel!.campaignTitle).toContain("Học bổng K65 2025-2026")
     expect(cohortModel!.campaignTitle).toContain("VND500.000.000")
     expect(cohortModel!.campaignTitle).toContain("Quỹ150000000đ")
+
+    // Cohort + dotted VND/date and 1.000.000.000 đồng stay intact alone and alongside PII (DOS/Give#1647 re-review)
+    const benignTitles = [
+      ["Học bổng K65 50.000.000 đ", "50.000.000 đ"],
+      ["Đêm nhạc K65 20/12/2026", "20/12/2026"],
+      ["Quỹ 1.000.000.000 đồng", "1.000.000.000 đồng"],
+    ] as const
+    for (const [title, expected] of benignTitles) {
+      expect(containsAmbassadorCardPii(title), title).toBe(false)
+      expect(buildAmbassadorShareCardModel(baseInput({ campaign_title: title }))!.campaignTitle).toBe(title)
+
+      const withPhone = buildAmbassadorShareCardModel(baseInput({ campaign_title: `${title} LH 0912345678` }))!
+      expect(withPhone.campaignTitle).toContain(expected)
+      expect(withPhone.campaignTitle).not.toContain("0912345678")
+    }
   })
 
   it("strips dangling labels and separators when scrubbing campaign titles", () => {

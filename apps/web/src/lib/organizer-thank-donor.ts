@@ -392,34 +392,46 @@ export function containsGvCodeSafe(text: string): boolean {
 
 const PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE = /^[(\[]\s*0[235789]\s*[)\]]$/
 
-function isBenignBracketedOrdinalFollowup(match: string): boolean {
+function isBenignBracketedOrdinalFollowup(
+  match: string,
+  offset: number,
+  input: string,
+  allowOrdinalExemption: boolean
+): boolean {
+  if (!allowOrdinalExemption) return false
   const closeIdx = Math.max(match.indexOf(")"), match.indexOf("]"))
   if (closeIdx === -1) return false
   const prefix = match.slice(0, closeIdx + 1)
   if (!PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE.test(prefix)) return false
   const tail = match.slice(closeIdx + 1).trim()
-  if (DOTTED_VND_AMOUNT_RE.test(tail)) return true
+  if (DOTTED_VND_AMOUNT_RE.test(tail)) {
+    const after = input.slice(offset + match.length, offset + match.length + 16)
+    return UNFORMATTED_CURRENCY_SUFFIX_RE.test(after)
+  }
   const yearRange = /^((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(tail)
   return Boolean(yearRange && Number(yearRange[1]) <= Number(yearRange[2]))
 }
 
-function stripBracketedPhones(input: string): { text: string; changed: boolean } {
+function stripBracketedPhones(input: string, allowOrdinalExemption = true): { text: string; changed: boolean } {
   let changed = false
-  const text = input.replace(new RegExp(BRACKETED_PHONE_RE.source, BRACKETED_PHONE_RE.flags), (full) => {
-    if (isBenignBracketedOrdinalFollowup(full)) return full
-    changed = true
-    return " "
-  })
+  const text = input.replace(
+    new RegExp(BRACKETED_PHONE_RE.source, BRACKETED_PHONE_RE.flags),
+    (full, offset: number) => {
+      if (isBenignBracketedOrdinalFollowup(full, offset, input, allowOrdinalExemption)) return full
+      changed = true
+      return " "
+    }
+  )
   return { text, changed }
 }
 
-function hasUnsafeText(text: string): boolean {
+function hasUnsafeText(text: string, allowOrdinalExemption = true): boolean {
   if (!text) return false
   if (containsGvCodeSafe(text)) return true
   if (text.includes("\u2014")) return true
   if (detectTextPiiKinds(text).length > 0) return true
   if (new RegExp(EMAIL_SCRUB_RE.source, "i").test(text)) return true
-  if (stripBracketedPhones(text).changed) return true
+  if (stripBracketedPhones(text, allowOrdinalExemption).changed) return true
   if (new RegExp(VN_MOBILE_OR_LANDLINE_RE.source, "i").test(text)) return true
   if (hasUnsafeGroupedAccount(text)) return true
   if (hasGluedPhoneOrAccount(text)) return true
@@ -439,7 +451,12 @@ function truncateCodePoints(text: string, maxChars: number): string {
     .trimEnd()}…`
 }
 
-function cleanTextForShare(raw: string | null | undefined, maxChars: number): string {
+function cleanTextForShare(
+  raw: string | null | undefined,
+  maxChars: number,
+  options: { allowOrdinalExemption?: boolean } = {}
+): string {
+  const allowOrdinalExemption = options.allowOrdinalExemption ?? true
   if (typeof raw !== "string") return ""
   const bounded = Array.from(raw).slice(0, MAX_RAW_INPUT_CHARS).join("")
   let text = stripEmDash(
@@ -463,7 +480,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
   apply(stripRegexWithPrefix(text, LABELED_ACCOUNT_OR_ID_RE))
   apply(stripRegexWithPrefix(text, LABELED_PHONE_RE))
 
-  apply(stripBracketedPhones(text))
+  apply(stripBracketedPhones(text, allowOrdinalExemption))
 
   apply(stripRegexWithPrefix(text, VN_MOBILE_OR_LANDLINE_RE))
   apply(stripGroupedAccounts(text))
@@ -485,7 +502,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
     }
   }
 
-  if (hasUnsafeText(text)) {
+  if (hasUnsafeText(text, allowOrdinalExemption)) {
     text = text
       .replace(FALLBACK_EMAIL_FRAGMENT_RE, "$1")
       .replace(FALLBACK_LONG_DIGITS_RE, " ")
@@ -496,9 +513,9 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
       .trim()
   }
 
-  if (!text || hasUnsafeText(text)) return ""
+  if (!text || hasUnsafeText(text, allowOrdinalExemption)) return ""
   const truncated = truncateCodePoints(text, maxChars)
-  return hasUnsafeText(truncated) ? "" : truncated
+  return hasUnsafeText(truncated, allowOrdinalExemption) ? "" : truncated
 }
 
 /**
@@ -507,7 +524,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
  */
 export function resolveThankDonorName(input: Pick<OrganizerThankDonorInput, "isAnonymous" | "donorName">): string {
   if (input.isAnonymous) return ORGANIZER_THANK_DONOR_ANONYMOUS_NAME
-  const scrubbed = cleanTextForShare(input.donorName, MAX_DONOR_NAME_CHARS)
+  const scrubbed = cleanTextForShare(input.donorName, MAX_DONOR_NAME_CHARS, { allowOrdinalExemption: false })
   return scrubbed || ORGANIZER_THANK_DONOR_FALLBACK_NAME
 }
 

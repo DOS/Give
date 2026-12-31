@@ -215,18 +215,31 @@ function isExemptCurrencySuffix(after: string, digits: string): boolean {
   return /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/iu.test(after) && /^[1-9]\d{8,11}$/.test(digits)
 }
 
-function shieldChronologicalYearRanges(text: string): { text: string; restore: (value: string) => string } {
+function shieldSafeNumbers(text: string): { text: string; restore: (value: string) => string } {
   const tokens: { placeholder: string; original: string }[] = []
-  const shielded = text.replace(
+  const stash = (original: string) => {
+    const placeholder = `GIVESAFE${tokens.length}X`
+    tokens.push({ placeholder, original })
+    return placeholder
+  }
+
+  let shielded = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) => {
+    const body = full.slice(lead.length)
+    return `${lead}${stash(body)}`
+  })
+  shielded = shielded.replace(
     new RegExp(YEAR_RANGE_SHIELD_RE.source, YEAR_RANGE_SHIELD_RE.flags),
     (full, lead: string, y1: string, y2: string) => {
       if (Number(y1) > Number(y2)) return full
-      const range = full.slice(lead.length)
-      const placeholder = `GIVEAYR${tokens.length}X`
-      tokens.push({ placeholder, original: range })
-      return `${lead}${placeholder}`
+      const body = full.slice(lead.length)
+      return `${lead}${stash(body)}`
     }
   )
+  shielded = shielded.replace(new RegExp(GROUPED_VND_TOKEN_RE.source, "giu"), (full, lead: string) => {
+    const body = full.slice(lead.length)
+    return `${lead}${stash(body)}`
+  })
+
   if (tokens.length === 0) return { text, restore: (value) => value }
   return {
     text: shielded,
@@ -308,47 +321,48 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
   let cleaned = normalized
   const hadPii = containsAmbassadorCardPii(normalized)
 
-  cleaned = cleaned.replace(new RegExp(EMAIL_TOKEN_RE.source, "gu"), " ")
-  cleaned = cleaned.replace(new RegExp(GV_DEMO_TOKEN_RE.source, "gi"), "$1 ")
-  cleaned = cleaned.replace(new RegExp(GV_RECEIPT_TOKEN_RE.source, "gi"), "$1 ")
-  cleaned = cleaned.replace(new RegExp(LABELED_ID_OR_STK_RE.source, "giu"), "$1 ")
-  cleaned = cleaned.replace(new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "giu"), " ")
-  cleaned = cleaned.replace(new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
-  cleaned = cleaned.replace(new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
-  cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
-  cleaned = cleaned.replace(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
+  if (hadPii) {
+    cleaned = cleaned.replace(new RegExp(EMAIL_TOKEN_RE.source, "gu"), " ")
+    cleaned = cleaned.replace(new RegExp(GV_DEMO_TOKEN_RE.source, "gi"), "$1 ")
+    cleaned = cleaned.replace(new RegExp(GV_RECEIPT_TOKEN_RE.source, "gi"), "$1 ")
+    cleaned = cleaned.replace(new RegExp(LABELED_ID_OR_STK_RE.source, "giu"), "$1 ")
+    cleaned = cleaned.replace(new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "giu"), " ")
+    cleaned = cleaned.replace(new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
+    cleaned = cleaned.replace(new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
+    cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
+    cleaned = cleaned.replace(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
 
-  // Shield standalone chronological year ranges (e.g. `K65 2025-2026`) before grouped digit scans.
-  const yearShield = shieldChronologicalYearRanges(cleaned)
-  cleaned = yearShield.text
+    // Shield dates, chronological year ranges, and dotted VND amounts before grouped digit scans
+    // so cohort+amount/date titles (`K65 50.000.000 đ`, `K65 20/12/2026`, `1.000.000.000 đồng`) stay intact.
+    const safeShield = shieldSafeNumbers(cleaned)
+    cleaned = safeShield.text
 
-  // Remove unlabeled sensitive grouped digit clusters (preserving dates and dot-formatted VND).
-  cleaned = cleaned.replace(
-    new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu"),
-    (full, lead: string, body: string) => {
+    // Remove unlabeled sensitive grouped digit clusters (preserving dates and dot-formatted VND).
+    cleaned = cleaned.replace(
+      new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu"),
+      (full, lead: string, body: string) => {
+        if (isSafeDateOrRangeCluster(body) || isExemptDottedVnd(body)) return full
+        return countDigits(body) >= 9 ? `${lead} ` : full
+      }
+    )
+    cleaned = cleaned.replace(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"), (full, lead: string, body: string) => {
       if (isSafeDateOrRangeCluster(body) || isExemptDottedVnd(body)) return full
       return countDigits(body) >= 9 ? `${lead} ` : full
+    })
+
+    cleaned = safeShield.restore(cleaned)
+
+    // Remove raw 9+ digit runs unless explicitly followed by a VND unit (9-12 digits, non-zero leading).
+    const scrubLongDigitRun = (full: string, lead: string, digits: string, offset: number) => {
+      const after = cleaned.slice(offset + full.length, offset + full.length + 24)
+      if (isExemptCurrencySuffix(after, digits)) {
+        return full
+      }
+      return `${lead} `
     }
-  )
-  cleaned = cleaned.replace(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"), (full, lead: string, body: string) => {
-    if (isSafeDateOrRangeCluster(body) || isExemptDottedVnd(body)) return full
-    return countDigits(body) >= 9 ? `${lead} ` : full
-  })
+    cleaned = cleaned.replace(new RegExp(LONG_DIGIT_RUN_RE.source, "gu"), scrubLongDigitRun)
+    cleaned = cleaned.replace(new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "gu"), scrubLongDigitRun)
 
-  cleaned = yearShield.restore(cleaned)
-
-  // Remove raw 9+ digit runs unless explicitly followed by a VND unit (9-12 digits, non-zero leading).
-  const scrubLongDigitRun = (full: string, lead: string, digits: string, offset: number) => {
-    const after = cleaned.slice(offset + full.length, offset + full.length + 24)
-    if (isExemptCurrencySuffix(after, digits)) {
-      return full
-    }
-    return `${lead} `
-  }
-  cleaned = cleaned.replace(new RegExp(LONG_DIGIT_RUN_RE.source, "gu"), scrubLongDigitRun)
-  cleaned = cleaned.replace(new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "gu"), scrubLongDigitRun)
-
-  if (hadPii) {
     cleaned = cleaned.replace(new RegExp(DANGLING_LABEL_RE.source, "giu"), "$1 ")
     cleaned = cleaned.replace(/(?:^|\s)[/|•·]+(?=\s|$)/g, " ")
   }

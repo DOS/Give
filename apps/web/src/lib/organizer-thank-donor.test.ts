@@ -255,14 +255,29 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       }
 
       // Two-digit bracketed prefixes aligned with ambassador-share-card.ts (DOS/Give#1647)
-      for (const dirty of ["LH (09) 1234 5678", "LH (+84 9) 1234 5678", "LH (02) 4382 51234", "LH (+84) 912.345.678"]) {
+      for (const dirty of [
+        "LH (09) 1234 5678",
+        "LH (+84 9) 1234 5678",
+        "LH (02) 4382 51234",
+        "LH (+84) 912.345.678",
+        "LH (09) 12.345.678",
+      ]) {
         const res = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: dirty })
         expect(res.caption).not.toContain("1234")
         expect(res.caption).not.toContain("4382")
         expect(res.caption).not.toContain("912.345.678")
+        expect(res.caption).not.toContain("12.345.678")
+
+        const resTitle = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: dirty })
+        expect(resTitle.caption).not.toContain("12.345.678")
+        expect(resTitle.caption).not.toContain("912.345.678")
       }
 
-      // Benign two-digit ordinals before VND amounts or year ranges stay intact (DOS/Give#1647 Opus P2 fix)
+      // Donor names never get the ordinal+currency exemption
+      const donorOrdinal = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: "Đợt (02) 50.000.000 đ" })
+      expect(donorOrdinal.donorName).not.toContain("50.000.000")
+
+      // Benign two-digit ordinals in campaign titles before currency-suffixed VND or year ranges stay intact
       const ordinalVnd = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đợt (02) 50.000.000 đ" })
       expect(ordinalVnd.campaignTitle).toBe("Đợt (02) 50.000.000 đ")
       const ordinalYear = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Khối (09) 2026-2027" })
