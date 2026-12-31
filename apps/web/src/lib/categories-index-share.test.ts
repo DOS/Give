@@ -293,7 +293,11 @@ describe("categories-index-share (Give v120E, DOS/Give#1604)", () => {
           benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
         },
         {
-          category: { slug: "bad-jargon", name: "Hỗ trợ NAPAS Tingee — DOSafe" },
+          category: { slug: "bad-jargon", name: "Hỗ trợ NAPAS Tingee DOSafe" },
+          benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
+        },
+        {
+          category: { slug: "bad-emdash", name: "Giáo dục \u2014 Y tế" },
           benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
         },
       ],

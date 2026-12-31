@@ -132,7 +132,7 @@ export const LLMS_CORE_PLATFORM_LINKS: readonly LlmsLinkEntry[] = [
     path: "/to-chuc/organizers.json",
     title: "Dữ liệu danh bạ đơn vị tổ chức (JSON)",
     description:
-      "Ảnh chụp dữ liệu danh bạ đơn vị tổ chức công khai định dạng JSON chỉ đọc dành cho kiểm chứng độc lập, báo chí và phân tích dữ liệu mở, hoàn toàn không chứa dữ liệu cá nhân (PII).",
+      "Ảnh chụp dữ liệu danh bạ đơn vị tổ chức công khai định dạng JSON chỉ đọc dành cho kiểm chứng độc lập, báo chí và phân tích dữ liệu mở; chỉ gồm tên hiển thị và hồ sơ công khai, không chứa số điện thoại, email, CCCD hay số tài khoản ngân hàng.",
   },
   {
     path: "/to-chuc/export",
