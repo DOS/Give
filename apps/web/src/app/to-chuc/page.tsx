@@ -307,15 +307,14 @@ export default async function OrganizersPage({
     )
   }
 
-  const origin = siteOrigin()
+  const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
   const directoryJsonLd =
-    origin && snapshot
+    canonicalOrigin && snapshot
       ? buildOrganizerDirectoryJsonLd({
-          origin,
+          origin: canonicalOrigin,
           organizers: visibleOrganizers,
         })
       : null
-  const canonicalOrigin = canonicalJsonLdOrigin(origin)
   const breadcrumbJsonLd = canonicalOrigin
     ? buildBreadcrumbListJsonLd(canonicalOrigin, [
         { name: "Trang chủ", path: "/" },

@@ -90,6 +90,7 @@ vi.mock("@/lib/campaigns", async (importOriginal) => {
   }
 })
 
+import { CampaignsContent } from "./CampaignsContent"
 const { default: CampaignsPage, metadata } = await import("./page")
 
 function campaignRow(n: number, type: CampaignType = "give", status: CampaignStatus = "live") {
@@ -170,7 +171,7 @@ function setupDiscovery({
 const parser = new new Window().DOMParser()
 
 async function renderDiscovery(params: Record<string, string | string[] | undefined> = {}) {
-  const element = await CampaignsPage({ searchParams: Promise.resolve(params) })
+  const element = await CampaignsContent({ searchParams: Promise.resolve(params) })
   const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
   const doc = parser.parseFromString(html, "text/html")
   return { html, doc }
@@ -1342,7 +1343,14 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(strip?.querySelector(".card")).toBeNull()
 
       // Quiet print:hidden contextual SEO link to /huong-dan/ung-ho-an-toan (Give v109E, DOS/Give#1484)
-      const guideLink = doc.querySelector('a[href="/huong-dan/ung-ho-an-toan"]')
+      // Rendered directly in CampaignsPage outside Suspense so it ships immediately with the route shell (DOS/Give#1547).
+      const shellHtml = renderToStaticMarkup(CampaignsPage({ searchParams: Promise.resolve({}) })).replace(
+        /\u00a0/g,
+        " "
+      )
+      expect(shellHtml).toContain('aria-label="Đang tải danh sách chiến dịch..."')
+      const shellDoc = parser.parseFromString(shellHtml, "text/html")
+      const guideLink = shellDoc.querySelector('a[href="/huong-dan/ung-ho-an-toan"]')
       expect(guideLink).not.toBeNull()
       expect(guideLink?.getAttribute("data-guide-deep-link")).toBe("ung-ho-an-toan")
       expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn ủng hộ an toàn & tra cứu biên nhận →")

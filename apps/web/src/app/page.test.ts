@@ -22,6 +22,7 @@ vi.mock("@/lib/supabase", () => ({
   dbAs: () => fakeDb((call) => state.handler(call), state.calls),
 }))
 
+import { HomeContent } from "./HomeContent"
 const { default: HomePage, generateMetadata } = await import("./page")
 
 interface FixtureRow {
@@ -171,7 +172,7 @@ function setupHome(
 const parser = new new Window().DOMParser()
 
 async function renderHome(params: { login_error?: string } = {}) {
-  const element = await HomePage({ searchParams: Promise.resolve(params) })
+  const element = await HomeContent({ searchParams: Promise.resolve(params) })
   const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
   const doc = parser.parseFromString(html, "text/html")
   return { html, doc }
@@ -187,6 +188,12 @@ afterEach(() => {
 })
 
 describe("HomePage (/, DOS/Give#233)", () => {
+  it("wraps HomeContent inside a route-local Suspense boundary with the HomeLoading skeleton (DOS/Give#1547)", () => {
+    const html = renderToStaticMarkup(HomePage({ searchParams: Promise.resolve({}) }))
+    expect(html).toContain('aria-label="Đang tải trang chủ..."')
+    expect(html).toContain('aria-busy="true"')
+  })
+
   it("generates plain-Vietnamese canonical, OpenGraph, and Twitter 1200x630 metadata with zero NAPAS/Tingee jargon (DOS/Give#1027, Give v110D, DOS/Give#1494)", () => {
     const description =
       "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng. Tiền đi thẳng vào tài khoản chiến dịch, ai cũng xem được từng đồng sao kê. Một sản phẩm của DOS."

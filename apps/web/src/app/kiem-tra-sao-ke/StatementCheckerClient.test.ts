@@ -2407,4 +2407,18 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(writeText).toHaveBeenCalledWith(commentPreview)
     expect(gtag).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
   })
+
+  it("mounts print:hidden StatementAuditCardExportButton inside export actions alongside CSV and A4 PDF buttons (Give v115C, DOS/Give#1548)", () => {
+    renderChecker()
+
+    const exportActions = container.querySelector<HTMLElement>("[data-statement-export-actions]")!
+    const cardButton = exportActions.querySelector<HTMLButtonElement>("[data-export-statement-audit-card]")!
+    const statusRegion = exportActions.querySelector<HTMLElement>("[data-statement-audit-card-status]")!
+
+    expect(cardButton).not.toBeNull()
+    expect(cardButton.textContent).toContain("Tải thẻ ảnh PNG (Zalo / FB)")
+    expect(cardButton.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "print:hidden"]))
+    expect(statusRegion.getAttribute("aria-live")).toBe("polite")
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+  })
 })

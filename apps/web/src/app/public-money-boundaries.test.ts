@@ -24,9 +24,6 @@ const [
   { default: DonationDetailLoading },
   { default: TransparencyLoading },
   { default: ForSponsorsLoading },
-  { default: PledgePageLoading },
-  { default: CsrImpactCertificateLoading },
-  { default: CampaignPosterLoading },
   { default: DonationDetailErrorPage },
   { default: TransparencyErrorPage },
   { default: ForSponsorsErrorPage },
@@ -36,9 +33,6 @@ const [
   import("./(public)/donations/[code]/loading"),
   import("./minh-bach/loading"),
   import("./doanh-nghiep/loading"),
-  import("./chien-dich/[slug]/dong-hanh/loading"),
-  import("./chien-dich/[slug]/doi-ung/loading"),
-  import("./chien-dich/[slug]/ap-phich/loading"),
   import("./(public)/donations/[code]/error"),
   import("./minh-bach/error"),
   import("./doanh-nghiep/error"),
@@ -85,30 +79,6 @@ const LOADING_BOUNDARIES: readonly {
     expectedLabel: "Đang tải trang tài trợ đối ứng doanh nghiệp...",
     minSkeletonBlocks: 24,
     expectedClasses: ["sm:grid-cols-2", "xl:grid-cols-3", "lg:grid-cols-3", "md:grid-cols-3"],
-  },
-  {
-    route: "/chien-dich/[slug]/dong-hanh",
-    relPath: "./chien-dich/[slug]/dong-hanh/loading.tsx",
-    Component: PledgePageLoading,
-    expectedLabel: "Đang tải trang đồng hành dự án...",
-    minSkeletonBlocks: 20,
-    expectedClasses: ["lg:col-span-8", "lg:col-span-4", "max-w-160"],
-  },
-  {
-    route: "/chien-dich/[slug]/doi-ung",
-    relPath: "./chien-dich/[slug]/doi-ung/loading.tsx",
-    Component: CsrImpactCertificateLoading,
-    expectedLabel: "Đang tải chứng nhận tài trợ đối ứng...",
-    minSkeletonBlocks: 24,
-    expectedClasses: ["sm:grid-cols-3", "sm:grid-cols-2"],
-  },
-  {
-    route: "/chien-dich/[slug]/ap-phich",
-    relPath: "./chien-dich/[slug]/ap-phich/loading.tsx",
-    Component: CampaignPosterLoading,
-    expectedLabel: "Đang tải bản in áp phích chiến dịch...",
-    minSkeletonBlocks: 20,
-    expectedClasses: ["max-w-[794px]", "sm:grid-cols-2", "size-44"],
   },
 ]
 
@@ -189,9 +159,9 @@ afterEach(() => {
   container.remove()
 })
 
-describe("Public money-path & portal loading.tsx shimmer skeletons (DOS/Give#1164)", () => {
-  it("covers all 6 new donor money-path and public portal loading skeletons", () => {
-    expect(LOADING_BOUNDARIES).toHaveLength(6)
+describe("Public money-path & portal loading.tsx shimmer skeletons (DOS/Give#1164, #1547)", () => {
+  it("covers the 3 remaining non-404 portal/donation loading skeletons (3 dynamic /chien-dich/[slug]/* loading.tsx removed in DOS/Give#1547)", () => {
+    expect(LOADING_BOUNDARIES).toHaveLength(3)
   })
 
   it.each(LOADING_BOUNDARIES)(

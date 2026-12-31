@@ -75,7 +75,6 @@ vi.mock("@/lib/supabase", () => ({
 }))
 
 const { default: CampaignUpdatesHubPage, generateMetadata } = await import("./page")
-const { default: CampaignUpdatesLoading } = await import("./loading")
 const { default: CampaignUpdatesErrorPage } = await import("./error")
 const { default: CampaignUpdatesNotFound } = await import("./not-found")
 
@@ -597,17 +596,12 @@ describe("/chien-dich/[slug]/cap-nhat — Visibility filter, reset & pagination"
   })
 })
 
-describe("/chien-dich/[slug]/cap-nhat — error.tsx, loading.tsx, OG metadata & ShareButtons", () => {
-  it("renders Next.js 16 error boundary ({ error, retry }), accessible loading.tsx, and not-found page cleanly", () => {
+describe("/chien-dich/[slug]/cap-nhat — error.tsx, not-found.tsx, OG metadata & ShareButtons", () => {
+  it("renders Next.js 16 error boundary ({ error, retry }) and not-found page cleanly (loading.tsx removed in DOS/Give#1547)", () => {
     const retry = vi.fn()
     const errHtml = renderToStaticMarkup(CampaignUpdatesErrorPage({ error: new Error("boom"), retry }))
     expect(errHtml).toContain("Không tải được nhật ký cập nhật")
     expect(errHtml).toContain("Thử lại")
-
-    const loadingHtml = renderToStaticMarkup(CampaignUpdatesLoading())
-    expect(loadingHtml).toContain('role="status"')
-    expect(loadingHtml).toContain('aria-busy="true"')
-    expect(loadingHtml).toContain("motion-reduce:animate-none")
 
     const nfHtml = renderToStaticMarkup(CampaignUpdatesNotFound())
     expect(nfHtml).toContain("Không tìm thấy trang hành trình chiến dịch")

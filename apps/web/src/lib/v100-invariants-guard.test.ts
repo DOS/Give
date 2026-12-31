@@ -11,7 +11,7 @@
  *    `/admin/refunds/[id]`, `/admin/reports/comments`,
  *    `/admin/reports/wishes`, `/admin/statements`).
  */
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { basename, relative, resolve } from "node:path"
 
 import { act, createElement, type ComponentType } from "react"
@@ -29,7 +29,6 @@ const [
   { default: InviteAcceptErrorPage },
   { default: InviteAcceptLoading },
   { default: DemoCampaignSlugErrorPage },
-  { default: DemoCampaignSlugLoading },
   { default: AdminCampaignRefundsErrorPage },
   { default: AdminCampaignRefundsLoading },
   { default: AdminCommentReportsErrorPage },
@@ -42,7 +41,6 @@ const [
   import("../app/invites/[token]/error"),
   import("../app/invites/[token]/loading"),
   import("../app/trai-nghiem/[slug]/error"),
-  import("../app/trai-nghiem/[slug]/loading"),
   import("../app/admin/refunds/[id]/error"),
   import("../app/admin/refunds/[id]/loading"),
   import("../app/admin/reports/comments/error"),
@@ -367,14 +365,6 @@ const COVERED_LOADING_BOUNDARIES: readonly {
     expectContainerPage: true,
   },
   {
-    route: "/trai-nghiem/[slug]",
-    relPath: "app/trai-nghiem/[slug]/loading.tsx",
-    Component: DemoCampaignSlugLoading,
-    expectedLabel: "Đang tải trang trải nghiệm...",
-    minSkeletonBlocks: 20,
-    expectContainerPage: true,
-  },
-  {
     route: "/admin/refunds/[id]",
     relPath: "app/admin/refunds/[id]/loading.tsx",
     Component: AdminCampaignRefundsLoading,
@@ -611,9 +601,42 @@ describe("Give v100A final 6 routes fail-closed error.tsx boundaries (DOS/Give#1
   )
 })
 
-describe("Give v100A final 6 routes Server Component loading.tsx shimmer skeletons (DOS/Give#1356)", () => {
-  it("covers all 6 target routes", () => {
-    expect(COVERED_LOADING_BOUNDARIES).toHaveLength(6)
+/**
+ * Dynamic public routes whose `loading.tsx` files were intentionally removed
+ * (alongside root `app/loading.tsx` and the 3 parent-segment `loading.tsx`
+ * files `chien-dich`, `trai-nghiem`, and `huong-dan`) so Next.js does not flush
+ * a streaming `HTTP 200` `<Suspense>` shell before `notFound()` runs
+ * (DOS/Give#1547). All other routes retain enforced `loading.tsx` boundaries.
+ */
+const DYNAMIC_PUBLIC_404_EXEMPT_LOADING_ROUTES = [
+  "app/chien-dich/[slug]/loading.tsx",
+  "app/chien-dich/[slug]/ap-phich/loading.tsx",
+  "app/chien-dich/[slug]/bao-cao/loading.tsx",
+  "app/chien-dich/[slug]/cap-nhat/loading.tsx",
+  "app/chien-dich/[slug]/doi-ung/loading.tsx",
+  "app/chien-dich/[slug]/dong-hanh/loading.tsx",
+  "app/chien-dich/[slug]/sao-ke/loading.tsx",
+  "app/danh-muc/[slug]/loading.tsx",
+  "app/u/[handle]/loading.tsx",
+  "app/u/[handle]/report/loading.tsx",
+  "app/trai-nghiem/[slug]/loading.tsx",
+  "app/huong-dan/[slug]/loading.tsx",
+] as const
+
+const PARENT_404_EXEMPT_LOADING_ROUTES = [
+  "app/loading.tsx",
+  "app/chien-dich/loading.tsx",
+  "app/trai-nghiem/loading.tsx",
+  "app/huong-dan/loading.tsx",
+] as const
+
+describe("Give v100A remaining 5 non-404 routes Server Component loading.tsx shimmer skeletons (DOS/Give#1356, #1547)", () => {
+  it("covers all 5 remaining non-404 routes and keeps the 12 404-capable dynamic public + 4 ancestor loading.tsx files absent", () => {
+    expect(COVERED_LOADING_BOUNDARIES).toHaveLength(5)
+    expect(DYNAMIC_PUBLIC_404_EXEMPT_LOADING_ROUTES).toHaveLength(12)
+    for (const relPath of [...DYNAMIC_PUBLIC_404_EXEMPT_LOADING_ROUTES, ...PARENT_404_EXEMPT_LOADING_ROUTES]) {
+      expect(existsSync(resolve(WEB_SRC_DIR, relPath)), `must remain removed for true HTTP 404: ${relPath}`).toBe(false)
+    }
   })
 
   it.each(COVERED_LOADING_BOUNDARIES)(

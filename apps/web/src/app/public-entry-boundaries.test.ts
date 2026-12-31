@@ -21,7 +21,6 @@ vi.mock("next/link", () => ({
 
 const [
   { default: StartCampaignLoading },
-  { default: DemoShowcaseLoading },
   { default: ForOrganizersLoading },
   { default: AboutLoading },
   { default: ContactLoading },
@@ -37,7 +36,6 @@ const [
   { metadata: startPageMetadata },
 ] = await Promise.all([
   import("./tao-chien-dich/loading"),
-  import("./trai-nghiem/loading"),
   import("./don-vi-to-chuc/loading"),
   import("./gioi-thieu/loading"),
   import("./lien-he/loading"),
@@ -76,14 +74,6 @@ const LOADING_BOUNDARIES: readonly {
     expectedLabel: "Đang tải trang tạo chiến dịch...",
     minSkeletonBlocks: 24,
     expectedClasses: ["sm:grid-cols-3", "lg:grid-cols-12", "lg:col-span-8", "lg:col-span-4"],
-  },
-  {
-    route: "/trai-nghiem",
-    relPath: "./trai-nghiem/loading.tsx",
-    Component: DemoShowcaseLoading,
-    expectedLabel: "Đang tải trang trải nghiệm...",
-    minSkeletonBlocks: 20,
-    expectedClasses: ["lg:col-span-8", "lg:col-span-4", "lg:grid-cols-4"],
   },
   {
     route: "/don-vi-to-chuc",
@@ -210,9 +200,9 @@ afterEach(() => {
   container.remove()
 })
 
-describe("Public entry & legal routes loading.tsx shimmer skeletons (DOS/Give#1347)", () => {
-  it("covers all 7 remaining public entry & legal routes", () => {
-    expect(LOADING_BOUNDARIES).toHaveLength(7)
+describe("Public entry & legal routes loading.tsx shimmer skeletons (DOS/Give#1347, #1547)", () => {
+  it("covers the 6 remaining non-404 public entry & legal routes (/trai-nghiem/loading.tsx removed in DOS/Give#1547)", () => {
+    expect(LOADING_BOUNDARIES).toHaveLength(6)
   })
 
   it.each(LOADING_BOUNDARIES)(

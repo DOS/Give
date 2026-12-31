@@ -225,7 +225,9 @@ const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)
 
 /**
  * Schema.org `ProfilePage` structured data for `/u/[handle]`.
- * Validates `avatarUrl` via `safeAvatarUrl` and includes only public profile fields.
+ * Locks origin via `canonicalJsonLdOrigin`, Decree-13-masks `displayName` and
+ * `bio`, validates `avatarUrl` via `safeAvatarUrl`, and includes only public
+ * profile fields.
  */
 export function buildProfilePageJsonLd({
   origin,
@@ -236,15 +238,12 @@ export function buildProfilePageJsonLd({
   avatarUrl,
   dateCreated,
 }: ProfilePageJsonLdInput) {
-  const baseUrl = normalizeOrigin(origin)
-  const profileUrl = `${baseUrl}/u/${encodeURIComponent(handle)}`
-  const trimmedBio = bio?.trim()
+  const baseUrl = canonicalJsonLdOrigin(origin) ?? ""
+  const profileUrl = toJsonLdUrl(`/u/${encodeURIComponent(handle)}`, baseUrl)
+  const safeDisplayName = sanitizePublicJsonLdText(displayName) || `@${handle}`
+  const safeBio = sanitizePublicJsonLdText(bio)
   const safeImage = safeAvatarUrl(avatarUrl)
-  const trimmedDateCreated = dateCreated?.trim()
-  const validDateCreated =
-    trimmedDateCreated && ISO_DATE_PATTERN.test(trimmedDateCreated) && !Number.isNaN(Date.parse(trimmedDateCreated))
-      ? trimmedDateCreated
-      : undefined
+  const validDateCreated = validIsoDate(dateCreated)
 
   return {
     "@context": "https://schema.org",
@@ -253,10 +252,10 @@ export function buildProfilePageJsonLd({
     ...(validDateCreated ? { dateCreated: validDateCreated } : {}),
     mainEntity: {
       "@type": kind === "organization" ? "Organization" : "Person",
-      name: displayName,
+      name: safeDisplayName,
       alternateName: `@${handle}`,
       url: profileUrl,
-      ...(trimmedBio ? { description: trimmedBio } : {}),
+      ...(safeBio ? { description: safeBio } : {}),
       ...(safeImage ? { image: safeImage } : {}),
     },
   }

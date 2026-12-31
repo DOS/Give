@@ -422,7 +422,7 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
         name: "Quỹ Bản Mây",
         alternateName: "@quy-ban-may",
         url: "https://give.vn/u/quy-ban-may",
-        description: "Xây trường cho trẻ em vùng cao.\n<script>alert(1)</script>",
+        description: "Xây trường cho trẻ em vùng cao. <script>alert(1)</script>",
         image: "https://cdn.dos.me/avatars/ban-may.webp",
       },
     })
@@ -465,6 +465,26 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(raw).not.toContain("0912345678")
     expect(raw).toContain("\\u003c/script>")
     expect(JSON.parse(raw!).itemListElement[2].name).toBe("Quỹ A ••••678 </script><b>")
+
+    const profileRaw = html.match(/<script type="application\/ld\+json">([^<]*"ProfilePage"[^<]*)<\/script>/)?.[1]
+    expect(profileRaw).toBeDefined()
+    expect(profileRaw).not.toContain("0912345678")
+    expect(JSON.parse(profileRaw!).mainEntity.name).toBe("Quỹ A ••••678 </script><b>")
+
+    // Canonicalizes www origin for ProfilePage + BreadcrumbList alike (Give v115A, DOS/Give#1546)
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.give.vn")
+    const wwwHtml = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    )
+    const wwwProfile = wwwHtml.match(/<script type="application\/ld\+json">([^<]*"ProfilePage"[^<]*)<\/script>/)?.[1]
+    expect(JSON.parse(wwwProfile!).url).toBe("https://give.vn/u/quy-ban-may")
+
+    // Omits both JSON-LD blocks on invalid origin
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "javascript:alert(1)")
+    const invalidHtml = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    )
+    expect(invalidHtml).not.toContain('type="application/ld+json"')
   })
 
   it("renders the Organizer Transparency Scorecard with verified public aggregates and graceful zero-disbursement fallback (DOS/Give#359)", async () => {
