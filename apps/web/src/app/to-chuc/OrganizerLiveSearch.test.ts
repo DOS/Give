@@ -112,6 +112,9 @@ describe("OrganizerLiveSearch (/to-chuc, Give v121D, DOS/Give#1615)", () => {
     expect(input?.getAttribute("maxlength")).toBe("80")
     expect(form?.querySelector('button[type="submit"]')?.textContent?.trim()).toBe("Tìm")
     expect(form?.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+    // Pre-hydration/no-JS keeps native search clear button visible and omits dead JS clear button (DOS/Give#1625).
+    expect(input?.className).not.toContain("[&::-webkit-search-cancel-button]:hidden")
+    expect(form?.querySelector("[data-organizer-search-clear]")).toBeNull()
   })
 
   it("filters live suggestions accent-insensitively and updates the debounced polite live region", () => {

@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
 /**
- * The `error.tsx` and `loading.tsx` boundaries of the two pages Give's emails
- * link to for stopping something: `/email/unsubscribe` and `/plans/stop`
- * (DOS/Give#1616). Both URLs carry a token, so nothing here may show it.
+ * The `error.tsx` boundaries of the two pages Give's emails link to for
+ * stopping something: `/email/unsubscribe` and `/plans/stop`
+ * (DOS/Give#1616, #1625). Both URLs carry a token, so nothing here may show it.
+ * Neither route ships a `loading.tsx` so native no-JS `<form method="post">`
+ * HTML is delivered immediately instead of streaming behind Suspense.
  */
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { act, createElement, type ComponentType } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
-import { renderToStaticMarkup, renderToString } from "react-dom/server"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("next/link", () => ({
@@ -18,16 +20,9 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }))
 
-const [
-  { default: UnsubscribeErrorPage },
-  { default: PlanStopErrorPage },
-  { default: UnsubscribeLoading },
-  { default: PlanStopLoading },
-] = await Promise.all([
+const [{ default: UnsubscribeErrorPage }, { default: PlanStopErrorPage }] = await Promise.all([
   import("./email/unsubscribe/error"),
   import("./plans/stop/error"),
-  import("./email/unsubscribe/loading"),
-  import("./plans/stop/loading"),
 ])
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -65,28 +60,7 @@ const ERROR_BOUNDARIES: readonly {
   },
 ]
 
-const LOADING_BOUNDARIES: readonly {
-  route: string
-  relPath: string
-  Component: ComponentType
-  label: string
-  layoutClasses: readonly string[]
-}[] = [
-  {
-    route: "/email/unsubscribe",
-    relPath: "./email/unsubscribe/loading.tsx",
-    Component: UnsubscribeLoading,
-    label: "Đang tải trang hủy nhận email...",
-    layoutClasses: ["items-center", "max-w-[68ch]", "sm:grid-cols-2", "bg-primary-soft"],
-  },
-  {
-    route: "/plans/stop",
-    relPath: "./plans/stop/loading.tsx",
-    Component: PlanStopLoading,
-    label: "Đang tải trang dừng ủng hộ hằng tháng...",
-    layoutClasses: ["items-center", "max-w-[68ch]", "sm:flex-row"],
-  },
-]
+const NO_LOADING_BOUNDARY_PATHS = ["./email/unsubscribe/loading.tsx", "./plans/stop/loading.tsx"] as const
 
 const SECRETS = ["SECRET_MESSAGE", "SECRET_DIGEST", "SECRET_STACK", "SECRET_TOKEN", "donor@example.com"] as const
 
@@ -195,39 +169,8 @@ describe.each(ERROR_BOUNDARIES)("$route error.tsx", ({ relPath, Component, headi
   })
 })
 
-describe.each(LOADING_BOUNDARIES)("$route loading.tsx", ({ relPath, Component, label, layoutClasses }) => {
-  it("is a server component with a Vietnamese busy status and the page's centered layout", () => {
-    expect(readFileSync(resolve(HERE, relPath), "utf8")).not.toMatch(/["']use client["']/)
-
-    const html = renderToStaticMarkup(createElement(Component))
-    container.innerHTML = html
-    container.querySelector("noscript")?.remove()
-    const status = container.firstElementChild
-    expect(status?.getAttribute("role")).toBe("status")
-    expect(status?.getAttribute("aria-busy")).toBe("true")
-    expect(status?.getAttribute("aria-label")).toBe(label)
-    expect(status?.querySelector(".sr-only")?.textContent).toBe(label)
-    expect(status?.textContent).toBe(label)
-
-    for (const layoutClass of ["container-page", ...layoutClasses]) expect(html).toContain(layoutClass)
-    expect(html).not.toMatch(RAW_PALETTE_CLASS)
-    expect(container.querySelectorAll("a, button, form, input")).toHaveLength(0)
-  })
-
-  it("tells a reader without JavaScript how to stop", () => {
-    const html = renderToStaticMarkup(createElement(Component))
-    const fallback = /<noscript>(.*?)<\/noscript>/s.exec(html)?.[1]
-    expect(fallback).toContain("Hãy bật JavaScript rồi tải lại")
-    expect(fallback).toContain('href="mailto:hi@give.vn"')
-  })
-
-  it("hides every shimmer block from screen readers and stops it for reduced motion", () => {
-    container.innerHTML = renderToStaticMarkup(createElement(Component))
-    const blocks = container.querySelectorAll('[data-slot="skeleton"]')
-    expect(blocks.length).toBeGreaterThanOrEqual(7)
-    for (const block of blocks) {
-      expect(block.getAttribute("aria-hidden")).toBe("true")
-      expect(block.className).toContain("motion-reduce:animate-none")
-    }
+describe("email stop routes omit loading.tsx for no-JS native POST forms (DOS/Give#1625)", () => {
+  it.each(NO_LOADING_BOUNDARY_PATHS)("%s does not exist", (relPath) => {
+    expect(existsSync(resolve(HERE, relPath))).toBe(false)
   })
 })

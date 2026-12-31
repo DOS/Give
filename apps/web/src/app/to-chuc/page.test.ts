@@ -446,8 +446,9 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     expect(input?.getAttribute("type")).toBe("search")
     expect(input?.getAttribute("value")).toBe("ban may")
     expect(input?.getAttribute("maxlength")).toBe("80")
-    expect(form?.querySelector("[data-organizer-search-clear]")?.className).toContain("min-h-11")
-    expect(form?.querySelector("[data-organizer-search-clear]")?.className).toContain("min-w-11")
+    // Pre-hydration/no-JS keeps the native search clear button visible and omits the JS-only clear button (DOS/Give#1625).
+    expect(input?.className).not.toContain("[&::-webkit-search-cancel-button]:hidden")
+    expect(form?.querySelector("[data-organizer-search-clear]")).toBeNull()
     expect(form?.querySelector("[data-organizer-search-dropdown]")).toBeNull()
   })
 })

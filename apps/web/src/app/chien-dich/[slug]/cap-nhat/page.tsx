@@ -251,6 +251,7 @@ export default async function CampaignUpdatesHubPage({
       summary={model.roadmapSummary}
       money={model.money}
       statementPath={links.statementPath}
+      showProgressBar={showProgressBar}
     />
   )
 
@@ -553,6 +554,7 @@ export default async function CampaignUpdatesHubPage({
                 milestones={model.milestones}
                 summary={model.roadmapSummary}
                 money={model.money}
+                showProgressBar={showProgressBar}
               />
               <div data-desktop-milestone-roadmap="" className="hidden lg:block print:block">
                 {desktopTracker}
@@ -576,10 +578,12 @@ function MobileMilestoneRoadmap({
   milestones,
   summary,
   money,
+  showProgressBar = true,
 }: {
   milestones: readonly MilestoneExecutionItem[]
   summary: MilestoneRoadmapSummary
   money: HubMoneySummary
+  showProgressBar?: boolean
 }) {
   const statusNote =
     money.status === "prelaunch"
@@ -630,7 +634,12 @@ function MobileMilestoneRoadmap({
 
         <ol className="divide-y divide-border">
           {milestones.map((milestone) => (
-            <MobileMilestoneRow key={milestone.id} milestone={milestone} showMoneyProgress={money.showMoneyProgress} />
+            <MobileMilestoneRow
+              key={milestone.id}
+              milestone={milestone}
+              showMoneyProgress={money.showMoneyProgress}
+              showProgressBar={showProgressBar}
+            />
           ))}
         </ol>
       </div>
@@ -641,9 +650,11 @@ function MobileMilestoneRoadmap({
 function MobileMilestoneRow({
   milestone,
   showMoneyProgress,
+  showProgressBar = true,
 }: {
   milestone: MilestoneExecutionItem
   showMoneyProgress: boolean
+  showProgressBar?: boolean
 }) {
   const badge = MOBILE_MILESTONE_BADGE[milestone.executionState]
   const isComplete = milestone.reached
@@ -675,23 +686,29 @@ function MobileMilestoneRow({
           {milestone.description && (
             <p className="text-sm break-words whitespace-pre-line text-muted">{milestone.description}</p>
           )}
-          {showMoneyProgress && milestone.fundingPercent !== null && (
-            <div className="space-y-1 pt-0.5">
-              <ProgressBar
-                percent={milestone.fundingPercent}
-                size="sm"
-                label={`Tiến độ mở khóa mốc ${milestone.title}`}
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
-                <span className="font-medium text-fg">{milestone.fundingPercent}% mục tiêu mốc</span>
-                {milestone.reached ? (
-                  <span className="text-primary">Đã đạt ngưỡng mở khóa</span>
-                ) : milestone.remainingToUnlockVnd !== null ? (
-                  <span>Còn thiếu {formatVnd(milestone.remainingToUnlockVnd)}</span>
-                ) : null}
+          {showMoneyProgress &&
+            milestone.fundingPercent !== null &&
+            (showProgressBar || milestone.reached || milestone.remainingToUnlockVnd !== null) && (
+              <div className="space-y-1 pt-0.5">
+                {showProgressBar && (
+                  <ProgressBar
+                    percent={milestone.fundingPercent}
+                    size="sm"
+                    label={`Tiến độ mở khóa mốc ${milestone.title}`}
+                  />
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
+                  {showProgressBar && (
+                    <span className="font-medium text-fg">{milestone.fundingPercent}% mục tiêu mốc</span>
+                  )}
+                  {milestone.reached ? (
+                    <span className="text-primary">Đã đạt ngưỡng mở khóa</span>
+                  ) : milestone.remainingToUnlockVnd !== null ? (
+                    <span>Còn thiếu {formatVnd(milestone.remainingToUnlockVnd)}</span>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          )}
+            )}
           {milestone.reached && milestone.unlockNote && (
             <p className="rounded bg-surface px-2.5 py-1.5 text-sm break-words whitespace-pre-line text-fg">
               <span className="font-medium">Khi đạt mốc: </span>

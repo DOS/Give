@@ -2006,5 +2006,20 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer")
     expect(link?.getAttribute("data-no-prefetch")).toBe("")
     expect(link?.textContent).toContain("Dữ liệu JSON sao kê")
+    expect(link?.querySelector("[data-statement-ledger-json-q-note]")?.textContent).toBe("Bỏ qua từ khóa tìm kiếm")
+  })
+
+  it("omits the ?q= disclosure on the JSON export link when no search query is active (DOS/Give#1625)", async () => {
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ filter: "out" }),
+      })
+    )
+    const doc = parseDoc(html)
+    const link = doc.querySelector("[data-statement-export-menu] [data-statement-ledger-json-link]")
+    expect(link).not.toBeNull()
+    expect(link?.getAttribute("href")).toBe(`/chien-dich/${SLUG}/sao-ke/ledger.json?filter=out`)
+    expect(link?.querySelector("[data-statement-ledger-json-q-note]")).toBeNull()
   })
 })

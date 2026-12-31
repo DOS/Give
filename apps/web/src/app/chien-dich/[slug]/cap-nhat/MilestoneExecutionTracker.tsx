@@ -32,6 +32,7 @@ export interface MilestoneExecutionTrackerProps {
   summary: MilestoneRoadmapSummary
   money: HubMoneySummary
   statementPath: string | null
+  showProgressBar?: boolean
 }
 
 /**
@@ -48,6 +49,7 @@ export function MilestoneExecutionTracker({
   summary,
   money,
   statementPath,
+  showProgressBar = true,
 }: MilestoneExecutionTrackerProps) {
   return (
     <section
@@ -159,23 +161,29 @@ export function MilestoneExecutionTracker({
                       <p className="text-sm break-words whitespace-pre-line text-muted">{milestone.description}</p>
                     )}
 
-                    {money.showMoneyProgress && milestone.fundingPercent !== null && (
-                      <div className="space-y-1.5 pt-1" data-milestone-progress={milestone.id}>
-                        <ProgressBar
-                          percent={milestone.fundingPercent}
-                          size="sm"
-                          label={`Tiến độ mở khóa mốc ${milestone.title}`}
-                        />
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
-                          <span className="font-medium text-fg">{milestone.fundingPercent}% mục tiêu mốc</span>
-                          {milestone.reached ? (
-                            <span className="text-primary">Đã đạt ngưỡng mở khóa</span>
-                          ) : milestone.remainingToUnlockVnd !== null ? (
-                            <span>Còn thiếu {formatVnd(milestone.remainingToUnlockVnd)}</span>
-                          ) : null}
+                    {money.showMoneyProgress &&
+                      milestone.fundingPercent !== null &&
+                      (showProgressBar || milestone.reached || milestone.remainingToUnlockVnd !== null) && (
+                        <div className="space-y-1.5 pt-1" data-milestone-progress={milestone.id}>
+                          {showProgressBar && (
+                            <ProgressBar
+                              percent={milestone.fundingPercent}
+                              size="sm"
+                              label={`Tiến độ mở khóa mốc ${milestone.title}`}
+                            />
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
+                            {showProgressBar && (
+                              <span className="font-medium text-fg">{milestone.fundingPercent}% mục tiêu mốc</span>
+                            )}
+                            {milestone.reached ? (
+                              <span className="text-primary">Đã đạt ngưỡng mở khóa</span>
+                            ) : milestone.remainingToUnlockVnd !== null ? (
+                              <span>Còn thiếu {formatVnd(milestone.remainingToUnlockVnd)}</span>
+                            ) : null}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
                     {milestone.reached && milestone.unlockNote && (
                       <p

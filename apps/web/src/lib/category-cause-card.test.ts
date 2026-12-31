@@ -481,6 +481,8 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     const filePath = join(dirname(fileURLToPath(import.meta.url)), "category-cause-card.ts")
     const source = readFileSync(filePath, "utf8")
     expect(source).not.toContain("\u2014")
+    expect(source).not.toContain("(?<=")
+    expect(source).not.toContain("(?<!")
     expect(source).not.toMatch(/from\s+["'](?:@\/server\/|@\/lib\/supabase|server-only|node:|ai["']|@ai-sdk\/|react)/)
     const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
     const withoutRegexLiterals = withoutComments.replace(
@@ -491,5 +493,16 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
       expect(withoutRegexLiterals).not.toMatch(pattern)
     }
     expect(withoutRegexLiterals).not.toMatch(FORBIDDEN_1208_TAX_CLAIMS)
+  })
+
+  it("handles repeated adjacent Vietnamese words 'thuê thuê' and 'mặt mặt' without lookbehind regexes (DOS/Give#1625)", () => {
+    const model = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Hỗ trợ thuê thuê xe và mặt mặt bằng",
+      benchmark: makeBenchmark(),
+      origin: "https://give.vn",
+    })!
+    expect(model.mode).toBe("live")
+    expect(model.categoryName).toBe("Hỗ trợ thuê thuê xe và mặt mặt bằng")
   })
 })
