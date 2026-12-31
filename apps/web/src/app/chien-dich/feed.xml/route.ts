@@ -72,6 +72,7 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         .select(LIVE_CAMPAIGN_FEED_COLUMNS)
         .eq("status", "live")
         .not("starts_at", "is", null)
+        .lte("starts_at", nowIso)
         .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
         .order("starts_at", { ascending: false })
         .order("id", { ascending: true })

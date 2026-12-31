@@ -5,6 +5,7 @@ import { useId, useMemo, useSyncExternalStore } from "react"
 import { CopyButton } from "@/components/CopyButton"
 import { ChevronDownIcon, MessageIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { recordGaPublicEvent } from "@/lib/analytics/ga4"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import {
   buildCsrExecutiveBrief,
@@ -93,6 +94,8 @@ export function CsrExecutiveBriefCard({
             value={brief}
             label={CSR_EXECUTIVE_BRIEF_COPY_LABEL}
             toastLabel={CSR_EXECUTIVE_BRIEF_TOAST_LABEL}
+            data-share-action="csr-executive-brief"
+            onCopy={() => recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })}
             className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
           />
         </span>

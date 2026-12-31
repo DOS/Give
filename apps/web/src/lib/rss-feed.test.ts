@@ -141,10 +141,15 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     ["emoji-bridged phone", "Gọi 0912 🌱 345 678", ["0912", "345"]],
     ["zero-width phone", "Gọi 0912\u200b345678", ["0912", "345"]],
     ["bracketed mobile", "Gọi (0987) 654 321", ["0987", "654"]],
+    ["bracketed mobile with en-dash", "Gọi (0912) 345\u2013678", ["0912", "345"]],
+    ["bracketed intl mobile with en-dash", "Gọi (+84) 912\u2013345\u2013678", ["912", "345"]],
     ["bracketed landline", "Máy bàn (028) 3812 3456", ["3812", "028"]],
+    ["bracketed landline with en-dash", "Máy bàn (028) 3812\u20133456", ["3812", "028"]],
     ["email", "Gửi tới donor@example.com", ["donor@example.com"]],
     ["dot-grouped CCCD", "Số 0012.0304.5678", ["0012", "0304"]],
     ["dot-grouped 9-digit CMND", "CMND 250.123.456", ["250.123", "250"]],
+    ["6-digit labeled bank account", "Chuyển khoản STK 123456", ["123456"]],
+    ["typographic-dash labeled bank account", "Chuyển khoản STK: 1234\u20135678", ["1234\u20135678", "1234"]],
     ["dot-grouped labeled bank account", "STK 1903.4567.8901.23", ["1903", "4567", "8901"]],
     ["raw bank account", "STK 19036543210012", ["19036543210012", "1903"]],
     ["GV receipt code", "Biên nhận GVA7K3M9P", ["GVA7K3M9P"]],
@@ -155,6 +160,38 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
       expect(sanitized).not.toContain(token)
     }
     expect(detectTextPiiKinds(sanitized)).toEqual([])
+  })
+
+  it("preserves year ranges and dates alongside Pass 2 typographic-dash PII scrubbing and fails closed if residual PII survives Pass 3 (Give v113A, DOS/Give#1524)", () => {
+    const scrubbedWithContext = sanitizeRssText(
+      "Đợt 01.01\u201315.01.2026 niên khóa 2025\u20132026, liên hệ (0912) 345\u2013678 hoặc STK: 1234\u20135678."
+    )
+    expect(scrubbedWithContext).toContain("01.01\u201315.01.2026")
+    expect(scrubbedWithContext).toContain("2025\u20132026")
+    expect(scrubbedWithContext).not.toContain("0912")
+    expect(scrubbedWithContext).not.toContain("1234")
+    expect(detectTextPiiKinds(scrubbedWithContext)).toEqual([])
+
+    const sixDigit = sanitizeRssText("Ủng hộ qua STK 123456 cho điểm trường.")
+    expect(sixDigit).toContain("STK ••••3456")
+    expect(sixDigit).not.toContain("123456")
+    expect(detectTextPiiKinds(sixDigit)).toEqual([])
+
+    // Year-range-shaped labeled account (`STK 2025–2026`) is still flagged by
+    // `detectTextPiiKinds` after Pass 3 because year ranges are guarded; the
+    // final fail-closed check must return "" rather than leak unmasked digits.
+    expect(sanitizeRssText("Ủng hộ STK 2025\u20132026")).toBe("")
+    const failClosedXml = buildCampaignsRssXml([
+      {
+        slug: "fail-closed-item",
+        title: "Ủng hộ STK 2025\u20132026",
+        summary: "Mô tả an toàn",
+        type: "give",
+      },
+    ])
+    expect(failClosedXml).not.toContain("fail-closed-item")
+    expect(failClosedXml).not.toContain("<item>")
+    expect(detectTextPiiKinds(failClosedXml)).toEqual([])
   })
 
   it("preserves ordinary dates, date ranges, year ranges, and dot-grouped VND amounts while masking XML item fields", () => {
