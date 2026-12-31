@@ -79,6 +79,7 @@ import {
 } from "@/lib/statement-checker/export"
 import { cn } from "@/lib/utils"
 
+import { StatementAuditCardExportButton } from "./StatementAuditCardExportButton"
 import { StatementAuditShareKit } from "./StatementAuditShareKit"
 
 const noSubscribe = () => () => {}
@@ -1533,6 +1534,13 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                   <PrinterIcon width={18} height={18} />
                   <span>In biên bản A4 / PDF</span>
                 </Button>
+
+                <StatementAuditCardExportButton
+                  result={result}
+                  sha256Hex={fileSha256}
+                  disabled={isParsing || result.rows.length === 0}
+                  className="max-sm:w-full"
+                />
               </div>
 
               <div className="flex items-center gap-1.5 text-sm text-muted">
