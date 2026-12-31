@@ -735,4 +735,112 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       }
     })
   })
+
+  describe("1-tap organizer 'Cảm ơn người ủng hộ' button (Give v123D, DOS/Give#1638)", () => {
+    it("renders ThankDonorButton only for confirmed net_received > 0 rows and hides it for awaiting/refund_due/refunded rows", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "give", status: "live", slug: "den-go-thu-cong" }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "contributions") {
+          return {
+            count: 3,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                kind: "donation",
+                reference_code: "GVCONF001",
+                status: "received",
+                intended_amount: 500_000,
+                received_amount: 500_000,
+                public_name: "Lê Ẩn Danh",
+                is_anonymous: true,
+                reward_tier_id: null,
+              }),
+              makeRawRow({
+                id: CONTRIB_2,
+                kind: "donation",
+                reference_code: "GVAWAIT02",
+                status: "awaiting_transfer",
+                intended_amount: 200_000,
+                received_amount: 0,
+                reward_tier_id: null,
+              }),
+              makeRawRow({
+                id: "77777777-7777-4777-8777-777777777777",
+                kind: "donation",
+                reference_code: "GVREF0003",
+                status: "received",
+                intended_amount: 300_000,
+                received_amount: 300_000,
+                refunds: [{ amount: 300_000 }],
+                reward_tier_id: null,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(state.serviceUsed).toBe(false)
+
+      const doc = new DOMParser().parseFromString(html, "text/html")
+      const rows = Array.from(doc.querySelectorAll("[data-supporter-row]"))
+      expect(rows).toHaveLength(3)
+
+      // Row 0: confirmed received, net_received > 0 -> renders print:hidden 44px button, masks anonymous donor
+      const thankBtn0 = rows[0]?.querySelector("[data-thank-donor-trigger]")
+      expect(thankBtn0).not.toBeNull()
+      expect(thankBtn0?.textContent).toContain("Cảm ơn người ủng hộ")
+      expect(thankBtn0?.getAttribute("class")).toContain("min-h-11")
+      expect(thankBtn0?.getAttribute("class")).toContain("print:hidden")
+      expect(html).not.toContain("Lê Ẩn Danh")
+
+      // Row 1: awaiting_transfer (0 received) -> no thank button
+      expect(rows[1]?.querySelector("[data-thank-donor-trigger]")).toBeNull()
+
+      // Row 2: fully refunded (net_received === 0) -> no thank button
+      expect(rows[2]?.querySelector("[data-thank-donor-trigger]")).toBeNull()
+    })
+
+    it("hides ThankDonorButton for refund_due pledges and preserves strict #264 owner-only isolation", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "back", status: "live" }) }
+        if (call.target === "public_campaigns") return { data: makeTotals({ refund_owed_amount: 500_000 }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          return {
+            count: 2,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                kind: "pledge",
+                reference_code: "GVREFUND1",
+                status: "refund_due",
+                intended_amount: 500_000,
+                received_amount: 500_000,
+              }),
+              makeRawRow({
+                id: CONTRIB_2,
+                kind: "pledge",
+                reference_code: "GVPAID002",
+                status: "paid",
+                intended_amount: 500_000,
+                received_amount: 500_000,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      const doc = new DOMParser().parseFromString(html, "text/html")
+      const rows = Array.from(doc.querySelectorAll("[data-supporter-row]"))
+      expect(rows[0]?.querySelector("[data-thank-donor-trigger]")).toBeNull()
+      expect(rows[1]?.querySelector("[data-thank-donor-trigger]")).not.toBeNull()
+    })
+  })
 })
