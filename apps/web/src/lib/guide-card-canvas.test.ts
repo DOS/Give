@@ -29,7 +29,7 @@ const FORBIDDEN_1208_CLAIMS =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn|miễn thuế|hoàn thuế|chứng nhận chính thức|được cấp phép|đã được duyệt pháp lý/i
 
 const FORBIDDEN_JARGON_RE =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|AER|gemini-)\b|DOS\s*Claw|bốn mắt|4\s*lớp|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|AER|BIN)\b|gemini-|DOS\s*Claw|bốn mắt|4\s*lớp|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
 
 function runtimeImports(source: string): string[] {
   const specifiers: string[] = []
@@ -196,20 +196,45 @@ describe("guide-card-canvas (Give v115E, DOS/Give#1550)", () => {
     }
   )
 
-  it("handles pessimistic wide glyph measurements across all 8 guides with compact fallback and zero footer overflow", () => {
+  it("handles pessimistic wide glyph measurements across all 8 guides with zero note/footer overflow and triggers compact mode when needed", () => {
     for (const guide of PUBLIC_GUIDES) {
       const model = buildGuideChecklistCardModel(guide)!
       const { ctx } = createCanvasMock(0.62)
       const layout = measureGuideChecklistCardLayout(ctx, model, "sans-serif")
+      expect(layout.overflowsNote, guide.id).toBe(false)
       expect(layout.overflowsFooter, guide.id).toBe(false)
       expect(layout.noteCardY + layout.noteCardH, guide.id).toBeLessThanOrEqual(layout.footerDividerY)
       expect(layout.hasTruncation, guide.id).toBe(false)
     }
+
+    // Explicitly exercise COMPACT_LAYOUT fallback with an extra-long checklist fixture
+    const base = PUBLIC_GUIDES.find((g) => g.id === "lap-du-toan-giai-ngan")!
+    const extraLongGuide: PublicGuide = {
+      ...base,
+      checklistItems: [
+        ...base.checklistItems,
+        "Bổ sung lưu ý kiểm tra hóa đơn, chứng từ bàn giao và đối chiếu sao kê công khai định kỳ để bảo đảm cộng đồng dễ dàng theo dõi toàn bộ tiến độ thực hiện của chiến dịch theo từng giai đoạn cụ thể.",
+      ],
+    }
+    const extraLongModel = buildGuideChecklistCardModel(extraLongGuide)!
+    const { canvas, ctx: wideCtx } = createCanvasMock(0.62)
+    const compactLayout = measureGuideChecklistCardLayout(wideCtx, extraLongModel, "sans-serif")
+    expect(compactLayout.compactMode).toBe(true)
+    expect(compactLayout.overflowsNote).toBe(false)
+    expect(compactLayout.overflowsFooter).toBe(false)
+    expect(compactLayout.hasTruncation).toBe(false)
+    expect(renderGuideChecklistCardCanvas(canvas, extraLongModel)).toBe(true)
   })
 
-  it("strips U+2014 em-dashes and angle brackets in sanitizeGuideCardText", () => {
+  it("strips U+2014 em-dashes and angle brackets in sanitizeGuideCardText and buildGuideChecklistCardModel", () => {
     expect(sanitizeGuideCardText("Bước 1 — kiểm tra <script> ngay")).toBe("Bước 1 - kiểm tra script ngay")
     expect(sanitizeGuideCardText("A\u200bB\u2014C")).toBe("AB - C")
+
+    const base = PUBLIC_GUIDES[0]!
+    const withEmDash: PublicGuide = { ...base, title: "Kiểm tra nhanh — an toàn hơn" }
+    const model = buildGuideChecklistCardModel(withEmDash)
+    expect(model?.title).toBe("Kiểm tra nhanh - an toàn hơn")
+    expect(model?.title).not.toContain("\u2014")
   })
 
   it("fails closed (returns null) when any guide field contains PII, GV codes, banned #1208 claims, or vendor jargon", () => {
@@ -217,19 +242,29 @@ describe("guide-card-canvas (Give v115E, DOS/Give#1550)", () => {
     const withPhone: PublicGuide = { ...base, title: "Liên hệ 0912 345 678 để ủng hộ" }
     const withEmail: PublicGuide = { ...base, checklistItems: ["Gửi tới test@example.com"] }
     const withGvCode: PublicGuide = { ...base, steps: [{ ...base.steps[0]!, title: "Dùng mã GVA7K3M9P" }] }
+    const withAudiencePii: PublicGuide = { ...base, audienceLabel: "LH 0912345678" }
+    const withTimeGv: PublicGuide = { ...base, estimatedTimeVi: "GVA7K3M9P" }
     const withBadSlug: PublicGuide = { ...base, id: "0912345678" as PublicGuide["id"] }
     const withTaxClaim: PublicGuide = { ...base, checklistItems: ["Được khấu trừ thuế chắc chắn 20%"] }
+    const withUnaccentedTaxClaim: PublicGuide = { ...base, checklistItems: ["Theo Thong tu 96 duoc mien thue"] }
     const withJargon: PublicGuide = { ...base, checklistItems: ["Xác minh qua Supabase và Tingee"] }
+    const withTrailingGemini: PublicGuide = { ...base, checklistItems: ["Chạy qua gemini-"] }
     const withEmptySteps: PublicGuide = { ...base, steps: [] }
+    const withEmptyChecklist: PublicGuide = { ...base, checklistItems: [] }
 
     expect(buildGuideChecklistCardModel(null)).toBeNull()
     expect(buildGuideChecklistCardModel(withPhone)).toBeNull()
     expect(buildGuideChecklistCardModel(withEmail)).toBeNull()
     expect(buildGuideChecklistCardModel(withGvCode)).toBeNull()
+    expect(buildGuideChecklistCardModel(withAudiencePii)).toBeNull()
+    expect(buildGuideChecklistCardModel(withTimeGv)).toBeNull()
     expect(buildGuideChecklistCardModel(withBadSlug)).toBeNull()
     expect(buildGuideChecklistCardModel(withTaxClaim)).toBeNull()
+    expect(buildGuideChecklistCardModel(withUnaccentedTaxClaim)).toBeNull()
     expect(buildGuideChecklistCardModel(withJargon)).toBeNull()
+    expect(buildGuideChecklistCardModel(withTrailingGemini)).toBeNull()
     expect(buildGuideChecklistCardModel(withEmptySteps)).toBeNull()
+    expect(buildGuideChecklistCardModel(withEmptyChecklist)).toBeNull()
   })
 
   it("sanitizes invalid, path-traversal, underscore, PII, or GV filenames to safe default PNG", () => {

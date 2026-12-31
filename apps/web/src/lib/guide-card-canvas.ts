@@ -34,12 +34,15 @@ const DEFAULT_FILENAME_SLUG = "tom-tat"
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const EXTRA_INVISIBLE_FILLERS_RE = /[\u115f\u1160\u17b4\u17b5\u2065\u206a-\u206f]/g
 const FORBIDDEN_LEGAL_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn|miễn thuế|hoàn thuế|chứng nhận chính thức|được cấp phép|đã được duyệt pháp lý/i
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|khấu trừ thuế chắc chắn|khau tru thue chac chan|miễn thuế|mien thue|hoàn thuế|hoan thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
 const FORBIDDEN_JARGON_RE =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|AER|gemini-)\b|DOS\s*Claw|bốn mắt|4\s*lớp|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|AER|BIN)\b|gemini-|DOS\s*Claw|bốn mắt|bon mat|4\s*lớp|4\s*lop|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
 
 const CARD_PAD_X = 64
 const CARD_CONTENT_W = GUIDE_CARD_SIZE - CARD_PAD_X * 2
+const CARD_INNER_PAD_X = 28
+const STEP_BADGE_SIZE = 28
+const CHECK_ICON_SIZE = 20
 const FOOTER_DIVIDER_Y = 974
 
 /** DESIGN.md semantic light palette for crisp Zalo / Facebook 1080x1080 export cards. */
@@ -113,6 +116,7 @@ export interface GuideChecklistCardLayout {
   readonly wrappedChecks: readonly GuideCardWrappedCheck[]
   readonly noteCardY: number
   readonly noteCardH: number
+  readonly notePadY: number
   readonly noteFontSize: number
   readonly noteLineHeight: number
   readonly noteLines: readonly string[]
@@ -154,7 +158,8 @@ function isSafeGuideText(text: string): boolean {
   const folded = foldAsciiForGuard(text)
   if (detectTextPiiKinds(text).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(text) || containsGvCode(folded)) return false
-  if (FORBIDDEN_LEGAL_TAX_RE.test(text) || FORBIDDEN_JARGON_RE.test(text)) return false
+  if (FORBIDDEN_LEGAL_TAX_RE.test(text) || FORBIDDEN_LEGAL_TAX_RE.test(folded)) return false
+  if (FORBIDDEN_JARGON_RE.test(text) || FORBIDDEN_JARGON_RE.test(folded)) return false
   return true
 }
 
@@ -344,10 +349,8 @@ function computeLayoutWithPreset(
   const noteCardY = FOOTER_DIVIDER_Y - 14 - noteCardH
 
   // Steps bordered card
-  const innerPadX = 28
-  const stepBadgeSize = 28
-  const stepTextX = CARD_PAD_X + innerPadX + stepBadgeSize + 14
-  const stepTextW = CARD_PAD_X + CARD_CONTENT_W - innerPadX - stepTextX
+  const stepTextX = CARD_PAD_X + CARD_INNER_PAD_X + STEP_BADGE_SIZE + 14
+  const stepTextW = CARD_PAD_X + CARD_CONTENT_W - CARD_INNER_PAD_X - stepTextX
   const stepsCardY = metaBottomY + preset.sectionGap
   const stepsHeaderY = stepsCardY + preset.stepsCardPadTop
   let stepCursorY = stepsHeaderY + preset.stepsHeaderH
@@ -355,7 +358,7 @@ function computeLayoutWithPreset(
   ctx.font = `600 ${preset.stepFontSize}px ${sansFont}`
   const wrappedSteps: GuideCardWrappedStep[] = model.steps.map((step, idx) => {
     const lines = wrapCanvasLines(ctx, step.title, stepTextW, preset.stepMaxLines)
-    const rowHeight = Math.max(stepBadgeSize, lines.length * preset.stepLineHeight)
+    const rowHeight = Math.max(STEP_BADGE_SIZE, lines.length * preset.stepLineHeight)
     const entry: GuideCardWrappedStep = { index: step.index, lines, rowY: stepCursorY, rowHeight }
     stepCursorY += rowHeight + (idx < model.steps.length - 1 ? preset.stepRowGap : 0)
     return entry
@@ -363,9 +366,8 @@ function computeLayoutWithPreset(
   const stepsCardH = stepCursorY - stepsCardY + preset.stepsCardPadBottom
 
   // Checklist surface panel
-  const checkIconSize = 20
-  const checklistTextX = CARD_PAD_X + innerPadX + checkIconSize + 14
-  const checklistTextW = CARD_PAD_X + CARD_CONTENT_W - innerPadX - checklistTextX
+  const checklistTextX = CARD_PAD_X + CARD_INNER_PAD_X + CHECK_ICON_SIZE + 14
+  const checklistTextW = CARD_PAD_X + CARD_CONTENT_W - CARD_INNER_PAD_X - checklistTextX
   const checklistCardY = stepsCardY + stepsCardH + preset.sectionGap
   const checklistHeaderY = checklistCardY + preset.checklistCardPadTop
   let checkCursorY = checklistHeaderY + preset.checklistHeaderH
@@ -373,7 +375,7 @@ function computeLayoutWithPreset(
   ctx.font = `400 ${preset.checklistFontSize}px ${sansFont}`
   const wrappedChecks: GuideCardWrappedCheck[] = model.checklistItems.map((item, idx) => {
     const lines = wrapCanvasLines(ctx, item, checklistTextW, preset.checklistMaxLines)
-    const rowHeight = Math.max(checkIconSize, lines.length * preset.checklistLineHeight)
+    const rowHeight = Math.max(CHECK_ICON_SIZE, lines.length * preset.checklistLineHeight)
     const entry: GuideCardWrappedCheck = { lines, rowY: checkCursorY, rowHeight }
     checkCursorY += rowHeight + (idx < model.checklistItems.length - 1 ? preset.checklistRowGap : 0)
     return entry
@@ -412,6 +414,7 @@ function computeLayoutWithPreset(
     wrappedChecks,
     noteCardY,
     noteCardH,
+    notePadY: preset.notePadY,
     noteFontSize: preset.noteFontSize,
     noteLineHeight: preset.noteLineHeight,
     noteLines,
@@ -490,10 +493,10 @@ function drawBadge(
   }
 ): number {
   ctx.font = `700 ${options.fontSize}px ${options.sansFont}`
-  const innerLimit = options.maxWidth ? Math.max(60, options.maxWidth - options.padX * 2) : null
-  const safeText = innerLimit ? (wrapCanvasLines(ctx, text, innerLimit, 1)[0] ?? text) : text
+  const innerLimit = options.maxWidth !== undefined ? Math.max(0, options.maxWidth - options.padX * 2) : null
+  const safeText = innerLimit !== null ? (wrapCanvasLines(ctx, text, innerLimit, 1)[0] ?? text) : text
   const measured = ctx.measureText(safeText).width
-  const width = Math.ceil((innerLimit ? Math.min(measured, innerLimit) : measured) + options.padX * 2)
+  const width = Math.ceil((innerLimit !== null ? Math.min(measured, innerLimit) : measured) + options.padX * 2)
   fillRoundedRect(ctx, x, y, width, options.height, 8, options.bg)
   ctx.fillStyle = options.fg
   ctx.textAlign = "left"
@@ -525,14 +528,22 @@ function drawGiveBrand(ctx: CanvasRenderingContext2D, rightEdge: number, y: numb
 }
 
 function drawCheckmark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const canSave = typeof ctx.save === "function" && typeof ctx.restore === "function"
+  if (canSave) ctx.save()
   ctx.beginPath()
   ctx.strokeStyle = CARD_COLORS.primary
   ctx.lineWidth = 3
+  ctx.lineCap = "round"
+  ctx.lineJoin = "round"
   ctx.moveTo(x + size * 0.14, y + size * 0.54)
   ctx.lineTo(x + size * 0.39, y + size * 0.78)
   ctx.lineTo(x + size * 0.86, y + size * 0.24)
   ctx.stroke()
-  ctx.lineWidth = 2
+  if (canSave) {
+    ctx.restore()
+  } else {
+    ctx.lineWidth = 2
+  }
 }
 
 /**
@@ -611,18 +622,22 @@ export function renderGuideChecklistCardCanvas(canvas: HTMLCanvasElement, model:
   ctx.textBaseline = "top"
   ctx.font = `700 20px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillText(model.stepsHeading, CARD_PAD_X + 28, layout.stepsHeaderY, CARD_CONTENT_W - 56)
+  ctx.fillText(
+    model.stepsHeading,
+    CARD_PAD_X + CARD_INNER_PAD_X,
+    layout.stepsHeaderY,
+    CARD_CONTENT_W - CARD_INNER_PAD_X * 2
+  )
 
   layout.wrappedSteps.forEach((step) => {
-    const badgeSize = 28
-    const badgeX = CARD_PAD_X + 28
-    const badgeY = step.rowY + Math.max(0, Math.floor((layout.stepLineHeight - badgeSize) / 2))
-    fillRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 6, CARD_COLORS.primarySoft)
+    const badgeX = CARD_PAD_X + CARD_INNER_PAD_X
+    const badgeY = step.rowY + Math.max(0, Math.floor((layout.stepLineHeight - STEP_BADGE_SIZE) / 2))
+    fillRoundedRect(ctx, badgeX, badgeY, STEP_BADGE_SIZE, STEP_BADGE_SIZE, 6, CARD_COLORS.primarySoft)
     ctx.fillStyle = CARD_COLORS.primary
     ctx.font = `700 16px ${sansFont}`
     ctx.textAlign = "center"
     ctx.textBaseline = "middle"
-    ctx.fillText(String(step.index), badgeX + badgeSize / 2, badgeY + badgeSize / 2 + 1)
+    ctx.fillText(String(step.index), badgeX + STEP_BADGE_SIZE / 2, badgeY + STEP_BADGE_SIZE / 2 + 1)
 
     ctx.textAlign = "left"
     ctx.textBaseline = "top"
@@ -647,10 +662,15 @@ export function renderGuideChecklistCardCanvas(canvas: HTMLCanvasElement, model:
   ctx.textBaseline = "top"
   ctx.font = `700 20px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.text
-  ctx.fillText(model.checklistHeading, CARD_PAD_X + 28, layout.checklistHeaderY, CARD_CONTENT_W - 56)
+  ctx.fillText(
+    model.checklistHeading,
+    CARD_PAD_X + CARD_INNER_PAD_X,
+    layout.checklistHeaderY,
+    CARD_CONTENT_W - CARD_INNER_PAD_X * 2
+  )
 
   layout.wrappedChecks.forEach((item) => {
-    drawCheckmark(ctx, CARD_PAD_X + 28, item.rowY + 2, 20)
+    drawCheckmark(ctx, CARD_PAD_X + CARD_INNER_PAD_X, item.rowY + 2, CHECK_ICON_SIZE)
     ctx.textAlign = "left"
     ctx.textBaseline = "top"
     ctx.font = `400 ${layout.checklistFontSize}px ${sansFont}`
@@ -667,7 +687,7 @@ export function renderGuideChecklistCardCanvas(canvas: HTMLCanvasElement, model:
   ctx.font = `500 ${layout.noteFontSize}px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   layout.noteLines.forEach((line, idx) => {
-    ctx.fillText(line, CARD_PAD_X + 22, layout.noteCardY + (layout.compactMode ? 10 : 12) + idx * layout.noteLineHeight)
+    ctx.fillText(line, CARD_PAD_X + 22, layout.noteCardY + layout.notePadY + idx * layout.noteLineHeight)
   })
 
   // 7. Footer attribution band

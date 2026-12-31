@@ -212,7 +212,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
       filename: "give-huong-dan-kiem-tra-tu-thien.png",
       preferShare: true,
     })
-    expect(status.textContent).toContain("Đã tải thẻ ảnh tóm tắt hướng dẫn PNG 1080x1080")
+    expect(status.textContent).toContain("Đã tải thẻ ảnh tóm tắt hướng dẫn PNG 1080×1080")
     expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -237,7 +237,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     await act(async () => {
       button.click()
     })
-    expect(status.textContent).toContain("Đã mở bảng chia sẻ thẻ ảnh tóm tắt hướng dẫn PNG 1080x1080")
+    expect(status.textContent).toContain("Đã mở bảng chia sẻ thẻ ảnh tóm tắt hướng dẫn PNG 1080×1080")
     expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "native", surface: "other" })
 
     gtagSpy.mockClear()
@@ -284,6 +284,14 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
       container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!.click()
     })
     expect(container.querySelector("[data-guide-card-status]")?.textContent).toContain("không thể xuất tệp ảnh PNG")
+    expect(gtagSpy).not.toHaveBeenCalled()
+
+    // Rejected export throws into catch branch cleanly
+    vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockRejectedValue(new Error("boom"))
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!.click()
+    })
+    expect(container.querySelector("[data-guide-card-status]")?.textContent).toContain("Không tạo được thẻ ảnh PNG")
     expect(gtagSpy).not.toHaveBeenCalled()
   })
 

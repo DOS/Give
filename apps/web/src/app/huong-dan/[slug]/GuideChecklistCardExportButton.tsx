@@ -94,11 +94,11 @@ export function GuideChecklistCardExportButton({ slug, className }: GuideCheckli
 
       if (outcome === "shared") {
         recordGaPublicEvent("share_click", { channel: "native", surface: "other" })
-        setStatusMessage(`Đã mở bảng chia sẻ thẻ ảnh tóm tắt hướng dẫn PNG 1080x1080 (${filename}).`)
+        setStatusMessage(`Đã mở bảng chia sẻ thẻ ảnh tóm tắt hướng dẫn PNG 1080×1080 (${filename}).`)
         toast({ title: "Đã mở bảng chia sẻ thẻ ảnh hướng dẫn PNG", tone: "success" })
       } else if (outcome === "downloaded") {
         recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })
-        setStatusMessage(`Đã tải thẻ ảnh tóm tắt hướng dẫn PNG 1080x1080 (${filename}).`)
+        setStatusMessage(`Đã tải thẻ ảnh tóm tắt hướng dẫn PNG 1080×1080 (${filename}).`)
         toast({ title: "Đã tải thẻ ảnh tóm tắt hướng dẫn PNG", tone: "success" })
       } else if (outcome === null) {
         const msg = "Trình duyệt không thể xuất tệp ảnh PNG lúc này. Bạn có thể chia sẻ đường dẫn hướng dẫn."
