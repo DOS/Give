@@ -2,7 +2,6 @@ import { resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { csvFilenameSlug } from "./csv"
 import { containsGvCode } from "./give-share-origin"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
-import type { PublicGuide } from "./public-guides"
 
 /**
  * Pure view-model builder and 100% browser-local HTML5 Canvas 2D renderer for
@@ -189,12 +188,23 @@ export function buildGuideChecklistCardFilename(rawSlug?: string | null): string
   return `give-huong-dan-${clean}.png`
 }
 
+export interface GuideChecklistCardInput {
+  readonly id: string
+  readonly audienceLabel: string
+  readonly title: string
+  readonly estimatedTimeVi: string
+  readonly steps: readonly { readonly title: string }[]
+  readonly checklistItems: readonly string[]
+}
+
 /**
  * Pure, deterministic, fail-closed view-model builder for the 1080x1080 Guide
  * Visual Checklist Card. Returns `null` if the slug or any rendered field fails
  * Decree 13 zero-PII, zero-`GV…`, `#1208` neutrality, jargon, or em-dash checks.
  */
-export function buildGuideChecklistCardModel(guide: PublicGuide | null | undefined): GuideChecklistCardModel | null {
+export function buildGuideChecklistCardModel(
+  guide: GuideChecklistCardInput | null | undefined
+): GuideChecklistCardModel | null {
   if (!guide || !isSafeGuideSlug(guide.id)) return null
   if (!Array.isArray(guide.steps) || guide.steps.length === 0) return null
   if (!Array.isArray(guide.checklistItems) || guide.checklistItems.length === 0) return null

@@ -288,7 +288,16 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
                 shareText={shareText}
               />
               <div className="mt-2">
-                <GuideChecklistCardExportButton slug={guide.id} />
+                <GuideChecklistCardExportButton
+                  guide={{
+                    id: guide.id,
+                    audienceLabel: guide.audienceLabel,
+                    title: guide.title,
+                    estimatedTimeVi: guide.estimatedTimeVi,
+                    steps: guide.steps.map((step) => ({ title: step.title })),
+                    checklistItems: guide.checklistItems,
+                  }}
+                />
               </div>
             </div>
           </div>

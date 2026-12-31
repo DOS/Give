@@ -10,8 +10,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
 import * as canvasCards from "@/lib/canvas-cards"
+import type { GuideChecklistCardInput } from "@/lib/guide-card-canvas"
+import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
 import { GUIDE_CHECKLIST_CARD_BUTTON_LABEL, GuideChecklistCardExportButton } from "./GuideChecklistCardExportButton"
+
+function pickGuideCardInput(slug: string): GuideChecklistCardInput {
+  const guide = PUBLIC_GUIDES.find((item) => item.id === slug)!
+  return {
+    id: guide.id,
+    audienceLabel: guide.audienceLabel,
+    title: guide.title,
+    estimatedTimeVi: guide.estimatedTimeVi,
+    steps: guide.steps.map((step) => ({ title: step.title })),
+    checklistItems: guide.checklistItems,
+  }
+}
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -186,7 +200,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     const shareOrDownloadSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
 
     act(() => {
-      root.render(createElement(GuideChecklistCardExportButton, { slug: "kiem-tra-tu-thien" }))
+      root.render(createElement(GuideChecklistCardExportButton, { guide: pickGuideCardInput("kiem-tra-tu-thien") }))
     })
 
     const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
@@ -228,7 +242,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
       .mockResolvedValueOnce("aborted")
 
     act(() => {
-      root.render(createElement(GuideChecklistCardExportButton, { slug: "sao-ke-cong-khai" }))
+      root.render(createElement(GuideChecklistCardExportButton, { guide: pickGuideCardInput("sao-ke-cong-khai") }))
     })
 
     const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
@@ -253,9 +267,13 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     window.gtag = gtagSpy
     vi.spyOn(canvasCards, "waitForCanvasFonts").mockResolvedValue(undefined)
 
-    // Unknown slug
+    // Invalid / PII guide fails closed calmly
     act(() => {
-      root.render(createElement(GuideChecklistCardExportButton, { slug: "khong-ton-tai" }))
+      root.render(
+        createElement(GuideChecklistCardExportButton, {
+          guide: { ...pickGuideCardInput("kiem-tra-tu-thien"), title: "Liên hệ 0912345678" },
+        })
+      )
     })
     await act(async () => {
       container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!.click()
@@ -268,7 +286,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     // Missing 2D context
     const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
     act(() => {
-      root.render(createElement(GuideChecklistCardExportButton, { slug: "kiem-tra-tu-thien" }))
+      root.render(createElement(GuideChecklistCardExportButton, { guide: pickGuideCardInput("kiem-tra-tu-thien") }))
     })
     await act(async () => {
       container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!.click()
@@ -307,7 +325,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
 
     act(() => {
-      root.render(createElement(GuideChecklistCardExportButton, { slug: "tao-poster-vietqr" }))
+      root.render(createElement(GuideChecklistCardExportButton, { guide: pickGuideCardInput("tao-poster-vietqr") }))
     })
 
     const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
@@ -337,7 +355,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
 
     act(() => {
-      root.render(createElement(GuideChecklistCardExportButton, { slug: "lap-du-toan-giai-ngan" }))
+      root.render(createElement(GuideChecklistCardExportButton, { guide: pickGuideCardInput("lap-du-toan-giai-ngan") }))
     })
 
     const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
@@ -373,6 +391,7 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     expect(offendingPackages).toEqual([])
 
     const source = readFileSync(entry, "utf8")
+    expect(source).not.toContain("@/lib/public-guides")
     expect(source).not.toMatch(RAW_TAILWIND_PALETTE_RE)
     expect(source).not.toContain("rounded-full")
 

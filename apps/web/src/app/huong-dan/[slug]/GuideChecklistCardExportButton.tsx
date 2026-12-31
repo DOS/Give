@@ -11,15 +11,15 @@ import {
   buildGuideChecklistCardFilename,
   buildGuideChecklistCardModel,
   renderGuideChecklistCardCanvas,
+  type GuideChecklistCardInput,
 } from "@/lib/guide-card-canvas"
-import { findPublicGuideBySlug } from "@/lib/public-guides"
 import { cn } from "@/lib/utils"
 
 export const GUIDE_CHECKLIST_CARD_BUTTON_LABEL = "Tải thẻ ảnh tóm tắt PNG (Zalo / FB)"
 
 export interface GuideChecklistCardExportButtonProps {
-  /** Canonical guide slug from `PUBLIC_GUIDES`. */
-  readonly slug: string
+  /** Lean single-guide checklist slice serialized from the server page (zero full-catalog client bundle import). */
+  readonly guide: GuideChecklistCardInput
   /** Optional extra layout classes for the button wrapper. */
   readonly className?: string
 }
@@ -36,7 +36,7 @@ export interface GuideChecklistCardExportButtonProps {
  *   `print:hidden`, rapid double-click + unmount guards, and allowlisted GA4
  *   `share_click` tracking.
  */
-export function GuideChecklistCardExportButton({ slug, className }: GuideChecklistCardExportButtonProps) {
+export function GuideChecklistCardExportButton({ guide, className }: GuideChecklistCardExportButtonProps) {
   const [isExporting, setIsExporting] = useState(false)
   const [statusMessage, setStatusMessage] = useState("")
   const busyRef = useRef(false)
@@ -64,7 +64,6 @@ export function GuideChecklistCardExportButton({ slug, className }: GuideCheckli
       await waitForCanvasFonts()
       if (!mountedRef.current) return
 
-      const guide = findPublicGuideBySlug(slug)
       const model = buildGuideChecklistCardModel(guide)
       if (!model) {
         if (!mountedRef.current) return
@@ -125,7 +124,7 @@ export function GuideChecklistCardExportButton({ slug, className }: GuideCheckli
         onClick={() => void handleExportCard()}
         disabled={isExporting}
         aria-busy={isExporting}
-        data-export-guide-card={slug}
+        data-export-guide-card={guide.id}
         className="min-h-11 w-full print:hidden"
       >
         <ImageIcon width={20} height={20} className="shrink-0" />
