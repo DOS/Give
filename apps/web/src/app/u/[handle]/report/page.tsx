@@ -11,7 +11,7 @@ import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { DownloadIcon, ShieldIcon } from "@/components/ui/icons"
+import { CodeIcon, DownloadIcon, ShieldIcon } from "@/components/ui/icons"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { siteOrigin } from "@/lib/auth/origin"
 import { buildVerificationQrSvgData, sanitizeDecree93Origin } from "@/lib/decree-93-report"
@@ -25,6 +25,7 @@ import {
   validateRawOrganizerHandle,
 } from "@/lib/organizer-dossier"
 import { getPublicOrganizerProfile, type PublicOrganizerProfile } from "@/lib/organizer-profile"
+import { organizerDossierJsonHref } from "@/lib/public-json-exports"
 import { dbAs } from "@/lib/supabase"
 
 import { OrganizerDossierCardExportButton } from "./OrganizerDossierCardExportButton"
@@ -141,6 +142,7 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
   const explainedValueClass =
     explainedPercent === null ? "text-muted" : explainedPercent === 100 ? "text-primary" : "text-warning"
   const csvFilename = organizerLedgerCsvFilename(organizer.handle, dossier.generatedAtIso)
+  const dossierJsonHref = organizerDossierJsonHref(organizer.handle)
   const hasCampaigns = dossier.campaigns.length > 0
   const vndCampaignCount = Math.max(
     0,
@@ -227,6 +229,17 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
           >
             <DownloadIcon aria-hidden />
             <span>Tải bảng tính sổ cái (CSV)</span>
+          </a>
+          <a
+            href={dossierJsonHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-organizer-dossier-json-link
+            data-no-prefetch=""
+            className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm link font-medium whitespace-nowrap"
+          >
+            <CodeIcon width={16} height={16} aria-hidden className="shrink-0" />
+            <span>Dữ liệu JSON</span>
           </a>
           <PrintOrganizerReportButton />
         </div>

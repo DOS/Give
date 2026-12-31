@@ -1990,4 +1990,21 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
         : baseHandler(call)
     expect(findCardInput(await load())).toMatchObject({ asset: "USD", isNonVndCampaign: true, isReconciled: false })
   })
+
+  it("renders a quiet JSON ledger link inside the export dropdown preserving active statement filters (DOS/Give#1614)", async () => {
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ filter: "out", category: "goods" }),
+      })
+    )
+    const doc = parseDoc(html)
+    const link = doc.querySelector("[data-statement-export-menu] [data-statement-ledger-json-link]")
+    expect(link).not.toBeNull()
+    expect(link?.getAttribute("href")).toBe(`/chien-dich/${SLUG}/sao-ke/ledger.json?filter=out&category=goods`)
+    expect(link?.getAttribute("target")).toBe("_blank")
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(link?.getAttribute("data-no-prefetch")).toBe("")
+    expect(link?.textContent).toContain("Dữ liệu JSON sao kê")
+  })
 })

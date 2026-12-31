@@ -607,4 +607,17 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     expect(doc.querySelector('[data-verification-qr-url="report"]')?.textContent).toBe("https://give.vn/u/quy-ban-may")
     expect(doc.querySelectorAll('[data-verification-qr-card] svg[role="img"]')).toHaveLength(2)
   })
+
+  it("renders a quiet JSON dossier link alongside the CSV download button (DOS/Give#1614)", async () => {
+    const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
+    const doc = parseDoc(html)
+    const topNav = doc.querySelector('nav[aria-label="Điều hướng hồ sơ tổ chức"]')
+    const jsonLink = topNav?.querySelector("[data-organizer-dossier-json-link]")
+    expect(jsonLink).not.toBeNull()
+    expect(jsonLink?.getAttribute("href")).toBe("/u/quy-ban-may/dossier.json")
+    expect(jsonLink?.getAttribute("target")).toBe("_blank")
+    expect(jsonLink?.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(jsonLink?.getAttribute("data-no-prefetch")).toBe("")
+    expect(jsonLink?.textContent).toContain("Dữ liệu JSON")
+  })
 })
