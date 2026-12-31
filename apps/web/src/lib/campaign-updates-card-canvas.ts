@@ -44,6 +44,8 @@ export const CAMPAIGN_UPDATES_CARD_QR_CAPTION = "Quét để mở trang hành tr
 export const CAMPAIGN_UPDATES_CARD_PRIVACY_NOTE = "Ẩn dữ liệu cá nhân (Nghị định 13) & không kèm mã biên nhận riêng"
 export const CAMPAIGN_UPDATES_CARD_DISCLAIMER =
   "Give không giữ tiền · 0% phí nền tảng. Tiến độ và mốc hiển thị từ sao kê công khai; không phải kiểm toán độc lập, tư vấn pháp lý hay chứng từ thuế."
+export const CAMPAIGN_UPDATES_CARD_DISCLAIMER_BACK =
+  "Give không giữ tiền · 0% phí nền tảng. Tiến độ và mốc tính theo tổng cam kết, chưa phải tiền đã nhận; khoản giải ngân lấy từ sao kê công khai. Không phải kiểm toán độc lập hay chứng từ thuế."
 export const CAMPAIGN_UPDATES_CARD_FOOTER_SUBLINE = "Kiểm tra độ tin cậy tại give.vn/kiem-tra · Đối chiếu độc lập"
 
 const MAX_SAFE_VND_BIGINT = 1_000_000_000_000_000_000n
@@ -580,7 +582,12 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
     if (lastStatementAtText) {
       subParts.push(`Sao kê tới ${lastStatementAtText}`)
     }
-    headlineSubText = subParts.length > 0 ? subParts.join(" · ") : "Đối chiếu trực tiếp từ sao kê công khai"
+    headlineSubText =
+      subParts.length > 0
+        ? subParts.join(" · ")
+        : campaignType === "back"
+          ? "Tổng hợp từ cam kết công khai; chưa phải tiền đã nhận"
+          : "Đối chiếu trực tiếp từ sao kê công khai"
   }
 
   // 2x2 metric grid
@@ -594,7 +601,12 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
           ? {
               label: supporterLabel,
               valueText: formatGroupedInt(supportersCount),
-              subText: supportersCount === 0 ? "Chưa ghi nhận lượt ủng hộ" : "Đã ghi nhận công khai",
+              subText:
+                supportersCount === 0
+                  ? campaignType === "back"
+                    ? "Chưa ghi nhận người đồng hành"
+                    : "Chưa ghi nhận lượt ủng hộ"
+                  : "Đã ghi nhận công khai",
               tone: supportersCount > 0 ? "brand" : "neutral",
             }
           : { label: supporterLabel, valueText: "Chưa có", subText: "Chưa tải đủ tổng hợp", tone: "neutral" }
@@ -651,8 +663,12 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
                   milestoneDisbursed !== null && milestoneDisbursed > 0
                     ? `${formatGroupedInt(milestoneDisbursed)} mốc đã giải ngân`
                     : milestoneReached === milestoneTotal
-                      ? "Đã đạt ngưỡng gây quỹ mọi mốc"
-                      : "Tính theo tổng thu sao kê",
+                      ? campaignType === "back"
+                        ? "Đã đạt ngưỡng cam kết mọi mốc"
+                        : "Đã đạt ngưỡng gây quỹ mọi mốc"
+                      : campaignType === "back"
+                        ? "Tính theo tổng cam kết"
+                        : "Tính theo tổng thu sao kê",
                 tone: milestoneReached > 0 ? "brand" : "neutral",
               }
             : {
@@ -707,7 +723,35 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
     caveatLines.push("Lưu ý: chưa xác định đủ số khoản chi chưa giải trình; đối chiếu trực tiếp trên sao kê gốc.")
   }
 
+  const eyebrow = campaignType === "back" ? "HÀNH TRÌNH & CẬP NHẬT DỰ ÁN" : "TIẾN ĐỘ & CẬP NHẬT CHIẾN DỊCH"
+  const resolvedStatus = sanitizeStatusLabel(input.statusLabel, campaignType)
+  let statusBadgeText: string
+  let statusBadgeTone: CampaignUpdatesCardTone
+  let badgeOverriddenByWarning = false
+  if (resolvedMoneyStatus === "prelaunch") {
+    statusBadgeText = "Sắp ra mắt"
+    statusBadgeTone = "info"
+  } else if (resolvedMoneyStatus === "non_vnd") {
+    statusBadgeText = "Ngoài VND"
+    statusBadgeTone = "warning"
+    badgeOverriddenByWarning = true
+  } else if (resolvedMoneyStatus === "unavailable") {
+    statusBadgeText = "Đang cập nhật"
+    statusBadgeTone = "warning"
+    badgeOverriddenByWarning = true
+  } else if (unexplainedOutCount > 0 || isUnexplainedMalformed) {
+    statusBadgeText = "Cần đối chiếu"
+    statusBadgeTone = "warning"
+    badgeOverriddenByWarning = true
+  } else {
+    statusBadgeText = resolvedStatus.label
+    statusBadgeTone = resolvedStatus.tone
+  }
+
   const metaParts: string[] = []
+  if (badgeOverriddenByWarning && resolvedStatus.label !== "Công khai") {
+    metaParts.push(resolvedStatus.label)
+  }
   if (organizerLabel) {
     metaParts.push(organizerKindLabel ? `${organizerLabel} · ${organizerKindLabel}` : organizerLabel)
   }
@@ -717,27 +761,6 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
     metaParts.push(`Sao kê ${lastStatementAtText}`)
   }
   metaParts.push(shortUpdatesUrl)
-
-  const eyebrow = campaignType === "back" ? "HÀNH TRÌNH & CẬP NHẬT DỰ ÁN" : "TIẾN ĐỘ & CẬP NHẬT CHIẾN DỊCH"
-  let statusBadgeText: string
-  let statusBadgeTone: CampaignUpdatesCardTone
-  if (resolvedMoneyStatus === "prelaunch") {
-    statusBadgeText = "Sắp ra mắt"
-    statusBadgeTone = "info"
-  } else if (resolvedMoneyStatus === "non_vnd") {
-    statusBadgeText = "Ngoài VND"
-    statusBadgeTone = "warning"
-  } else if (resolvedMoneyStatus === "unavailable") {
-    statusBadgeText = "Đang cập nhật"
-    statusBadgeTone = "warning"
-  } else if (unexplainedOutCount > 0 || isUnexplainedMalformed) {
-    statusBadgeText = "Cần đối chiếu"
-    statusBadgeTone = "warning"
-  } else {
-    const resolvedStatus = sanitizeStatusLabel(input.statusLabel, campaignType)
-    statusBadgeText = resolvedStatus.label
-    statusBadgeTone = resolvedStatus.tone
-  }
 
   const model: CampaignUpdatesCardModel = {
     width: CAMPAIGN_UPDATES_CARD_SIZE,
@@ -768,7 +791,7 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
     qrEyebrow: CAMPAIGN_UPDATES_CARD_QR_EYEBROW,
     qrCaption: CAMPAIGN_UPDATES_CARD_QR_CAPTION,
     privacyNote: CAMPAIGN_UPDATES_CARD_PRIVACY_NOTE,
-    disclaimerLine: CAMPAIGN_UPDATES_CARD_DISCLAIMER,
+    disclaimerLine: campaignType === "back" ? CAMPAIGN_UPDATES_CARD_DISCLAIMER_BACK : CAMPAIGN_UPDATES_CARD_DISCLAIMER,
     footerLine: `${shortUpdatesUrl} · Hành trình & cập nhật công khai`,
     footerSubline: CAMPAIGN_UPDATES_CARD_FOOTER_SUBLINE,
     filename: buildCampaignUpdatesCardFilename(safeSlug),

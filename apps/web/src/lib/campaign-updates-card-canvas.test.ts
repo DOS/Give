@@ -438,5 +438,35 @@ describe("campaign-updates-card-canvas (Give v119E, DOS/Give#1592)", () => {
     const { canvas, fillTexts } = makeMockCanvas()
     expect(renderCampaignUpdatesCardCanvas(canvas, zeroGoal!)).toBe(true)
     expect(fillTexts.some((t) => t === "100% mục tiêu mốc")).toBe(true)
+
+    // back campaign with milestones never attributes unpaid pledges to bank statements ("sao kê")
+    const backWithMilestones = buildCampaignUpdatesCardModel(
+      baseInput({
+        campaignType: "back",
+        goalAmount: 0,
+        lastStatementAtText: null,
+        milestoneTotalCount: 3,
+        milestoneReachedCount: 1,
+        milestoneDisbursedCount: 0,
+      })
+    )
+    expect(backWithMilestones?.headlineSubText).not.toContain("sao kê")
+    expect(backWithMilestones?.headlineSubText).toContain("chưa phải tiền đã nhận")
+    expect(backWithMilestones?.metrics[2].subText).toBe("Tính theo tổng cam kết")
+    expect(backWithMilestones?.metrics[2].subText).not.toContain("sao kê")
+    expect(backWithMilestones?.disclaimerLine).toContain("chưa phải tiền đã nhận")
+    expect(backWithMilestones?.disclaimerLine).toContain("khoản giải ngân lấy từ sao kê công khai")
+
+    // failed campaign with unexplained outflow keeps lifecycle status visible in metaLine
+    const failedWithWarning = buildCampaignUpdatesCardModel(
+      baseInput({
+        campaignType: "back",
+        statusLabel: "Không đạt mục tiêu",
+        unexplainedOutCount: 1,
+      })
+    )
+    expect(failedWithWarning?.statusBadgeText).toBe("Cần đối chiếu")
+    expect(failedWithWarning?.statusBadgeTone).toBe("warning")
+    expect(failedWithWarning?.metaLine).toContain("Không đạt mục tiêu")
   })
 })
