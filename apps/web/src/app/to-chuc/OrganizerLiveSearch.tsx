@@ -43,7 +43,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 function hasOpenModal(): boolean {
-  return Boolean(document.querySelector('dialog[open], [role="dialog"]'))
+  return Boolean(document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'))
 }
 
 /**
@@ -76,7 +76,7 @@ export function OrganizerLiveSearch({
   const [query, setQuery] = useState(initialQuery)
   const [isOpen, setIsOpen] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
-  const [announced, setAnnounced] = useState<{ summary: string; ready: boolean }>({ summary: "", ready: false })
+  const [announced, setAnnounced] = useState<{ key: string; text: string }>({ key: "", text: "" })
 
   const trimmedQuery = query.trim()
   const result = useMemo(
@@ -87,18 +87,19 @@ export function OrganizerLiveSearch({
     [items, query]
   )
 
-  const showDropdown = directoryAvailable && isOpen && trimmedQuery.length > 0
+  const showDropdown = directoryAvailable && isOpen && result.query.length > 0
   const liveSummary = showDropdown ? formatOrganizerLiveMatchSummary(result.totalCount, items.length, hasMorePages) : ""
+  const announceKey = showDropdown ? `${result.query}|${liveSummary}` : ""
 
   useEffect(() => {
     if (!showDropdown || !liveSummary) return
     const timer = window.setTimeout(() => {
-      setAnnounced({ summary: liveSummary, ready: true })
+      setAnnounced({ key: announceKey, text: liveSummary })
     }, LIVE_REGION_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [liveSummary, showDropdown])
+  }, [announceKey, liveSummary, showDropdown])
 
-  const announcedText = showDropdown && announced.ready && announced.summary === liveSummary ? announced.summary : ""
+  const announcedText = showDropdown && announced.key === announceKey ? announced.text : ""
 
   useEffect(() => {
     function handleWindowKeyDown(event: KeyboardEvent) {
@@ -119,6 +120,7 @@ export function OrganizerLiveSearch({
       if (!form) return
       if (event.target instanceof Node && form.contains(event.target)) return
       setIsOpen(false)
+      setAnnounced({ key: "", text: "" })
     }
 
     window.addEventListener("keydown", handleWindowKeyDown)
@@ -132,6 +134,7 @@ export function OrganizerLiveSearch({
   function handleClear() {
     setQuery("")
     setIsOpen(false)
+    setAnnounced({ key: "", text: "" })
     inputRef.current?.focus()
   }
 
@@ -143,7 +146,15 @@ export function OrganizerLiveSearch({
     event.preventDefault()
     setIsOpen(false)
     setQuery("")
+    setAnnounced({ key: "", text: "" })
     inputRef.current?.focus()
+  }
+
+  function handleFormBlur(event: React.FocusEvent<HTMLFormElement>) {
+    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+      setIsOpen(false)
+      setAnnounced({ key: "", text: "" })
+    }
   }
 
   return (
@@ -155,6 +166,7 @@ export function OrganizerLiveSearch({
       role="search"
       aria-label="Tìm người tổ chức"
       onKeyDown={handleEscape}
+      onBlur={handleFormBlur}
       data-organizer-live-search=""
     >
       {kind && <input type="hidden" name="kind" value={kind} />}
@@ -282,7 +294,7 @@ export function OrganizerLiveSearch({
 
           <button
             type="submit"
-            className="flex min-h-11 w-full items-center justify-between gap-2 border-t border-border bg-surface px-3 py-2 text-left text-sm link font-medium hover:bg-primary-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+            className="flex min-h-11 w-full items-center justify-between gap-2 border-t border-border bg-surface px-3 py-2 text-left text-sm link hover:bg-primary-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
             data-organizer-search-submit-all=""
           >
             <span className="min-w-0 truncate">

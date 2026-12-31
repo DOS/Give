@@ -5,6 +5,11 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
 import {
+  filterAndSortOrganizers,
+  parseOrganizerDirectoryFilters,
+  type OrganizerDirectoryEntry,
+} from "./organizer-directory"
+import {
   filterOrganizerSearchResults,
   foldOrganizerSearchText,
   formatOrganizerLiveMatchSummary,
@@ -49,6 +54,24 @@ const SAMPLE_ORGANIZERS: readonly OrganizerSearchItem[] = [
   },
 ]
 
+function toDirectoryEntry(item: OrganizerSearchItem): OrganizerDirectoryEntry {
+  return {
+    ...item,
+    publicCampaignCount: 1,
+    liveCampaignCount: 1,
+    completedCampaignCount: 0,
+    giveCampaignCount: 1,
+    backCampaignCount: 0,
+    totalVerifiedRaisedVnd: 10_000_000,
+    totalDisbursedVnd: 5_000_000,
+    totalExplainedOutVnd: 5_000_000,
+    totalUnexplainedOutCount: 0,
+    publishedImpactReportCount: 0,
+    totalContributorsCount: 10,
+    excludedNonVndCampaignCount: 0,
+  }
+}
+
 describe("organizer-search (Give v121D, DOS/Give#1615)", () => {
   it("folds Vietnamese diacritics identically for NFC, NFD, and đ/Đ", () => {
     expect(foldOrganizerSearchText("Quỹ Bản Mây")).toBe("quy ban may")
@@ -57,9 +80,10 @@ describe("organizer-search (Give v121D, DOS/Give#1615)", () => {
     expect(foldOrganizerSearchText("đường-mới_2026")).toBe("duong moi 2026")
   })
 
-  it("strips leading @, trims whitespace, and strictly caps length at 80 characters", () => {
+  it("strips leading @, trims whitespace, rejects punctuation-only queries, and caps length at 80 characters", () => {
     expect(sanitizeOrganizerSearchInput("  @@quy-ban-may  ")).toBe("quy-ban-may")
     expect(sanitizeOrganizerSearchInput("@@@")).toBe("")
+    expect(sanitizeOrganizerSearchInput("---")).toBe("")
     expect(normalizeOrganizerSearchQuery("   ---   ")).toBe("")
 
     const longInput = "  @" + "a".repeat(120)
@@ -72,21 +96,42 @@ describe("organizer-search (Give v121D, DOS/Give#1615)", () => {
     expect(tokenizeOrganizerSearchQuery("  Đà   Nẵng  ")).toEqual(["da", "nang"])
   })
 
-  it("matches tokens across displayName and handle regardless of accents or order", () => {
+  it("matches contiguous Vietnamese substrings in displayName or handle with 100% parity to server filterAndSortOrganizers", () => {
+    const serverEntries = SAMPLE_ORGANIZERS.map(toDirectoryEntry)
+    const queries = [
+      "",
+      "   ",
+      "@@@",
+      "---",
+      ".",
+      "ban may",
+      "ban-may",
+      "@quy-ban-may",
+      "da nang",
+      "Đà Nẵng".normalize("NFD"),
+      "dang minh",
+      "hoi da nang",
+      "MAY QUY",
+      "hoi nang",
+      "ban cao",
+      "khong ton tai",
+      "a".repeat(100),
+    ]
+
+    for (const q of queries) {
+      const serverFilters = parseOrganizerDirectoryFilters({ q })
+      const serverHandles = new Set(filterAndSortOrganizers(serverEntries, serverFilters).map((e) => e.handle))
+      const clientHandles = new Set(filterOrganizerSearchResults(SAMPLE_ORGANIZERS, q).map((e) => e.handle))
+      expect(clientHandles, `query=${JSON.stringify(q)}`).toEqual(serverHandles)
+    }
+
     expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[0], "ban may")).toBe(true)
-    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[0], "MAY QUY")).toBe(true)
-    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[0], "@quy-ban-may")).toBe(true)
-    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[1], "da nang")).toBe(true)
-    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[1], "Đà Nẵng".normalize("NFD"))).toBe(true)
-    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[2], "dang minh-anh")).toBe(true)
-    // Token across displayName ("Vùng Cao") + handle ("ban-may-hoc-bong")
-    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[3], "ban cao")).toBe(true)
-    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[0], "khong ton tai")).toBe(false)
-    // Blank query matches all
+    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[0], "MAY QUY")).toBe(false)
+    expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[3], "ban cao")).toBe(false)
     expect(matchesOrganizerSearch(SAMPLE_ORGANIZERS[0], "   ")).toBe(true)
   })
 
-  it("ranks exact handle matches ahead of prefix and multi-token matches", () => {
+  it("ranks exact handle matches ahead of prefix and substring matches", () => {
     const filtered = filterOrganizerSearchResults(SAMPLE_ORGANIZERS, "ban may")
     expect(filtered.map((item) => item.handle)).toEqual(["ban-may-hoc-bong", "quy-ban-may"])
 
@@ -112,6 +157,11 @@ describe("organizer-search (Give v121D, DOS/Give#1615)", () => {
     expect(emptyQuery.totalCount).toBe(12)
     expect(emptyQuery.suggestions).toEqual([])
     expect(emptyQuery.hasMoreSuggestions).toBe(false)
+
+    const punctQuery = searchOrganizers(many, "---")
+    expect(punctQuery.query).toBe("")
+    expect(punctQuery.suggestions).toEqual([])
+    expect(punctQuery.hasMoreSuggestions).toBe(false)
 
     expect(formatOrganizerLiveMatchSummary(0, 0, false)).toBe("Chưa có hồ sơ đã tải để lọc nhanh.")
     expect(formatOrganizerLiveMatchSummary(0, 24, true)).toContain("Nhấn Enter để tìm toàn bộ danh bạ")

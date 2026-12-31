@@ -6,6 +6,11 @@
  * - Zero imports from `server-only`, `@/server/*`, `node:*`, `@/lib/supabase`,
  *   `next/cache`, `ai`, or `@ai-sdk/*`.
  * - Zero regex lookbehinds (Safari < 16.4 compatibility).
+ * - Exact matching parity with server-side `normalizeOrganizerSearch` +
+ *   `filterAndSortOrganizers` in `organizer-directory.ts` (contiguous
+ *   diacritic-folded substring on `displayName` or `handle`, or raw lowercase
+ *   handle substring after stripping leading `@`), so pressing Enter always
+ *   preserves every suggestion shown in the live dropdown.
  * - Zero network calls, zero cookies, zero DB access, zero edits to
  *   `organizer-directory.ts` or `organizer-directory-export.ts`.
  */
@@ -50,12 +55,22 @@ export function foldOrganizerSearchText(value: string): string {
 }
 
 /**
- * Trims and caps a raw organizer search input to `80` characters while stripping
- * leading `@` characters so `@handle` queries match consistently.
+ * Mirrors server-side `normalizeOrganizerSearch()` in `organizer-directory.ts`:
+ * normalizes NFC, strips leading `@`, keeps Unicode letters/digits/spaces/hyphens,
+ * collapses whitespace, caps length at `80` characters, and returns `""` when no
+ * letter or digit remains.
  */
 export function sanitizeOrganizerSearchInput(rawQuery: string | null | undefined): string {
   if (!rawQuery) return ""
-  return rawQuery.normalize("NFC").trim().replace(/^@+/, "").slice(0, ORGANIZER_SEARCH_MAX_QUERY_LENGTH).trim()
+  const cleaned = rawQuery
+    .normalize("NFC")
+    .replace(/^@+/, "")
+    .replace(/[^\p{L}\p{N}\s-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, ORGANIZER_SEARCH_MAX_QUERY_LENGTH)
+    .trim()
+  return cleaned.length >= 1 && /[\p{L}\p{N}]/u.test(cleaned) ? cleaned : ""
 }
 
 /**
@@ -73,79 +88,84 @@ export function tokenizeOrganizerSearchQuery(rawQuery: string | null | undefined
   return normalized ? normalized.split(" ").filter(Boolean) : []
 }
 
-function getSearchFields(entry: Pick<OrganizerSearchItem, "displayName" | "handle">) {
-  const foldedName = foldOrganizerSearchText(entry.displayName)
-  const foldedHandle = foldOrganizerSearchText(entry.handle)
-  const rawHandle = entry.handle.trim().toLowerCase()
+interface SearchFields {
+  readonly foldedName: string
+  readonly foldedHandle: string
+  readonly rawHandle: string
+}
+
+function getSearchFields(entry: Pick<OrganizerSearchItem, "displayName" | "handle">): SearchFields {
   return {
-    foldedName,
-    foldedHandle,
-    rawHandle,
-    combined: `${foldedName} ${foldedHandle}`.trim(),
+    foldedName: foldOrganizerSearchText(entry.displayName),
+    foldedHandle: foldOrganizerSearchText(entry.handle),
+    rawHandle: entry.handle.toLowerCase(),
   }
 }
 
+function matchesFields(fields: SearchFields, foldedQuery: string, rawHandleQuery: string): boolean {
+  const nameMatch = foldedQuery ? fields.foldedName.includes(foldedQuery) : false
+  const handleFoldedMatch = foldedQuery ? fields.foldedHandle.includes(foldedQuery) : false
+  const handleRawMatch = rawHandleQuery ? fields.rawHandle.includes(rawHandleQuery) : false
+  return nameMatch || handleFoldedMatch || handleRawMatch
+}
+
+function rankFields(fields: SearchFields, foldedQuery: string, rawHandleQuery: string): number {
+  if ((rawHandleQuery && fields.rawHandle === rawHandleQuery) || (foldedQuery && fields.foldedHandle === foldedQuery)) {
+    return 0
+  }
+  if (
+    (foldedQuery && fields.foldedName.startsWith(foldedQuery)) ||
+    (rawHandleQuery && fields.rawHandle.startsWith(rawHandleQuery)) ||
+    (foldedQuery && fields.foldedHandle.startsWith(foldedQuery))
+  ) {
+    return 1
+  }
+  return 2
+}
+
 /**
- * Returns `true` when every query token matches `displayName` or `handle`
- * (diacritic-insensitive, case-insensitive, supporting `@handle` and hyphens).
+ * Matches an entry using the exact same contiguous per-field rules as
+ * `filterAndSortOrganizers` in `organizer-directory.ts`.
  */
 export function matchesOrganizerSearch(
   entry: Pick<OrganizerSearchItem, "displayName" | "handle">,
   rawQuery: string | null | undefined
 ): boolean {
-  const normalized = normalizeOrganizerSearchQuery(rawQuery)
-  if (!normalized) return true
+  const sanitized = sanitizeOrganizerSearchInput(rawQuery)
+  if (!sanitized) return true
 
-  const tokens = normalized.split(" ").filter(Boolean)
-  const { rawHandle, combined } = getSearchFields(entry)
-  const sanitizedRawHandle = sanitizeOrganizerSearchInput(rawQuery).toLowerCase()
+  const foldedQuery = foldOrganizerSearchText(sanitized)
+  const rawHandleQuery = sanitized.toLowerCase().replace(/^@+/, "")
+  if (!foldedQuery && !rawHandleQuery) return true
 
-  if (sanitizedRawHandle && rawHandle.includes(sanitizedRawHandle)) {
-    return true
-  }
-
-  return tokens.every((token) => combined.includes(token))
-}
-
-function rankOrganizerMatch(
-  entry: Pick<OrganizerSearchItem, "displayName" | "handle">,
-  normalizedQuery: string,
-  sanitizedRawHandle: string
-): number {
-  const { foldedName, foldedHandle, rawHandle } = getSearchFields(entry)
-  if (rawHandle === sanitizedRawHandle || foldedHandle === normalizedQuery) return 0
-  if (
-    foldedName.startsWith(normalizedQuery) ||
-    rawHandle.startsWith(sanitizedRawHandle) ||
-    foldedHandle.startsWith(normalizedQuery)
-  ) {
-    return 1
-  }
-  if (foldedName.includes(normalizedQuery) || foldedHandle.includes(normalizedQuery)) return 2
-  return 3
+  return matchesFields(getSearchFields(entry), foldedQuery, rawHandleQuery)
 }
 
 /**
- * Filters entries with Vietnamese accent-insensitive token matching across
- * `displayName` + `handle`, ranking exact/prefix matches ahead of multi-token
- * matches while preserving the incoming directory order as tie-breaker.
+ * Filters entries with exact server-side matching parity, ranking exact handle
+ * and prefix matches ahead of substring matches while preserving directory order
+ * as tie-breaker.
  */
 export function filterOrganizerSearchResults<T extends Pick<OrganizerSearchItem, "displayName" | "handle">>(
   entries: readonly T[],
   rawQuery: string | null | undefined
 ): T[] {
-  const normalized = normalizeOrganizerSearchQuery(rawQuery)
-  if (!normalized) return [...entries]
+  const sanitized = sanitizeOrganizerSearchInput(rawQuery)
+  if (!sanitized) return [...entries]
 
-  const sanitizedRawHandle = sanitizeOrganizerSearchInput(rawQuery).toLowerCase()
+  const foldedQuery = foldOrganizerSearchText(sanitized)
+  const rawHandleQuery = sanitized.toLowerCase().replace(/^@+/, "")
+  if (!foldedQuery && !rawHandleQuery) return [...entries]
+
   const ranked: { entry: T; rank: number; index: number }[] = []
 
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]
-    if (!matchesOrganizerSearch(entry, rawQuery)) continue
+    const fields = getSearchFields(entry)
+    if (!matchesFields(fields, foldedQuery, rawHandleQuery)) continue
     ranked.push({
       entry,
-      rank: rankOrganizerMatch(entry, normalized, sanitizedRawHandle),
+      rank: rankFields(fields, foldedQuery, rawHandleQuery),
       index,
     })
   }
@@ -159,11 +179,12 @@ export function searchOrganizers<T extends Pick<OrganizerSearchItem, "displayNam
   rawQuery: string | null | undefined,
   options: OrganizerSearchOptions = {}
 ): OrganizerSearchResult<T> {
-  const query = normalizeOrganizerSearchQuery(rawQuery)
+  const sanitized = sanitizeOrganizerSearchInput(rawQuery)
+  const query = sanitized ? foldOrganizerSearchText(sanitized) : ""
   const tokens = query ? query.split(" ").filter(Boolean) : []
   const maxSuggestions = Math.max(0, Math.trunc(options.maxSuggestions ?? ORGANIZER_LIVE_SEARCH_MAX_SUGGESTIONS))
   const matches = filterOrganizerSearchResults(entries, rawQuery)
-  const suggestions = query ? matches.slice(0, maxSuggestions) : []
+  const suggestions = sanitized ? matches.slice(0, maxSuggestions) : []
 
   return {
     query,
@@ -171,7 +192,7 @@ export function searchOrganizers<T extends Pick<OrganizerSearchItem, "displayNam
     matches,
     totalCount: matches.length,
     suggestions,
-    hasMoreSuggestions: query.length > 0 && matches.length > suggestions.length,
+    hasMoreSuggestions: sanitized.length > 0 && matches.length > suggestions.length,
   }
 }
 

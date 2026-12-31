@@ -232,20 +232,75 @@ describe("OrganizerLiveSearch (/to-chuc, Give v121D, DOS/Give#1615)", () => {
     }
   })
 
-  it("closes dropdown on outside pointerdown and stays quiet when directory is unavailable", () => {
+  it("closes dropdown on outside pointerdown, Tab blur out, punctuation-only input, and unavailable directory", () => {
     renderSearch({ directoryAvailable: true })
+    const form = container.querySelector<HTMLFormElement>("form[data-organizer-live-search]")!
     const input = container.querySelector<HTMLInputElement>("input[data-organizer-search-input]")!
-    setInputValue(input, "minh")
-    expect(container.querySelector("[data-organizer-search-dropdown]")).not.toBeNull()
+    const outsideBtn = document.createElement("button")
+    const alertDialog = document.createElement("div")
+    alertDialog.setAttribute("role", "alertdialog")
+    document.body.append(outsideBtn, alertDialog)
 
-    act(() => {
-      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
-    })
-    expect(container.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+    try {
+      // Punctuation-only query never opens dropdown with bogus match count
+      setInputValue(input, "---")
+      expect(container.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+      setInputValue(input, "@@@")
+      expect(container.querySelector("[data-organizer-search-dropdown]")).toBeNull()
 
-    renderSearch({ directoryAvailable: false })
-    setInputValue(input, "minh")
-    expect(container.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+      // '/' ignored when role="alertdialog" is mounted
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }))
+      })
+      expect(document.activeElement).not.toBe(input)
+      alertDialog.remove()
+
+      // Open dropdown with valid query
+      setInputValue(input, "minh")
+      expect(container.querySelector("[data-organizer-search-dropdown]")).not.toBeNull()
+
+      // Focus moving inside form (to a suggestion link) keeps dropdown open
+      const suggestion = container.querySelector<HTMLAnchorElement>("[data-organizer-search-suggestion]")!
+      act(() => {
+        input.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: suggestion }))
+      })
+      expect(container.querySelector("[data-organizer-search-dropdown]")).not.toBeNull()
+
+      // Focus Tabbing outside form closes dropdown
+      act(() => {
+        form.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outsideBtn }))
+      })
+      expect(container.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+
+      // Outside pointerdown closes dropdown
+      setInputValue(input, "hoi")
+      expect(container.querySelector("[data-organizer-search-dropdown]")).not.toBeNull()
+      act(() => {
+        document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+      })
+      expect(container.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+
+      // Safari keyCode === 229 fallback guard prevents Escape clear during IME confirmation
+      setInputValue(input, "quy")
+      act(() => {
+        const legacyImeEsc = new KeyboardEvent("keydown", {
+          key: "Escape",
+          keyCode: 229,
+          bubbles: true,
+          cancelable: true,
+        })
+        input.dispatchEvent(legacyImeEsc)
+      })
+      expect(input.value).toBe("quy")
+      expect(container.querySelector("[data-organizer-search-dropdown]")).not.toBeNull()
+
+      renderSearch({ directoryAvailable: false })
+      setInputValue(input, "minh")
+      expect(container.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+    } finally {
+      outsideBtn.remove()
+      alertDialog.remove()
+    }
   })
 
   it("stays client-safe, semantic-token-only, lookbehind-free, and em-dash-free", () => {
