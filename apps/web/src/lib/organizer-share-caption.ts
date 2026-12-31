@@ -162,7 +162,7 @@ export function sanitizeOrganizerShareHandle(handle: string | null | undefined):
   return normalized
 }
 
-function cleanDanglingPunctuation(raw: string): string {
+export function cleanDanglingPunctuation(raw: string): string {
   return raw
     .replace(EMPTY_BRACKETS_RE, " ")
     .replace(/\s+([,.;:!?])/g, "$1")

@@ -45,7 +45,7 @@ const ISO_DATE_PATTERN =
 const COMPUTED_PERCENT_VALUE_RE = /^(?:100|[1-9]?\d)%$/
 
 const FORBIDDEN_LEGAL_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|thuế\s*TNDN|thue\s*TNDN|khấu trừ(?:\s+thuế)?|khau tru(?:\s+thue)?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|khấu trừ(?:\s+thuế)?|khau tru(?:\s+thue)?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
 const FORBIDDEN_LEGAL_TAX_ACRONYM_RE = /\bCIT\b/
 const FORBIDDEN_JARGON_RE =
   /\b(?:AI Gateway|zero-custody|all-or-nothing|append-only|BigInt|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|gemini-|DOS\s*Claw|bốn mắt|bon mat|4\s*lớp\s*(?:kiểm|bảo\s*vệ|duyệt|an\s*toàn)|4\s*lop\s*(?:kiem|bao\s*ve|duyet|an\s*toan)|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
@@ -136,12 +136,14 @@ const CHARTER_PRINCIPLES: readonly CategoryCauseCardPrinciple[] = [
   },
 ] as const
 
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
+const ACCENTED_FACE_TERM_RE = /(?<![\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
+
 function foldAsciiForGuard(raw: string): string {
   return raw
-    .normalize("NFKC")
-    .normalize("NFD")
+    .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
+    .replace(/[đĐðÐ]/g, "d")
 }
 
 function isSafeCategoryCardText(
@@ -149,16 +151,18 @@ function isSafeCategoryCardText(
   options?: { allowComputedPercent?: boolean; skipJargonCheck?: boolean }
 ): boolean {
   if (!text || text.includes("\u2014")) return false
-  const cleaned = text.replace(INVISIBLE_CHARS_RE, "")
-  const nfkc = cleaned.normalize("NFKC")
-  const folded = foldAsciiForGuard(cleaned)
+  const cleaned = text.replace(INVISIBLE_CHARS_RE, "").replace(/\s+/g, " ")
+  const nfkc = cleaned.normalize("NFKC").normalize("NFC").replace(/\s+/g, " ")
+  const folded = foldAsciiForGuard(nfkc)
+  const foldedForTax = foldAsciiForGuard(nfkc.replace(ACCENTED_RENT_TERM_RE, "_rent_"))
+  const foldedForJargon = foldAsciiForGuard(nfkc.replace(ACCENTED_FACE_TERM_RE, "_face_"))
   if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(cleaned) || containsGvCode(folded)) return false
   if (
     options?.skipJargonCheck !== true &&
     (FORBIDDEN_JARGON_RE.test(cleaned) ||
       FORBIDDEN_JARGON_RE.test(nfkc) ||
-      FORBIDDEN_JARGON_RE.test(folded) ||
+      FORBIDDEN_JARGON_RE.test(foldedForJargon) ||
       FORBIDDEN_JARGON_ACRONYM_RE.test(cleaned) ||
       FORBIDDEN_JARGON_ACRONYM_RE.test(nfkc))
   ) {
@@ -169,7 +173,7 @@ function isSafeCategoryCardText(
     !isBareComputedPercent &&
     (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) ||
       FORBIDDEN_LEGAL_TAX_RE.test(nfkc) ||
-      FORBIDDEN_LEGAL_TAX_RE.test(folded) ||
+      FORBIDDEN_LEGAL_TAX_RE.test(foldedForTax) ||
       FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(cleaned) ||
       FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(nfkc))
   ) {

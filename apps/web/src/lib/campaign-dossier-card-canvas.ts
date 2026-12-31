@@ -2,7 +2,11 @@ import { formatVndBigInt } from "./budget-planner"
 import { sanitizeCampaignShareSlug, scrubCampaignShareTitle } from "./campaign-share-caption"
 import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { CANONICAL_GIVE_SHARE_ORIGIN, containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { scrubOrganizerShareDisplayName, SPOOFED_VERIFIED_CLAIM_RE } from "./organizer-share-caption"
+import {
+  cleanDanglingPunctuation,
+  scrubOrganizerShareDisplayName,
+  SPOOFED_VERIFIED_CLAIM_RE,
+} from "./organizer-share-caption"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
 import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
 
@@ -66,7 +70,7 @@ const FORBIDDEN_JARGON_ACCENTED_RE =
 const FORBIDDEN_JARGON_ASCII_RE =
   /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bon\s+mat|4\s*lop\s*(?:kiem|bao\s*ve|duyet|an\s*toan)|Dang\s+nhap\s+bang\s+DOS\.Me|0%\s*giu\s*(?:ho\s*)?tien/i
 const FORBIDDEN_ACRONYM_RE = /\b(?:RAM|AER|BIN|PII)\b/
-const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])/giu
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
 const ACCENTED_FACE_TERM_RE = /(?<![\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
 const SPOOFED_VERIFIED_CLAIM_CHECK_RE = new RegExp(
   SPOOFED_VERIFIED_CLAIM_RE.source,
@@ -168,9 +172,7 @@ export interface CampaignDossierCardModel {
 
 function foldAsciiForGuard(raw: string): string {
   return raw
-    .normalize("NFKC")
-    .normalize("NFC")
-    .normalize("NFD")
+    .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐðÐ]/g, "d")
 }
@@ -208,10 +210,7 @@ function normalizeEmDashes(raw: string): string {
 function stripSpoofedVerifiedBadge(raw: string): string {
   let out = raw.normalize("NFC")
   for (let i = 0; i < MAX_SPOOF_STRIP_PASSES; i++) {
-    const next = out
-      .replace(SPOOFED_VERIFIED_CLAIM_RE, " ")
-      .replace(/\s{2,}/g, " ")
-      .trim()
+    const next = cleanDanglingPunctuation(out.replace(SPOOFED_VERIFIED_CLAIM_RE, " "))
     if (next === out) break
     out = next
   }

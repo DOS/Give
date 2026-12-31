@@ -469,4 +469,110 @@ describe("campaign-updates-card-canvas (Give v119E, DOS/Give#1592)", () => {
     expect(failedWithWarning?.statusBadgeTone).toBe("warning")
     expect(failedWithWarning?.metaLine).toContain("Không đạt mục tiêu")
   })
+
+  it("matches dossier card #1208/jargon guards, disambiguates rent slugs via accented title, honors displayOptions, and uses pledge copy for back headline (DOS/Give#1600)", () => {
+    // Full dossier-parity #1208 & mixed-diacritic evasion blocking
+    for (const badTitle of [
+      "Hỗ trợ giảm thuế",
+      "Quỹ giảm thue",
+      "Quỹ thuế TNDN",
+      "Quỹ miễn thuê TNDN",
+      "Chương trình 96/2015",
+      "Hỗ trợ khấu trừ CIT",
+      "Tài trợ khấu trừ thuế",
+      "Quỹ tiết kiệm thuế",
+      "Quỹ ưu đãi thuế",
+      "Ủng hộ miễn thue",
+      "Dự án bốn mat",
+    ]) {
+      const m = buildCampaignUpdatesCardModel(baseInput({ campaignTitle: badTitle }))
+      expect(m?.campaignTitle, badTitle).toBe(CAMPAIGN_UPDATES_CARD_DEFAULT_TITLE)
+    }
+
+    // Benign accented "miễn thuê" / "hoàn thuê" / "bốn mặt" preserved
+    for (const goodTitle of ["Hỗ trợ miễn thuê mặt bằng", "Hoàn thuê rạp cộng đồng", "Lớp học bốn mặt đón nắng"]) {
+      const m = buildCampaignUpdatesCardModel(baseInput({ campaignTitle: goodTitle }))
+      expect(m?.campaignTitle, goodTitle).toBe(goodTitle)
+    }
+
+    // Ambiguous de-hyphenated slug "ho-tro-mien-thue-mat-bang" allowed when accented title confirms rent
+    const rentSlugModel = buildCampaignUpdatesCardModel(
+      baseInput({
+        slug: "ho-tro-mien-thue-mat-bang",
+        campaignTitle: "Hỗ trợ miễn thuê mặt bằng cho sinh viên",
+      })
+    )
+    expect(rentSlugModel).not.toBeNull()
+    expect(rentSlugModel?.slug).toBe("ho-tro-mien-thue-mat-bang")
+    expect(rentSlugModel?.filename).toBe("give-tien-do-ho-tro-mien-thue-mat-bang.png")
+
+    // Unambiguous tax slug still rejected even with benign rent title
+    expect(
+      buildCampaignUpdatesCardModel(
+        baseInput({
+          slug: "ho-tro-mien-thue-tt-96",
+          campaignTitle: "Hỗ trợ miễn thuê mặt bằng",
+        })
+      )
+    ).toBeNull()
+    expect(
+      buildCampaignUpdatesCardModel(
+        baseInput({
+          slug: "ho-tro-mien-thue-tndn",
+          campaignTitle: "Hỗ trợ miễn thuê mặt bằng",
+        })
+      )
+    ).toBeNull()
+    expect(
+      buildCampaignUpdatesCardModel(
+        baseInput({
+          slug: "ho-tro-mien-thue-mat-bang",
+          campaignTitle: "Hỗ trợ miễn thuế mặt bằng",
+        })
+      )
+    ).toBeNull()
+
+    // Honors displayOptions.progress_bar: false & displayOptions.backers_count: false
+    const hiddenOpts = buildCampaignUpdatesCardModel(
+      baseInput({
+        displayOptions: { progress_bar: false, backers_count: false },
+      })
+    )
+    expect(hiddenOpts).not.toBeNull()
+    expect(hiddenOpts?.progressPercent).toBeNull()
+    expect(hiddenOpts?.headlinePercentText).toBeNull()
+    expect(hiddenOpts?.metrics[0].valueText).toBe("Đã ẩn")
+    expect(hiddenOpts?.metrics[0].subText).toBe("Theo thiết lập chiến dịch")
+    expect(collectModelStrings(hiddenOpts!).join(" ")).not.toContain("118")
+
+    // Back campaign with BOTH goal and statement date uses pledge copy, never "Sao kê tới …"
+    const backBothDates = buildCampaignUpdatesCardModel(
+      baseInput({
+        campaignType: "back",
+        goalAmount: 100_000_000,
+        lastStatementAtText: "16/11/2026",
+      })
+    )
+    expect(backBothDates?.headlineSubText).toContain("Mục tiêu 100.000.000 ₫")
+    expect(backBothDates?.headlineSubText).toContain("Cam kết, chưa phải tiền đã nhận")
+    expect(backBothDates?.headlineSubText).not.toContain("Sao kê tới")
+
+    // Spacing polish: 2-line title + progress bar + nextMilestoneLine + 2-line caveat fits both caveat lines without clipping
+    const longCaveat =
+      "Lưu ý: còn 2 khoản chi chưa giải trình công khai trong kỳ báo cáo gần nhất; vui lòng đối chiếu trực tiếp từng chứng từ trên sao kê gốc."
+    const crowded = {
+      ...buildCampaignUpdatesCardModel(
+        baseInput({
+          campaignTitle: "Tiêu đề rất dài hai dòng để kiểm tra khoảng trống giữa mốc kế tiếp và hộp cảnh báo hai dòng",
+          unexplainedOutCount: 2,
+        })
+      )!,
+      caveatLines: [longCaveat],
+    }
+    const { canvas, fillTexts } = makeMockCanvas()
+    expect(renderCampaignUpdatesCardCanvas(canvas, crowded)).toBe(true)
+    const renderedCaveat = fillTexts.filter((t) => t.startsWith("Lưu ý:") || t.includes("chứng từ trên sao kê gốc"))
+    expect(renderedCaveat.length).toBeGreaterThanOrEqual(2)
+    expect(renderedCaveat.join(" ")).not.toContain("…")
+  })
 })

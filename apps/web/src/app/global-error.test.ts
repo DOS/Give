@@ -1,25 +1,38 @@
 // @vitest-environment happy-dom
-import { createElement } from "react"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { THEME_STORAGE_KEY } from "@/lib/theme"
+
 import GlobalError from "./global-error"
 
-/** Extracts the button onClick handler from the rendered GlobalError React tree. */
-function findButtonOnClick(node: unknown): (() => void) | null {
-  if (!node || typeof node !== "object") return null
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const found = findButtonOnClick(child)
-      if (found) return found
-    }
-    return null
+/** Renders GlobalError in a mounted React root and clicks the retry button. */
+async function renderAndClickRetry(props: Parameters<typeof GlobalError>[0]) {
+  const prevAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const host = document.createElement("div")
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    await act(async () => {
+      root.render(createElement(GlobalError, props))
+    })
+    const btn = host.querySelector("button")
+    expect(btn).not.toBeNull()
+    await act(async () => {
+      btn?.click()
+    })
+  } finally {
+    await act(async () => {
+      root.unmount()
+    })
+    consoleError.mockRestore()
+    host.remove()
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = prevAct
   }
-  const el = node as { type?: unknown; props?: { children?: unknown; onClick?: () => void } }
-  if (el.type === "button" && typeof el.props?.onClick === "function") {
-    return el.props.onClick
-  }
-  return el.props?.children ? findButtonOnClick(el.props.children) : null
 }
 
 describe("Root GlobalError fallback (DOS/Give#1163)", () => {
@@ -32,7 +45,10 @@ describe("Root GlobalError fallback (DOS/Give#1163)", () => {
     expect(html).toContain("<style>")
     expect(html).toContain("var(--font-be-vietnam-pro, system-ui)")
     expect(html).not.toContain("var(--font-be-vietnam-pro),")
-    expect(html).toContain("prefers-color-scheme: dark")
+    expect(html).toContain("color-scheme: light;")
+    expect(html).not.toContain("color-scheme: light dark;")
+    expect(html).toContain(':root[data-theme="dark"]')
+    expect(html).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\[data-theme="system"\]/)
     expect(html).toContain("<main")
     expect(html).toContain("Có lỗi xảy ra</h1>")
     expect(html).toContain("Give đang gặp sự cố ngoài ý muốn")
@@ -57,21 +73,15 @@ describe("Root GlobalError fallback (DOS/Give#1163)", () => {
     expect(htmlBlank).not.toContain("Mã tham chiếu:")
   })
 
-  it("invokes retry() first when provided, falling back to reset() and window.location.reload()", () => {
+  it("invokes retry() first when provided, falling back to reset() and window.location.reload()", async () => {
     const retry = vi.fn()
     const reset = vi.fn()
 
-    const withBoth = GlobalError({ error: new Error("boom"), retry, reset })
-    const onClickBoth = findButtonOnClick(withBoth)
-    expect(onClickBoth).toBeTypeOf("function")
-    onClickBoth?.()
+    await renderAndClickRetry({ error: new Error("boom"), retry, reset })
     expect(retry).toHaveBeenCalledTimes(1)
     expect(reset).not.toHaveBeenCalled()
 
-    const withResetOnly = GlobalError({ error: new Error("boom"), reset })
-    const onClickReset = findButtonOnClick(withResetOnly)
-    expect(onClickReset).toBeTypeOf("function")
-    onClickReset?.()
+    await renderAndClickRetry({ error: new Error("boom"), reset })
     expect(reset).toHaveBeenCalledTimes(1)
 
     const reload = vi.fn()
@@ -81,16 +91,68 @@ describe("Root GlobalError fallback (DOS/Give#1163)", () => {
       value: { ...originalLocation, reload },
     })
     try {
-      const withNeither = GlobalError({ error: new Error("boom") })
-      const onClickNeither = findButtonOnClick(withNeither)
-      expect(onClickNeither).toBeTypeOf("function")
-      onClickNeither?.()
+      await renderAndClickRetry({ error: new Error("boom") })
       expect(reload).toHaveBeenCalledTimes(1)
     } finally {
       Object.defineProperty(window, "location", {
         configurable: true,
         value: originalLocation,
       })
+    }
+  })
+
+  it("re-applies stored theme preference onto <html> on mount so dark/system users keep their theme (DOS/Give#1600)", async () => {
+    const prevAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const originalHtml = document.documentElement.dataset.theme
+    try {
+      for (const mode of ["dark", "system"] as const) {
+        window.localStorage.setItem(THEME_STORAGE_KEY, mode)
+        document.documentElement.removeAttribute("data-theme")
+        const host = document.createElement("div")
+        document.body.appendChild(host)
+        const root = createRoot(host)
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+        try {
+          await act(async () => {
+            root.render(createElement(GlobalError, { error: new Error("boom"), retry: vi.fn() }))
+          })
+          expect(document.documentElement.dataset.theme).toBe(mode)
+          await act(async () => {
+            root.unmount()
+          })
+        } finally {
+          consoleError.mockRestore()
+          host.remove()
+        }
+      }
+
+      window.localStorage.removeItem(THEME_STORAGE_KEY)
+      document.documentElement.dataset.theme = "dark"
+      const host = document.createElement("div")
+      document.body.appendChild(host)
+      const root = createRoot(host)
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+      try {
+        await act(async () => {
+          root.render(createElement(GlobalError, { error: new Error("boom"), retry: vi.fn() }))
+        })
+        expect(document.documentElement.dataset.theme).toBeUndefined()
+        await act(async () => {
+          root.unmount()
+        })
+      } finally {
+        consoleError.mockRestore()
+        host.remove()
+      }
+    } finally {
+      window.localStorage.removeItem(THEME_STORAGE_KEY)
+      if (originalHtml) {
+        document.documentElement.dataset.theme = originalHtml
+      } else {
+        document.documentElement.removeAttribute("data-theme")
+      }
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = prevAct
     }
   })
 })

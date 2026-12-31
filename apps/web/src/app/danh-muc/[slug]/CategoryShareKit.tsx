@@ -61,30 +61,29 @@ const CLIENT_FORBIDDEN_TAX_RE =
 const CLIENT_FORBIDDEN_JARGON_RE =
   /\b(?:DOSafe|NAPAS\d*|Tingee|Supabase|Vercel|Postgres|webhook)\b|DOS\s*Claw|gemini-|bốn mắt|bon mat|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
 const CLIENT_FORBIDDEN_ACRONYM_RE = /\b(?:RAM|BIN|AER|PII|PKCE)\b/
-const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])/giu
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
+const ACCENTED_FACE_TERM_RE = /(?<![\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
 
 function foldAsciiForGuard(raw: string): string {
   return raw
-    .normalize("NFKC")
-    .normalize("NFC")
-    .replace(ACCENTED_RENT_TERM_RE, "_rent_")
-    .normalize("NFD")
+    .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐðÐ]/g, "d")
 }
 
 function sanitizeClientCategoryName(raw: string): string {
   const scrubbed = sanitizeCategoryEmbedTitle(raw, SAFE_CATEGORY_FALLBACK_NAME)
-  const nfkc = scrubbed.normalize("NFKC")
-  const folded = foldAsciiForGuard(scrubbed)
+  const nfkc = scrubbed.normalize("NFKC").normalize("NFC").replace(/\s+/g, " ")
+  const foldedForTax = foldAsciiForGuard(nfkc.replace(ACCENTED_RENT_TERM_RE, "_rent_"))
+  const foldedForJargon = foldAsciiForGuard(nfkc.replace(ACCENTED_FACE_TERM_RE, "_face_"))
   if (
     scrubbed.includes("\u2014") ||
     CLIENT_FORBIDDEN_TAX_RE.test(scrubbed) ||
     CLIENT_FORBIDDEN_TAX_RE.test(nfkc) ||
-    CLIENT_FORBIDDEN_TAX_RE.test(folded) ||
+    CLIENT_FORBIDDEN_TAX_RE.test(foldedForTax) ||
     CLIENT_FORBIDDEN_JARGON_RE.test(scrubbed) ||
     CLIENT_FORBIDDEN_JARGON_RE.test(nfkc) ||
-    CLIENT_FORBIDDEN_JARGON_RE.test(folded) ||
+    CLIENT_FORBIDDEN_JARGON_RE.test(foldedForJargon) ||
     CLIENT_FORBIDDEN_ACRONYM_RE.test(scrubbed) ||
     CLIENT_FORBIDDEN_ACRONYM_RE.test(nfkc)
   ) {

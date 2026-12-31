@@ -1,8 +1,12 @@
 "use client"
 
+import { useLayoutEffect } from "react"
+
+import { applyThemePreference, readStoredThemePreference } from "@/lib/theme"
+
 const FALLBACK_STYLES = `
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
     --give-bg: #ffffff;
     --give-surface: #f7f8fa;
     --give-border: #e6e8ec;
@@ -13,8 +17,21 @@ const FALLBACK_STYLES = `
     --give-primary-fg: #ffffff;
   }
 
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --give-bg: #0f1115;
+    --give-surface: #171a20;
+    --give-border: #2a2f38;
+    --give-text: #f2f4f7;
+    --give-text-muted: #a3aab8;
+    --give-primary: #34d399;
+    --give-primary-hover: #6ee7b7;
+    --give-primary-fg: #052e22;
+  }
+
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root[data-theme="system"] {
+      color-scheme: dark;
       --give-bg: #0f1115;
       --give-surface: #171a20;
       --give-border: #2a2f38;
@@ -164,6 +181,10 @@ export type GlobalErrorProps = {
  * styles so recovery stays readable even if RootLayout or globals.css fails.
  */
 export default function GlobalError({ error, reset, retry }: GlobalErrorProps) {
+  useLayoutEffect(() => {
+    applyThemePreference(readStoredThemePreference())
+  }, [])
+
   const digest = typeof error?.digest === "string" && error.digest.trim() ? error.digest.trim() : null
 
   const handleRetry = () => {
@@ -181,7 +202,7 @@ export default function GlobalError({ error, reset, retry }: GlobalErrorProps) {
   }
 
   return (
-    <html lang="vi">
+    <html lang="vi" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

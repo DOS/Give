@@ -116,6 +116,15 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       expect(link.className).toContain("min-h-11")
     }
 
+    // Instant Vietnamese search & audience filter controls preserve SSR HTML + 1 .btn-primary
+    expect(doc.querySelector('[role="search"][aria-label="Tìm kiếm hướng dẫn"]')).not.toBeNull()
+    expect(doc.querySelector("[data-guides-search-input]")).not.toBeNull()
+    expect(doc.querySelector('[data-guides-result-count][role="status"][aria-live="polite"]')?.textContent).toBe(
+      "Hiển thị 8/8 hướng dẫn"
+    )
+    expect(doc.querySelectorAll("[data-guide-role-chip]")).toHaveLength(5)
+    expect(doc.querySelectorAll("[data-guide-card][hidden]")).toHaveLength(0)
+
     // 8 guide cards with <details> checklists, dedicated sub-page links, and required target CTAs
     const guideCards = Array.from(doc.querySelectorAll("[data-guide-card]"))
     expect(guideCards).toHaveLength(8)

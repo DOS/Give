@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 import { containsGvCode } from "./give-share-origin"
 import {
   buildOrganizerShareCaption,
+  cleanDanglingPunctuation,
   ORGANIZER_PROFILE_SHARE_CAPTION_COPY_LABEL,
   ORGANIZER_PROFILE_SHARE_CAPTION_TOAST_LABEL,
   ORGANIZER_REPORT_SHARE_CAPTION_COPY_LABEL,
@@ -579,5 +580,10 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(clean("Quỹ B Ðã xác-thực")).toBe("Quỹ B")
     expect(clean("Quỹ C đã được xác minh")).toBe("Quỹ C")
     expect(clean("Quỹ Ánh Dương")).toBe("Quỹ Ánh Dương")
+  })
+
+  it("exports cleanDanglingPunctuation for stripping empty brackets and edge separators (DOS/Give#1600)", () => {
+    expect(cleanDanglingPunctuation("Quỹ Bản Mây ()")).toBe("Quỹ Bản Mây")
+    expect(cleanDanglingPunctuation(" - ( ) Quỹ A , . - ")).toBe("Quỹ A,.")
   })
 })

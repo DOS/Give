@@ -23,6 +23,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { CampaignStatus, Milestone, PublicCampaign, ViewerCampaignUpdate } from "@/lib/campaigns"
 import { fakeDb, type Call, type Handler } from "@/test/fake-db"
 
+import { CampaignUpdatesCardExportButton } from "./CampaignUpdatesCardExportButton"
+
 const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111"
 const SLUG = "xay-truong-ban-may"
 
@@ -694,5 +696,42 @@ describe("/chien-dich/[slug]/cap-nhat — error.tsx, not-found.tsx, OG metadata 
     expect(html).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red)-/
     )
+  })
+
+  it("propagates campaign.display_options to CampaignUpdatesCardExportButton input (DOS/Give#1600)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: campaignFixture({
+            display_options: { progress_bar: false, backers_count: false, time_remaining: true },
+          }),
+        }
+      }
+      return baseHandler(call)
+    }
+
+    function findExportButtonProps(node: unknown): Record<string, unknown> | null {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findExportButtonProps(child)
+          if (found) return found
+        }
+        return null
+      }
+      const el = node as { type?: unknown; props?: Record<string, unknown> }
+      if (el.type === CampaignUpdatesCardExportButton && el.props) return el.props
+      return el.props?.children ? findExportButtonProps(el.props.children) : null
+    }
+
+    const tree = await CampaignUpdatesHubPage({ params: Promise.resolve({ slug: SLUG }) })
+    const btnProps = findExportButtonProps(tree)
+    expect(btnProps).not.toBeNull()
+    expect((btnProps?.input as { displayOptions?: unknown })?.displayOptions).toEqual({
+      progress_bar: false,
+      backers_count: false,
+      time_remaining: true,
+    })
   })
 })

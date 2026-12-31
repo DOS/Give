@@ -334,7 +334,7 @@ const nextConfig: NextConfig = {
         // embed, authenticated/private/mutating routes, Next.js internals, static
         // assets, crawler/OG metadata endpoints, and raw CSV/JSON exports.
         source:
-          "/((?!(?:api|embed|admin|quan-ly|me|auth|donations|invites|plans|email|media|images|tao-chien-dich|start|_next)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon(?:-512(?:-maskable)?)?|apple-icon|llms\\.txt|llms-full\\.txt|opensearch\\.xml|\\.well-known/security\\.txt)(?:/|$)|(?:chien-dich|huong-dan)/feed\\.(?:xml|json)(?:/|$)|(?:[^/]+/)*opengraph-image(?:/|$)|minh-bach/(?:export|ledger\\.json)(?:/|$)|chien-dich/[^/]+/(?:sao-ke|bao-cao)/export(?:/|$)|u/[^/]+/ledger\\.csv(?:/|$)).*)",
+          "/((?!(?:api|embed|admin|quan-ly|me|auth|donations|invites|plans|email|media|images|tao-chien-dich|start|_next)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon(?:-512(?:-maskable)?)?|apple-icon|llms\\.txt|llms-full\\.txt|opensearch\\.xml|\\.well-known/security\\.txt)(?:/|$)|(?:chien-dich|huong-dan)/feed\\.(?:xml|json)(?:/|$)|(?:[^/]+/)*opengraph-image(?:/|$)|minh-bach/(?:export|ledger\\.json)(?:/|$)|to-chuc/(?:export|organizers\\.json)(?:/|$)|chien-dich/[^/]+/(?:sao-ke|bao-cao)/export(?:/|$)|u/[^/]+/ledger\\.csv(?:/|$)).*)",
         headers: [{ key: "Speculation-Rules", value: '"/api/speculation-rules"' }],
       },
       {
