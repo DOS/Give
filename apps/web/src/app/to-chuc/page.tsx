@@ -5,7 +5,7 @@ import Link from "next/link"
 import { VerificationBadge } from "@/components/badges"
 import { OrganizerAvatar } from "@/components/OrganizerAvatar"
 import { Badge } from "@/components/ui/Badge"
-import { Button, buttonClass, ButtonLink } from "@/components/ui/Button"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
 import {
@@ -45,6 +45,7 @@ import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
 
 import { OrganizerDirectoryEmbedDisclosure } from "./OrganizerDirectoryEmbedDisclosure"
 import { OrganizerFilterSheet } from "./OrganizerFilterSheet"
+import { OrganizerLiveSearch } from "./OrganizerLiveSearch"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // loadOrganizerDirectory() caches the public snapshot for 300s at the data layer via unstable_cache.
@@ -252,6 +253,13 @@ export default async function OrganizersPage({
   const visibleOrganizers = matchedOrganizers.slice(0, visibleLimit)
   const shown = visibleOrganizers.length
   const more = shown < total && filters.page < ORGANIZER_DIRECTORY_MAX_PAGE
+  const liveSearchItems = visibleOrganizers.map((organizer) => ({
+    handle: organizer.handle,
+    displayName: organizer.displayName,
+    kind: organizer.kind,
+    verificationStatus: organizer.verificationStatus,
+    disbursementsExplainedPercent: organizer.disbursementsExplainedPercent,
+  }))
 
   const activityOption =
     ORGANIZER_DIRECTORY_ACTIVITIES.find((a) => a.value === filters.activity) ?? ORGANIZER_DIRECTORY_ACTIVITIES[0]
@@ -352,39 +360,17 @@ export default async function OrganizersPage({
         </InfoTip>
       </div>
 
-      <form
-        action="/to-chuc"
-        method="get"
-        className="mt-6 flex max-w-[480px] gap-2"
-        role="search"
-        aria-label="Tìm người tổ chức"
-      >
-        {filters.kind && <input type="hidden" name="kind" value={filters.kind} />}
-        {filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity && (
-          <input type="hidden" name="activity" value={filters.activity} />
-        )}
-        {filters.verified && <input type="hidden" name="verified" value="1" />}
-        {filters.sort !== DEFAULT_ORGANIZER_DIRECTORY.sort && <input type="hidden" name="sort" value={filters.sort} />}
-        <label htmlFor="organizer-q" className="sr-only">
-          Tìm người tổ chức theo tên hoặc @handle
-        </label>
-        <div className="relative min-w-0 flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-          <input
-            key={filters.q ?? ""}
-            id="organizer-q"
-            name="q"
-            type="search"
-            defaultValue={filters.q ?? ""}
-            placeholder="Tìm theo tên hoặc @handle"
-            className="field pl-10"
-            maxLength={80}
-          />
-        </div>
-        <Button type="submit" variant="secondary" className="shrink-0">
-          Tìm
-        </Button>
-      </form>
+      <OrganizerLiveSearch
+        key={filters.q ?? ""}
+        initialQuery={filters.q ?? ""}
+        kind={filters.kind}
+        activity={filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity ? filters.activity : null}
+        verified={filters.verified}
+        sort={filters.sort !== DEFAULT_ORGANIZER_DIRECTORY.sort ? filters.sort : null}
+        items={liveSearchItems}
+        directoryAvailable={Boolean(snapshot)}
+        hasMorePages={more || shown < total || Boolean(filters.q)}
+      />
 
       <div
         data-organizer-filter-bar
