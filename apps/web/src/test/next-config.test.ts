@@ -71,6 +71,9 @@ describe("response headers", () => {
       "/llms-full.txt",
       "/chien-dich/feed.xml",
       "/huong-dan/feed.xml",
+      "/manifest.webmanifest",
+      "/icon",
+      "/apple-icon",
     ]) {
       const headers = await resolveHeadersForPath(path)
       expect(headers.get("x-frame-options"), path).toBe("DENY")
@@ -229,6 +232,12 @@ describe("response headers", () => {
       "/favicon.ico",
       "/robots.txt",
       "/sitemap.xml",
+      "/manifest.webmanifest",
+      "/manifest.webmanifest/",
+      "/icon",
+      "/icon/",
+      "/apple-icon",
+      "/apple-icon/",
       "/llms.txt",
       "/llms.txt/",
       "/llms-full.txt",
@@ -422,6 +431,9 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
       "/invites/tok123",
       "/plans/stop",
       "/email/unsubscribe",
+      "/manifest.webmanifest",
+      "/icon",
+      "/apple-icon",
     ]) {
       expect(await resolveRedirectForPath(preserved), preserved).toBeNull()
     }
