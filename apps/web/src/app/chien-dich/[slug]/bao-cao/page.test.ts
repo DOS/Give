@@ -1282,7 +1282,7 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(printPrivacyBlock?.getAttribute("class")).toContain("print:block")
   })
 
-  it("renders 1-click ShareButtons inside the screen-only header and provides an accessible loading.tsx skeleton (DOS/Give#1144)", async () => {
+  it("renders 1-click ShareButtons inside the screen-only header (DOS/Give#1144, #1547)", async () => {
     const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
@@ -1299,12 +1299,6 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(dossierCaptionBtn?.getAttribute("class")).toContain("min-h-11")
     expect(dossierCaptionBtn?.getAttribute("class")).toContain("btn-secondary")
     expect(dossierCaptionBtn?.getAttribute("class")).not.toContain("btn-primary")
-
-    const { default: CampaignReportLoading } = await import("./loading")
-    const loadingHtml = renderToStaticMarkup(CampaignReportLoading())
-    expect(loadingHtml).toContain('role="status"')
-    expect(loadingHtml).toContain('aria-busy="true"')
-    expect(loadingHtml).toContain("motion-reduce:animate-none")
   })
 
   it("emits safeJsonLd-escaped Report and BreadcrumbList JSON-LD with Decree-13 masking and zero PII (DOS/Give#1153)", async () => {

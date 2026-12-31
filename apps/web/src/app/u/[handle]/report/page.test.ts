@@ -69,7 +69,6 @@ vi.mock("@/lib/supabase", () => ({
 }))
 
 const { default: OrganizerReportPage, generateMetadata } = await import("./page")
-const { default: OrganizerReportLoading } = await import("./loading")
 const { default: OrganizerProfileErrorPage } = await import("../error")
 
 function defaultHandler(call: Call) {
@@ -453,7 +452,7 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     expect(html).toContain("Chưa có chiến dịch công khai nào để tổng hợp.")
   })
 
-  it("renders print-hidden 1-click ShareButtons, accessible loading.tsx, and /u/[handle] error boundary (DOS/Give#1144)", async () => {
+  it("renders print-hidden 1-click ShareButtons and /u/[handle] error boundary (loading.tsx removed in DOS/Give#1547)", async () => {
     const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
     const doc = parseDoc(html)
 
@@ -469,11 +468,6 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     expect(captionBtn?.textContent?.trim()).toBe("Chép tóm tắt hồ sơ minh bạch A4")
     expect(captionBtn?.getAttribute("class")).toContain("min-h-11")
     expect(captionBtn?.getAttribute("class")).toContain("print:hidden")
-
-    const loadingHtml = renderToStaticMarkup(OrganizerReportLoading())
-    expect(loadingHtml).toContain('role="status"')
-    expect(loadingHtml).toContain('aria-busy="true"')
-    expect(loadingHtml).toContain("motion-reduce:animate-none")
 
     const retry = vi.fn()
     const errorHtml = renderToStaticMarkup(OrganizerProfileErrorPage({ error: new Error("boom"), retry }))

@@ -810,6 +810,74 @@ describe("proxy session refresh", () => {
       expect(response.cookies.get("__Host-give_at")?.value, `${method} ${passThroughUrl}`).toBe("at-2")
     }
   })
+
+  it("returns fast Edge HTTP 404 with noindex, nofollow and zero Set-Cookie for literal or encoded wildcard segments under /chien-dich/*, /danh-muc/*, and /u/* while passing through valid paths and query wildcards (DOS/Give#1547)", async () => {
+    for (const wildcardPath of [
+      "/chien-dich/*",
+      "/chien-dich/*/",
+      "/chien-dich/*/sao-ke",
+      "/chien-dich/*/sao-ke/export",
+      "/chien-dich/%2A/sao-ke/export",
+      "/chien-dich/foo*bar",
+      "/chien-dich/%2A",
+      "/chien-dich/%2a",
+      "/chien-dich/%2A/bao-cao",
+      "/chien-dich/%252A",
+      "/chien-dich/%252a",
+      "/chien-dich/%25252A",
+      "/danh-muc/*",
+      "/danh-muc/%2A",
+      "/danh-muc/%2a/",
+      "/danh-muc/%252A",
+      "/u/*",
+      "/u/*/",
+      "/u/%2A",
+      "/u/%2a/report",
+      "/u/%252A",
+      "/u/abc*",
+    ]) {
+      const response = await proxy(
+        new NextRequest(`https://give.vn${wildcardPath}`, {
+          headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
+        })
+      )
+      expect(response.status, wildcardPath).toBe(404)
+      expect(response.headers.get("x-robots-tag"), wildcardPath).toBe("noindex, nofollow")
+      expect(response.headers.get("content-type"), wildcardPath).toBe("text/plain; charset=utf-8")
+      expect(response.headers.get("cache-control"), wildcardPath).toBe("public, max-age=300")
+      expect(response.headers.get("x-content-type-options"), wildcardPath).toBe("nosniff")
+      expect(response.headers.get("set-cookie"), wildcardPath).toBeNull()
+      expectCookiesKept(response)
+      expect(fetchMock, wildcardPath).not.toHaveBeenCalled()
+    }
+
+    // Valid slugs, bare index routes, encoded non-wildcard characters, and query-string `*` pass through.
+    for (const validUrl of [
+      "https://give.vn/chien-dich",
+      "https://give.vn/chien-dich/",
+      "https://give.vn/chien-dich/xay-truong-ban-may",
+      "https://give.vn/chien-dich/xay-truong-ban-may?q=*",
+      "https://give.vn/chien-dich/slug%20encoded",
+      "https://give.vn/chien-dich/invalid%ZZslug",
+      "https://give.vn/danh-muc",
+      "https://give.vn/danh-muc/y-te",
+      "https://give.vn/u/",
+      "https://give.vn/u/quy-ban-may",
+      "https://give.vn/u/quy-ban-may?ref=*",
+      "https://give.vn/minh-bach/*",
+    ]) {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
+      )
+      const response = await proxy(
+        new NextRequest(validUrl, {
+          headers: { cookie: "__Host-give_rt=rt-1" },
+        })
+      )
+      expect(response.status, validUrl).toBe(200)
+      expect(response.cookies.get("__Host-give_at")?.value, validUrl).toBe("at-2")
+    }
+  })
 })
 
 describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
@@ -835,6 +903,18 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
         url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/export/",
       })
     ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/chien-dich/*/sao-ke/export",
+      })
+    ).toBe(true)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/chien-dich/%2A/sao-ke/export",
+      })
+    ).toBe(true)
     expect(
       unstable_doesMiddlewareMatch({
         config,

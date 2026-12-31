@@ -28,6 +28,7 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 const WAVE_1B_HOME_CHROME_SURFACES = [
   "app/page.tsx",
+  "app/HomeContent.tsx",
   "components/layout/SiteHeader.tsx",
   "components/CampaignCard.tsx",
   "components/home/FeaturedReceipt.tsx",
@@ -134,11 +135,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/huong-dan/page.tsx",
   "app/huong-dan/opengraph-image.tsx",
   "app/huong-dan/error.tsx",
-  "app/huong-dan/loading.tsx",
   "app/huong-dan/[slug]/page.tsx",
   "app/huong-dan/[slug]/opengraph-image.tsx",
   "app/huong-dan/[slug]/error.tsx",
-  "app/huong-dan/[slug]/loading.tsx",
   "lib/organizer-faq-replies.ts",
   "components/organizer/OrganizerFaqReplyKit.tsx",
   "lib/campaign-share-caption.ts",

@@ -16,7 +16,6 @@ vi.mock("next/link", () => ({
 }))
 
 import PublicGuideHubErrorPage from "./error"
-import PublicGuideHubLoading from "./loading"
 import PublicGuideHubPage, { metadata } from "./page"
 
 const RAW_TAILWIND_PALETTE_REGEX =
@@ -226,37 +225,6 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     expect(renderedText).not.toContain("SECRET_DIGEST_1425")
     expect(renderedText).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(container.innerHTML).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
-  })
-
-  it("renders pure Server Component loading.tsx shimmer skeleton with zero nested borders and semantic tokens only", () => {
-    const source = readFileSync(resolve(__dirname, "loading.tsx"), "utf8")
-    expect(source).not.toMatch(/["']use client["']/)
-
-    const html = renderToStaticMarkup(createElement(PublicGuideHubLoading))
-    const wrapper = document.createElement("div")
-    wrapper.innerHTML = html
-
-    const rootEl = wrapper.firstElementChild as HTMLElement | null
-    expect(rootEl?.getAttribute("role")).toBe("status")
-    expect(rootEl?.getAttribute("aria-busy")).toBe("true")
-    expect(rootEl?.getAttribute("aria-live")).toBe("polite")
-    expect(rootEl?.getAttribute("aria-label")).toBe("Đang tải trung tâm hướng dẫn...")
-    expect(rootEl?.querySelector(".sr-only")?.textContent).toBe("Đang tải trung tâm hướng dẫn...")
-
-    const blocks = Array.from(wrapper.querySelectorAll<HTMLElement>('[data-slot="skeleton"]'))
-    expect(blocks.length).toBeGreaterThanOrEqual(20)
-    for (const block of blocks) {
-      expect(block.className).toContain("animate-shimmer")
-      expect(block.className).toContain("bg-surface")
-      expect(block.className).toContain("motion-reduce:animate-none")
-      expect(block.className).not.toContain("animate-pulse")
-    }
-
-    expect(html).toContain("container-page")
-    expect(html).not.toContain("rounded-full")
-    expect(html).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
-    expect(wrapper.querySelectorAll(".card .card")).toHaveLength(0)
-    expect(wrapper.querySelectorAll(".card .border")).toHaveLength(0)
   })
 
   it("ensures all 11 contextual internal SEO links on tool/funnel pages point to canonical /huong-dan/<slug> pages covering all 8 guides with print:hidden and zero stale /huong-dan# anchors (Give v109E #1484 & v110C #1493)", () => {
