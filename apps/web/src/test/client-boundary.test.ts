@@ -83,6 +83,10 @@ const CLIENT_SAFE_SHARED_MODULES = [
   "lib/csr-executive-brief.ts",
   "lib/decree-93-share-caption.ts",
   "lib/rss-feed.ts",
+  "lib/web-manifest.ts",
+  "lib/statement-checker/share-kit.ts",
+  "lib/budget-card-canvas.ts",
+  "lib/platform-embed.ts",
 ] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep

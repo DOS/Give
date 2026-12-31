@@ -20,8 +20,16 @@ export const dynamic = "force-dynamic"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
+function clampNonNegativeInt(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0
+}
+
 function formatCount(value: number): string {
-  return COUNT.format(value)
+  return COUNT.format(clampNonNegativeInt(value))
+}
+
+function formatSafeVnd(value: number): string {
+  return formatVnd(clampNonNegativeInt(value))
 }
 
 export const metadata: Metadata = {
@@ -66,12 +74,17 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
   const ledgerUrl = buildPlatformOutboundUrl({ origin: canonicalOrigin })
   const checkerUrl = `${canonicalOrigin}${PLATFORM_EMBED_CHECKER_PATH}`
 
-  const hasPublicStats = stats !== null && stats.publicCampaignCount > 0
+  const safePublicCampaignCount = stats !== null ? clampNonNegativeInt(stats.publicCampaignCount) : 0
+  const hasPublicStats = stats !== null && safePublicCampaignCount > 0
+  const safeVerifiedInflowVnd = hasPublicStats ? clampNonNegativeInt(stats.totalVerifiedInflowVnd) : 0
+  const safeContributorsCount = hasPublicStats ? clampNonNegativeInt(stats.totalContributorsCount) : 0
+  const safeDisbursedVnd = hasPublicStats ? clampNonNegativeInt(stats.totalDisbursedVnd) : 0
   const allCampaignsNonVnd =
     hasPublicStats &&
-    stats.excludedNonVndCampaignCount >= stats.publicCampaignCount &&
-    stats.totalVerifiedInflowVnd === 0 &&
-    stats.totalDisbursedVnd === 0
+    Number.isFinite(stats.excludedNonVndCampaignCount) &&
+    stats.excludedNonVndCampaignCount >= safePublicCampaignCount &&
+    safeVerifiedInflowVnd === 0 &&
+    safeDisbursedVnd === 0
 
   const stateMode = stats === null ? "unavailable" : hasPublicStats ? "live" : "empty"
   const explainedPercent = hasPublicStats && !allCampaignsNonVnd ? resolvePlatformEmbedExplainedPercent(stats) : null
@@ -80,7 +93,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
     explainedPercent === null ? "text-muted" : explainedPercent === 100 ? "text-primary" : "text-warning"
 
   const campaignCountText = hasPublicStats
-    ? `${formatCount(stats.publicCampaignCount)}${stats.isTruncated ? "+" : ""}`
+    ? `${formatCount(safePublicCampaignCount)}${stats.isTruncated ? "+" : ""}`
     : ""
 
   const unexplainedCount =
@@ -186,7 +199,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                   <>
                     <p className="truncate tabular-nums">
                       <span className="text-base font-bold text-fg" data-embed-metric="verified-inflow">
-                        {formatVnd(stats.totalVerifiedInflowVnd)}
+                        {formatSafeVnd(safeVerifiedInflowVnd)}
                       </span>{" "}
                       <span className="text-sm text-muted">đã vào tài khoản</span>
                     </p>
@@ -215,7 +228,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                       )}{" "}
                       ·{" "}
                       <span className="font-semibold text-fg" data-embed-metric="contributors">
-                        {formatCount(stats.totalContributorsCount)}
+                        {formatCount(safeContributorsCount)}
                       </span>{" "}
                       lượt ủng hộ
                     </p>
@@ -227,7 +240,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                     </span>{" "}
                     chiến dịch công khai ·{" "}
                     <span className="font-semibold" data-embed-metric="contributors">
-                      {formatCount(stats.totalContributorsCount)}
+                      {formatCount(safeContributorsCount)}
                     </span>{" "}
                     lượt ủng hộ
                   </p>
@@ -275,7 +288,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                         className="truncate text-base font-bold text-fg tabular-nums"
                         data-embed-metric="verified-inflow"
                       >
-                        {formatVnd(stats.totalVerifiedInflowVnd)}
+                        {formatSafeVnd(safeVerifiedInflowVnd)}
                       </dd>
                     </div>
 
@@ -294,7 +307,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
                 <div className="min-w-0">
                   <dt className="truncate text-sm text-muted">Lượt ủng hộ</dt>
                   <dd className="truncate text-base font-bold text-fg tabular-nums" data-embed-metric="contributors">
-                    {formatCount(stats.totalContributorsCount)}
+                    {formatCount(safeContributorsCount)}
                   </dd>
                 </div>
               </dl>
