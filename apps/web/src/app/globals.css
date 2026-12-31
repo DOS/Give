@@ -4,13 +4,17 @@
  * Give design tokens. DESIGN.md at the repository root is the source of truth.
  *
  * Section 4 colors are semantic CSS variables with a light and a dark value.
- * The site follows the visitor's system setting and declares both schemes,
- * so browsers never invent a forced dark theme. Components use the Tailwind
+ * Non-embed pages default to Light (`color-scheme: light`) so browsers never
+ * invent a forced dark theme even on Dark Mode devices. The header Theme
+ * Switcher (`Sáng` / `Tối` / `Theo máy`) sets `data-theme="dark"` or
+ * `data-theme="system"` on `<html>` (removing it for Light), persisted in
+ * `localStorage` (`"give-theme"`) with zero cookies. Embed routes (`/embed/*`)
+ * keep exact `?theme=light|dark|auto` precedence. Components use the Tailwind
  * names below (bg-bg, bg-surface, bg-raised, border-border, text-fg,
  * text-muted, bg-primary and so on), never palette classes or raw hex values.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --bg: #ffffff;
   --surface: #f7f8fa;
@@ -55,8 +59,36 @@
   }
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0f1115;
+  --surface: #171a20;
+  --surface-raised: #1e222a;
+  --border: #2a2f38;
+  --text: #f2f4f7;
+  --text-muted: #a3aab8;
+  --primary: #34d399;
+  --primary-hover: #6ee7b7;
+  --primary-fg: #052e22;
+  --primary-soft: #0b2a21;
+  --accent: #fb923c;
+  --accent-soft: #2a1a0e;
+  --danger: #f97066;
+  --danger-soft: #2d1412;
+  --warning: #fdb022;
+  --warning-soft: #2a1f0a;
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow-card-hover: 0 10px 28px -6px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.32);
+  --shadow-header-scroll: 0 1px 4px 0 rgb(0 0 0 / 0.36);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="system"],
+  :root:has([data-embed-theme="auto"]),
+  [data-embed-theme="auto"] {
+    color-scheme: dark;
+
     --bg: #0f1115;
     --surface: #171a20;
     --surface-raised: #1e222a;
@@ -950,7 +982,9 @@ details[data-dropdown]:not([open]) .dropdown-panel {
 }
 
 @media print {
-  :root {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="system"] {
     color-scheme: light;
     --bg: #ffffff;
     --surface: #f7f8fa;
