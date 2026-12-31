@@ -191,6 +191,18 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
     const mailto = doc.querySelector(`a[href="${GIVE_CONTACT_HREF}"]`)
     expect(mailto?.textContent?.trim()).toBe(GIVE_CONTACT_EMAIL)
 
+    // Press & community fact sheet kit mounts cleanly with collapsed <details> preview (Give v116E, DOS/Give#1559).
+    const pressKit = doc.querySelector("#dos-labs [data-about-press-kit]")!
+    expect(pressKit).not.toBeNull()
+    expect(pressKit.className).toContain("print:hidden")
+    expect(pressKit.querySelector("details[data-about-press-kit-details]")?.hasAttribute("open")).toBe(false)
+    expect(pressKit.querySelector("[data-about-press-kit-preview]")?.textContent).toContain(
+      "Không giữ tiền · 0% phí nền tảng"
+    )
+    expect(pressKit.querySelector("[data-about-press-kit-preview]")?.textContent).toContain("< 60 giây")
+    expect(pressKit.querySelector("[data-export-about-fact-card]")?.className).toContain("min-h-11")
+    expect(pressKit.querySelector("[data-about-press-kit-copy-wrap] button")?.className).toContain("min-h-11")
+
     // FAQ accordion renders all curated About FAQs.
     const faqSection = doc.querySelector("#hoi-dap-gioi-thieu")!
     expect(faqSection).not.toBeNull()
@@ -208,6 +220,11 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
     expect(safeText).not.toContain("15 ngân hàng")
     expect(safe.doc.querySelector("#about-pillar-banks-info")?.textContent).not.toContain("dưới 60 giây")
     expect(safe.doc.querySelector("#about-supported-banks-info")?.textContent).not.toContain("dưới 60 giây")
+    expect(safe.doc.querySelector("[data-about-press-kit-preview]")?.textContent).toContain(
+      "Không giữ tiền · 0% phí nền tảng"
+    )
+    expect(safe.doc.querySelector("[data-about-press-kit-preview]")?.textContent).not.toContain("< 60 giây")
+    expect(safe.doc.querySelector("[data-about-press-kit-preview]")?.textContent).not.toContain("tự động")
 
     // ACB-only Prod default
     vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
