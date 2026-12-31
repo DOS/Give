@@ -232,25 +232,32 @@ describe("buildCsrCertificateCaption (Give v112B, DOS/Give#1514)", () => {
     expect(scrubCsrCertificateEntityName("Công ty Mùa Xuân STK ••••5678")).toBe("Công ty Mùa Xuân")
     expect(scrubCsrCertificateEntityName("Quỹ Bản Mây [đã ẩn SĐT theo NĐ 13]")).toBe("Quỹ Bản Mây")
 
-    // Pre-masked leading-digit tokens (e.g. 0792****1234, 09****678, 0012••••5678)
-    // must strip whole without leaving dangling prefix digits (Give v113A, DOS/Give#1524).
+    // Pre-masked leading-digit tokens (e.g. 0792****1234, 09****678, 0012••••5678,
+    // spaced 0792 ****1234, 2-digit tails ••••12, and 5-6-digit tails 0912 **** 67890)
+    // must strip whole without leaving dangling prefix or tail digits (Give v113A / v114A).
     expect(scrubCsrCertificateCampaignTitle("Xây trường Bản Mây 0792****1234")).toBe("Xây trường Bản Mây")
+    expect(scrubCsrCertificateCampaignTitle("Xây trường Bản Mây 0792 ****1234")).toBe("Xây trường Bản Mây")
+    expect(scrubCsrCertificateCampaignTitle("Xây trường Bản Mây 0912 **** 67890")).toBe("Xây trường Bản Mây")
+    expect(scrubCsrCertificateCampaignTitle("Xây trường Bản Mây ••••12")).toBe("Xây trường Bản Mây")
     expect(scrubCsrCertificateCampaignTitle("Xây trường 09****678 năm 2026")).toBe("Xây trường năm 2026")
     expect(scrubCsrCertificateEntityName("Công ty Mùa Xuân CCCD: 0792****1234")).toBe("Công ty Mùa Xuân")
+    expect(scrubCsrCertificateEntityName("Công ty Mùa Xuân CCCD: 0792 **** 12")).toBe("Công ty Mùa Xuân")
     expect(scrubCsrCertificateEntityName("Quỹ Bản Mây 0012••••5678")).toBe("Quỹ Bản Mây")
+    expect(scrubCsrCertificateEntityName("Quỹ Bản Mây STK 0792 **** 123456")).toBe("Quỹ Bản Mây")
 
     const preMaskedCaption = buildCsrCertificateCaption(
       baseInput({
-        campaignTitle: "Xây trường Bản Mây 0792****1234",
-        sponsorNames: ["Tập đoàn Mùa Xuân CCCD: 0792****1234"],
-        organizerName: "Quỹ Bản Mây 09****678",
+        campaignTitle: "Xây trường Bản Mây 0792 ****1234",
+        sponsorNames: ["Tập đoàn Mùa Xuân CCCD: 0792 **** 12"],
+        organizerName: "Quỹ Bản Mây 0912 **** 67890",
       })
     )!
     expect(preMaskedCaption).toContain('Chứng nhận Tác động Tài trợ Đối ứng: "Xây trường Bản Mây" trên Give')
     expect(preMaskedCaption).toContain("Doanh nghiệp đồng hành: Tập đoàn Mùa Xuân")
     expect(preMaskedCaption).toContain("Đơn vị tổ chức: Quỹ Bản Mây (Đã xác minh)")
     expect(preMaskedCaption).not.toContain("0792")
-    expect(preMaskedCaption).not.toContain("09****")
+    expect(preMaskedCaption).not.toContain("0912")
+    expect(preMaskedCaption).not.toContain("67890")
     expect(preMaskedCaption).not.toContain("****")
     expect(detectTextPiiKinds(preMaskedCaption)).toEqual([])
   })

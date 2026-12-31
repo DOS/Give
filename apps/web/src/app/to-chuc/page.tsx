@@ -22,7 +22,7 @@ import { SegmentedNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { siteOrigin } from "@/lib/auth/origin"
 import { formatVnd } from "@/lib/format"
-import { safeJsonLd } from "@/lib/jsonld"
+import { buildBreadcrumbListJsonLd, canonicalJsonLdOrigin, safeJsonLd } from "@/lib/jsonld"
 import {
   buildOrganizerDirectoryJsonLd,
   DEFAULT_ORGANIZER_DIRECTORY,
@@ -315,11 +315,21 @@ export default async function OrganizersPage({
           organizers: visibleOrganizers,
         })
       : null
+  const canonicalOrigin = canonicalJsonLdOrigin(origin)
+  const breadcrumbJsonLd = canonicalOrigin
+    ? buildBreadcrumbListJsonLd(canonicalOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: DIRECTORY_TITLE, path: "/to-chuc" },
+      ])
+    : null
 
   return (
     <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
       {directoryJsonLd && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(directoryJsonLd) }} />
+      )}
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
       )}
 
       <h1 className="text-h1-phone tracking-tight sm:text-h1">{DIRECTORY_TITLE}</h1>

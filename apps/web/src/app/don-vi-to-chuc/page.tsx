@@ -19,7 +19,14 @@ import {
   UsersIcon,
 } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { siteOrigin } from "@/lib/auth/origin"
+import {
+  buildBreadcrumbListJsonLd,
+  buildFaqPageJsonLd,
+  buildStaticWebPageJsonLd,
+  canonicalJsonLdOrigin,
+  safeJsonLd,
+} from "@/lib/jsonld"
 import type { PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
@@ -108,11 +115,14 @@ function plainBankNetworkCopy(text: string): string {
   return text.replace(/\s+NAPAS\b/gi, " Việt Nam")
 }
 
-export function generateMetadata(): Metadata {
-  const realtime = getPublicTingeeRealtimeSummary()
-  const description = realtime.isRealtimeEnabled
+function buildPageDescription(realtime: PublicTingeeRealtimeSummary): string {
+  return realtime.isRealtimeEnabled
     ? `Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, sao kê 47 ngân hàng Việt Nam và xuất Hồ sơ minh bạch theo Nghị định 93/2021.`
     : "Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát sao kê công khai cho toàn bộ 47 ngân hàng Việt Nam và xuất Hồ sơ minh bạch theo Nghị định 93/2021."
+}
+
+export function generateMetadata(): Metadata {
+  const description = buildPageDescription(getPublicTingeeRealtimeSummary())
 
   return {
     title: PAGE_TITLE,
@@ -316,11 +326,31 @@ export default function ForOrganizersPage() {
   const launchRoadmapSteps = buildLaunchRoadmapSteps(realtime)
   const organizerFaqs = buildOrganizerFaqs(realtime)
   const faqJsonLd = buildFaqPageJsonLd(organizerFaqs)
+  const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const webPageJsonLd = buildStaticWebPageJsonLd({
+    origin: canonicalOrigin,
+    type: "WebPage",
+    path: "/don-vi-to-chuc",
+    name: PAGE_TITLE,
+    description: buildPageDescription(realtime),
+  })
+  const breadcrumbJsonLd = canonicalOrigin
+    ? buildBreadcrumbListJsonLd(canonicalOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: "Dành cho tổ chức gây quỹ", path: "/don-vi-to-chuc" },
+      ])
+    : null
 
   return (
     <div data-organizers-page-root="" className="min-w-0">
       <style data-organizers-page-print-css="">{ORGANIZERS_A4_PRINT_CSS}</style>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
+      {webPageJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
+      )}
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
 
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">

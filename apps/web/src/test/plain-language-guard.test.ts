@@ -150,6 +150,16 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/csr-executive-brief.ts",
   "lib/decree-93-share-caption.ts",
   "lib/rss-feed.ts",
+  "lib/web-manifest.ts",
+  "lib/statement-checker/share-kit.ts",
+  "lib/budget-card-canvas.ts",
+  "lib/platform-embed.ts",
+  "app/embed/minh-bach/page.tsx",
+  "app/embed/minh-bach/error.tsx",
+  "app/embed/minh-bach/loading.tsx",
+  "app/minh-bach/PlatformEmbedDisclosure.tsx",
+  "app/kiem-tra-sao-ke/StatementAuditShareKit.tsx",
+  "app/du-toan/BudgetCardExportButton.tsx",
   "components/ShareButtons.tsx",
 ] as const
 

@@ -17,8 +17,15 @@ import {
   UsersIcon,
 } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import {
+  buildBreadcrumbListJsonLd,
+  buildFaqPageJsonLd,
+  buildStaticWebPageJsonLd,
+  canonicalJsonLdOrigin,
+  safeJsonLd,
+} from "@/lib/jsonld"
 import {
   formatVietnameseBankList,
   SAFE_MODE_TINGEE_SUMMARY,
@@ -28,11 +35,14 @@ import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-
 
 const PAGE_TITLE = "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền"
 
-export function generateMetadata(): Metadata {
-  const realtime = getPublicTingeeRealtimeSummary()
-  const description = realtime.isRealtimeEnabled
+function buildPageDescription(realtime: PublicTingeeRealtimeSummary): string {
+  return realtime.isRealtimeEnabled
     ? `Tìm hiểu mô hình Give không giữ tiền và 0% phí nền tảng của Give.vn: tiền ủng hộ đi thẳng tới tài khoản chiến dịch qua VietQR, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo chỉ thu khi đạt đủ 100% mục tiêu), hỗ trợ đọc file sao kê ngân hàng cho hầu hết ngân hàng Việt Nam và Hồ sơ Nghị định 93/2021.`
     : "Tìm hiểu mô hình Give không giữ tiền và 0% phí nền tảng của Give.vn: tiền ủng hộ đi thẳng tới tài khoản chiến dịch qua VietQR, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo chỉ thu khi đạt đủ 100% mục tiêu), hỗ trợ đọc file sao kê ngân hàng cho hầu hết ngân hàng Việt Nam và Hồ sơ Nghị định 93/2021."
+}
+
+export function generateMetadata(): Metadata {
+  const description = buildPageDescription(getPublicTingeeRealtimeSummary())
 
   return {
     title: PAGE_TITLE,
@@ -238,11 +248,31 @@ export default function AboutPage() {
   const architecturePillars = buildArchitecturePillars(realtime)
   const aboutFaqs = buildAboutFaqs(realtime)
   const faqJsonLd = buildFaqPageJsonLd(aboutFaqs)
+  const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const webPageJsonLd = buildStaticWebPageJsonLd({
+    origin: canonicalOrigin,
+    type: "AboutPage",
+    path: "/gioi-thieu",
+    name: PAGE_TITLE,
+    description: buildPageDescription(realtime),
+  })
+  const breadcrumbJsonLd = canonicalOrigin
+    ? buildBreadcrumbListJsonLd(canonicalOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: "Giới thiệu", path: "/gioi-thieu" },
+      ])
+    : null
   const bankDetailsText = buildBankSupportDetailsText(realtime)
 
   return (
     <>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
+      {webPageJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
+      )}
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
 
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">

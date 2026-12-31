@@ -575,3 +575,55 @@ export function buildWebApplicationJsonLd({
     publisher: buildGivePublisher(baseUrl),
   }
 }
+
+/**
+ * Canonical Give origin for page-level JSON-LD, or `undefined` when the
+ * configured origin is unset or not an http(s) URL, so callers can omit the
+ * markup. Any other origin is locked to `https://give.vn` or a safe
+ * `https://<subdomain>.give.vn` by `sanitizeGiveShareOrigin`.
+ */
+export function canonicalJsonLdOrigin(origin: string | null | undefined): string | undefined {
+  const resolved = resolveOrigin(origin)
+  return resolved ? sanitizeGiveShareOrigin(resolved) : undefined
+}
+
+export interface StaticWebPageJsonLdInput {
+  origin: string | null | undefined
+  type?: "WebPage" | "AboutPage" | "ContactPage"
+  path: string
+  name: string
+  description?: string | null
+}
+
+/**
+ * Schema.org `WebPage`, `AboutPage`, or `ContactPage` structured data for a
+ * static public page. Text is Decree-13 masked. Returns `null` when the origin
+ * is unset or invalid, or when the name is empty.
+ */
+export function buildStaticWebPageJsonLd({
+  origin,
+  type = "WebPage",
+  path,
+  name,
+  description,
+}: StaticWebPageJsonLdInput) {
+  const baseUrl = canonicalJsonLdOrigin(origin)
+  const safeName = sanitizePublicJsonLdText(name)
+  if (!baseUrl || !safeName) return null
+  const safeDescription = sanitizePublicJsonLdText(description)
+
+  return {
+    "@context": "https://schema.org",
+    "@type": type,
+    name: safeName,
+    ...(safeDescription ? { description: safeDescription } : {}),
+    url: toJsonLdUrl(path, baseUrl),
+    inLanguage: "vi",
+    isPartOf: {
+      "@type": "WebSite" as const,
+      name: "Give",
+      url: baseUrl,
+    },
+    publisher: buildGivePublisher(baseUrl),
+  }
+}

@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/Badge"
 import { CheckIcon, LedgerIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
-import { safeJsonLd } from "@/lib/jsonld"
+import { buildBreadcrumbListJsonLd, canonicalJsonLdOrigin, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Điều khoản sử dụng"
 const PAGE_DESCRIPTION =
@@ -129,6 +129,13 @@ const TOC_ITEMS = [
  */
 export default function TermsPage() {
   const origin = siteOrigin() ?? "https://give.vn"
+  const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const breadcrumbJsonLd = canonicalOrigin
+    ? buildBreadcrumbListJsonLd(canonicalOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: "Điều khoản", path: "/dieu-khoan" },
+      ])
+    : null
   const webPageJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -154,6 +161,9 @@ export default function TermsPage() {
     <div data-terms-page-root="" className="min-w-0">
       <style data-terms-page-print-css="">{TERMS_A4_PRINT_CSS}</style>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
 
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">

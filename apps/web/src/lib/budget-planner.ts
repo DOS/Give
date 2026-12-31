@@ -835,7 +835,8 @@ export function evaluateBudgetPlan(draft: BudgetPlanDraft): BudgetPlanEvaluation
   })
 
   const contingencyBps = computeShareBps(contingencyTotalVnd, grandTotalVnd)
-  const isContingencyHigh = contingencyBps > CONTINGENCY_WARNING_THRESHOLD_BPS
+  const isContingencyHigh =
+    grandTotalVnd > 0n && contingencyTotalVnd * 10000n > grandTotalVnd * BigInt(CONTINGENCY_WARNING_THRESHOLD_BPS)
 
   let allocatedTotalVnd = 0n
   const milestones: EvaluatedMilestone[] = rawMilestones.map((milestone) => {
@@ -867,11 +868,13 @@ export function evaluateBudgetPlan(draft: BudgetPlanDraft): BudgetPlanEvaluation
   }
 
   if (isContingencyHigh) {
-    const isVeryHigh = contingencyBps > 2500
+    const isVeryHigh = contingencyTotalVnd * 10000n > grandTotalVnd * 2500n
+    const contingencyLabel =
+      contingencyBps <= CONTINGENCY_WARNING_THRESHOLD_BPS ? "> 15%" : `${formatBpsPercent(contingencyBps)} > 15%`
     diagnostics.push({
       code: "high_contingency",
       severity: isVeryHigh ? "danger" : "warning",
-      title: `Tỷ lệ dự phòng cao (${formatBpsPercent(contingencyBps)} > 15%)`,
+      title: `Tỷ lệ dự phòng cao (${contingencyLabel})`,
       message:
         "Khuyến nghị giữ khoản dự phòng phát sinh ở mức ≤ 15% tổng ngân sách để tăng độ tin cậy với người ủng hộ. Hãy tách các chi phí dự kiến thành hạng mục cụ thể hoặc giảm tỷ lệ dự phòng.",
     })

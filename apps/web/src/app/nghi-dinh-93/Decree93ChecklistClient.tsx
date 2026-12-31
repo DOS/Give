@@ -56,6 +56,8 @@ import {
 } from "@/lib/decree-93-share-caption"
 import { cn } from "@/lib/utils"
 
+import { Decree93CardExportButton } from "./Decree93CardExportButton"
+
 const noSubscribe = () => () => {}
 
 const storageListeners = new Set<() => void>()
@@ -557,9 +559,9 @@ export function Decree93ChecklistClient() {
           </div>
         </div>
 
-        {/* 1-click Decree 93 Transparency Readiness Pledge strip (Give v112D, DOS/Give#1516) */}
+        {/* 1-click Decree 93 Transparency Readiness Pledge strip (Give v112D, DOS/Give#1516; v114B PNG card, #1536) */}
         <div data-nd93-share-pledge="" className="min-w-0 rounded-md bg-surface p-4 sm:p-6 print:hidden">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between xl:gap-4">
             <div className="flex min-w-0 items-start gap-3">
               <ShareIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
               <div className="min-w-0">
@@ -583,23 +585,32 @@ export function Decree93ChecklistClient() {
                   </InfoTip>
                 </div>
                 <p className="mt-1 max-w-[68ch] text-sm text-muted">
-                  Sao chép 1 chạm bài đăng cam kết minh bạch cho Zalo / Facebook (tự cập nhật theo điểm rà soát, không
-                  kèm dữ liệu cá nhân).
+                  Tải thẻ ảnh PNG 1080×1080 hoặc sao chép 1 chạm bài đăng cam kết minh bạch cho Zalo / Facebook (tự cập
+                  nhật theo điểm rà soát, không kèm dữ liệu cá nhân).
                 </p>
               </div>
             </div>
 
-            <span data-nd93-share-pledge-copy-wrap="" className="inline-flex shrink-0 max-md:w-full">
-              <CopyButton
-                value={readinessCaption}
-                label={DECREE_93_SHARE_COPY_LABEL}
-                name="cam kết tự rà soát Nghị định 93 cho Zalo / Facebook"
-                toastLabel={DECREE_93_SHARE_TOAST_LABEL}
-                data-share-action="decree93-readiness-caption"
-                onCopy={() => recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })}
-                className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
+            <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full">
+              <Decree93CardExportButton
+                evaluation={evaluation}
+                organizerType={effectiveTemplateInput.organizerType}
+                dateRange={dateRangeEvaluation}
+                campaignTitle={templateInput.campaignTitle}
+                className="max-sm:w-full"
               />
-            </span>
+              <span data-nd93-share-pledge-copy-wrap="" className="inline-flex shrink-0 max-sm:w-full">
+                <CopyButton
+                  value={readinessCaption}
+                  label={DECREE_93_SHARE_COPY_LABEL}
+                  name="cam kết tự rà soát Nghị định 93 cho Zalo / Facebook"
+                  toastLabel={DECREE_93_SHARE_TOAST_LABEL}
+                  data-share-action="decree93-readiness-caption"
+                  onCopy={() => recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })}
+                  className="min-h-11 py-2 text-center max-sm:w-full [&_svg]:shrink-0"
+                />
+              </span>
+            </div>
           </div>
 
           <details data-nd93-share-pledge-details="" className="group/nd93-pledge mt-3 border-t border-border pt-2">

@@ -259,6 +259,36 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     expect(evalAt15.isContingencyHigh).toBe(false)
     expect(evalAt15.status).toBe("ready")
 
+    // 14.996% -> rounds to 1500 bps (15%), strictly <= 15% so stays ready
+    const at14996: BudgetPlanDraft = {
+      ...at15,
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "85004000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "14996000", notes: "" },
+      ],
+    }
+    const evalAt14996 = evaluateBudgetPlan(at14996)
+    expect(evalAt14996.contingencyBps).toBe(1500)
+    expect(evalAt14996.isContingencyHigh).toBe(false)
+    expect(evalAt14996.status).toBe("ready")
+    expect(evalAt14996.diagnostics).toHaveLength(0)
+
+    // 15.004% -> rounds half-up to 1500 bps (15%) but exact BigInt share is strictly > 15%
+    const at15004: BudgetPlanDraft = {
+      ...at15,
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "84996000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "15004000", notes: "" },
+      ],
+    }
+    const evalAt15004 = evaluateBudgetPlan(at15004)
+    expect(evalAt15004.contingencyBps).toBe(1500)
+    expect(evalAt15004.isContingencyHigh).toBe(true)
+    expect(evalAt15004.status).toBe("needs_attention")
+    const diag15004 = evalAt15004.diagnostics.find((d) => d.code === "high_contingency")
+    expect(diag15004?.severity).toBe("warning")
+    expect(diag15004?.title).toBe("Tỷ lệ dự phòng cao (> 15%)")
+
     // 16% -> warning
     const at16: BudgetPlanDraft = {
       ...at15,
@@ -271,6 +301,19 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     expect(evalAt16.contingencyBps).toBe(1600)
     expect(evalAt16.isContingencyHigh).toBe(true)
     expect(evalAt16.diagnostics.find((d) => d.code === "high_contingency")?.severity).toBe("warning")
+
+    // 25.004% -> escalates to danger on exact BigInt boundary
+    const at25004: BudgetPlanDraft = {
+      ...at15,
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "74996000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "25004000", notes: "" },
+      ],
+    }
+    const evalAt25004 = evaluateBudgetPlan(at25004)
+    expect(evalAt25004.contingencyBps).toBe(2500)
+    expect(evalAt25004.isContingencyHigh).toBe(true)
+    expect(evalAt25004.diagnostics.find((d) => d.code === "high_contingency")?.severity).toBe("danger")
 
     // 30% -> danger
     const at30: BudgetPlanDraft = {

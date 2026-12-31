@@ -364,6 +364,12 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
     expect(scrubStatementAuditBankLabel("0912🌱345678")).toBe("ngân hàng")
     expect(scrubStatementAuditBankLabel("Vietcombank (0912) 345 678")).toBe("Vietcombank")
     expect(scrubStatementAuditBankLabel("0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣")).toBe("ngân hàng")
+    // Pre-masked spaced tokens, 2-digit tails, and 5-6-digit tails strip cleanly with zero dangling digits (Give v114A)
+    expect(scrubStatementAuditBankLabel("MB Bank 0792 ****1234")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("Vietcombank STK 0792 **** 12")).toBe("Vietcombank")
+    expect(scrubStatementAuditBankLabel("Techcombank ••••12")).toBe("Techcombank")
+    expect(scrubStatementAuditBankLabel("BIDV 0912 **** 67890")).toBe("BIDV")
+    expect(scrubStatementAuditBankLabel("ACB CCCD: 0792 •••• 123456")).toBe("ACB")
     expect(scrubStatementAuditBankLabel("")).toBe("ngân hàng")
 
     const adversarialResult = makeLocalStatementResult({
