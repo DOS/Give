@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EMBED_HEADER } from "@/lib/embed"
+import { THEME_STORAGE_KEY } from "@/lib/theme"
 
 const state = vi.hoisted(() => ({
   headers: new Headers(),
@@ -104,6 +105,29 @@ describe("RootLayout chrome & session isolation (DOS/Give#335)", () => {
     expect(html).not.toContain("SiteFooter")
     expect(html).not.toContain("ring-box-scroll")
     expect(html).toContain("Embed")
+  })
+
+  it("renders OpenSearch discovery link and preserves THEME_INIT_SCRIPT on normal routes only (DOS/Give#1590)", async () => {
+    const normalElement = await RootLayout({ children: createElement("div", null, "Page") as ReactNode })
+    expect(normalElement.props.suppressHydrationWarning).toBe(true)
+
+    const normalHtml = renderToStaticMarkup(normalElement)
+    const normalDoc = new Window().document
+    normalDoc.documentElement.innerHTML = normalHtml
+    const searchLink = normalDoc.querySelector('link[rel="search"]')
+    expect(searchLink).not.toBeNull()
+    expect(searchLink!.getAttribute("type")).toBe("application/opensearchdescription+xml")
+    expect(searchLink!.getAttribute("href")).toBe("/opensearch.xml")
+    expect(searchLink!.getAttribute("title")).toBe("Give")
+    expect(normalHtml).toContain(THEME_STORAGE_KEY)
+
+    state.headers = new Headers({ [EMBED_HEADER]: "1" })
+    const embedHtml = renderToStaticMarkup(
+      await RootLayout({ children: createElement("div", null, "Embed") as ReactNode })
+    )
+    const embedDoc = new Window().document
+    embedDoc.documentElement.innerHTML = embedHtml
+    expect(embedDoc.querySelector('link[rel="search"]')).toBeNull()
   })
 })
 
