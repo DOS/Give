@@ -89,7 +89,9 @@ describe("StatementSearchBar (/chien-dich/[slug]/sao-ke, Give v125C, DOS/Give#16
     expect(emptyInput?.getAttribute("placeholder")).toBe("Tìm mã ủng hộ GV… hoặc tên của bạn")
     expect(emptyInput?.className).not.toContain("[&::-webkit-search-cancel-button]:hidden")
     expect(emptyDoc.querySelector("[data-statement-search-clear]")).toBeNull()
-    expect(emptyDoc.querySelector("kbd[data-statement-search-shortcut-hint]")?.textContent).toBe("/")
+    const hint = emptyDoc.querySelector("kbd[data-statement-search-shortcut-hint]")
+    expect(hint?.textContent).toBe("/")
+    expect(hint?.className).toContain("bg-raised")
     expect(emptyDoc.querySelector('label[for="statement-q"]')?.textContent).toContain("Tìm khoản ủng hộ của tôi")
     expect(emptyDoc.querySelector('button[type="submit"].btn-primary')?.textContent?.trim()).toBe("Tìm kiếm")
 
@@ -195,6 +197,9 @@ describe("StatementSearchBar (/chien-dich/[slug]/sao-ke, Give v125C, DOS/Give#16
 
     const nav = container.querySelector('nav[data-statement-time-chips][aria-label="Khoảng thời gian nhanh (GMT+7)"]')!
     expect(nav).not.toBeNull()
+    const chipList = nav.querySelector("ul")!
+    expect(chipList.className).toContain("gap-y-4")
+    expect(chipList.className).toContain("py-2")
 
     const items = Array.from(nav.querySelectorAll<HTMLLIElement>("li[data-statement-time-chip]"))
     expect(items.map((el) => el.getAttribute("data-statement-time-chip"))).toEqual(["7d", "30d", "ytd"])
@@ -404,13 +409,35 @@ describe("StatementSearchBar (/chien-dich/[slug]/sao-ke, Give v125C, DOS/Give#16
     expect(input.value).toBe("GV123456")
     onClearClick.mockClear()
 
+    // Plain click (or keyboard Enter on the clear link) clears query and restores focus to input.
+    act(() => {
+      clearLink.focus()
+      clearLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
+    })
+    expect(onClearClick).toHaveBeenCalledTimes(1)
+    expect(input.value).toBe("")
+    expect(document.activeElement).toBe(input)
+    onClearClick.mockClear()
+
+    // Restore applied query so we can verify Escape flow and post-Escape typing survival.
+    renderSearchBar({
+      filter: "out",
+      category: "goods",
+      from: "2026-12-25",
+      to: "2026-12-31",
+      initialQuery: "GV999999",
+    })
+    const escClearLink = container.querySelector<HTMLAnchorElement>("a[data-statement-search-clear]")!
+    const onEscClearClick = vi.fn((event: MouseEvent) => event.preventDefault())
+    escClearLink.addEventListener("click", onEscClearClick)
+
     // Non-composing Escape clears input and activates clear link to keep URL in sync.
     act(() => {
       input.focus()
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
     })
-    expect(onClearClick).toHaveBeenCalledTimes(1)
-    expect(clearLink.getAttribute("href")).toBe(
+    expect(onEscClearClick).toHaveBeenCalledTimes(1)
+    expect(escClearLink.getAttribute("href")).toBe(
       `/chien-dich/${SLUG}/sao-ke?filter=out&category=goods&from=2026-12-25&to=2026-12-31`
     )
     expect(input.value).toBe("")
@@ -476,15 +503,21 @@ describe("StatementSearchBar (/chien-dich/[slug]/sao-ke, Give v125C, DOS/Give#16
     }
   })
 
-  it("syncs displayed input value when initialQuery prop changes", () => {
-    renderSearchBar({ initialQuery: "minh" })
+  it("syncs displayed input value when initialQuery or active filters change", () => {
+    renderSearchBar({ initialQuery: "minh", from: "2026-12-25", to: "2026-12-31" })
     const input = container.querySelector<HTMLInputElement>("input#statement-q")!
     expect(input.value).toBe("minh")
 
-    renderSearchBar({ initialQuery: "an" })
+    // Dirty draft resets when navigating to new date range filters even with the same initialQuery.
+    setInputValue(input, "an")
+    expect(input.value).toBe("an")
+    renderSearchBar({ initialQuery: "minh", from: "2026-12-02", to: "2026-12-31" })
+    expect(input.value).toBe("minh")
+
+    renderSearchBar({ initialQuery: "an", from: "2026-12-02", to: "2026-12-31" })
     expect(input.value).toBe("an")
 
-    renderSearchBar({ initialQuery: "" })
+    renderSearchBar({ initialQuery: "", from: "2026-12-02", to: "2026-12-31" })
     expect(input.value).toBe("")
   })
 

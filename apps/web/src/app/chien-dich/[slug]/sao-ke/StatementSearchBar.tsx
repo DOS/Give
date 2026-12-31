@@ -182,7 +182,9 @@ export function StatementSearchBar({
   const inputRef = useRef<HTMLInputElement>(null)
   const clearLinkRef = useRef<HTMLAnchorElement>(null)
   const shortcutHintId = useId()
+  const filterKey = [filter, milestone ?? "", category ?? "", from ?? "", to ?? ""].join("\0")
   const [prevInitialQuery, setPrevInitialQuery] = useState(initialQuery)
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
   const [pendingClear, setPendingClear] = useState(false)
   const [query, setQuery] = useState(initialQuery)
   const [isFocused, setIsFocused] = useState(false)
@@ -202,9 +204,11 @@ export function StatementSearchBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (initialQuery !== prevInitialQuery) {
+  if (initialQuery !== prevInitialQuery || filterKey !== prevFilterKey) {
+    const filterChanged = filterKey !== prevFilterKey
     setPrevInitialQuery(initialQuery)
-    if (pendingClear && initialQuery === "") {
+    setPrevFilterKey(filterKey)
+    if (!filterChanged && pendingClear && initialQuery === "") {
       setPendingClear(false)
     } else {
       setPendingClear(false)
@@ -312,7 +316,7 @@ export function StatementSearchBar({
           {query.length === 0 && !isFocused && (
             <kbd
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-sm leading-none text-muted sm:inline-flex"
+              className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-border bg-raised px-1.5 py-0.5 font-mono text-sm leading-none text-muted sm:inline-flex"
               data-statement-search-shortcut-hint=""
             >
               /
@@ -327,6 +331,7 @@ export function StatementSearchBar({
                   if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
                     setPendingClear(true)
                     setQuery("")
+                    inputRef.current?.focus()
                   }
                 }}
                 aria-label="Xoá từ khoá tìm kiếm"
@@ -356,7 +361,7 @@ export function StatementSearchBar({
 
       {timeRangeChips.length > 0 && (
         <nav aria-label="Khoảng thời gian nhanh (GMT+7)" data-statement-time-chips="" className="mt-3">
-          <ul className="flex flex-wrap items-center gap-x-2 gap-y-2 py-1">
+          <ul className="flex flex-wrap items-center gap-x-2 gap-y-4 py-2">
             <li aria-hidden="true" className="shrink-0 text-sm whitespace-nowrap text-muted">
               Thời gian:
             </li>
