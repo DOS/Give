@@ -122,7 +122,7 @@ export function OrganizerDossierCardExportButton({ input, className }: Organizer
   }
 
   return (
-    <span className={cn("inline-flex items-center max-sm:w-full print:hidden", className)}>
+    <span className={cn("flex items-center max-sm:w-full sm:inline-flex print:hidden", className)}>
       <Button
         variant="secondary"
         onMouseEnter={preloadOrganizerDossierCardChunks}

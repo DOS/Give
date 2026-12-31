@@ -324,6 +324,7 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
               totalUnexplainedOutVnd: totals.totalUnexplainedOutVnd,
               disbursementsExplainedPercent: scorecard.disbursementsExplainedPercent,
               excludedNonVndCampaignCount: scorecard.excludedNonVndCampaignCount,
+              missingTotalsCampaignCount: totals.missingTotalsCampaignCount,
               isTruncated: dossier.isTruncated,
               limit: dossier.limit,
               latestStatementAt: dossier.latestStatementAt,

@@ -181,6 +181,35 @@ describe("organizer-dossier-card-canvas (Give v117D, DOS/Give#1570)", () => {
       expect(m.valueText).not.toBe("0%")
     })
 
+    // Minimal omitted optional fields must NOT falsely trigger unexplained warning
+    const minimalUnavailable = buildOrganizerDossierCardModel({
+      displayName: "Quỹ Bản Mây",
+      handle: "quy-ban-may",
+      publicCampaignCount: null,
+    })
+    expect(minimalUnavailable?.mode).toBe("unavailable")
+    expect(minimalUnavailable?.statusBadgeText).toBe("Dữ liệu tạm thiếu")
+    expect(minimalUnavailable?.statusBadgeTone).toBe("neutral")
+    expect(minimalUnavailable?.caveatLines.join(" ")).not.toContain("chưa giải trình")
+
+    const minimalEmpty = buildOrganizerDossierCardModel({
+      displayName: "Quỹ Bản Mây",
+      handle: "quy-ban-may",
+      publicCampaignCount: 0,
+    })
+    expect(minimalEmpty?.mode).toBe("empty")
+    expect(minimalEmpty?.statusBadgeTone).toBe("neutral")
+    expect(minimalEmpty?.caveatLines).toEqual([])
+
+    const minimalNonVnd = buildOrganizerDossierCardModel({
+      displayName: "Quỹ Bản Mây",
+      handle: "quy-ban-may",
+      publicCampaignCount: 2,
+      excludedNonVndCampaignCount: 2,
+    })
+    expect(minimalNonVnd?.statusBadgeTone).toBe("neutral")
+    expect(minimalNonVnd?.caveatLines.join(" ")).not.toContain("chưa giải trình")
+
     const empty = buildOrganizerDossierCardModel(
       baseInput({
         publicCampaignCount: 0,
@@ -220,6 +249,59 @@ describe("organizer-dossier-card-canvas (Give v117D, DOS/Give#1570)", () => {
     expect(allNonVnd?.metrics[1].valueText).toBe("Chưa có")
     expect(allNonVnd?.metrics[2].valueText).toBe("Chưa có")
     expect(allNonVnd?.metrics[3].valueText).toBe("Chưa có")
+
+    const allMissingTotals = buildOrganizerDossierCardModel(
+      baseInput({
+        publicCampaignCount: 2,
+        missingTotalsCampaignCount: 2,
+        totalVerifiedRaisedVnd: 0,
+        totalDisbursedVnd: 0,
+        disbursementsExplainedPercent: null,
+      })
+    )
+    expect(allMissingTotals?.metrics[1].valueText).toBe("Chưa có")
+    expect(allMissingTotals?.metrics[2].valueText).toBe("Chưa có")
+    expect(allMissingTotals?.metrics[3].valueText).toBe("Chưa có")
+    expect(allMissingTotals?.caveatLines.join(" ")).toContain("2 chiến dịch chưa có dữ liệu sổ cái VND")
+
+    const partialMissingTotals = buildOrganizerDossierCardModel(
+      baseInput({
+        publicCampaignCount: 3,
+        missingTotalsCampaignCount: 1,
+      })
+    )
+    expect(partialMissingTotals?.metrics[1].valueText).toBe("125.000.000 ₫")
+    expect(partialMissingTotals?.caveatLines.join(" ")).toContain("chưa gồm 1 chiến dịch thiếu dữ liệu sổ cái")
+
+    const zeroInflowLive = buildOrganizerDossierCardModel(
+      baseInput({
+        publicCampaignCount: 1,
+        totalVerifiedRaisedVnd: 0,
+        totalDisbursedVnd: 0,
+        disbursementsExplainedPercent: null,
+      })
+    )
+    expect(zeroInflowLive?.metrics[1].valueText).toBe("0 ₫")
+    expect(zeroInflowLive?.metrics[1].tone).toBe("neutral")
+  })
+
+  it("preserves ordinary Vietnamese organizer names and valid handles containing ram, bin, or gemini-", () => {
+    const trangRam = buildOrganizerDossierCardModel(
+      baseInput({ displayName: "Quỹ Trăng Rằm", handle: "quy-trang-ram" })
+    )
+    expect(trangRam).not.toBeNull()
+    expect(trangRam?.displayName).toBe("Quỹ Trăng Rằm")
+    expect(trangRam?.filename).toBe("give-ho-so-minh-bach-quy-trang-ram.png")
+    expect(buildOrganizerDossierCardFilename("quy-trang-ram")).toBe("give-ho-so-minh-bach-quy-trang-ram.png")
+
+    const beBin = buildOrganizerDossierCardModel(baseInput({ displayName: "Quỹ Bé Bin", handle: "quy-be-bin" }))
+    expect(beBin).not.toBeNull()
+    expect(beBin?.displayName).toBe("Quỹ Bé Bin")
+    expect(beBin?.filename).toBe("give-ho-so-minh-bach-quy-be-bin.png")
+
+    const geminiFund = buildOrganizerDossierCardModel(baseInput({ displayName: "Quỹ Gemini", handle: "gemini-fund" }))
+    expect(geminiFund).not.toBeNull()
+    expect(geminiFund?.filename).toBe("give-ho-so-minh-bach-gemini-fund.png")
   })
 
   it("allows legitimate 20% explained ratio without tripping tax-saving guard", () => {
@@ -307,6 +389,25 @@ describe("organizer-dossier-card-canvas (Give v117D, DOS/Give#1570)", () => {
 
     const noCtxCanvas = { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement
     expect(renderOrganizerDossierCardCanvas(noCtxCanvas, model)).toBe(false)
+
+    // 4+ simultaneous caveats emit an explicit overflow line instead of silently dropping disclosures
+    const manyCaveats = buildOrganizerDossierCardModel(
+      baseInput({
+        publicCampaignCount: 1000,
+        totalUnexplainedOutCount: 1,
+        totalUnexplainedOutVnd: 10_000_000,
+        disbursementsExplainedPercent: 87,
+        isTruncated: true,
+        missingTotalsCampaignCount: 2,
+        excludedNonVndCampaignCount: 1,
+        totalVerifiedRaisedVnd: "bad",
+      })
+    )!
+    expect(manyCaveats.caveatLines.length).toBeGreaterThanOrEqual(4)
+    const overflowDraw = makeFakeCanvas()
+    expect(renderOrganizerDossierCardCanvas(overflowDraw.canvas, manyCaveats)).toBe(true)
+    const overflowText = overflowDraw.fillTexts.map((entry) => entry.text).join("\n")
+    expect(overflowText).toContain("lưu ý phạm vi khác")
   })
 
   it("stays strictly pure and free of U+2014 em-dashes in source", () => {

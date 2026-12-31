@@ -208,4 +208,19 @@ describe("OrganizerDossierCardExportButton (Give v117D, DOS/Give#1570)", () => {
     expect(share).not.toHaveBeenCalled()
     expect(gtag).not.toHaveBeenCalled()
   })
+
+  it("handles undefined document safely without creating a canvas or throwing", async () => {
+    const originalDoc = globalThis.document
+    const { button, status } = mount()
+    vi.stubGlobal("document", undefined)
+    try {
+      await act(async () => {
+        button.click()
+      })
+    } finally {
+      vi.stubGlobal("document", originalDoc)
+    }
+    expect(status.textContent).toContain("không hỗ trợ tạo thẻ hồ sơ minh bạch PNG")
+    expect(gtag).not.toHaveBeenCalled()
+  })
 })

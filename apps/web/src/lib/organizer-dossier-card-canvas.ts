@@ -55,7 +55,10 @@ const ALLOWED_KIND_LABELS: ReadonlySet<string> = new Set(["Cá nhân", "Tổ ch�
 const FORBIDDEN_LEGAL_TAX_RE =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|khấu trừ thuế chắc chắn|khau tru thue chac chan|miễn thuế|mien thue|hoàn thuế|hoan thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
 const FORBIDDEN_JARGON_RE =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|append-only|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|AER|BIN|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|gemini-|DOS\s*Claw|bốn mắt|bon mat|4\s*lớp|4\s*lop|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|gemini-|DOS\s*Claw|bốn mắt|bon mat|4\s*lớp|4\s*lop|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
+// Case-sensitive short acronyms evaluated only on unfolded system-authored copy
+// so Vietnamese words/names like "Rằm" or "Bìn" never false-positive.
+const FORBIDDEN_ACRONYM_RE = /\b(?:RAM|AER|BIN|PII)\b/
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -95,6 +98,7 @@ export interface OrganizerDossierCardInput {
   readonly totalUnexplainedOutVnd?: OrganizerDossierAmountLike | null
   readonly disbursementsExplainedPercent?: number | null
   readonly excludedNonVndCampaignCount?: number | null
+  readonly missingTotalsCampaignCount?: number | null
   readonly isTruncated?: boolean
   readonly limit?: number | null
   readonly latestStatementAt?: string | null
@@ -153,6 +157,16 @@ function normalizeEmDashes(raw: string): string {
     .trim()
 }
 
+function isSafeIdentityText(text: string): boolean {
+  if (!text || text.includes("\u2014")) return false
+  const cleaned = text.replace(INVISIBLE_CHARS_RE, "")
+  const folded = foldAsciiForGuard(cleaned)
+  if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
+  if (containsGvCode(cleaned) || containsGvCode(folded)) return false
+  if (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded)) return false
+  return true
+}
+
 function isSafeText(text: string, options?: { allowComputedPercent?: boolean }): boolean {
   if (!text || text.includes("\u2014")) return false
   const cleaned = text.replace(INVISIBLE_CHARS_RE, "")
@@ -160,6 +174,7 @@ function isSafeText(text: string, options?: { allowComputedPercent?: boolean }):
   if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(cleaned) || containsGvCode(folded)) return false
   if (FORBIDDEN_JARGON_RE.test(cleaned) || FORBIDDEN_JARGON_RE.test(folded)) return false
+  if (FORBIDDEN_ACRONYM_RE.test(cleaned)) return false
   const isBareComputedPercent = options?.allowComputedPercent === true && COMPUTED_PERCENT_VALUE_RE.test(cleaned)
   if (!isBareComputedPercent && (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded))) {
     return false
@@ -170,10 +185,7 @@ function isSafeText(text: string, options?: { allowComputedPercent?: boolean }):
 function isSafeHandleStrict(rawHandle: string | null | undefined): string | null {
   const safe = sanitizeOrganizerShareHandle(rawHandle)
   if (!safe) return null
-  const folded = foldAsciiForGuard(safe)
-  if (safe.includes("\u2014") || containsGvCode(folded) || detectTextPiiKinds(folded).length > 0) {
-    return null
-  }
+  if (!isSafeIdentityText(safe)) return null
   return safe
 }
 
@@ -182,7 +194,7 @@ function sanitizeDisplayName(rawName: string | null | undefined): string {
   const preCleaned = normalizeEmDashes(rawName.replace(INVISIBLE_CHARS_RE, ""))
   if (!preCleaned) return ORGANIZER_DOSSIER_CARD_DEFAULT_DISPLAY_NAME
   const scrubbed = normalizeEmDashes(scrubOrganizerShareDisplayName(preCleaned))
-  if (!scrubbed || !isSafeText(scrubbed)) {
+  if (!scrubbed || !isSafeIdentityText(scrubbed)) {
     return ORGANIZER_DOSSIER_CARD_DEFAULT_DISPLAY_NAME
   }
   return scrubbed
@@ -347,21 +359,23 @@ export function buildOrganizerDossierCardFilename(handle?: string | null): strin
   const safeHandle = isSafeHandleStrict(handle)
   if (!safeHandle) return ORGANIZER_DOSSIER_CARD_FILENAME_FALLBACK
   const candidate = `give-ho-so-minh-bach-${safeHandle}.png`
-  if (!isSafeText(safeHandle) || !isSafeText(candidate)) {
+  if (!isSafeIdentityText(safeHandle) || !isSafeIdentityText(candidate)) {
     return ORGANIZER_DOSSIER_CARD_FILENAME_FALLBACK
   }
   return candidate
 }
 
 function isModelSafe(model: OrganizerDossierCardModel): boolean {
-  const stripUrl = (text: string) =>
-    text.replaceAll(model.canonicalReportUrl, CANONICAL_GIVE_SHARE_ORIGIN).replaceAll(model.shortReportUrl, "give.vn")
+  const stripUrlAndHandle = (text: string) =>
+    text
+      .replaceAll(model.canonicalReportUrl, CANONICAL_GIVE_SHARE_ORIGIN)
+      .replaceAll(model.shortReportUrl, "give.vn")
+      .replaceAll(`@${model.handle}`, "@to-chuc")
 
-  const entries: { text: string; allowComputedPercent?: boolean }[] = [
-    { text: model.displayName },
+  const systemEntries: { text: string; allowComputedPercent?: boolean }[] = [
     { text: model.eyebrow },
     { text: model.statusBadgeText },
-    { text: stripUrl(model.metaLine) },
+    { text: stripUrlAndHandle(model.metaLine) },
     ...model.metrics.flatMap((m, idx) => [
       { text: m.label },
       { text: m.valueText, allowComputedPercent: idx === 3 },
@@ -372,14 +386,16 @@ function isModelSafe(model: OrganizerDossierCardModel): boolean {
     { text: model.qrCaption },
     { text: model.privacyNote },
     { text: model.disclaimerLine },
-    { text: stripUrl(model.footerLine) },
+    { text: stripUrlAndHandle(model.footerLine) },
     { text: model.footerSubline },
-    { text: model.filename },
   ]
 
   return (
     isSafeHandleStrict(model.handle) !== null &&
-    entries.every((entry) => isSafeText(entry.text, { allowComputedPercent: entry.allowComputedPercent }))
+    isSafeIdentityText(model.displayName) &&
+    isSafeIdentityText(model.filename) &&
+    isSafeIdentityText(model.metaLine) &&
+    systemEntries.every((entry) => isSafeText(entry.text, { allowComputedPercent: entry.allowComputedPercent }))
   )
 }
 
@@ -430,6 +446,7 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
   const hasMalformedUnexplainedVnd = isMalformedNonNullishAmount(input.totalUnexplainedOutVnd)
   const hasMalformedUnexplainedCount = isMalformedNonNullishCount(input.totalUnexplainedOutCount)
   const hasMalformedExcludedNonVnd = isMalformedNonNullishCount(input.excludedNonVndCampaignCount)
+  const hasMalformedMissingTotals = isMalformedNonNullishCount(input.missingTotalsCampaignCount)
 
   const hasAnyMalformed =
     hasMalformedCampaignCount ||
@@ -438,7 +455,8 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
     hasMalformedExplainedOut ||
     hasMalformedUnexplainedVnd ||
     hasMalformedUnexplainedCount ||
-    hasMalformedExcludedNonVnd
+    hasMalformedExcludedNonVnd ||
+    hasMalformedMissingTotals
 
   const totalUnexplainedOutCount = parsePositiveCeilCount(input.totalUnexplainedOutCount)
   const isUnexplainedMissing = input.totalUnexplainedOutCount === undefined || input.totalUnexplainedOutCount === null
@@ -452,17 +470,27 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
     hasMalformedUnexplainedVnd ||
     hasMalformedExplainedOut ||
     (isUnexplainedMissing &&
-      totalDisbursedVnd !== 0n &&
+      totalDisbursedVnd !== null &&
+      totalDisbursedVnd > 0n &&
       totalUnexplainedOutVnd === null &&
       totalExplainedOutVnd === null)
   const hasUnexplained = totalUnexplainedOutCount > 0 || hasLedgerDelta || hasUncertainUnexplained
   const canFallbackToLedger = !hasMalformedUnexplainedCount && !hasMalformedUnexplainedVnd && !hasMalformedExplainedOut
 
   const excludedNonVndCampaignCount = parsePositiveCeilCount(input.excludedNonVndCampaignCount)
+  const missingTotalsCampaignCount = parsePositiveCeilCount(input.missingTotalsCampaignCount)
   const allCampaignsNonVnd =
     publicCampaignCount !== null &&
     publicCampaignCount > 0 &&
     excludedNonVndCampaignCount >= publicCampaignCount &&
+    (totalVerifiedRaisedVnd ?? 0n) === 0n &&
+    (totalDisbursedVnd ?? 0n) === 0n
+  const vndCandidateCount =
+    publicCampaignCount !== null ? Math.max(0, publicCampaignCount - excludedNonVndCampaignCount) : 0
+  const allVndMissingTotals =
+    !allCampaignsNonVnd &&
+    vndCandidateCount > 0 &&
+    missingTotalsCampaignCount >= vndCandidateCount &&
     (totalVerifiedRaisedVnd ?? 0n) === 0n &&
     (totalDisbursedVnd ?? 0n) === 0n
 
@@ -475,6 +503,7 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
     !hasAnyMalformed &&
     !hasUnexplained &&
     excludedNonVndCampaignCount === 0 &&
+    missingTotalsCampaignCount === 0 &&
     !isTruncated &&
     (totalVerifiedRaisedVnd ?? 0n) === 0n &&
     (totalDisbursedVnd ?? 0n) === 0n
@@ -482,7 +511,7 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
   const mode: OrganizerDossierCardMode = isUnavailable ? "unavailable" : isEmpty ? "empty" : "live"
 
   const explainedPercent =
-    mode === "live" && !allCampaignsNonVnd
+    mode === "live" && !allCampaignsNonVnd && !allVndMissingTotals
       ? resolveExplainedPercent({
           disbursementsExplainedPercent: input.disbursementsExplainedPercent,
           totalDisbursedVnd,
@@ -537,6 +566,13 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
       subText: "Không cộng tổng ngoài VND",
       tone: "neutral",
     }
+  } else if (allVndMissingTotals) {
+    raisedMetric = {
+      label: "TIỀN NHẬN QUA SAO KÊ",
+      valueText: "Chưa có",
+      subText: "Chưa có dữ liệu tổng hợp VND",
+      tone: "neutral",
+    }
   } else if (isEmpty) {
     raisedMetric = {
       label: "TIỀN NHẬN QUA SAO KÊ",
@@ -557,7 +593,7 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
       valueText: formatCleanVndBigInt(totalVerifiedRaisedVnd),
       subText:
         totalVerifiedRaisedVnd === 0n ? "Chưa ghi nhận giao dịch vào VND" : "Tiền ủng hộ thực nhận (trừ khoản nạp bù)",
-      tone: "brand",
+      tone: totalVerifiedRaisedVnd === 0n ? "neutral" : "brand",
     }
   }
 
@@ -568,6 +604,13 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
       label: "ĐÃ GIẢI NGÂN (RÒNG)",
       valueText: "Chưa có",
       subText: "Không cộng tổng ngoài VND",
+      tone: "neutral",
+    }
+  } else if (allVndMissingTotals) {
+    disbursedMetric = {
+      label: "ĐÃ GIẢI NGÂN (RÒNG)",
+      valueText: "Chưa có",
+      subText: "Chưa có dữ liệu tổng hợp VND",
       tone: "neutral",
     }
   } else if (isEmpty) {
@@ -595,7 +638,7 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
 
   // Metric 4: Explained disbursement % (hard cap <= 99% when any unexplained outflow remains)
   let explainedMetric: OrganizerDossierCardMetric
-  if (allCampaignsNonVnd) {
+  if (allCampaignsNonVnd || allVndMissingTotals) {
     explainedMetric = {
       label: "TỶ LỆ CHI ĐÃ GIẢI TRÌNH",
       valueText: "Chưa có",
@@ -650,7 +693,7 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
     }
   }
 
-  // Honest scope caveat lines
+  // Honest scope caveat lines (ordered by disclosure priority: unexplained, truncated, missing totals, non-VND, degraded)
   const caveatLines: string[] = []
   if (totalUnexplainedOutCount > 0) {
     caveatLines.push(
@@ -666,6 +709,20 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
     caveatLines.push("Lưu ý: có khoản chi chưa giải trình cần đối chiếu trực tiếp trên hồ sơ công khai.")
   }
 
+  if (isTruncated) {
+    caveatLines.push(
+      `Phạm vi tổng hợp: mới tính ${formatGroupedInt(limit)} chiến dịch công khai gần nhất trên hệ thống.`
+    )
+  }
+
+  if (missingTotalsCampaignCount > 0) {
+    caveatLines.push(
+      allVndMissingTotals
+        ? `Lưu ý: ${formatGroupedInt(missingTotalsCampaignCount)} chiến dịch chưa có dữ liệu sổ cái VND; xem trực tiếp trên hồ sơ.`
+        : `Lưu ý: tổng số liệu VND chưa gồm ${formatGroupedInt(missingTotalsCampaignCount)} chiến dịch thiếu dữ liệu sổ cái.`
+    )
+  }
+
   if (excludedNonVndCampaignCount > 0) {
     caveatLines.push(
       allCampaignsNonVnd
@@ -674,12 +731,6 @@ export function buildOrganizerDossierCardModel(input: OrganizerDossierCardInput)
     )
   } else if (hasMalformedExcludedNonVnd) {
     caveatLines.push("Lưu ý: danh mục có thể gồm chiến dịch dùng đơn vị ngoài VND không cộng vào tổng VND.")
-  }
-
-  if (isTruncated) {
-    caveatLines.push(
-      `Phạm vi tổng hợp: mới tính ${formatGroupedInt(limit)} chiến dịch công khai gần nhất trên hệ thống.`
-    )
   }
 
   if (isUnavailable || hasAnyMalformed) {
@@ -951,17 +1002,17 @@ export function renderOrganizerDossierCardCanvas(canvas: HTMLCanvasElement, mode
 
     drawFittedSingleLine(ctx, metric.valueText, x + 24, y + 42, colW - 48, sansFont, 36, 18, "700", valueColor)
 
-    ctx.font = `500 16px ${sansFont}`
+    ctx.font = `500 15px ${sansFont}`
     ctx.fillStyle = metric.tone === "warning" ? CARD_COLORS.warning : CARD_COLORS.muted
     const subLines = wrapCanvasLines(ctx, metric.subText, colW - 48, 2)
     subLines.forEach((line, lineIdx) => {
-      ctx.fillText(line, x + 24, y + 86 + lineIdx * 19, colW - 48)
+      ctx.fillText(line, x + 24, y + 84 + lineIdx * 19, colW - 48)
     })
   })
 
   const gridBottomY = gridTopY + tileH * 2 + rowGap
 
-  // 5. Optional honest scope caveat banner (unexplained / non-VND / truncation / degraded)
+  // 5. Optional honest scope caveat banner (unexplained / truncated / missing totals / non-VND / degraded)
   const noteY = 846
   const noteH = 98
   const qrPanelH = model.caveatLines.length > 0 ? 196 : 212
@@ -975,12 +1026,22 @@ export function renderOrganizerDossierCardCanvas(canvas: HTMLCanvasElement, mode
       const padY = 10
       const maxLines = Math.max(1, Math.floor((caveatAvailH - padY * 2) / lineH))
       const wrappedCaveats: string[] = []
+      let droppedCaveatCount = 0
       ctx.font = `500 15px ${sansFont}`
-      for (const raw of model.caveatLines) {
+      for (let i = 0; i < model.caveatLines.length; i++) {
+        const raw = model.caveatLines[i]!
         const remaining = maxLines - wrappedCaveats.length
-        if (remaining <= 0) break
-        const lines = wrapCanvasLines(ctx, raw, contentW - 40, Math.min(2, remaining))
+        if (remaining <= 0) {
+          droppedCaveatCount = model.caveatLines.length - i
+          break
+        }
+        const maxLinesForItem = model.caveatLines.length > 1 ? 1 : Math.min(2, remaining)
+        const lines = wrapCanvasLines(ctx, raw, contentW - 40, maxLinesForItem)
         wrappedCaveats.push(...lines.slice(0, remaining))
+      }
+      if (droppedCaveatCount > 0 && wrappedCaveats.length > 0) {
+        wrappedCaveats[wrappedCaveats.length - 1] =
+          `+${formatGroupedInt(droppedCaveatCount + 1)} lưu ý phạm vi khác; xem chi tiết trực tiếp trên hồ sơ.`
       }
       if (wrappedCaveats.length > 0) {
         const boxH = Math.min(caveatAvailH, wrappedCaveats.length * lineH + padY * 2)
