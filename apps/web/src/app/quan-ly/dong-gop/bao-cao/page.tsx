@@ -27,6 +27,7 @@ import { myContributionsExportFilename, myContributionsExportHref, myContributio
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
+import { AnnualGivingCardExportButton } from "./AnnualGivingCardExportButton"
 import { PrintAnnualReportButton } from "./PrintAnnualReportButton"
 
 export const dynamic = "force-dynamic"
@@ -199,6 +200,30 @@ export default async function AnnualGivingReportPage({
               )
             })}
           </div>
+
+          {hasContributions && (
+            <AnnualGivingCardExportButton
+              key={report.year}
+              input={{
+                year: report.year,
+                donorDisplayName: report.donorDisplayName,
+                totalConfirmedVnd: report.totalConfirmedVnd,
+                totalConfirmedCount: report.totalConfirmedCount,
+                uniqueCampaignCount: report.uniqueCampaignCount,
+                charityTotalVnd: report.charityTotalVnd,
+                charityCount: report.charityCount,
+                charityCampaignCount: report.charityCampaignCount,
+                backingTotalVnd: report.backingTotalVnd,
+                backingCount: report.backingCount,
+                backingCampaignCount: report.backingCampaignCount,
+                hasRewardBacking: report.hasRewardBacking,
+                isTruncated: report.isTruncated,
+                scannedRows: report.scannedRows,
+                maxRows: report.maxRows,
+                origin: safeOrigin,
+              }}
+            />
+          )}
 
           <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <DownloadIcon aria-hidden />
