@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 
+import { TYPE_LABELS } from "@/lib/campaigns"
 import { NON_TAX_INVOICE_DISCLAIMER, VERIFIED_RECEIPT_FOOTER } from "@/lib/donation-receipt"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 import {
@@ -25,7 +26,7 @@ function makeInput(overrides: Partial<ReceiptCardInput> = {}): ReceiptCardInput 
     receivedAmount: 250_000,
     referenceCode: "GVABCDEFG",
     campaignTitle: "Bữa trưa cho em",
-    campaignTypeLabel: "Thiện nguyện",
+    campaignTypeLabel: TYPE_LABELS.give,
     organizerName: "Quỹ Bữa Trưa",
     organizerVerified: true,
     planPeriodLabel: "Tháng 11/2026",
@@ -208,8 +209,12 @@ describe("receipt-card-canvas (Give v124D, DOS/Give#1650)", () => {
     expect(qrWhiteBgCall).toBeDefined()
     const renderedBoxSize = qrWhiteBgCall![2] as number
     expect(Math.floor(renderedBoxSize / model.qr!.size)).toBeGreaterThanOrEqual(4)
-    expect(fillTexts.join(" ")).toContain("Tạo khoản:")
-    expect(fillTexts.join(" ")).not.toContain("Ghi nhận:")
+    const joined = fillTexts.join(" ")
+    expect(joined).toContain("Tạo khoản:")
+    expect(joined).not.toContain("Ghi nhận:")
+    // Full 80-char slug wraps cleanly across 2 lines instead of truncating with "…"
+    expect(joined.replace(/\s+/g, "")).toContain(`give.vn/chien-dich/${longSlug}/sao-ke`)
+    expect(joined).toContain(TYPE_LABELS.give)
   })
 
   it("renders a 1080x1080 canvas with masked code, non-VietQR eyebrow, disclaimer, and zero em-dashes", () => {

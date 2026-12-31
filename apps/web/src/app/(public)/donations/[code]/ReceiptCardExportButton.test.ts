@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
 import * as canvasCards from "@/lib/canvas-cards"
+import * as clientDownload from "@/lib/client-download"
 import { buildDonationReceiptModel, type DonationReceiptInput, type DonationReceiptModel } from "@/lib/donation-receipt"
 import * as receiptCanvas from "@/lib/receipt-card-canvas"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
@@ -115,7 +116,9 @@ describe("ReceiptCardExportButton (Give v124D, DOS/Give#1650)", () => {
 
   it("opens modal with masked GV... code by default, excludes donor PII, and supports in-memory toggle reset on close", async () => {
     const renderSpy = vi.spyOn(receiptCanvas, "renderReceiptCardCanvas").mockReturnValue(true)
-    const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+    const blob = new Blob(["png"], { type: "image/png" })
+    vi.spyOn(canvasCards, "canvasToPngBlob").mockResolvedValue(blob)
+    const shareSpy = vi.spyOn(clientDownload, "shareOrDownloadFile").mockResolvedValue("downloaded")
 
     act(() => {
       root.render(
@@ -154,6 +157,7 @@ describe("ReceiptCardExportButton (Give v124D, DOS/Give#1650)", () => {
     await flush()
 
     expect(shareSpy).toHaveBeenCalledTimes(1)
+    expect(shareSpy.mock.calls[0]?.[0]).toBe(blob)
     expect(shareSpy.mock.calls[0]?.[1]).toMatchObject({
       filename: "give-bien-nhan-nuoi-em.png",
       preferShare: false,
@@ -170,6 +174,40 @@ describe("ReceiptCardExportButton (Give v124D, DOS/Give#1650)", () => {
     const reopened = document.body.querySelector<HTMLElement>('[role="dialog"]')!
     expect(reopened.querySelector("[data-receipt-card-code-preview]")?.textContent).toBe("GV•••••FG")
     expect(reopened.querySelector("[data-receipt-code-warning]")).toBeNull()
+  })
+
+  it("cancels an in-flight export if the modal is closed before PNG encoding resolves", async () => {
+    vi.spyOn(receiptCanvas, "renderReceiptCardCanvas").mockReturnValue(true)
+    let resolveBlob: (b: Blob | null) => void = () => {}
+    vi.spyOn(canvasCards, "canvasToPngBlob").mockReturnValue(new Promise((done) => (resolveBlob = done)))
+    const shareSpy = vi.spyOn(clientDownload, "shareOrDownloadFile").mockResolvedValue("downloaded")
+
+    act(() => {
+      root.render(
+        createElement(ReceiptCardExportButton, {
+          receipt: makeReceipt(),
+          qrUrl: "https://give.vn/chien-dich/nuoi-em/sao-ke",
+        })
+      )
+    })
+
+    const trigger = container.querySelector<HTMLButtonElement>("[data-export-receipt-card]")!
+    await act(async () => trigger.click())
+    await flush()
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    const checkbox = dialog.querySelector<HTMLButtonElement>('[data-slot="checkbox"]')!
+    await act(async () => checkbox.click())
+    const downloadBtn = dialog.querySelector<HTMLButtonElement>("[data-receipt-card-download]")!
+    await act(async () => downloadBtn.click())
+
+    // Close modal while canvasToPngBlob is still pending
+    const closeBtn = dialog.querySelector<HTMLButtonElement>('[aria-label="Đóng"]')!
+    await act(async () => closeBtn.click())
+    await act(async () => resolveBlob(new Blob(["png"], { type: "image/png" })))
+    await flush()
+
+    expect(shareSpy).not.toHaveBeenCalled()
   })
 
   it("renders calm fallback alert when local ReceiptCardErrorBoundary catches an error", () => {

@@ -7,7 +7,12 @@ import { Checkbox } from "@/components/ui/Checkbox"
 import { DownloadIcon, ImageIcon, ShareIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { toast } from "@/components/ui/Toast"
-import { getCanShareImageFilesSnapshot, getServerCanShareSnapshot, subscribeCanShareNoop } from "@/lib/client-download"
+import {
+  getCanShareImageFilesSnapshot,
+  getServerCanShareSnapshot,
+  shareOrDownloadFile,
+  subscribeCanShareNoop,
+} from "@/lib/client-download"
 import type { DonationReceiptModel } from "@/lib/donation-receipt"
 import type { ReceiptCardInput, ReceiptCardModel } from "@/lib/receipt-card-canvas"
 import { cn } from "@/lib/utils"
@@ -19,7 +24,7 @@ export const RECEIPT_CARD_INCLUDE_CODE_LABEL = "Hiển thị mã đối chiếu 
 type LoadedReceiptModules = {
   buildReceiptCardModel: typeof import("@/lib/receipt-card-canvas").buildReceiptCardModel
   renderReceiptCardCanvas: typeof import("@/lib/receipt-card-canvas").renderReceiptCardCanvas
-  shareOrDownloadCanvasPng: typeof import("@/lib/canvas-cards").shareOrDownloadCanvasPng
+  canvasToPngBlob: typeof import("@/lib/canvas-cards").canvasToPngBlob
   waitForCanvasFonts: typeof import("@/lib/canvas-cards").waitForCanvasFonts
 }
 
@@ -83,6 +88,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const busyRef = useRef(false)
   const mountedRef = useRef(true)
+  const sessionRef = useRef(0)
 
   const supportsFileShare = useSyncExternalStore(
     subscribeCanShareNoop,
@@ -129,10 +135,16 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
     ]
   )
 
-  const model = useMemo<ReceiptCardModel | null>(() => {
-    if (!modules) return null
-    return modules.buildReceiptCardModel(cardInput, { includeReferenceCode })
+  const { model, buildError } = useMemo<{ model: ReceiptCardModel | null; buildError: boolean }>(() => {
+    if (!modules) return { model: null, buildError: false }
+    try {
+      return { model: modules.buildReceiptCardModel(cardInput, { includeReferenceCode }), buildError: false }
+    } catch {
+      return { model: null, buildError: true }
+    }
   }, [modules, cardInput, includeReferenceCode])
+
+  const effectiveLoadError = loadError || buildError
 
   async function ensureModulesLoaded(): Promise<LoadedReceiptModules | null> {
     if (modules) return modules
@@ -144,7 +156,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
       const loaded: LoadedReceiptModules = {
         buildReceiptCardModel: receiptCanvasMod.buildReceiptCardModel,
         renderReceiptCardCanvas: receiptCanvasMod.renderReceiptCardCanvas,
-        shareOrDownloadCanvasPng: canvasMod.shareOrDownloadCanvasPng,
+        canvasToPngBlob: canvasMod.canvasToPngBlob,
         waitForCanvasFonts: canvasMod.waitForCanvasFonts,
       }
       if (mountedRef.current) {
@@ -162,6 +174,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
   }
 
   function handleOpen() {
+    sessionRef.current += 1
     setHasOpened(true)
     setOpen(true)
     setIncludeReferenceCode(false)
@@ -171,6 +184,9 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
   }
 
   function handleClose() {
+    sessionRef.current += 1
+    busyRef.current = false
+    setExportMode(null)
     setOpen(false)
     setIncludeReferenceCode(false)
     setStatusMessage("")
@@ -179,10 +195,18 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
   useEffect(() => {
     if (!open || !modules || !model || !canvasRef.current) return
     let cancelled = false
-    modules.renderReceiptCardCanvas(canvasRef.current, model)
+    const draw = () => {
+      if (cancelled || !canvasRef.current) return
+      try {
+        modules.renderReceiptCardCanvas(canvasRef.current, model)
+      } catch {
+        if (!cancelled && mountedRef.current) setLoadError(true)
+      }
+    }
+    draw()
     void modules.waitForCanvasFonts().then(() => {
       if (!cancelled && canvasRef.current && typeof document !== "undefined") {
-        modules.renderReceiptCardCanvas(canvasRef.current, model)
+        draw()
       }
     })
     return () => {
@@ -202,20 +226,23 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
       return
     }
 
+    const session = sessionRef.current
+    const isStale = () => !mountedRef.current || sessionRef.current !== session
+
     busyRef.current = true
     setExportMode(preferShare ? "share" : "download")
     setStatusMessage("")
 
     try {
       const loaded = await ensureModulesLoaded()
-      if (!mountedRef.current) return
+      if (isStale()) return
       if (!loaded) {
         reportExportFailure()
         return
       }
 
       await loaded.waitForCanvasFonts()
-      if (!mountedRef.current) return
+      if (isStale()) return
 
       if (typeof document === "undefined") {
         setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo ảnh biên nhận PNG.")
@@ -235,12 +262,19 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
         return
       }
 
-      const outcome = await loaded.shareOrDownloadCanvasPng(exportCanvas, {
+      const blob = await loaded.canvasToPngBlob(exportCanvas)
+      if (isStale()) return
+      if (!blob) {
+        reportExportFailure()
+        return
+      }
+
+      const outcome = await shareOrDownloadFile(blob, {
         filename: freshModel.filename,
         title: freshModel.title,
         preferShare,
       })
-      if (!mountedRef.current) return
+      if (isStale()) return
 
       if (outcome === "shared") {
         setStatusMessage(`Đã mở bảng chia sẻ ảnh biên nhận PNG 1080×1080 (${freshModel.filename}).`)
@@ -248,14 +282,14 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
       } else if (outcome === "downloaded") {
         setStatusMessage(`Đã tải ảnh biên nhận PNG 1080×1080 (${freshModel.filename}).`)
         toast({ title: "Đã tải ảnh biên nhận đối soát PNG", tone: "success" })
-      } else if (outcome === null) {
-        reportExportFailure()
       }
     } catch {
-      if (mountedRef.current) reportExportFailure()
+      if (!isStale()) reportExportFailure()
     } finally {
-      busyRef.current = false
-      if (mountedRef.current) setExportMode(null)
+      if (sessionRef.current === session) {
+        busyRef.current = false
+        if (mountedRef.current) setExportMode(null)
+      }
     }
   }
 
@@ -310,7 +344,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
             )}
 
             <div className="mt-4 flex min-h-[260px] items-center justify-center rounded-md border border-border bg-surface p-3">
-              {loadError ? (
+              {effectiveLoadError ? (
                 <p role="alert" className="text-center text-sm text-danger">
                   Không tải được khung tạo ảnh lúc này. Bạn có thể đóng hộp thoại và thử lại.
                 </p>

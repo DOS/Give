@@ -1,3 +1,4 @@
+import { TYPE_LABELS } from "./campaigns"
 import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import {
   NON_PUBLIC_STATEMENT_NOTE,
@@ -38,7 +39,7 @@ import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
 export const RECEIPT_CARD_SIZE = 1080 as const
 export const RECEIPT_CARD_FILENAME_FALLBACK = "give-bien-nhan-doi-soat.png"
 export const RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE = "Chiến dịch công khai trên Give.vn"
-export const RECEIPT_CARD_DEFAULT_TYPE_LABEL = "Thiện nguyện"
+export const RECEIPT_CARD_DEFAULT_TYPE_LABEL = TYPE_LABELS.give
 export const RECEIPT_CARD_MASKED_CODE_NOTE = "Đã ẩn mã mặc định"
 export const RECEIPT_CARD_VISIBLE_CODE_NOTE = "Hiển thị theo lựa chọn của bạn"
 export const RECEIPT_CARD_QR_EYEBROW = "MÃ QR XÁC THỰC (KHÔNG PHẢI VIETQR)"
@@ -53,7 +54,7 @@ const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const STATEMENT_PATH_PREFIX = "/chien-dich/"
 const STATEMENT_PATH_SUFFIX = "/sao-ke"
 const SAFE_REF_CODE_RE = /^[A-Z0-9][A-Z0-9-]{2,23}$/
-const ALLOWED_TYPE_LABELS = new Set(["Thiện nguyện", "Dự án"])
+const ALLOWED_TYPE_LABELS = new Set<string>(Object.values(TYPE_LABELS))
 
 // Lookbehind-free GV code detection (Safari < 16.4 safe).
 const GV_DEMO_CODE_SCAN_RE =
@@ -366,6 +367,70 @@ export function buildReceiptCardModel(
   }
 }
 
+/** Splits a URL cleanly across up to `maxLines` lines at `/` or `-` (or char boundary), zero lookbehinds. */
+function wrapUrlLines(ctx: CanvasRenderingContext2D, url: string, maxWidth: number, maxLines: number): string[] {
+  if (maxLines <= 0 || !url) return []
+  if (ctx.measureText(url).width <= maxWidth) return [url]
+
+  const tokens: string[] = []
+  let start = 0
+  for (let i = 0; i < url.length; i++) {
+    const ch = url[i]
+    if (ch === "/" || ch === "-") {
+      tokens.push(url.slice(start, i + 1))
+      start = i + 1
+    }
+  }
+  if (start < url.length) tokens.push(url.slice(start))
+
+  const lines: string[] = []
+  let current = ""
+
+  for (const token of tokens) {
+    const candidate = `${current}${token}`
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate
+      continue
+    }
+    if (current) {
+      lines.push(current)
+      current = ""
+      if (lines.length === maxLines) {
+        const last = lines[maxLines - 1]!
+        let chars = Array.from(last)
+        while (chars.length > 1 && ctx.measureText(`${chars.join("")}…`).width > maxWidth) {
+          chars = chars.slice(0, -1)
+        }
+        lines[maxLines - 1] = `${chars.join("")}…`
+        return lines
+      }
+    }
+    if (ctx.measureText(token).width <= maxWidth) {
+      current = token
+    } else {
+      for (const ch of Array.from(token)) {
+        const next = `${current}${ch}`
+        if (ctx.measureText(next).width <= maxWidth) {
+          current = next
+        } else {
+          if (current) lines.push(current)
+          if (lines.length === maxLines) {
+            let chars = Array.from(lines[maxLines - 1]!)
+            while (chars.length > 1 && ctx.measureText(`${chars.join("")}…`).width > maxWidth) {
+              chars = chars.slice(0, -1)
+            }
+            lines[maxLines - 1] = `${chars.join("")}…`
+            return lines
+          }
+          current = ch
+        }
+      }
+    }
+  }
+  if (current) lines.push(current)
+  return lines.slice(0, maxLines)
+}
+
 function fillRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -468,7 +533,7 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
     height: 40,
     sansFont,
   })
-  const isBack = model.campaignTypeLabel === "Dự án"
+  const isBack = model.campaignTypeLabel === TYPE_LABELS.back
   drawBadge(ctx, model.campaignTypeLabel, padX + statusW + 12, headerY, {
     bg: isBack ? CARD_COLORS.accentSoft : CARD_COLORS.surface,
     fg: isBack ? CARD_COLORS.accent : CARD_COLORS.muted,
@@ -632,7 +697,7 @@ export function renderReceiptCardCanvas(canvas: HTMLCanvasElement, model: Receip
     textY += 4
     ctx.font = `600 18px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.primary
-    const shortUrlLines = wrapCanvasLines(ctx, model.qrTarget.shortUrl, textW, 2)
+    const shortUrlLines = wrapUrlLines(ctx, model.qrTarget.shortUrl, textW, 2)
     for (const line of shortUrlLines) {
       ctx.fillText(line, textX, textY)
       textY += 24
