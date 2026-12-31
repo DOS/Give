@@ -34,7 +34,13 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }))
 vi.mock("@/lib/auth/session", () => ({ requireSession: requireSessionMock }))
-vi.mock("@/lib/auth/origin", () => ({ siteOrigin: () => "https://give.vn" }))
+vi.mock("@/lib/auth/origin", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/origin")>()
+  return {
+    ...actual,
+    siteOrigin: () => "https://give.vn",
+  }
+})
 vi.mock("@/lib/supabase", () => ({
   dbAs: (token?: string) => {
     state.tokens.push(token)
@@ -147,6 +153,8 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
     expect(doc.querySelector("[data-verification-qr]")).toBeNull()
     expect(html).toContain("Chứng nhận Đại sứ Lan tỏa chưa mở khóa")
     expect(html).not.toContain("In / Lưu PDF (A4)")
+    expect(html).not.toContain("Tải ảnh chứng nhận Đại sứ")
+    expect(doc.querySelector("[data-export-ambassador-cert-card]")).toBeNull()
     expect(html).toContain("Nghị định 93/2021/NĐ-CP")
 
     // Plain-Vietnamese copy in locked state (DOS/Give#1108)
@@ -196,6 +204,8 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
     expect(html).toContain("@page")
     expect(html).toContain("size: A4 portrait")
     expect(html).toContain("In / Lưu PDF (A4)")
+    expect(html).toContain("Tải ảnh chứng nhận Đại sứ")
+    expect(doc.querySelector("[data-export-ambassador-cert-card]")).not.toBeNull()
     expect(html).toContain("CLB Sinh viên Xanh")
     expect(html).toContain("3.000.000")
     expect(html).toContain("Nghị định 93/2021/NĐ-CP")
