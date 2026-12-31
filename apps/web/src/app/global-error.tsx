@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 
-import { applyThemePreference, readStoredThemePreference } from "@/lib/theme"
+import { applyThemePreference, readStoredThemePreference, THEME_INIT_SCRIPT } from "@/lib/theme"
 
 const FALLBACK_STYLES = `
   :root {
@@ -207,6 +207,7 @@ export default function GlobalError({ error, reset, retry }: GlobalErrorProps) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Có lỗi xảy ra · Give</title>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <style>{FALLBACK_STYLES}</style>
       </head>
       <body>

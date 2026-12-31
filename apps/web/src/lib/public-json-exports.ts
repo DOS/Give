@@ -325,6 +325,33 @@ function normalizeGeneratedAt(generatedAt?: string | Date): string {
   return new Date().toISOString()
 }
 
+const DECIMAL_UINT_RE = /^\d+$/
+
+function toExactVndStringOrNull(value: unknown): string | null {
+  if (typeof value === "bigint") {
+    return value >= 0n ? value.toString() : null
+  }
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value).toString() : null
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    return DECIMAL_UINT_RE.test(trimmed) ? BigInt(trimmed).toString() : null
+  }
+  return null
+}
+
+function isUnsafeOrMalformedAmount(value: unknown): boolean {
+  if (value === null || value === undefined) return false
+  return toExactVndStringOrNull(value) === null
+}
+
+function clampPercentValue(raw: number | null | undefined, unexplainedOutCount: number): number | null {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return null
+  const floored = Math.floor(raw)
+  return unexplainedOutCount > 0 ? Math.min(99, floored) : Math.min(100, floored)
+}
+
 function safeNonNegativeInt(value: unknown): number {
   const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0
@@ -454,6 +481,12 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
   }
 
   const feeBig = isVnd ? computeReturnBankFeeBigInt(row, pair) : null
+  const hasUnsafeFee =
+    isVnd &&
+    Boolean(row.return_of || row.returned_by) &&
+    (row.return_bank_fee != null
+      ? isUnsafeOrMalformedAmount(row.return_bank_fee)
+      : Boolean(pair) && (isUnsafeOrMalformedAmount(row.amount) || isUnsafeOrMalformedAmount(pair?.amount)))
 
   return {
     id: row.id,
@@ -462,7 +495,7 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
     displayed_time: displayedTime,
     direction: row.direction,
     asset,
-    amount_vnd: isVnd ? parseNonNegativeBigInt(row.amount).toString() : null,
+    amount_vnd: isVnd ? toExactVndStringOrNull(row.amount) : null,
     group,
     counterparty,
     status,
@@ -474,7 +507,7 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
     matched: Boolean(row.matched),
     is_own_transfer: ownTransfer,
     is_returned: isReturned,
-    return_bank_fee_vnd: feeBig !== null ? feeBig.toString() : null,
+    return_bank_fee_vnd: !hasUnsafeFee && feeBig !== null ? feeBig.toString() : null,
     milestone_id: milestoneId,
     details,
   }
@@ -508,6 +541,15 @@ export function buildCampaignStatementLedgerJson(
 
   const bigIntLedger = computeDecree93LedgerBigInt({ totals })
   const isVnd = !bigIntLedger.isNonVndCampaign
+  // Fail closed to `null` (never silent `"0"`) if any VND total is an unsafe JS number
+  // (> Number.MAX_SAFE_INTEGER) or malformed non-integer input.
+  const hasUnsafeLedgerInput =
+    isVnd &&
+    (isUnsafeOrMalformedAmount(totals.paid_amount) ||
+      isUnsafeOrMalformedAmount(totals.other_in_amount) ||
+      isUnsafeOrMalformedAmount(totals.disbursed_amount) ||
+      isUnsafeOrMalformedAmount(totals.unexplained_out_amount) ||
+      isUnsafeOrMalformedAmount(totals.refunded_amount))
   const normalizedFilters = normalizeStatementSearchFilters(filters)
   const seenIds = new Set<string>()
   const publicRows: CampaignStatementLedgerJsonRow[] = []
@@ -560,23 +602,24 @@ export function buildCampaignStatementLedgerJson(
     },
     totals: {
       asset: bigIntLedger.asset,
-      goal_vnd: isVnd ? parseNonNegativeBigInt(totals.goal_amount).toString() : null,
-      pledged_vnd: isVnd ? parseNonNegativeBigInt(totals.pledged_amount).toString() : null,
-      paid_vnd: isVnd ? bigIntLedger.paidVnd.toString() : null,
-      other_in_vnd: isVnd ? bigIntLedger.otherInVnd.toString() : null,
-      verified_inflow_vnd: isVnd ? bigIntLedger.donationsInVnd.toString() : null,
-      disbursed_vnd: isVnd ? bigIntLedger.disbursedVnd.toString() : null,
-      explained_out_vnd: isVnd ? bigIntLedger.explainedOutVnd.toString() : null,
-      unexplained_out_vnd: isVnd ? bigIntLedger.unexplainedOutVnd.toString() : null,
+      goal_vnd: isVnd ? toExactVndStringOrNull(totals.goal_amount) : null,
+      pledged_vnd: isVnd ? toExactVndStringOrNull(totals.pledged_amount) : null,
+      paid_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.paidVnd.toString() : null,
+      other_in_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.otherInVnd.toString() : null,
+      verified_inflow_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.donationsInVnd.toString() : null,
+      disbursed_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.disbursedVnd.toString() : null,
+      explained_out_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.explainedOutVnd.toString() : null,
+      unexplained_out_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.unexplainedOutVnd.toString() : null,
       unexplained_out_count: bigIntLedger.unexplainedOutCount,
-      disbursements_explained_percent: isVnd ? bigIntLedger.disbursementsExplainedPercent : null,
-      refunded_vnd: isVnd ? bigIntLedger.refundedVnd.toString() : null,
-      refund_owed_vnd: isVnd ? parseNonNegativeBigInt(totals.refund_owed_amount).toString() : null,
-      remaining_vnd: isVnd ? bigIntLedger.remainingVnd.toString() : null,
-      own_transfer_vnd: isVnd ? parseNonNegativeBigInt(totals.own_transfer_amount).toString() : null,
+      disbursements_explained_percent:
+        isVnd && !hasUnsafeLedgerInput ? bigIntLedger.disbursementsExplainedPercent : null,
+      refunded_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.refundedVnd.toString() : null,
+      refund_owed_vnd: isVnd ? toExactVndStringOrNull(totals.refund_owed_amount) : null,
+      remaining_vnd: isVnd && !hasUnsafeLedgerInput ? bigIntLedger.remainingVnd.toString() : null,
+      own_transfer_vnd: isVnd ? toExactVndStringOrNull(totals.own_transfer_amount) : null,
       supporters_count: safeNonNegativeInt(totals.supporters_count),
       backers_count: safeNonNegativeInt(totals.backers_count),
-      is_reconciled: bigIntLedger.isReconciled,
+      is_reconciled: !hasUnsafeLedgerInput && bigIntLedger.isReconciled,
     },
     rows: publicRows,
   }
@@ -710,9 +753,9 @@ export function buildOrganizerDossierJson(
       totalRefundOwedVnd += refundOwed
       totalRemainingVnd += remaining
     } else if (hasTotals) {
-      // Non-VND row keeps currency-independent `unexplainedOutCount` & `percent` only when present,
+      // Non-VND row keeps currency-independent `unexplainedOutCount` & defense-in-depth clamped `percent`,
       // while omitting all `*_vnd` fields so currency sums never mix.
-      explainedPercent = entry.disbursementsExplainedPercent
+      explainedPercent = clampPercentValue(entry.disbursementsExplainedPercent, unexplainedOutCount)
     } else {
       unexplainedOutCount = 0
     }

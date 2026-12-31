@@ -57,12 +57,12 @@ export interface CategoryShareKitProps {
 
 const SAFE_CATEGORY_FALLBACK_NAME = "Danh mục gây quỹ"
 const CLIENT_FORBIDDEN_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|\bCIT\b|(?<![\p{L}\p{N}])khấu\s*trừ(?![\p{L}\p{N}])(?:\s+thuế(?![\p{L}\p{N}]))?|(?<![\p{L}\p{N}])khau\s*tru(?![\p{L}\p{N}])(?:\s+thue(?![\p{L}\p{N}]))?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue/iu
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|\bCIT\b|(?:^|[^\p{L}\p{N}])khấu\s*trừ(?![\p{L}\p{N}])(?:\s+thuế(?![\p{L}\p{N}]))?|(?:^|[^\p{L}\p{N}])khau\s*tru(?![\p{L}\p{N}])(?:\s+thue(?![\p{L}\p{N}]))?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue/iu
 const CLIENT_FORBIDDEN_JARGON_RE =
   /\b(?:DOSafe|NAPAS\d*|Tingee|Supabase|Vercel|Postgres|webhook)\b|DOS\s*Claw|gemini-|bốn mắt|bon mat|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
 const CLIENT_FORBIDDEN_ACRONYM_RE = /\b(?:RAM|BIN|AER|PII|PKCE)\b/
-const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
-const ACCENTED_FACE_TERM_RE = /(?<![\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
+const ACCENTED_RENT_TERM_RE = /(^|[^\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
+const ACCENTED_FACE_TERM_RE = /(^|[^\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
 
 function foldAsciiForGuard(raw: string): string {
   return raw
@@ -74,8 +74,8 @@ function foldAsciiForGuard(raw: string): string {
 function sanitizeClientCategoryName(raw: string): string {
   const scrubbed = sanitizeCategoryEmbedTitle(raw, SAFE_CATEGORY_FALLBACK_NAME)
   const nfkc = scrubbed.normalize("NFKC").normalize("NFC").replace(/\s+/g, " ")
-  const foldedForTax = foldAsciiForGuard(nfkc.replace(ACCENTED_RENT_TERM_RE, "_rent_"))
-  const foldedForJargon = foldAsciiForGuard(nfkc.replace(ACCENTED_FACE_TERM_RE, "_face_"))
+  const foldedForTax = foldAsciiForGuard(nfkc.replace(ACCENTED_RENT_TERM_RE, "$1_rent_"))
+  const foldedForJargon = foldAsciiForGuard(nfkc.replace(ACCENTED_FACE_TERM_RE, "$1_face_"))
   if (
     scrubbed.includes("\u2014") ||
     CLIENT_FORBIDDEN_TAX_RE.test(scrubbed) ||

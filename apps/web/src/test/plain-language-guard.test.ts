@@ -213,6 +213,11 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/huong-dan/GuidesDirectoryFilter.tsx",
   "lib/categories-index-share.ts",
   "app/danh-muc/CategoriesBenchmarkShareKit.tsx",
+  "lib/public-json-exports.ts",
+  "lib/organizer-search.ts",
+  "app/to-chuc/OrganizerLiveSearch.tsx",
+  "app/email/unsubscribe/error.tsx",
+  "app/plans/stop/error.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

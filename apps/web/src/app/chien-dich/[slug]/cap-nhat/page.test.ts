@@ -746,5 +746,8 @@ describe("/chien-dich/[slug]/cap-nhat — error.tsx, not-found.tsx, OG metadata 
     expect(strip?.textContent).toContain("Mốc đã đạt")
     expect(strip?.textContent).toContain("Cập nhật đã đăng")
     expect(strip?.querySelector("dl")?.className).toContain("sm:grid-cols-3")
+    // Per-milestone progress bars and `% mục tiêu mốc` are hidden on both desktop and mobile (DOS/Give#1625).
+    expect(doc.querySelectorAll('[role="progressbar"]')).toHaveLength(0)
+    expect(doc.body.textContent).not.toContain("% mục tiêu mốc")
   })
 })

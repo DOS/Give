@@ -536,7 +536,14 @@ export default async function StatementPage({
                 className={EXPORT_MENU_ITEM_CLASS}
               >
                 <CodeIcon width={16} height={16} aria-hidden className="shrink-0 text-muted" />
-                <span>Dữ liệu JSON sao kê</span>
+                <span className="min-w-0">
+                  <span>Dữ liệu JSON sao kê</span>
+                  {q && (
+                    <span className="block text-xs font-normal text-muted" data-statement-ledger-json-q-note>
+                      Bỏ qua từ khóa tìm kiếm
+                    </span>
+                  )}
+                </span>
               </a>
               <PrintStatementButton menuItem />
             </div>

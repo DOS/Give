@@ -17,8 +17,9 @@ import { ORGANIZER_KIND_LABELS } from "./organizer-profile"
  * - Zero DB calls, zero `dbService()`, zero cookies, zero AI spend.
  * - Explicitly maps only public aggregate fields from `OrganizerDirectorySnapshot`
  *   (zero `organizer_id`, `user_id`, `legal_name`, `phone`, `email`, or bank numbers).
- * - Defensively re-checks `isNavigableOrganizerHandle()` so invalid or reserved
- *   handles can never leak into machine-readable exports.
+ * - Defensively re-checks `sanitizeOrganizerEmbedHandle()` and
+ *   `sanitizeOrganizerEmbedDisplayName()` so invalid or reserved handles can
+ *   never leak into machine-readable exports.
  * - Matches `organizer-directory.ts` money semantics: VND-only sums, floored
  *   explained percentage capped at `99%` whenever `totalUnexplainedOutCount > 0`,
  *   and `null` when `totalDisbursedVnd === 0`.
