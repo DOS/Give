@@ -103,14 +103,19 @@ describe("CsrCertificateShareKit (Give v112B, DOS/Give#1514)", () => {
     expect(container.querySelector(".btn-primary")).toBeNull()
     expect(container.querySelector(".card .card")).toBeNull()
 
-    // Two secondary CopyButton controls with >= 44px touch targets
+    // Secondary PNG export button + two secondary CopyButton controls with >= 44px touch targets
+    const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-csr-certificate-card]")
     const socialBtn = container.querySelector<HTMLButtonElement>('[data-share-action="csr-certificate-social"]')
     const linkedinBtn = container.querySelector<HTMLButtonElement>('[data-share-action="csr-certificate-linkedin"]')
+    expect(exportBtn).not.toBeNull()
+    expect(exportBtn?.className).toContain("btn-secondary")
+    expect(exportBtn?.className).toContain("min-h-11")
+    expect(exportBtn?.className).toContain("print:hidden")
     expect(socialBtn).not.toBeNull()
     expect(linkedinBtn).not.toBeNull()
     expect(socialBtn?.textContent?.trim()).toBe(CSR_CERTIFICATE_SOCIAL_COPY_LABEL)
     expect(linkedinBtn?.textContent?.trim()).toBe(CSR_CERTIFICATE_LINKEDIN_COPY_LABEL)
-    for (const btn of [socialBtn!, linkedinBtn!]) {
+    for (const btn of [exportBtn!, socialBtn!, linkedinBtn!]) {
       expect(btn.className).toContain("btn-secondary")
       expect(btn.className).toContain("min-h-11")
     }
@@ -257,6 +262,7 @@ describe("CsrCertificateShareKit (Give v112B, DOS/Give#1514)", () => {
     const source = readFileSync(filePath, "utf8")
     expect(source).toMatch(/^"use client"/m)
     expect(source).not.toMatch(/from\s+["'](?:@\/server\/|@\/lib\/supabase|server-only|node:|ai["'])/)
+    expect(source).not.toContain("\u2014")
 
     const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
     for (const pattern of BANNED_JARGON_PATTERNS) {
