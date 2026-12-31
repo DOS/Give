@@ -1,7 +1,11 @@
 import { resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "./give-share-origin"
 import type { OrganizerDirectoryEntry, OrganizerDirectorySnapshot } from "./organizer-directory"
-import { sanitizeOrganizerEmbedDisplayName, sanitizeOrganizerEmbedHandle } from "./organizer-directory-embed"
+import {
+  ORGANIZER_DIRECTORY_EMBED_FALLBACK_NAME,
+  sanitizeOrganizerEmbedDisplayName,
+  sanitizeOrganizerEmbedHandle,
+} from "./organizer-directory-embed"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
 
 /**
@@ -51,9 +55,9 @@ export interface OrganizerDirectoryCardEntryInput {
   readonly publicCampaignCount: number
   readonly liveCampaignCount?: number | null
   readonly completedCampaignCount?: number | null
-  readonly totalVerifiedRaisedVnd: OrganizerDirectoryAmountLike
-  readonly totalDisbursedVnd: OrganizerDirectoryAmountLike
-  readonly totalExplainedOutVnd: OrganizerDirectoryAmountLike
+  readonly totalVerifiedRaisedVnd: OrganizerDirectoryAmountLike | null
+  readonly totalDisbursedVnd: OrganizerDirectoryAmountLike | null
+  readonly totalExplainedOutVnd: OrganizerDirectoryAmountLike | null
   readonly totalUnexplainedOutCount: number
   readonly disbursementsExplainedPercent: number | null
   readonly publishedImpactReportCount?: number | null
@@ -70,10 +74,10 @@ export interface OrganizerDirectoryCardSummarySeed {
   readonly totalLiveCampaignCount: number
   readonly totalPublishedImpactReportCount: number
   readonly totalContributorsCount: number
-  /** Exact decimal integer VND strings (JSON-safe across Server -> Client boundary). */
-  readonly totalVerifiedRaisedVnd: string
-  readonly totalDisbursedVnd: string
-  readonly totalExplainedOutVnd: string
+  /** Exact decimal integer VND strings, or null when malformed/unknown (JSON-safe across Server -> Client boundary). */
+  readonly totalVerifiedRaisedVnd: string | null
+  readonly totalDisbursedVnd: string | null
+  readonly totalExplainedOutVnd: string | null
   readonly totalUnexplainedOutCount: number
   readonly disbursementsExplainedPercent: number | null
   readonly excludedNonVndCampaignCount: number
@@ -102,9 +106,9 @@ export interface OrganizerDirectoryCardSeed {
     readonly publicCampaignCount: number
     readonly liveCampaignCount: number
     readonly completedCampaignCount: number
-    readonly totalVerifiedRaisedVnd: string
-    readonly totalDisbursedVnd: string
-    readonly totalExplainedOutVnd: string
+    readonly totalVerifiedRaisedVnd: string | null
+    readonly totalDisbursedVnd: string | null
+    readonly totalExplainedOutVnd: string | null
     readonly totalUnexplainedOutCount: number
     readonly disbursementsExplainedPercent: number | null
     readonly publishedImpactReportCount: number
@@ -474,7 +478,8 @@ interface AggregatedDirectoryData {
 }
 
 interface RankedCandidate {
-  handle: string
+  /** Safe navigable handle for public display, or null when the handle itself is unsafe/PII/GV-like. */
+  safeHandle: string | null
   displayName: string
   kind: "organization" | "individual"
   isVerified: boolean
@@ -492,18 +497,37 @@ interface RankedCandidate {
   excludedNonVnd: number
 }
 
-function sanitizeAndRankEntries(entries: readonly OrganizerDirectoryCardEntryInput[]): RankedCandidate[] {
-  const seenHandles = new Set<string>()
-  const candidates: RankedCandidate[] = []
+interface AnalyzedEntries {
+  /** Every unique organizer entry (never drops unsafe handles or filtered names from money totals). */
+  allEntries: RankedCandidate[]
+  /** Ranked subset with safe public handles eligible for `topOrganizers` display. */
+  displayableRanked: RankedCandidate[]
+  hasUncertainAmounts: boolean
+  hasUncertainUnexplained: boolean
+}
 
-  for (const entry of entries) {
-    const safeHandle = sanitizeOrganizerEmbedHandle(entry?.handle)
-    if (!safeHandle || containsGvCodeSafe(safeHandle) || seenHandles.has(safeHandle)) continue
-    seenHandles.add(safeHandle)
+function analyzeEntries(entries: readonly OrganizerDirectoryCardEntryInput[]): AnalyzedEntries {
+  const seenKeys = new Set<string>()
+  const allEntries: RankedCandidate[] = []
+  const displayableRanked: RankedCandidate[] = []
+  let hasUncertainAmounts = false
+  let hasUncertainUnexplained = false
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]
+    if (!entry) continue
+
+    const rawHandle = typeof entry.handle === "string" ? entry.handle.trim().toLowerCase() : ""
+    const dedupeKey = rawHandle || `__idx_${i}`
+    if (seenKeys.has(dedupeKey)) continue
+    seenKeys.add(dedupeKey)
+
+    const sanitizedHandle = sanitizeOrganizerEmbedHandle(entry.handle)
+    const safeHandle = sanitizedHandle && !containsGvCodeSafe(sanitizedHandle) ? sanitizedHandle : null
 
     const isVerified = entry.verificationStatus === "verified"
-    const safeDisplayName = sanitizeOrganizerEmbedDisplayName(entry.displayName, { isVerified })
-    if (!isSafeCardText(safeDisplayName)) continue
+    const scrubbedName = sanitizeOrganizerEmbedDisplayName(entry.displayName, { isVerified })
+    const displayName = isSafeCardText(scrubbedName) ? scrubbedName : ORGANIZER_DIRECTORY_EMBED_FALLBACK_NAME
 
     const publicCampaignCount = parseNonNegativeIntOrNull(entry.publicCampaignCount) ?? 0
     const liveCampaignCount = parseNonNegativeIntOrNull(entry.liveCampaignCount) ?? 0
@@ -518,12 +542,26 @@ function sanitizeAndRankEntries(entries: readonly OrganizerDirectoryCardEntryInp
     const explained =
       rawExplained !== null ? (disbursed !== null && rawExplained > disbursed ? disbursed : rawExplained) : null
 
-    const hasMalformedDisbursed = isMalformedNonNullishAmount(entry.totalDisbursedVnd)
-    const hasMalformedExplained = isMalformedNonNullishAmount(entry.totalExplainedOutVnd)
+    const hasMalformedRaised =
+      entry.totalVerifiedRaisedVnd === null || isMalformedNonNullishAmount(entry.totalVerifiedRaisedVnd)
+    const hasMalformedDisbursed =
+      entry.totalDisbursedVnd === null || isMalformedNonNullishAmount(entry.totalDisbursedVnd)
+    const hasMalformedExplained =
+      entry.totalExplainedOutVnd === null || isMalformedNonNullishAmount(entry.totalExplainedOutVnd)
+    if (hasMalformedRaised || hasMalformedDisbursed || hasMalformedExplained) {
+      hasUncertainAmounts = true
+    }
+
     const hasMalformedUnexplainedCount = isMalformedNonNullishCount(entry.totalUnexplainedOutCount)
+    const isUnexplainedMissing = entry.totalUnexplainedOutCount === null || entry.totalUnexplainedOutCount === undefined
+    if (hasMalformedUnexplainedCount || isUnexplainedMissing) {
+      hasUncertainUnexplained = true
+    }
+
     const unexplainedCount = parsePositiveCeilCount(entry.totalUnexplainedOutCount)
     const deltaUnexplained = disbursed !== null && explained !== null && disbursed > 0n && explained < disbursed
-    const rowHasUnexplained = unexplainedCount > 0 || hasMalformedUnexplainedCount || deltaUnexplained
+    const rowHasUnexplained =
+      unexplainedCount > 0 || hasMalformedUnexplainedCount || isUnexplainedMissing || deltaUnexplained
 
     const explainedPercent = resolveExactExplainedPercent({
       callerPercent: entry.disbursementsExplainedPercent,
@@ -532,15 +570,12 @@ function sanitizeAndRankEntries(entries: readonly OrganizerDirectoryCardEntryInp
       hasMalformedDisbursed,
       hasMalformedExplainedOut: hasMalformedExplained,
       hasUnexplained: rowHasUnexplained,
-      unexplainedCountKnown:
-        entry.totalUnexplainedOutCount !== null &&
-        entry.totalUnexplainedOutCount !== undefined &&
-        !hasMalformedUnexplainedCount,
+      unexplainedCountKnown: !isUnexplainedMissing && !hasMalformedUnexplainedCount,
     })
 
-    candidates.push({
-      handle: safeHandle,
-      displayName: safeDisplayName,
+    const candidate: RankedCandidate = {
+      safeHandle,
+      displayName,
       kind: entry.kind === "organization" ? "organization" : "individual",
       isVerified,
       publicCampaignCount,
@@ -555,11 +590,15 @@ function sanitizeAndRankEntries(entries: readonly OrganizerDirectoryCardEntryInp
       explainedPercent,
       hasUnexplained: rowHasUnexplained,
       excludedNonVnd,
-    })
+    }
+    allEntries.push(candidate)
+    if (safeHandle !== null) {
+      displayableRanked.push(candidate)
+    }
   }
 
   // Matches `organizer-directory.ts` default `"transparency"` ranking.
-  candidates.sort((a, b) => {
+  displayableRanked.sort((a, b) => {
     const aRate = a.explainedPercent ?? -1
     const bRate = b.explainedPercent ?? -1
     if (bRate !== aRate) return bRate - aRate
@@ -574,28 +613,37 @@ function sanitizeAndRankEntries(entries: readonly OrganizerDirectoryCardEntryInp
     if (bRaised !== aRaised) return bRaised > aRaised ? 1 : -1
     if (b.liveCampaignCount !== a.liveCampaignCount) return b.liveCampaignCount - a.liveCampaignCount
     if (b.publicCampaignCount !== a.publicCampaignCount) return b.publicCampaignCount - a.publicCampaignCount
-    return a.handle.localeCompare(b.handle)
+    return (a.safeHandle ?? "").localeCompare(b.safeHandle ?? "")
   })
 
-  return candidates
+  return { allEntries, displayableRanked, hasUncertainAmounts, hasUncertainUnexplained }
 }
 
 function toTopOrganizerRows(candidates: readonly RankedCandidate[]): OrganizerDirectoryCardTopOrganizerRow[] {
-  return candidates.slice(0, ORGANIZER_DIRECTORY_CARD_TOP_LIMIT).map((c) => ({
-    handle: c.handle,
-    displayName: c.displayName,
-    isVerified: c.isVerified,
-    raisedText: c.verifiedRaised !== null ? formatCleanVndBigInt(c.verifiedRaised) : "Chưa có VND",
-    explainedText: c.explainedPercent !== null ? `${c.explainedPercent}%` : "Chưa có",
-    explainedTone:
-      c.explainedPercent === null ? "neutral" : c.explainedPercent === 100 && !c.hasUnexplained ? "brand" : "warning",
-    raisedBigInt: c.verifiedRaised,
-    unexplainedOutCount: c.unexplainedCount,
-  }))
+  const rows: OrganizerDirectoryCardTopOrganizerRow[] = []
+  for (const c of candidates) {
+    if (rows.length >= ORGANIZER_DIRECTORY_CARD_TOP_LIMIT) break
+    if (!c.safeHandle) continue
+    rows.push({
+      handle: c.safeHandle,
+      displayName: c.displayName,
+      isVerified: c.isVerified,
+      raisedText: c.verifiedRaised !== null ? formatCleanVndBigInt(c.verifiedRaised) : "Chưa có VND",
+      explainedText: c.explainedPercent !== null ? `${c.explainedPercent}%` : "Chưa có",
+      explainedTone:
+        c.explainedPercent === null ? "neutral" : c.explainedPercent === 100 && !c.hasUnexplained ? "brand" : "warning",
+      raisedBigInt: c.verifiedRaised,
+      unexplainedOutCount: c.unexplainedCount,
+    })
+  }
+  return rows
 }
 
-function aggregateFromEntries(snapshot: OrganizerDirectoryCardSnapshotInput): AggregatedDirectoryData {
-  const candidates = sanitizeAndRankEntries(snapshot.organizers ?? [])
+function aggregateFromAnalyzed(
+  analyzed: AnalyzedEntries,
+  snapshot: OrganizerDirectoryCardSnapshotInput
+): AggregatedDirectoryData {
+  const { allEntries, displayableRanked, hasUncertainAmounts, hasUncertainUnexplained } = analyzed
   const snapshotExcludedNonVnd = parsePositiveCeilCount(snapshot.excludedNonVndCampaignCount)
   let entryExcludedSum = 0
   let verifiedOrganizerCount = 0
@@ -609,29 +657,10 @@ function aggregateFromEntries(snapshot: OrganizerDirectoryCardSnapshotInput): Ag
   let totalDisbursedVnd = 0n
   let totalExplainedOutVnd = 0n
   let totalUnexplainedOutCount = 0
-  let hasUncertainUnexplained = false
-  let hasUncertainAmounts = false
   const hasUncertainExcludedNonVnd = isMalformedNonNullishCount(snapshot.excludedNonVndCampaignCount)
   let hasUnexplainedDelta = false
 
-  for (const entry of snapshot.organizers ?? []) {
-    if (
-      isMalformedNonNullishAmount(entry.totalVerifiedRaisedVnd) ||
-      isMalformedNonNullishAmount(entry.totalDisbursedVnd) ||
-      isMalformedNonNullishAmount(entry.totalExplainedOutVnd)
-    ) {
-      hasUncertainAmounts = true
-    }
-    if (
-      isMalformedNonNullishCount(entry.totalUnexplainedOutCount) ||
-      entry.totalUnexplainedOutCount === null ||
-      entry.totalUnexplainedOutCount === undefined
-    ) {
-      hasUncertainUnexplained = true
-    }
-  }
-
-  for (const c of candidates) {
+  for (const c of allEntries) {
     if (c.isVerified) verifiedOrganizerCount += 1
     if (c.kind === "organization") {
       organizationCount += 1
@@ -669,7 +698,7 @@ function aggregateFromEntries(snapshot: OrganizerDirectoryCardSnapshotInput): Ag
   })
 
   return {
-    organizerCount: candidates.length,
+    organizerCount: allEntries.length,
     verifiedOrganizerCount,
     organizationCount,
     individualCount,
@@ -687,13 +716,17 @@ function aggregateFromEntries(snapshot: OrganizerDirectoryCardSnapshotInput): Ag
     hasUncertainAmounts,
     hasUncertainExcludedNonVnd,
     hasUnexplainedDelta,
-    topOrganizers: toTopOrganizerRows(candidates),
+    topOrganizers: toTopOrganizerRows(displayableRanked),
   }
+}
+
+function aggregateFromEntries(snapshot: OrganizerDirectoryCardSnapshotInput): AggregatedDirectoryData {
+  return aggregateFromAnalyzed(analyzeEntries(snapshot.organizers ?? []), snapshot)
 }
 
 function aggregateFromSummarySeed(snapshot: OrganizerDirectoryCardSnapshotInput): AggregatedDirectoryData {
   const s = snapshot.summary!
-  const candidates = sanitizeAndRankEntries(snapshot.organizers ?? [])
+  const analyzed = analyzeEntries(snapshot.organizers ?? [])
   const totalVerifiedRaisedVnd = parseNonNegativeBigIntOrNull(s.totalVerifiedRaisedVnd)
   const totalDisbursedVnd = parseNonNegativeBigIntOrNull(s.totalDisbursedVnd)
   const rawExplained = parseNonNegativeBigIntOrNull(s.totalExplainedOutVnd)
@@ -706,6 +739,9 @@ function aggregateFromSummarySeed(snapshot: OrganizerDirectoryCardSnapshotInput)
 
   const hasUncertainAmounts =
     Boolean(s.hasUncertainAmounts) ||
+    s.totalVerifiedRaisedVnd === null ||
+    s.totalDisbursedVnd === null ||
+    s.totalExplainedOutVnd === null ||
     isMalformedNonNullishAmount(s.totalVerifiedRaisedVnd) ||
     isMalformedNonNullishAmount(s.totalDisbursedVnd) ||
     isMalformedNonNullishAmount(s.totalExplainedOutVnd)
@@ -755,14 +791,15 @@ function aggregateFromSummarySeed(snapshot: OrganizerDirectoryCardSnapshotInput)
     hasUncertainExcludedNonVnd:
       Boolean(s.hasUncertainExcludedNonVnd) || isMalformedNonNullishCount(snapshot.excludedNonVndCampaignCount),
     hasUnexplainedDelta,
-    topOrganizers: toTopOrganizerRows(candidates),
+    topOrganizers: toTopOrganizerRows(analyzed.displayableRanked),
   }
 }
 
 /**
  * Compresses a full `OrganizerDirectorySnapshot` into a constant-size,
  * JSON-serializable, Decree-13-safe seed for `<OrganizerDirectoryCardExportButton />`.
- * Avoids sending hundreds of organizer rows or any `BigInt` across the RSC boundary.
+ * Avoids sending hundreds of organizer rows or any `BigInt` across the RSC boundary,
+ * and preserves `null` for malformed/unknown amounts so seed-vs-direct parity holds.
  */
 export function buildOrganizerDirectoryCardSeed(
   snapshot: OrganizerDirectorySnapshot | null,
@@ -770,21 +807,21 @@ export function buildOrganizerDirectoryCardSeed(
 ): OrganizerDirectoryCardSeed | null {
   if (!snapshot) return null
   const limit = parsePositiveLimitOrNull(options?.limit) ?? ORGANIZER_DIRECTORY_CARD_DEFAULT_LIMIT
-  const ranked = sanitizeAndRankEntries(snapshot.organizers)
-  const agg = aggregateFromEntries(snapshot)
+  const analyzed = analyzeEntries(snapshot.organizers)
+  const agg = aggregateFromAnalyzed(analyzed, snapshot)
 
   return {
-    organizers: ranked.slice(0, ORGANIZER_DIRECTORY_CARD_TOP_LIMIT).map((c) => ({
-      handle: c.handle,
+    organizers: analyzed.displayableRanked.slice(0, ORGANIZER_DIRECTORY_CARD_TOP_LIMIT).map((c) => ({
+      handle: c.safeHandle!,
       displayName: c.displayName,
       kind: c.kind,
       verificationStatus: c.isVerified ? "verified" : "unverified",
       publicCampaignCount: c.publicCampaignCount,
       liveCampaignCount: c.liveCampaignCount,
       completedCampaignCount: c.completedCampaignCount,
-      totalVerifiedRaisedVnd: (c.verifiedRaised ?? 0n).toString(),
-      totalDisbursedVnd: (c.disbursed ?? 0n).toString(),
-      totalExplainedOutVnd: (c.explained ?? 0n).toString(),
+      totalVerifiedRaisedVnd: c.verifiedRaised !== null ? c.verifiedRaised.toString() : null,
+      totalDisbursedVnd: c.disbursed !== null ? c.disbursed.toString() : null,
+      totalExplainedOutVnd: c.explained !== null ? c.explained.toString() : null,
       totalUnexplainedOutCount: c.unexplainedCount,
       disbursementsExplainedPercent: c.explainedPercent,
       publishedImpactReportCount: c.publishedImpactReportCount,
@@ -800,9 +837,9 @@ export function buildOrganizerDirectoryCardSeed(
       totalLiveCampaignCount: agg.totalLiveCampaignCount,
       totalPublishedImpactReportCount: agg.totalPublishedImpactReportCount,
       totalContributorsCount: agg.totalContributorsCount,
-      totalVerifiedRaisedVnd: (agg.totalVerifiedRaisedVnd ?? 0n).toString(),
-      totalDisbursedVnd: (agg.totalDisbursedVnd ?? 0n).toString(),
-      totalExplainedOutVnd: (agg.totalExplainedOutVnd ?? 0n).toString(),
+      totalVerifiedRaisedVnd: agg.totalVerifiedRaisedVnd !== null ? agg.totalVerifiedRaisedVnd.toString() : null,
+      totalDisbursedVnd: agg.totalDisbursedVnd !== null ? agg.totalDisbursedVnd.toString() : null,
+      totalExplainedOutVnd: agg.totalExplainedOutVnd !== null ? agg.totalExplainedOutVnd.toString() : null,
       totalUnexplainedOutCount: agg.totalUnexplainedOutCount,
       disbursementsExplainedPercent: agg.disbursementsExplainedPercent,
       excludedNonVndCampaignCount: agg.excludedNonVndCampaignCount,

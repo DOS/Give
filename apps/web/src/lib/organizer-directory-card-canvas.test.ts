@@ -326,6 +326,9 @@ describe("organizer-directory-card-canvas (Give v122E, DOS/Give#1627)", () => {
       origin: "https://evil.example.com",
     })
     expect(model.canonicalUrl).toBe("https://give.vn/to-chuc")
+    // All 3 unique organizers remain counted in totals; only safe handle appears in topOrganizers
+    expect(model.metrics?.[0].valueText).toBe("3")
+    expect(model.exactAmounts?.totalVerifiedRaisedVnd).toBe(450_000_000n)
     expect(model.topOrganizers).toHaveLength(1)
     expect(model.topOrganizers[0].handle).toBe("clean-org")
     expect(model.topOrganizers[0].isVerified).toBe(false)
@@ -344,19 +347,110 @@ describe("organizer-directory-card-canvas (Give v122E, DOS/Give#1627)", () => {
     expect(guarded.fallbackReason).toBe("guard")
     expect(guarded.canonicalUrl).toBe("https://give.vn/to-chuc")
 
-    // Malformed #1208 tax claim in displayName does not leak into rendered card or caption
-    const taxModel = buildOrganizerDirectoryCardModel({
-      snapshot: makeSnapshot({
-        organizers: [
-          makeEntry({
-            handle: "tax-org",
-            displayName: "Quỹ miễn thuế TNDN 20%",
-          }),
-        ],
-      }),
+    // Filtered names (BIN / U+2014 / #1208 tax claim) NEVER drop totals, unexplained spending, or trigger false "empty"
+    const filteredOnlySnapshot = makeSnapshot({
+      organizers: [
+        makeEntry({
+          handle: "tax-org",
+          displayName: "Quỹ miễn thuế TNDN 20%",
+          totalVerifiedRaisedVnd: 100_000_000,
+          totalDisbursedVnd: 50_000_000,
+          totalExplainedOutVnd: 50_000_000,
+          totalUnexplainedOutCount: 1,
+          disbursementsExplainedPercent: 100,
+        }),
+      ],
     })
+    const taxModel = buildOrganizerDirectoryCardModel({ snapshot: filteredOnlySnapshot })
+    expect(taxModel.mode).toBe("live")
+    expect(taxModel.fallbackReason).toBeNull()
+    expect(taxModel.metrics?.[0].valueText).toBe("1")
+    expect(taxModel.exactAmounts?.totalVerifiedRaisedVnd).toBe(100_000_000n)
+    expect(taxModel.metrics?.[2].valueText).toBe("99%")
+    expect(taxModel.metrics?.[2].tone).toBe("warning")
+    expect(taxModel.statusBadgeText).toBe("Cần đối chiếu khoản chi")
+    expect(taxModel.caveatLines.join(" ")).toContain("1 khoản chi chưa giải trình")
     const combined = `${JSON.stringify(taxModel, (_k, v) => (typeof v === "bigint" ? v.toString() : v))}\n${buildOrganizerDirectoryShareCaption(taxModel)}`
     expect(combined).not.toMatch(FORBIDDEN_TAX_RE)
+  })
+
+  it("keeps BIN and em-dash display names in aggregate totals with fallback label and preserves null malformed amounts across seed", () => {
+    const mixedSnapshot = makeSnapshot({
+      organizers: [
+        makeEntry({
+          handle: "safe-org",
+          displayName: "Quỹ Sạch",
+          totalVerifiedRaisedVnd: 100_000_000,
+          totalDisbursedVnd: 100_000_000,
+          totalExplainedOutVnd: 100_000_000,
+          totalUnexplainedOutCount: 0,
+          disbursementsExplainedPercent: 100,
+        }),
+        makeEntry({
+          handle: "quy-be-bin",
+          displayName: "Quỹ Bé BIN",
+          totalVerifiedRaisedVnd: 50_000_000,
+          totalDisbursedVnd: 50_000_000,
+          totalExplainedOutVnd: 50_000_000,
+          totalUnexplainedOutCount: 1,
+          disbursementsExplainedPercent: 100,
+        }),
+        makeEntry({
+          handle: "em-dash-org",
+          displayName: "Quỹ A \u2014 B",
+          totalVerifiedRaisedVnd: 25_000_000,
+          totalDisbursedVnd: 25_000_000,
+          totalExplainedOutVnd: 25_000_000,
+          totalUnexplainedOutCount: 0,
+          disbursementsExplainedPercent: 100,
+        }),
+      ],
+    })
+    const direct = buildOrganizerDirectoryCardModel({ snapshot: mixedSnapshot })
+    const seed = buildOrganizerDirectoryCardSeed(mixedSnapshot)
+    const fromSeed = buildOrganizerDirectoryCardModel({ snapshot: seed })
+
+    for (const model of [direct, fromSeed]) {
+      expect(model.mode).toBe("live")
+      expect(model.metrics?.[0].valueText).toBe("3")
+      expect(model.exactAmounts?.totalVerifiedRaisedVnd).toBe(175_000_000n)
+      expect(model.exactAmounts?.totalDisbursedVnd).toBe(175_000_000n)
+      expect(model.metrics?.[2].valueText).toBe("99%")
+      expect(model.statusBadgeText).toBe("Cần đối chiếu khoản chi")
+      expect(model.caveatLines.join(" ")).toContain("1 khoản chi chưa giải trình")
+      expect(model.topOrganizers.every((r) => !r.displayName.includes("\u2014"))).toBe(true)
+    }
+
+    // Seed-vs-direct parity for malformed row amounts (must stay null / "Chưa có VND", never "0 ₫")
+    const malformedSnapshot = {
+      organizers: [
+        makeEntry({
+          handle: "bad-amount",
+          displayName: "Quỹ Lỗi Số",
+          totalVerifiedRaisedVnd: Number.NaN,
+          totalDisbursedVnd: -50,
+          totalExplainedOutVnd: 0,
+          totalUnexplainedOutCount: 0,
+          disbursementsExplainedPercent: null,
+        }),
+      ],
+      scannedCampaignCount: 1,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+    const malformedSeed = buildOrganizerDirectoryCardSeed(malformedSnapshot)
+    expect(malformedSeed?.organizers[0].totalVerifiedRaisedVnd).toBeNull()
+    expect(malformedSeed?.organizers[0].totalDisbursedVnd).toBeNull()
+    expect(malformedSeed?.summary.totalVerifiedRaisedVnd).toBeNull()
+    expect(malformedSeed?.summary.totalDisbursedVnd).toBeNull()
+    expect(malformedSeed?.summary.hasUncertainAmounts).toBe(true)
+
+    const malformedDirect = buildOrganizerDirectoryCardModel({ snapshot: malformedSnapshot })
+    const malformedFromSeed = buildOrganizerDirectoryCardModel({ snapshot: malformedSeed })
+    expect(malformedDirect.topOrganizers[0].raisedText).toBe("Chưa có VND")
+    expect(malformedFromSeed.topOrganizers[0].raisedText).toBe("Chưa có VND")
+    expect(malformedFromSeed.metrics?.[1].valueText).toBe("Chưa có")
+    expect(malformedFromSeed.topOrganizers[0].raisedBigInt).toBeNull()
   })
 
   it("uses zero regex lookbehinds, zero server/DB/AI imports, zero U+2014 em-dashes, and returns false without canvas 2D ctx", () => {

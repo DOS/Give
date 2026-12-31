@@ -594,12 +594,12 @@ export default async function OrganizersPage({
       </section>
 
       <div
-        className="mt-8 flex min-w-0 flex-col gap-2 rounded-md bg-surface px-4 py-2 sm:px-6 md:flex-row md:items-start md:justify-between md:gap-4 print:hidden"
+        className="mt-8 flex min-w-0 flex-col gap-2 rounded-md bg-surface px-4 py-2 sm:px-6 xl:flex-row xl:items-start xl:justify-between xl:gap-4 print:hidden"
         data-organizer-directory-embed-kit=""
       >
         <OrganizerDirectoryEmbedDisclosure origin={rawSiteOrigin ?? undefined} className="min-w-0 flex-1" />
         <div
-          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 md:shrink-0 print:hidden"
+          className="flex max-w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 print:hidden"
           data-organizer-directory-downloads=""
         >
           <a
