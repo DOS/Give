@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import type { Db } from "@/lib/campaigns"
 import { fakeDb, op, type Call } from "@/test/fake-db"
@@ -211,5 +211,56 @@ describe("transparency helpers (DOS/Give#314)", () => {
     const chunkIds = await listPublishedImpactReportCampaignIds(chunkDb as unknown as Db, many)
     expect(chunkCalls).toHaveLength(2)
     expect(chunkIds).toEqual(new Set([many[0], many[100]]))
+  })
+
+  it("retries campaign_transparency_summary on a transient socket drop and does not retry Postgres errors (DOS/Give#1562)", async () => {
+    vi.useFakeTimers()
+    try {
+      const rpc = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: null,
+          error: {
+            code: "",
+            message: "TypeError: fetch failed",
+            details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+            hint: "",
+          },
+        })
+        .mockResolvedValueOnce({
+          data: [
+            {
+              campaign_id: CAMPAIGN,
+              last_statement_at: null,
+              matched_incoming_total: 0,
+              disbursable_total: 0,
+              disbursed_total: 0,
+              refunded_total: 0,
+              evidence_count: 0,
+              unexplained_inbound_count: 0,
+              unexplained_out_count: 0,
+              has_impact_report: false,
+              impact_report_published_at: null,
+              milestone_rollups: [],
+            },
+          ],
+          error: null,
+        })
+
+      const pending = getCampaignTransparencySummary({ rpc } as unknown as Db, CAMPAIGN)
+      await vi.runAllTimersAsync()
+      const summary = await pending
+
+      expect(rpc).toHaveBeenCalledTimes(2)
+      expect(summary?.campaign_id).toBe(CAMPAIGN)
+
+      const notFoundRpc = vi.fn().mockResolvedValue({ data: null, error: { code: "PGRST202", message: "missing" } })
+      await expect(
+        getCampaignTransparencySummary({ rpc: notFoundRpc } as unknown as Db, CAMPAIGN)
+      ).rejects.toMatchObject({ code: "PGRST202" })
+      expect(notFoundRpc).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

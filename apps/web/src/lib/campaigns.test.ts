@@ -13,9 +13,11 @@ import {
   DISCOVERY_MAX_PAGE,
   discoveryHref,
   fundingModelFor,
+  getPublicOrganizer,
   isDiscoveryHighlightSort,
   isEditableStatus,
   isPublicStatus,
+  listCampaignOrganizers,
   listCampaignStatementFreshness,
   listCampaignsNeedingRecovery,
   listOrganizersToVerify,
@@ -1152,5 +1154,189 @@ describe("listViewerCampaignUpdates & update permalinks (DOS/Give#377)", () => {
     const db = fakeDb(() => ({ error: { code: "PGRST301", message: "JWT expired" } }))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await expect(listViewerCampaignUpdates(db as any, CAMPAIGN)).rejects.toMatchObject({ code: "PGRST301" })
+  })
+})
+
+describe("read-only public RPC socket retry (DOS/Give#1562)", () => {
+  const A = "1562c000-0000-4000-8000-000000000001"
+
+  function socketDrop(): TypeError {
+    const err = new TypeError("fetch failed")
+    ;(err as { cause?: unknown }).cause = Object.assign(new Error("other side closed"), {
+      name: "SocketError",
+      code: "UND_ERR_SOCKET",
+    })
+    return err
+  }
+
+  it("retries listPublicCampaigns on a thrown socket error, keeps null filters, and returns data", async () => {
+    vi.useFakeTimers()
+    try {
+      const rpcCalls: [string, Record<string, unknown>][] = []
+      let discoverAttempts = 0
+      const db = {
+        rpc: (fn: string, args: Record<string, unknown>) => {
+          rpcCalls.push([fn, args])
+          if (fn === "discover_campaigns") {
+            discoverAttempts += 1
+            if (discoverAttempts === 1) return Promise.reject(socketDrop())
+            return Promise.resolve({ data: [{ campaign_id: A, total_count: 1 }], error: null })
+          }
+          if (fn === "public_campaign_organizers") {
+            return Promise.resolve({
+              data: [
+                {
+                  campaign_id: A,
+                  display_name: "Quỹ Bản Mây",
+                  kind: "organization",
+                  verification_status: "verified",
+                  handle: "quy-ban-may",
+                },
+              ],
+              error: null,
+            })
+          }
+          return Promise.resolve({ data: [], error: null })
+        },
+        from: () => ({
+          select: () => ({
+            in: () => Promise.resolve({ data: [{ id: A, title: "A" }], error: null }),
+          }),
+        }),
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const pending = listPublicCampaigns(db as any, DEFAULT_DISCOVERY, [])
+      await vi.runAllTimersAsync()
+      const page = await pending
+
+      expect(page.total).toBe(1)
+      expect(page.campaigns).toEqual([
+        {
+          id: A,
+          title: "A",
+          organizer: {
+            display_name: "Quỹ Bản Mây",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "quy-ban-may",
+          },
+        },
+      ])
+      expect(rpcCalls.filter(([fn]) => fn === "discover_campaigns")).toEqual([
+        [
+          "discover_campaigns",
+          { p_status: "live", p_type: null, p_category_id: null, p_search: null, p_sort: "featured", p_limit: 24 },
+        ],
+        [
+          "discover_campaigns",
+          { p_status: "live", p_type: null, p_category_id: null, p_search: null, p_sort: "featured", p_limit: 24 },
+        ],
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("retries listCampaignOrganizers, listCampaignStatementFreshness, listViewerCampaignUpdates, and getPublicOrganizer on socket drops", async () => {
+    vi.useFakeTimers()
+    try {
+      const wrappedDrop = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      const attempts = new Map<string, number>()
+      const db = {
+        rpc: (fn: string) => {
+          const count = (attempts.get(fn) ?? 0) + 1
+          attempts.set(fn, count)
+          if (count === 1) return Promise.resolve({ data: null, error: wrappedDrop })
+          if (fn === "public_campaign_organizers") {
+            return Promise.resolve({
+              data: [
+                {
+                  campaign_id: A,
+                  display_name: "Org",
+                  kind: "organization",
+                  verification_status: "verified",
+                  handle: "org",
+                },
+              ],
+              error: null,
+            })
+          }
+          if (fn === "public_campaign_statement_freshness") {
+            return Promise.resolve({
+              data: [{ campaign_id: A, last_statement_at: "2026-12-30T00:00:00Z" }],
+              error: null,
+            })
+          }
+          if (fn === "list_campaign_updates_for_viewer") {
+            return Promise.resolve({
+              data: [
+                {
+                  id: "u1",
+                  campaign_id: A,
+                  title: "Tin mới",
+                  body: "Nội dung",
+                  visibility: "public",
+                  published_at: "2026-12-30T00:00:00Z",
+                  created_at: "2026-12-30T00:00:00Z",
+                  locked: false,
+                },
+              ],
+              error: null,
+            })
+          }
+          if (fn === "public_organizer") {
+            return Promise.resolve({
+              data: [
+                {
+                  display_name: "Org",
+                  kind: "organization",
+                  verification_status: "verified",
+                  handle: "org",
+                },
+              ],
+              error: null,
+            })
+          }
+          return Promise.resolve({ data: [], error: null })
+        },
+      }
+
+      const pending = Promise.all([
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        listCampaignOrganizers(db as any, [A]),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        listCampaignStatementFreshness(db as any, [A]),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        listViewerCampaignUpdates(db as any, A),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        getPublicOrganizer(db as any, A),
+      ])
+      await vi.runAllTimersAsync()
+      const [orgs, freshness, updates, org] = await pending
+
+      expect(orgs.get(A)?.display_name).toBe("Org")
+      expect(freshness.get(A)).toBe("2026-12-30T00:00:00Z")
+      expect(updates).toHaveLength(1)
+      expect(org?.display_name).toBe("Org")
+      expect(attempts.get("public_campaign_organizers")).toBe(2)
+      expect(attempts.get("public_campaign_statement_freshness")).toBe(2)
+      expect(attempts.get("list_campaign_updates_for_viewer")).toBe(2)
+      expect(attempts.get("public_organizer")).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("never retries Postgres errors on discover_campaigns", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "42501", message: "permission denied" } })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await expect(listPublicCampaigns({ rpc } as any, DEFAULT_DISCOVERY, [])).rejects.toMatchObject({ code: "42501" })
+    expect(rpc).toHaveBeenCalledTimes(1)
   })
 })
