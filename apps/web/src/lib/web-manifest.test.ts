@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  APP_ICON_512_SIZE,
   APP_ICON_CACHE_CONTROL,
   APP_ICON_CONTENT_TYPE,
   APP_ICON_SIZE,
@@ -49,15 +50,18 @@ describe("web-manifest (DOS/Give#1525)", () => {
     expect(manifest.background_color).toBe(WEB_MANIFEST_BACKGROUND_COLOR)
   })
 
-  it("declares branded /icon (192x192 any) and /apple-icon (180x180 maskable) PNG assets with zero external URLs", () => {
+  it("declares branded 192x192, 180x180 maskable, and 512x512 any/maskable PNG assets with zero external URLs", () => {
     const manifest = buildWebManifest()
     expect(APP_ICON_SIZE).toEqual({ width: 192, height: 192 })
     expect(APP_ICON_SIZE.width % 48).toBe(0)
     expect(APPLE_ICON_SIZE).toEqual({ width: 180, height: 180 })
+    expect(APP_ICON_512_SIZE).toEqual({ width: 512, height: 512 })
 
     expect(manifest.icons).toEqual([
       { src: "/icon", sizes: "192x192", type: APP_ICON_CONTENT_TYPE, purpose: "any" },
       { src: "/apple-icon", sizes: "180x180", type: APP_ICON_CONTENT_TYPE, purpose: "maskable" },
+      { src: "/icon-512", sizes: "512x512", type: APP_ICON_CONTENT_TYPE, purpose: "any" },
+      { src: "/icon-512-maskable", sizes: "512x512", type: APP_ICON_CONTENT_TYPE, purpose: "maskable" },
     ])
 
     for (const icon of manifest.icons ?? []) {
@@ -101,7 +105,7 @@ describe("web-manifest (DOS/Give#1525)", () => {
     }
 
     const second = buildWebManifest()
-    expect(second.icons).toHaveLength(2)
+    expect(second.icons).toHaveLength(4)
     expect(second.shortcuts?.[0]?.name).toBe(WEB_MANIFEST_SHORTCUTS[0]?.name)
     expect(second.shortcuts?.[0]?.icons).toHaveLength(1)
   })
