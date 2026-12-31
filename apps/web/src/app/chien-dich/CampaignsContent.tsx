@@ -48,6 +48,7 @@ import {
   parseExploreTrustFilters,
 } from "./explore-filters"
 import { ExploreFilterSheet } from "./ExploreFilterSheet"
+import { ExploreSearchBar } from "./ExploreSearchBar"
 
 const DISCOVERY_TITLE = "Khám phá chiến dịch"
 const DISCOVERY_DESCRIPTION = "Khám phá các chiến dịch từ thiện và dự án sáng tạo minh bạch từng đồng trên Give."
@@ -322,51 +323,11 @@ export async function CampaignsContent({
       <h1 className="text-h1-phone tracking-tight sm:text-h1">Khám phá chiến dịch</h1>
       <p className="mt-2 max-w-[68ch] text-muted">Ủng hộ một hoàn cảnh, hoặc đồng hành cùng một dự án sáng tạo.</p>
 
-      <search data-explore-search aria-label="Tìm kiếm chiến dịch" className="mt-4 sm:mt-5">
-        <form action="/chien-dich" method="get" className="flex items-center gap-2">
-          {searchHiddenInputs.map((input) => (
-            <input key={`${input.name}:${input.value}`} type="hidden" name={input.name} value={input.value} />
-          ))}
-          <label htmlFor="explore-search-q" className="sr-only">
-            Tìm kiếm chiến dịch
-          </label>
-          <div className="relative min-w-0 flex-1">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-            <input
-              key={filters.q ?? ""}
-              id="explore-search-q"
-              name="q"
-              type="search"
-              defaultValue={filters.q ?? ""}
-              placeholder="Tìm theo tên chiến dịch, địa phương, tổ chức"
-              className={clsx("field min-h-11 pl-10 [&::-webkit-search-cancel-button]:hidden", filters.q && "pr-11")}
-              minLength={2}
-              maxLength={80}
-              enterKeyHint="search"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-            {filters.q && (
-              <Link
-                href={exploreDiscoveryHref({ ...keep, q: null })}
-                aria-label="Xoá từ khoá tìm kiếm"
-                data-explore-search-clear
-                className="absolute top-1/2 right-0 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-fg focus-visible:-outline-offset-2 motion-reduce:transition-none"
-              >
-                <CloseIcon width={16} height={16} />
-              </Link>
-            )}
-          </div>
-          <button
-            type="submit"
-            className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 px-4 text-sm" })}
-          >
-            Tìm
-          </button>
-        </form>
-      </search>
+      <ExploreSearchBar
+        initialQuery={filters.q ?? ""}
+        hiddenInputs={searchHiddenInputs}
+        clearHref={exploreDiscoveryHref({ ...keep, q: null })}
+      />
 
       <div
         data-explore-filter-bar
