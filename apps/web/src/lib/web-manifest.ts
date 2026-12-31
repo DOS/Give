@@ -27,6 +27,13 @@ export const APP_ICON_SIZE = { width: 192, height: 192 } as const
 /** Standard Apple touch icon dimensions (180×180 opaque full-bleed PNG). */
 export const APPLE_ICON_SIZE = { width: 180, height: 180 } as const
 
+/**
+ * 512×512 PNG satisfies Chrome/Lighthouse PWA installability criteria (192px +
+ * 512px icons), Android splash screens, and high-resolution launcher icons
+ * (DOS/Give#1563).
+ */
+export const APP_ICON_512_SIZE = { width: 512, height: 512 } as const
+
 export const APP_ICON_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800" as const
 
 export interface WebManifestIconSpec {
@@ -63,6 +70,18 @@ export const WEB_MANIFEST_ICONS: readonly WebManifestIconSpec[] = [
     type: APP_ICON_CONTENT_TYPE,
     purpose: "maskable",
   },
+  {
+    src: "/icon-512",
+    sizes: `${APP_ICON_512_SIZE.width}x${APP_ICON_512_SIZE.height}`,
+    type: APP_ICON_CONTENT_TYPE,
+    purpose: "any",
+  },
+  {
+    src: "/icon-512-maskable",
+    sizes: `${APP_ICON_512_SIZE.width}x${APP_ICON_512_SIZE.height}`,
+    type: APP_ICON_CONTENT_TYPE,
+    purpose: "maskable",
+  },
 ] as const
 
 export const WEB_MANIFEST_SHORTCUTS: readonly WebManifestShortcutSpec[] = [
@@ -96,7 +115,7 @@ export const WEB_MANIFEST_SHORTCUTS: readonly WebManifestShortcutSpec[] = [
   },
 ] as const
 
-/** Headers applied to generated `/icon` and `/apple-icon` PNG responses. */
+/** Headers applied to generated app icon PNG responses (`/icon`, `/apple-icon`, `/icon-512`, `/icon-512-maskable`). */
 export function appIconHeaders(): Record<string, string> {
   return {
     "Cache-Control": APP_ICON_CACHE_CONTROL,
