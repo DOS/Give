@@ -34,6 +34,12 @@ interface LiveCampaignRssRow {
   updated_at: string
 }
 
+function isStarted(startsAt: string | null | undefined, nowMs: number): boolean {
+  if (startsAt === null || startsAt === undefined) return true
+  const ms = Date.parse(startsAt)
+  return !Number.isNaN(ms) && ms <= nowMs
+}
+
 function isNotExpired(endsAt: string | null | undefined, nowMs: number): boolean {
   if (endsAt === null || endsAt === undefined) return true
   const ms = Date.parse(endsAt)
@@ -72,6 +78,7 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         .select(LIVE_CAMPAIGN_FEED_COLUMNS)
         .eq("status", "live")
         .not("starts_at", "is", null)
+        .lte("starts_at", nowIso)
         .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
         .order("starts_at", { ascending: false })
         .order("id", { ascending: true })
@@ -81,6 +88,7 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         .select(LIVE_CAMPAIGN_FEED_COLUMNS)
         .eq("status", "live")
         .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
+        .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
         .order("approved_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
@@ -116,6 +124,7 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
       // in_review, changes_requested, pre-launch approved, suspended, or cancelled).
       if (row.status !== "live") continue
       if (!isPublicStatus(row.status) || !isPublicCampaignVisible(row, now)) continue
+      if (!isStarted(row.starts_at, nowMs)) continue
       if (!isNotExpired(row.ends_at, nowMs)) continue
       if (seenSlugs.has(row.slug)) continue
       if (!sanitizeRssText(row.title, 240)) continue

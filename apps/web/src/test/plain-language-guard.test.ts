@@ -146,6 +146,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/llms-txt.ts",
   "lib/organizer-share-caption.ts",
   "lib/platform-transparency-share.ts",
+  "lib/csr-certificate-caption.ts",
+  "lib/csr-executive-brief.ts",
+  "lib/decree-93-share-caption.ts",
+  "lib/rss-feed.ts",
   "components/ShareButtons.tsx",
 ] as const
 

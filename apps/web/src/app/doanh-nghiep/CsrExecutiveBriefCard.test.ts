@@ -39,11 +39,14 @@ beforeEach(() => {
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
+  window.history.replaceState({}, "", "/doanh-nghiep")
+  delete window.gtag
 })
 
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  delete window.gtag
   vi.restoreAllMocks()
   restorePolyfills()
 })
@@ -84,8 +87,9 @@ describe("CsrExecutiveBriefCard (Give v112C, DOS/Give#1515)", () => {
     expect(panel?.className).toContain("bg-surface")
     expect(panel?.className).toContain("rounded-md")
 
-    const copyButton = container.querySelector<HTMLButtonElement>("[data-csr-executive-brief-copy-wrap] button")
+    const copyButton = container.querySelector<HTMLButtonElement>('[data-share-action="csr-executive-brief"]')
     expect(copyButton).not.toBeNull()
+    expect(copyButton?.closest("[data-csr-executive-brief-copy-wrap]")).not.toBeNull()
     expect(copyButton?.textContent?.trim()).toBe(CSR_EXECUTIVE_BRIEF_COPY_LABEL)
     expect(copyButton?.className).toContain("btn-secondary")
     expect(copyButton?.className).toContain("min-h-11")
@@ -122,12 +126,14 @@ describe("CsrExecutiveBriefCard (Give v112C, DOS/Give#1515)", () => {
     expect(container.innerHTML).not.toMatch(RAW_PALETTE_CLASS)
   })
 
-  it("copies the exact 6-line live-stats executive brief on 1 click", async () => {
+  it("copies the exact 6-line live-stats executive brief on 1 click and records GA4 share_click telemetry", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
       configurable: true,
     })
+    const gtag = vi.fn()
+    window.gtag = gtag
 
     const stats = {
       matchedCampaignCount: 2,
@@ -142,7 +148,7 @@ describe("CsrExecutiveBriefCard (Give v112C, DOS/Give#1515)", () => {
       root.render(createElement(CsrExecutiveBriefCard, { origin: "https://beta.give.vn", stats }))
     })
 
-    const copyButton = container.querySelector<HTMLButtonElement>("[data-csr-executive-brief-copy-wrap] button")
+    const copyButton = container.querySelector<HTMLButtonElement>('[data-share-action="csr-executive-brief"]')
     expect(copyButton).not.toBeNull()
 
     await act(async () => {
@@ -153,6 +159,8 @@ describe("CsrExecutiveBriefCard (Give v112C, DOS/Give#1515)", () => {
     expect(writeText).toHaveBeenCalledTimes(1)
     expect(writeText).toHaveBeenCalledWith(expectedBrief)
     expect(copyButton?.textContent).toContain("Đã chép")
+    expect(gtag).toHaveBeenCalledTimes(1)
+    expect(gtag).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
   })
 
   it("sanitizes unsafe origins to https://give.vn and respects defaultOpen", async () => {

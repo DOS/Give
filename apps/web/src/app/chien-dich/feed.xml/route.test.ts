@@ -191,6 +191,13 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
       expect(op(q, "or")?.[0]).toMatch(/^ends_at\.is\.null,ends_at\.gt\.\d{4}-\d{2}-\d{2}T/)
       expect(op(q, "limit")).toEqual([CAMPAIGNS_RSS_LIMIT])
     }
+    expect(op(datedCall, "lte")?.[0]).toBe("starts_at")
+    expect(op(datedCall, "lte")?.[1]).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(op(approvedCall, "lte")).toBeUndefined()
+    expect(approvedCall?.ops.filter((entry) => entry[0] === "or").map((entry) => entry[1])).toEqual([
+      expect.stringMatching(/^ends_at\.is\.null,ends_at\.gt\.\d{4}-\d{2}-\d{2}T/),
+      expect.stringMatching(/^starts_at\.is\.null,starts_at\.lte\.\d{4}-\d{2}-\d{2}T/),
+    ])
     expect(op(approvedCall, "is")).toBeUndefined()
     expect(datedCall?.ops.filter((entry) => entry[0] === "order").map((entry) => entry.slice(1))).toEqual([
       ["starts_at", { ascending: false }],
@@ -347,6 +354,101 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
     expect(headRes.headers.get("set-cookie")).toBeNull()
     expect(await headRes.text()).toBe("")
     expect(errorSpy).toHaveBeenCalled()
+  })
+
+  it("applies defensive starts_at <= nowIso bounds on both datedRes and approvedRes plus TS guard so future-dated live rows cannot consume slots or leak (Give v113A, DOS/Give#1524)", async () => {
+    vi.useFakeTimers()
+    try {
+      const fixedNow = new Date("2026-12-31T01:00:00.000Z")
+      vi.setSystemTime(fixedNow)
+      const expectedIso = fixedNow.toISOString()
+
+      const futureRows = Array.from({ length: CAMPAIGNS_RSS_LIMIT }, (_, idx) => ({
+        id: `c-future-${idx + 1}`,
+        slug: `tuong-lai-chua-mo-${idx + 1}`,
+        type: "give" as const,
+        title: `Chiến dịch ngày mở tương lai ${idx + 1}`,
+        summary: "Không được chiếm chỗ trước starts_at",
+        goal_amount: 50_000_000,
+        status: "live" as const,
+        prelaunch_public: false,
+        starts_at: "2027-01-15T00:00:00.000Z",
+        approved_at: "2026-12-30T18:00:00.000Z",
+        ends_at: null,
+        created_at: "2026-12-30T00:00:00.000Z",
+        updated_at: "2026-12-30T00:00:00.000Z",
+      }))
+      const startedRow = {
+        id: "c-started-live",
+        slug: "da-mo-hop-le",
+        type: "give" as const,
+        title: "Chiến dịch đã mở hợp lệ",
+        summary: "Hiển thị bình thường",
+        goal_amount: 60_000_000,
+        status: "live" as const,
+        prelaunch_public: false,
+        starts_at: "2026-12-30T12:00:00.000Z",
+        approved_at: "2026-12-30T00:00:00.000Z",
+        ends_at: null,
+        created_at: "2026-12-30T00:00:00.000Z",
+        updated_at: "2026-12-30T12:00:00.000Z",
+      }
+      const immediateRow = {
+        id: "c-immediate-live",
+        slug: "mo-ngay-hop-le",
+        type: "give" as const,
+        title: "Chiến dịch mở ngay hợp lệ",
+        summary: "starts_at null vẫn hiển thị bình thường",
+        goal_amount: 45_000_000,
+        status: "live" as const,
+        prelaunch_public: false,
+        starts_at: null,
+        approved_at: "2026-12-30T14:00:00.000Z",
+        ends_at: null,
+        created_at: "2026-12-30T00:00:00.000Z",
+        updated_at: "2026-12-30T14:00:00.000Z",
+      }
+
+      state.handler = (call) => {
+        if (call.target !== "campaigns") return { data: [] }
+        if (op(call, "not")?.[0] === "starts_at") {
+          const allDatedRows = [...futureRows, startedRow]
+          const lteFilter = op(call, "lte")
+          const lteBound = lteFilter?.[0] === "starts_at" && typeof lteFilter[1] === "string" ? lteFilter[1] : null
+          const filtered = lteBound !== null ? allDatedRows.filter((row) => row.starts_at <= lteBound) : allDatedRows
+          return { data: filtered.slice(0, CAMPAIGNS_RSS_LIMIT) }
+        }
+        const orFilters = call.ops.filter((entry) => entry[0] === "or").map((entry) => String(entry[1] ?? ""))
+        const startsOr = orFilters.find((expr) => expr.startsWith("starts_at.is.null,starts_at.lte."))
+        const startsBound = startsOr ? startsOr.slice("starts_at.is.null,starts_at.lte.".length) : null
+        const allApprovedRows = [...futureRows, immediateRow]
+        const filtered =
+          startsBound !== null
+            ? allApprovedRows.filter((row) => row.starts_at === null || row.starts_at <= startsBound)
+            : allApprovedRows
+        // Include an anomalous un-filtered future row to verify the TS `isStarted` guard as well
+        return { data: [...filtered.slice(0, CAMPAIGNS_RSS_LIMIT), futureRows[0]] }
+      }
+
+      const res = await GET()
+      expect(res.status).toBe(200)
+
+      const datedCall = state.calls.find((c) => c.target === "campaigns" && op(c, "not")?.[0] === "starts_at")
+      const approvedCall = state.calls.find((c) => c.target === "campaigns" && op(c, "not") === undefined)
+      expect(op(datedCall, "lte")).toEqual(["starts_at", expectedIso])
+      expect(op(datedCall, "or")).toEqual([`ends_at.is.null,ends_at.gt.${expectedIso}`])
+      expect(approvedCall?.ops.filter((entry) => entry[0] === "or").map((entry) => entry[1])).toEqual([
+        `ends_at.is.null,ends_at.gt.${expectedIso}`,
+        `starts_at.is.null,starts_at.lte.${expectedIso}`,
+      ])
+
+      const xml = await res.text()
+      expect(xml).toContain("<link>https://give.vn/chien-dich/da-mo-hop-le</link>")
+      expect(xml).toContain("<link>https://give.vn/chien-dich/mo-ngay-hop-le</link>")
+      expect(xml).not.toContain("tuong-lai-chua-mo")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("canonicalizes beta.give.vn and falls back to https://give.vn on preview/empty origins", async () => {
