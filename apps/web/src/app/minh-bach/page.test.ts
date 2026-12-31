@@ -310,6 +310,19 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(statementGuideLink?.className).toContain("link")
     expect(statementGuideLink?.className).toContain("print:hidden")
     expect(statementGuideLink?.className).not.toContain("btn-primary")
+    // Suspicious-transaction reporting row stays stacked at all widths so desktop text is not squeezed (DOS/Give#1620).
+    const suspiciousNote = Array.from(verifySection?.querySelectorAll("p") ?? []).find((p) =>
+      p.textContent?.includes("Phát hiện giao dịch bất thường hoặc chứng từ sai lệch?")
+    )
+    expect(suspiciousNote).toBeDefined()
+    expect(suspiciousNote?.className.split(/\s+/)).toContain("max-w-[68ch]")
+    const suspiciousRow = suspiciousNote?.parentElement
+    const suspiciousRowClasses = suspiciousRow?.className.split(/\s+/) ?? []
+    expect(suspiciousRowClasses).toEqual(expect.arrayContaining(["flex", "flex-col"]))
+    expect(suspiciousRowClasses).not.toContain("lg:flex-row")
+    expect(suspiciousRowClasses).not.toContain("lg:items-center")
+    expect(suspiciousRowClasses).not.toContain("lg:justify-between")
+    expect(suspiciousNote?.nextElementSibling?.querySelectorAll("a")).toHaveLength(3)
     expect(mechanismSection?.querySelector("#mechanism-immutable-ledger-info")?.getAttribute("data-slot")).toBe(
       "infotip-popover"
     )
