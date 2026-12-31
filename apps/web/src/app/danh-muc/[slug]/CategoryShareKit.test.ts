@@ -359,6 +359,17 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     })
     expect(container.querySelector("summary")?.textContent ?? "").toContain("Danh mục gây quỹ")
 
+    // Benign Vietnamese words folding to "khau tru..." must NOT false-positive
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Cửa khẩu Trung tâm",
+      benchmark: null,
+      isTruncated: false,
+      ledgerLimit: null,
+      origin: "https://give.vn",
+    })
+    expect(container.querySelector("summary")?.textContent ?? "").toContain("Cửa khẩu Trung tâm")
+
     // Guarded export forwards forceGuard and preserves canonical https://give.vn even on beta.give.vn
     window.location.href = "https://beta.give.vn/danh-muc/giao-duc"
     const renderGuardedCanvas = vi.fn().mockReturnValue(true)

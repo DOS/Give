@@ -955,7 +955,7 @@ export function renderCategoryCauseCardCanvas(canvas: HTMLCanvasElement, model: 
       const caveatLineH = 20
       const caveatPadY = 12
       const maxLines = Math.max(1, Math.floor((caveatAvailH - caveatPadY * 2) / caveatLineH))
-      const perCaveatMax = model.caveatLines.length >= 3 && maxLines <= model.caveatLines.length + 1 ? 1 : 2
+      const perCaveatMax = model.caveatLines.length > 1 && maxLines < model.caveatLines.length * 2 ? 1 : 2
       const wrappedCaveats: string[] = []
       let droppedCaveatCount = 0
       ctx.font = `500 16px ${sansFont}`

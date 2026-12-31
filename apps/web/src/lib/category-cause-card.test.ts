@@ -409,6 +409,18 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     const overflowFake = makeFakeCanvas()
     expect(renderCategoryCauseCardCanvas(overflowFake.canvas, overflowModel)).toBe(true)
     expect(overflowFake.texts.join(" ")).toContain("+3 lưu ý phạm vi khác; xem chi tiết trực tiếp trên danh mục.")
+
+    // 2 long caveats under tight vertical budget keep whole 1-line caveats instead of slicing caveat 0
+    const twoCaveatCharter = {
+      ...charterModel,
+      caveatLines: [
+        "Lưu ý thứ nhất rất dài để kiểm tra không cắt nửa câu khi hộp cảnh báo giới hạn dòng hiển thị trên thẻ ảnh.",
+        "Lưu ý thứ hai cũng rất dài để kiểm tra đếm chính xác dòng bị ẩn.",
+      ],
+    }
+    const twoCaveatFake = makeFakeCanvas()
+    expect(renderCategoryCauseCardCanvas(twoCaveatFake.canvas, twoCaveatCharter)).toBe(true)
+    expect(twoCaveatFake.texts.join(" ")).not.toContain("+2 lưu ý phạm vi khác")
   })
 
   it("keeps category-cause-card.ts strictly client-safe, em-dash-free, jargon-free, and #1208-neutral", () => {

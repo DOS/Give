@@ -57,7 +57,7 @@ export interface CategoryShareKitProps {
 
 const SAFE_CATEGORY_FALLBACK_NAME = "Danh mục gây quỹ"
 const CLIENT_FORBIDDEN_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|\bCIT\b|khấu trừ(?:\s+thuế)?|khau tru(?:\s+thue)?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue/iu
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|\bCIT\b|(?<![\p{L}\p{N}])khấu\s*trừ(?![\p{L}\p{N}])(?:\s+thuế(?![\p{L}\p{N}]))?|(?<![\p{L}\p{N}])khau\s*tru(?![\p{L}\p{N}])(?:\s+thue(?![\p{L}\p{N}]))?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue/iu
 const CLIENT_FORBIDDEN_JARGON_RE =
   /\b(?:DOSafe|NAPAS\d*|Tingee|Supabase|Vercel|Postgres|webhook)\b|DOS\s*Claw|gemini-|bốn mắt|bon mat|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
 const CLIENT_FORBIDDEN_ACRONYM_RE = /\b(?:RAM|BIN|AER|PII|PKCE)\b/
@@ -67,7 +67,7 @@ function foldAsciiForGuard(raw: string): string {
     .normalize("NFKC")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
+    .replace(/[đĐðÐ]/g, "d")
 }
 
 function sanitizeClientCategoryName(raw: string): string {

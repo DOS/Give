@@ -50,7 +50,7 @@ const SAFE_RATIO_LABEL_RE = /^[1-9]\d{0,2}:[1-9]\d{0,2}$/
 const MAX_DISPLAY_SPONSORS = 2
 const FALLBACK_CAMPAIGN_TITLE = "Chiến dịch tài trợ đối ứng trên Give.vn"
 const FORBIDDEN_LEGAL_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|khấu trừ(?:\s+thuế)?|khau tru(?:\s+thue)?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|(?<![\p{L}\p{N}])khấu\s*trừ(?![\p{L}\p{N}])(?:\s+thuế(?![\p{L}\p{N}]))?|(?<![\p{L}\p{N}])khau\s*tru(?![\p{L}\p{N}])(?:\s+thue(?![\p{L}\p{N}]))?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/iu
 const FORBIDDEN_LEGAL_TAX_ACRONYM_RE = /\bCIT\b/
 
 function foldAsciiForGuard(raw: string): string {
@@ -58,7 +58,7 @@ function foldAsciiForGuard(raw: string): string {
     .normalize("NFKC")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
+    .replace(/[đĐðÐ]/g, "d")
 }
 
 function hasForbiddenLegalTaxClaim(raw: string): boolean {
@@ -213,7 +213,7 @@ function buildSponsorSummary(sponsorNames?: readonly string[] | null): string | 
     const clean = scrubCsrCertificateEntityName(normalizeEmDashes(raw))
     if (!clean) continue
     const normalized = normalizeEmDashes(clean)
-    if (!normalized) continue
+    if (!normalized || hasForbiddenLegalTaxClaim(normalized)) continue
     const key = normalized.toLocaleLowerCase("vi-VN")
     if (seen.has(key)) continue
     seen.add(key)
@@ -341,8 +341,7 @@ export function buildCsrCertificateCardModel(input: CsrCertificateCardInput): Cs
     normalizeEmDashes(stripSpoofedVerifiedBadge(scrubCsrCertificateCampaignTitle(normalizeEmDashes(rawTitle)))) ||
     FALLBACK_CAMPAIGN_TITLE
   const cleanTitle = hasForbiddenLegalTaxClaim(rawCleanTitle) ? FALLBACK_CAMPAIGN_TITLE : rawCleanTitle
-  const sponsorSummaryRaw = buildSponsorSummary(input.sponsorNames)
-  const sponsorSummary = sponsorSummaryRaw && !hasForbiddenLegalTaxClaim(sponsorSummaryRaw) ? sponsorSummaryRaw : null
+  const sponsorSummary = buildSponsorSummary(input.sponsorNames)
   const rawCleanOrganizer =
     typeof input.organizerName === "string" ? scrubCsrCertificateEntityName(normalizeEmDashes(input.organizerName)) : ""
   const normalizedOrganizer = normalizeEmDashes(rawCleanOrganizer)
@@ -409,9 +408,7 @@ export function buildCsrCertificateCardModel(input: CsrCertificateCardInput): Cs
     baseModel.footerSubline,
   ]
 
-  const entitiesLineSafe = candidateEntitiesLine === null || !hasForbiddenLegalTaxClaim(candidateEntitiesLine)
   if (
-    entitiesLineSafe &&
     !hasForbiddenLegalTaxClaim(cleanTitle) &&
     isNonUrlTextClean(
       [...staticTexts, cleanTitle, ...(candidateEntitiesLine ? [candidateEntitiesLine] : [])],
