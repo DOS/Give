@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { ShareButtons } from "@/components/ShareButtons"
+import { GuideChecklistCardExportButton } from "./GuideChecklistCardExportButton"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import {
@@ -286,6 +287,9 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
                 surface="other"
                 shareText={shareText}
               />
+              <div className="mt-2">
+                <GuideChecklistCardExportButton slug={guide.id} />
+              </div>
             </div>
           </div>
         </div>
