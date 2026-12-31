@@ -179,9 +179,15 @@ describe("AnnualGivingCardExportButton (Give v124C, DOS/Give#1649)", () => {
       showDonorName: true,
     })
 
-    // Changing year resets both toggles to OFF in memory.
+    // Changing year resets both toggles to OFF in memory AND round-tripping back keeps them OFF.
     await act(async () => {
       root!.render(createElement(AnnualGivingCardExportButton, { input: { ...SAMPLE_INPUT, year: 2025 } }))
+    })
+    expect(amountToggle.getAttribute("aria-checked")).toBe("false")
+    expect(nameToggle.getAttribute("aria-checked")).toBe("false")
+
+    await act(async () => {
+      root!.render(createElement(AnnualGivingCardExportButton, { input: { ...SAMPLE_INPUT, year: 2026 } }))
     })
     expect(amountToggle.getAttribute("aria-checked")).toBe("false")
     expect(nameToggle.getAttribute("aria-checked")).toBe("false")

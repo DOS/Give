@@ -137,6 +137,8 @@ describe("annual-giving-card-canvas (Give v124C, DOS/Give#1649)", () => {
       "CCCD 001203045678",
       "STK 19034567890123",
       "Mã GV923456",
+      "Mã GV-923456",
+      "Mã GV 923456",
       "GV-DEMO-AB12",
       "   ",
       "\u200b\u202e",
@@ -217,6 +219,45 @@ describe("annual-giving-card-canvas (Give v124C, DOS/Give#1649)", () => {
     expect(drawn).not.toContain("300.000")
     expect(drawn).not.toMatch(/GV[0-9A-Z]{6,10}/i)
     expect(drawn).not.toContain("\u2014")
+  })
+
+  it("clamps extreme dual-category bar ratios to 1..99 so neither non-zero segment disappears", () => {
+    const mostlyCharity = buildAnnualGivingCardModel(
+      { ...BASE_INPUT, charityTotalVnd: 1_000_000, backingTotalVnd: 1_000, totalConfirmedVnd: 1_001_000 },
+      { showAmount: true }
+    )!
+    expect(mostlyCharity.charityBarPercent).toBe(99)
+    expect(mostlyCharity.backingBarPercent).toBe(1)
+
+    const mostlyBacking = buildAnnualGivingCardModel(
+      { ...BASE_INPUT, charityTotalVnd: 1_000, backingTotalVnd: 1_000_000, totalConfirmedVnd: 1_001_000 },
+      { showAmount: true }
+    )!
+    expect(mostlyBacking.charityBarPercent).toBe(1)
+    expect(mostlyBacking.backingBarPercent).toBe(99)
+  })
+
+  it("renders BOTH truncationNote and refundNote when truncated, opted into amount, and hasRewardBacking", () => {
+    const model = buildAnnualGivingCardModel(
+      {
+        ...BASE_INPUT,
+        isTruncated: true,
+        scannedRows: 5000,
+        maxRows: 5000,
+        hasRewardBacking: true,
+      },
+      { showAmount: true, showDonorName: true }
+    )!
+    expect(model.truncationNote).toContain("5.000")
+    expect(model.refundNote).toBe(ANNUAL_GIVING_CARD_REFUND_NOTE)
+
+    const { canvas, fillTexts } = createFakeCanvas()
+    expect(renderAnnualGivingCardCanvas(canvas, model)).toBe(true)
+    const drawn = fillTexts.join(" | ")
+    expect(drawn).toContain("5.000")
+    expect(drawn).toContain("Chưa tự trừ hoàn trả")
+    expect(drawn).toContain("Nguyễn Minh Anh")
+    expect(drawn).toContain("1.500.000")
   })
 
   it("returns false when canvas context is missing or QR URL fails the allowlist", () => {

@@ -29,7 +29,7 @@ export const ANNUAL_GIVING_CARD_MIN_YEAR = 2020
 export const ANNUAL_GIVING_CARD_MAX_YEAR = 2100
 export const ANNUAL_GIVING_CARD_EYEBROW = "HÀNH TRÌNH SẺ CHIA"
 export const ANNUAL_GIVING_CARD_FALLBACK_NAME = "Người ủng hộ Give"
-export const ANNUAL_GIVING_CARD_HIDDEN_AMOUNT_HEADING = "Số tiền được ẩn để bảo vệ quyền riêng tư"
+export const ANNUAL_GIVING_CARD_HIDDEN_AMOUNT_HEADING = "Số tiền được ẩn (bảo vệ riêng tư)"
 export const ANNUAL_GIVING_CARD_FOOTER_LINE = "give.vn · 0% phí nền tảng · Give không giữ tiền"
 export const ANNUAL_GIVING_CARD_NON_TAX_DISCLAIMER =
   "Không phải hóa đơn tài chính, hóa đơn VAT hay chứng từ khấu trừ thuế. Mã QR chỉ mở trang minh bạch công khai (NĐ 13/2023)."
@@ -58,7 +58,7 @@ const EMAIL_TOKEN_RE = /[^\s@<>()[\]{},;:"'/?#\\]+\s*@\s*(?:[\p{L}\d-]+\.)+[\p{L
 /** Lookbehind-free `GV-DEMO-...` and `GV...` receipt code matchers. */
 const GV_DEMO_TOKEN_RE =
   /(^|[^A-Za-z0-9])(GV[\s_\-\u2010-\u2015\u2212]+DEMO[\s_\-\u2010-\u2015\u2212]+[A-Z0-9]{2,12})(?=$|[^A-Za-z0-9])/gi
-const GV_RECEIPT_TOKEN_RE = /(^|[^A-Za-z0-9])(GV[0-9A-Z]{6,10})(?=$|[^A-Za-z0-9])/gi
+const GV_RECEIPT_TOKEN_RE = /(^|[^A-Za-z0-9])(GV[\s_\-\u2010-\u2015\u2212]?[0-9A-Z]{6,10})(?=$|[^A-Za-z0-9])/gi
 
 /** Lookbehind-free labeled bank account / STK / CCCD / CMND / phone matcher. */
 const LABELED_ID_OR_STK_RE =
@@ -347,12 +347,21 @@ export function buildAnnualGivingCardModel(
   }
 
   // When `showAmount` is OFF, bar proportions come from counts ONLY so hidden VND
-  // totals cannot be inferred from the stacked bar width.
+  // totals cannot be inferred from the stacked bar width. Clamp non-zero dual
+  // splits to 1..99 so extreme ratios never erase a visible category.
   const barCharityBasis = showAmount ? charityTotalVnd : charityCount
   const barBackingBasis = showAmount ? backingTotalVnd : backingCount
   const barTotalBasis = barCharityBasis + barBackingBasis
-  const charityBarPercent = sharePercent(barCharityBasis, barTotalBasis)
-  const backingBarPercent = barBackingBasis > 0 ? Math.max(0, 100 - charityBarPercent) : 0
+  let charityBarPercent = 0
+  let backingBarPercent = 0
+  if (barCharityBasis > 0 && barBackingBasis > 0) {
+    charityBarPercent = Math.min(99, Math.max(1, sharePercent(barCharityBasis, barTotalBasis)))
+    backingBarPercent = 100 - charityBarPercent
+  } else if (barCharityBasis > 0) {
+    charityBarPercent = 100
+  } else if (barBackingBasis > 0) {
+    backingBarPercent = 100
+  }
 
   return {
     year: input.year,
@@ -627,23 +636,40 @@ export function renderAnnualGivingCardCanvas(canvas: HTMLCanvasElement, model: A
   })
 
   // Horizontal stacked proportion bar (count-based when amount hidden!)
-  const barY = divY + 236
+  const hasBothNotes = Boolean(model.truncationNote && model.refundNote)
+  const barY = divY + (hasBothNotes ? 222 : 236)
   const barH = 14
   fillRoundedRect(ctx, lx, barY, lw, barH, 6, CARD_COLORS.border)
-  const charityBarW = model.charityBarPercent > 0 ? Math.round((lw * model.charityBarPercent) / 100) : 0
-  const backingBarW = model.backingBarPercent > 0 ? Math.max(0, lw - charityBarW) : 0
-  if (charityBarW > 0) {
-    fillRoundedRect(ctx, lx, barY, Math.max(10, charityBarW), barH, 6, CARD_COLORS.primary)
-  }
-  if (backingBarW > 0) {
-    const startX = lx + Math.max(0, charityBarW)
-    fillRoundedRect(ctx, startX, barY, Math.max(10, backingBarW), barH, 6, CARD_COLORS.accent)
+  if (model.charityBarPercent > 0 && model.backingBarPercent > 0) {
+    const charityBarW = Math.min(lw - 10, Math.max(10, Math.round((lw * model.charityBarPercent) / 100)))
+    const backingBarW = lw - charityBarW
+    fillRoundedRect(ctx, lx, barY, charityBarW, barH, 6, CARD_COLORS.primary)
+    fillRoundedRect(ctx, lx + charityBarW, barY, backingBarW, barH, 6, CARD_COLORS.accent)
+  } else if (model.charityBarPercent > 0) {
+    fillRoundedRect(ctx, lx, barY, lw, barH, 6, CARD_COLORS.primary)
+  } else if (model.backingBarPercent > 0) {
+    fillRoundedRect(ctx, lx, barY, lw, barH, 6, CARD_COLORS.accent)
   }
 
-  // Trust / caveat strip at bottom of left card
-  const noteY = bodyY + bodyH - 86
-  if (model.truncationNote) {
-    fillRoundedRect(ctx, lx, noteY, lw, 60, 8, CARD_COLORS.warningSoft, CARD_COLORS.warning, 1.5)
+  // Trust / caveat strip at bottom of left card (shows BOTH caveats when applicable)
+  const noteH = hasBothNotes ? 86 : 60
+  const noteY = bodyY + bodyH - (hasBothNotes ? 102 : 86)
+  if (model.truncationNote && model.refundNote) {
+    fillRoundedRect(ctx, lx, noteY, lw, noteH, 8, CARD_COLORS.warningSoft, CARD_COLORS.warning, 1.5)
+    ctx.font = `600 16px ${sansFont}`
+    ctx.fillStyle = CARD_COLORS.warning
+    const truncLine = wrapCanvasLines(ctx, model.truncationNote, lw - 24, 2)
+    let ty = noteY + 10
+    for (const line of truncLine) {
+      ctx.fillText(line, lx + 12, ty)
+      ty += 20
+    }
+    ctx.font = `500 15px ${sansFont}`
+    ctx.fillStyle = CARD_COLORS.muted
+    const refundLine = wrapCanvasLines(ctx, model.refundNote, lw - 24, 1)[0] ?? model.refundNote
+    ctx.fillText(refundLine, lx + 12, Math.min(ty + 4, noteY + noteH - 22))
+  } else if (model.truncationNote) {
+    fillRoundedRect(ctx, lx, noteY, lw, noteH, 8, CARD_COLORS.warningSoft, CARD_COLORS.warning, 1.5)
     ctx.font = `600 17px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.warning
     const noteLines = wrapCanvasLines(ctx, model.truncationNote, lw - 24, 2)
@@ -651,7 +677,7 @@ export function renderAnnualGivingCardCanvas(canvas: HTMLCanvasElement, model: A
       ctx.fillText(line, lx + 12, noteY + (noteLines.length === 1 ? 21 : 10 + idx * 21))
     })
   } else if (model.refundNote) {
-    fillRoundedRect(ctx, lx, noteY, lw, 60, 8, CARD_COLORS.bg, CARD_COLORS.border, 1.5)
+    fillRoundedRect(ctx, lx, noteY, lw, noteH, 8, CARD_COLORS.bg, CARD_COLORS.border, 1.5)
     ctx.font = `500 17px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
     const noteLines = wrapCanvasLines(ctx, model.refundNote, lw - 24, 2)

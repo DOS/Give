@@ -84,12 +84,15 @@ export interface AnnualGivingCardExportButtonProps {
 export function AnnualGivingCardExportButton({ input, className }: AnnualGivingCardExportButtonProps) {
   const [open, setOpen] = useState(false)
   const [hasOpened, setHasOpened] = useState(false)
-  // Decree 13 default: strictly OFF (in-memory only, auto-scoped to `input.year`).
+  // Decree 13 default: strictly OFF (in-memory only, permanently cleared on `input.year` change).
   const [privacyState, setPrivacyState] = useState<{
     year: number
     showAmount: boolean
     showDonorName: boolean
   }>({ year: input.year, showAmount: false, showDonorName: false })
+  if (privacyState.year !== input.year) {
+    setPrivacyState({ year: input.year, showAmount: false, showDonorName: false })
+  }
   const showAmount = privacyState.year === input.year && privacyState.showAmount
   const showDonorName = privacyState.year === input.year && privacyState.showDonorName
   const [isLoading, setIsLoading] = useState(false)
@@ -134,7 +137,12 @@ export function AnnualGivingCardExportButton({ input, className }: AnnualGivingC
 
   // Render preview whenever the modal is open, modules are ready, or toggles change.
   useEffect(() => {
-    if (!open || !modules || !renderedModel || !canvasRef.current) return
+    if (!open || !canvasRef.current) return
+    if (!modules || !renderedModel) {
+      const ctx = canvasRef.current.getContext("2d")
+      ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
+      return
+    }
     let cancelled = false
     modules.card.renderAnnualGivingCardCanvas(canvasRef.current, renderedModel)
     void modules.canvas.waitForCanvasFonts().then(() => {
@@ -182,6 +190,9 @@ export function AnnualGivingCardExportButton({ input, className }: AnnualGivingC
 
   function handleClose() {
     openSessionRef.current += 1
+    busyRef.current = false
+    setIsLoading(false)
+    setIsExporting(false)
     setPrivacyState({ year: input.year, showAmount: false, showDonorName: false })
     setStatusMessage("")
     setOpen(false)
@@ -251,9 +262,11 @@ export function AnnualGivingCardExportButton({ input, className }: AnnualGivingC
         toast({ title: "Không tạo được thẻ hành trình PNG lúc này", tone: "danger" })
       }
     } finally {
-      busyRef.current = false
-      if (mountedRef.current) {
-        setIsExporting(false)
+      if (sessionId === openSessionRef.current) {
+        busyRef.current = false
+        if (mountedRef.current) {
+          setIsExporting(false)
+        }
       }
     }
   }
@@ -363,7 +376,13 @@ export function AnnualGivingCardExportButton({ input, className }: AnnualGivingC
                     className={buttonClass({ variant: "primary", full: true, className: "min-h-11" })}
                   >
                     <ShareIcon aria-hidden />
-                    <span>{isExporting ? "Đang tạo ảnh…" : "Chia sẻ / Lưu ảnh (1080×1080)"}</span>
+                    <span>
+                      {isLoading
+                        ? "Đang tải công cụ…"
+                        : isExporting
+                          ? "Đang tạo ảnh…"
+                          : "Chia sẻ / Lưu ảnh (1080×1080)"}
+                    </span>
                   </button>
                 )}
                 <button

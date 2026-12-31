@@ -203,6 +203,7 @@ export default async function AnnualGivingReportPage({
 
           {hasContributions && (
             <AnnualGivingCardExportButton
+              key={report.year}
               input={{
                 year: report.year,
                 donorDisplayName: report.donorDisplayName,
