@@ -36,9 +36,11 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
   const inputId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const gridWrapperRef = useRef<HTMLDivElement>(null)
+  const pendingScrollIdRef = useRef<string | null>(null)
 
   const [query, setQuery] = useState("")
   const [role, setRole] = useState<GuideAudienceRole>("all")
+  const [scrollTick, setScrollTick] = useState(0)
 
   const indexById = useMemo(() => {
     const map = new Map<PublicGuideId, string>()
@@ -69,19 +71,64 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
       const visible = !isFiltering || matchedIds.has(id as PublicGuideId)
       card.hidden = !visible
     }
-  }, [isFiltering, matchedIds])
+
+    const pendingId = pendingScrollIdRef.current
+    if (pendingId && !isFiltering && !wrapper.hidden) {
+      pendingScrollIdRef.current = null
+      const target = document.getElementById(pendingId)
+      if (target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ block: "start" })
+      }
+    }
+  }, [isFiltering, matchedIds, scrollTick])
 
   useEffect(() => {
-    function handleHashChange() {
-      const hashId = window.location.hash.replace(/^#/, "")
-      if (!hashId) return
-      const matchesGuide = GUIDE_ID_SET.has(hashId) || PUBLIC_GUIDES.some((guide) => hashId.startsWith(`${guide.id}-`))
-      if (!matchesGuide) return
+    function matchesGuideAnchor(hashId: string): boolean {
+      if (!hashId) return false
+      return GUIDE_ID_SET.has(hashId) || PUBLIC_GUIDES.some((guide) => hashId.startsWith(`${guide.id}-`))
+    }
+
+    function revealAndScrollTo(hashId: string) {
+      if (!matchesGuideAnchor(hashId)) return
+      pendingScrollIdRef.current = hashId
       setQuery("")
       setRole("all")
+      setScrollTick((tick) => tick + 1)
     }
+
+    function handleHashChange() {
+      revealAndScrollTo(window.location.hash.replace(/^#/, ""))
+    }
+
+    function handleAnchorClick(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0) return
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const link = target.closest<HTMLAnchorElement>('a[href^="#"]')
+      if (!link) return
+      const href = link.getAttribute("href") ?? ""
+      const hashId = href.slice(1)
+      if (!matchesGuideAnchor(hashId)) return
+
+      const wrapper = gridWrapperRef.current
+      const el = document.getElementById(hashId)
+      const isTargetHidden = Boolean(wrapper?.hidden) || Boolean(el?.closest<HTMLElement>("[data-guide-card]")?.hidden)
+      if (!isTargetHidden) return
+
+      event.preventDefault()
+      if (window.location.hash !== `#${hashId}`) {
+        window.history.pushState(null, "", `#${hashId}`)
+      }
+      revealAndScrollTo(hashId)
+    }
+
     window.addEventListener("hashchange", handleHashChange)
-    return () => window.removeEventListener("hashchange", handleHashChange)
+    document.addEventListener("click", handleAnchorClick)
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange)
+      document.removeEventListener("click", handleAnchorClick)
+    }
   }, [])
 
   function handleClearQuery() {
@@ -120,7 +167,7 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
                 placeholder="Ví dụ: Nghị định 93, sao kê, VietQR, CSR…"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape" && query.length > 0) {
+                  if (event.key === "Escape" && !event.nativeEvent.isComposing && query.length > 0) {
                     event.preventDefault()
                     setQuery("")
                   }
@@ -149,7 +196,7 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className="shrink-0 text-sm text-muted tabular-nums sm:pb-2.5"
+            className="shrink-0 text-sm text-muted tabular-nums sm:pb-3"
             data-guides-result-count
           >
             {formatGuideResultCount(matchedCount, totalCount)}
@@ -167,7 +214,7 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
                 onClick={() => setRole(roleKey)}
                 data-guide-role-chip={roleKey}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-1.5 rounded border px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                  "inline-flex min-h-11 items-center gap-2 rounded border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
                   active
                     ? "border-primary bg-primary-soft text-primary"
                     : "border-border bg-surface text-fg hover:border-primary hover:bg-primary-soft hover:text-primary"
@@ -195,7 +242,7 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
       </div>
 
       {matchedCount === 0 && (
-        <div className="mt-6 rounded-md bg-surface" data-guides-empty-state>
+        <div className="mt-6 rounded-md bg-surface print:hidden" data-guides-empty-state>
           <EmptyState
             title="Không tìm thấy hướng dẫn phù hợp"
             icon={<SearchIcon width={40} height={40} />}
@@ -213,7 +260,7 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
       <div
         ref={gridWrapperRef}
         hidden={matchedCount === 0}
-        className="mt-6 [&_[data-guide-card][hidden]]:hidden"
+        className="mt-6 print:block [&_[data-guide-card][hidden]]:hidden print:[&_[data-guide-card][hidden]]:flex"
         data-guides-grid-wrapper
       >
         {children}

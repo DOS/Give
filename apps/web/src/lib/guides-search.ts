@@ -73,15 +73,23 @@ export function normalizeGuideSearchQuery(rawQuery: string | undefined): string 
   return normalizeGuideSearchText(rawQuery.slice(0, GUIDE_SEARCH_MAX_QUERY_LENGTH))
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+function isWordBoundaryChar(char: string | undefined): boolean {
+  return char === undefined || char === " " || char === "/" || char === ":"
 }
 
 function containsWordPrefix(haystack: string, needle: string): boolean {
   if (!needle) return true
   if (!haystack) return false
-  const pattern = new RegExp(`(?:^|\\s)${escapeRegExp(needle)}`)
-  return pattern.test(haystack)
+  let fromIndex = 0
+  while (fromIndex <= haystack.length - needle.length) {
+    const matchIndex = haystack.indexOf(needle, fromIndex)
+    if (matchIndex === -1) return false
+    if (isWordBoundaryChar(matchIndex === 0 ? undefined : haystack[matchIndex - 1])) {
+      return true
+    }
+    fromIndex = matchIndex + 1
+  }
+  return false
 }
 
 function matchesAllTokenPrefixes(haystack: string, tokens: readonly string[]): boolean {
@@ -123,6 +131,13 @@ export interface GuideSearchOptions {
   readonly role?: GuideAudienceRole
 }
 
+/**
+ * Single-guide match predicate. Unlike `filterPublicGuides` /
+ * `getMatchingPublicGuideIds` (which prefer contiguous phrase matches across
+ * the collection when at least one guide contains the exact phrase), this
+ * single-guide helper checks phrase match first and falls back to AND
+ * word-prefix matching for the given guide alone.
+ */
 export function matchesGuideSearch(
   guide: PublicGuide,
   options: GuideSearchOptions = {},

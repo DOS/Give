@@ -86,6 +86,14 @@ describe("guides-search (Give v120D, DOS/Give#1603)", () => {
       "lap-du-toan-giai-ngan",
     ])
 
+    // Slash/colon numeric boundary matching (93/2021, 13/2023, 1:1)
+    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "2023" }).length).toBeGreaterThan(0)
+    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "nghi dinh 2021" }).map((g) => g.id)).toContain(
+      "gay-quy-nghi-dinh-93"
+    )
+    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "nghi dinh 13 2023" }).length).toBeGreaterThan(0)
+    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "1:1" }).map((g) => g.id)).toEqual(["tai-tro-doi-ung-csr"])
+
     // Blank / punctuation-only query returns all 8 guides
     expect(filterPublicGuides(PUBLIC_GUIDES, { query: "   !!!  " })).toHaveLength(8)
 

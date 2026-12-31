@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
@@ -124,6 +124,17 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     })
     expect(visibleGuideIds(container)).toEqual(["ung-ho-an-toan", "tao-chien-dich-minh-bach", "tao-poster-vietqr"])
 
+    // Empty composition guard: Escape during Vietnamese IME composition does not clear query
+    act(() => {
+      setInputValue(input, "vietqr")
+    })
+    const composingEsc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    Object.defineProperty(composingEsc, "isComposing", { value: true })
+    act(() => {
+      input.dispatchEvent(composingEsc)
+    })
+    expect(input.value).toBe("vietqr")
+
     act(() => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })
@@ -156,6 +167,9 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
 
     const emptyState = container.querySelector("[data-guides-empty-state]")
     expect(emptyState).not.toBeNull()
+    expect(emptyState?.className).toContain("print:hidden")
+    expect(container.querySelector("[data-guides-grid-wrapper]")?.className).toContain("print:block")
+    expect(container.querySelector("[data-guides-filter-reset-inline]")).not.toBeNull()
     expect(emptyState?.textContent).toContain("Không tìm thấy hướng dẫn phù hợp")
 
     const resetBtn = container.querySelector<HTMLButtonElement>("[data-guides-empty-reset]")!
@@ -173,23 +187,54 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     expect(document.activeElement).toBe(input)
   })
 
-  it("resets active filters on hashchange targeting a guide or guide step anchor", () => {
-    act(() => {
-      root.render(renderFixture())
-    })
+  it("resets active filters and scrolls to target card on hashchange and same-hash anchor click", () => {
+    const jumpLink = document.createElement("a")
+    jumpLink.href = "#sao-ke-cong-khai"
+    document.body.append(jumpLink)
 
-    const csrChip = container.querySelector<HTMLButtonElement>('[data-guide-role-chip="csr"]')!
-    act(() => {
-      csrChip.click()
-    })
-    expect(visibleGuideIds(container)).toEqual(["tai-tro-doi-ung-csr"])
+    try {
+      act(() => {
+        root.render(renderFixture())
+      })
 
-    act(() => {
-      window.location.hash = "#sao-ke-cong-khai"
-      window.dispatchEvent(new HashChangeEvent("hashchange"))
-    })
+      const targetCard = container.querySelector<HTMLElement>("#sao-ke-cong-khai")!
+      const scrollSpy = vi.fn(function (this: HTMLElement) {
+        expect(this.hidden).toBe(false)
+      })
+      targetCard.scrollIntoView = scrollSpy
 
-    expect(visibleGuideIds(container)).toHaveLength(8)
-    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 8/8 hướng dẫn")
+      const csrChip = container.querySelector<HTMLButtonElement>('[data-guide-role-chip="csr"]')!
+      act(() => {
+        csrChip.click()
+      })
+      expect(targetCard.hidden).toBe(true)
+
+      // 1) New hashchange while target is hidden -> unhides and scrolls after unhiding
+      act(() => {
+        window.location.hash = "#sao-ke-cong-khai"
+        window.dispatchEvent(new HashChangeEvent("hashchange"))
+      })
+
+      expect(visibleGuideIds(container)).toHaveLength(8)
+      expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 8/8 hướng dẫn")
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+      expect(scrollSpy).toHaveBeenCalledWith({ block: "start" })
+
+      // 2) Same hash already in URL while target is hidden -> delegated click unhides and scrolls
+      act(() => {
+        csrChip.click()
+      })
+      expect(targetCard.hidden).toBe(true)
+
+      act(() => {
+        jumpLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
+      })
+
+      expect(visibleGuideIds(container)).toHaveLength(8)
+      expect(targetCard.hidden).toBe(false)
+      expect(scrollSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      jumpLink.remove()
+    }
   })
 })
