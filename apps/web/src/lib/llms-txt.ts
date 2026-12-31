@@ -278,7 +278,7 @@ export const LLMS_SYNDICATION_AND_EMBED_LINKS: readonly LlmsLinkEntry[] = [
     path: "/embed/to-chuc",
     title: "Thẻ nhúng danh sách người tổ chức minh bạch",
     description:
-      "Thẻ nhúng iframe công khai, chỉ đọc và ẩn danh hiển thị danh sách người tổ chức gây quỹ trên Give.vn, có tùy chọn thu gọn, chỉ hiện người đã xác minh, lọc tổ chức hoặc cá nhân và giao diện sáng/tối; lấy mã nhúng tại /to-chuc.",
+      "Thẻ nhúng iframe chỉ đọc, xem không cần đăng nhập, hiển thị danh sách người tổ chức gây quỹ công khai trên Give.vn, có tùy chọn thu gọn, chỉ hiện người đã xác minh, lọc tổ chức hoặc cá nhân và giao diện sáng/tối; lấy mã nhúng tại /to-chuc.",
   },
   {
     path: "/embed/kiem-tra",
