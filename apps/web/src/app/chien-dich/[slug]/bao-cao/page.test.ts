@@ -1426,4 +1426,56 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
       unexplainedOutCount: 2,
     })
   })
+
+  it("renders CampaignDossierCardExportButton with exact BigInt, non-VND, and interim props inside [data-dossier-share] (Give v118D, DOS/Give#1579)", async () => {
+    const findCardInputProp = (node: unknown): Record<string, unknown> | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const found = findCardInputProp(item)
+          if (found) return found
+        }
+        return null
+      }
+      const el = node as { props?: { input?: Record<string, unknown>; children?: unknown } }
+      if (el.props?.input && typeof el.props.input === "object" && "paidVnd" in el.props.input) {
+        return el.props.input
+      }
+      return el.props?.children ? findCardInputProp(el.props.children) : null
+    }
+
+    const closedTree = await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) })
+    expect(findCardInputProp(closedTree)).toMatchObject({
+      campaignTitle: "Xây trường Bản Mây",
+      slug: SLUG,
+      organizerName: "Quỹ Bản Mây",
+      organizerVerified: true,
+      organizerKindLabel: "Tổ chức",
+      isInterim: false,
+      isReconciled: true,
+      asset: "VND",
+      isNonVndCampaign: false,
+      paidVnd: "120000000",
+      disbursedVnd: "80000000",
+      refundedVnd: "2000000",
+      remainingVnd: "38000000",
+      unexplainedOutCount: 0,
+      unexplainedOutVnd: "0",
+      disbursementsExplainedPercent: 100,
+    })
+
+    const html = renderToStaticMarkup(closedTree)
+    const doc = parseDoc(html)
+    const exportBtn = doc.querySelector(
+      "header.print\\:hidden [data-dossier-share] [data-export-campaign-dossier-card]"
+    )
+    expect(exportBtn).not.toBeNull()
+    expect(exportBtn?.getAttribute("class")).toContain("btn-secondary")
+    expect(exportBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(exportBtn?.getAttribute("class")).toContain("print:hidden")
+    expect(exportBtn?.textContent).toContain("Tải thẻ hồ sơ NĐ 93 PNG (1080×1080)")
+    expect(
+      doc.querySelector("header.print\\:hidden [data-dossier-share] [data-campaign-dossier-card-status]")
+    ).not.toBeNull()
+  })
 })
