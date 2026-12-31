@@ -66,6 +66,13 @@ const FORBIDDEN_JARGON_ACCENTED_RE =
 const FORBIDDEN_JARGON_ASCII_RE =
   /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bon\s+mat|4\s*lop\s*(?:kiem|bao\s*ve|duyet|an\s*toan)|Dang\s+nhap\s+bang\s+DOS\.Me|0%\s*giu\s*(?:ho\s*)?tien/i
 const FORBIDDEN_ACRONYM_RE = /\b(?:RAM|AER|BIN|PII)\b/
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])/giu
+const ACCENTED_FACE_TERM_RE = /(?<![\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
+const SPOOFED_VERIFIED_CLAIM_CHECK_RE = new RegExp(
+  SPOOFED_VERIFIED_CLAIM_RE.source,
+  SPOOFED_VERIFIED_CLAIM_RE.flags.replace(/g/g, "")
+)
+const MAX_SPOOF_STRIP_PASSES = 5
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -161,9 +168,11 @@ export interface CampaignDossierCardModel {
 
 function foldAsciiForGuard(raw: string): string {
   return raw
+    .normalize("NFKC")
+    .normalize("NFC")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
+    .replace(/[đĐðÐ]/g, "d")
 }
 
 function normalizeForGuard(raw: string): string {
@@ -171,15 +180,22 @@ function normalizeForGuard(raw: string): string {
 }
 
 function matchesLegalTaxClaim(normalized: string): boolean {
+  const foldedForTax = foldAsciiForGuard(normalized.replace(ACCENTED_RENT_TERM_RE, "_rent_"))
   return (
     FORBIDDEN_LEGAL_TAX_ACCENTED_RE.test(normalized) ||
     FORBIDDEN_LEGAL_TAX_ASCII_RE.test(normalized) ||
+    FORBIDDEN_LEGAL_TAX_ASCII_RE.test(foldedForTax) ||
     FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(normalized)
   )
 }
 
 function matchesForbiddenJargon(normalized: string): boolean {
-  return FORBIDDEN_JARGON_ACCENTED_RE.test(normalized) || FORBIDDEN_JARGON_ASCII_RE.test(normalized)
+  const foldedForJargon = foldAsciiForGuard(normalized.replace(ACCENTED_FACE_TERM_RE, "_face_"))
+  return (
+    FORBIDDEN_JARGON_ACCENTED_RE.test(normalized) ||
+    FORBIDDEN_JARGON_ASCII_RE.test(normalized) ||
+    FORBIDDEN_JARGON_ASCII_RE.test(foldedForJargon)
+  )
 }
 
 function normalizeEmDashes(raw: string): string {
@@ -190,11 +206,17 @@ function normalizeEmDashes(raw: string): string {
 }
 
 function stripSpoofedVerifiedBadge(raw: string): string {
-  return raw
-    .normalize("NFC")
-    .replace(SPOOFED_VERIFIED_CLAIM_RE, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim()
+  let out = raw.normalize("NFC")
+  for (let i = 0; i < MAX_SPOOF_STRIP_PASSES; i++) {
+    const next = out
+      .replace(SPOOFED_VERIFIED_CLAIM_RE, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim()
+    if (next === out) break
+    out = next
+  }
+  if (SPOOFED_VERIFIED_CLAIM_CHECK_RE.test(out)) return ""
+  return out
 }
 
 function hasForbiddenLegalTaxClaim(raw: string): boolean {
