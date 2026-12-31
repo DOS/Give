@@ -691,14 +691,15 @@ export default async function CategoryHubPage({
       <div className="mt-6 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden" data-category-share-section="">
         <CategoryShareKit
           slug={category.slug}
-          categoryName={category.name}
+          categoryName={shareCardModel?.categoryName ?? "Danh mục gây quỹ"}
           benchmark={benchmark}
           isTruncated={ledger?.isTruncated ?? false}
-          ledgerLimit={ledger?.limit ?? 0}
+          ledgerLimit={ledger?.limit ?? null}
           generatedAt={ledger?.generatedAt ?? null}
           origin={origin}
           initialCaption={shareCaption}
           initialCaveatLines={shareCaveatLines}
+          isGuarded={shareCardModel?.fallbackReason === "guard"}
         />
       </div>
 

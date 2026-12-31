@@ -156,7 +156,7 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     expect(loadModules).not.toHaveBeenCalled()
 
     // InfoTip accessible name
-    const infoTipBtn = container.querySelector<HTMLButtonElement>('button[popovertarget="category-share-kit-info"]')
+    const infoTipBtn = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')
     expect(infoTipBtn?.getAttribute("aria-label")).toContain("bộ chia sẻ danh mục Giáo dục")
 
     // Caveats rendered visibly outside InfoTip
@@ -259,6 +259,49 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
       "Không tạo được thẻ ảnh"
     )
     expect(btnAfter.disabled).toBe(false)
+
+    // Aborted share is a silent no-op (no GA event)
+    const gtagCallsBeforeAbort = gtagMock.mock.calls.length
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: SAMPLE_BENCHMARK,
+      isTruncated: false,
+      ledgerLimit: 5000,
+      origin: "https://give.vn",
+      loadModules: vi.fn().mockResolvedValue({
+        buildCategoryCauseCardModel,
+        renderCategoryCauseCardCanvas: vi.fn().mockReturnValue(true),
+        waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+        shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("aborted"),
+      }),
+    })
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("button[data-export-category-cause-card]")!.click()
+    })
+    expect(gtagMock.mock.calls.length).toBe(gtagCallsBeforeAbort)
+
+    // Null outcome reports PNG export failure
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: SAMPLE_BENCHMARK,
+      isTruncated: false,
+      ledgerLimit: 5000,
+      origin: "https://give.vn",
+      loadModules: vi.fn().mockResolvedValue({
+        buildCategoryCauseCardModel,
+        renderCategoryCauseCardCanvas: vi.fn().mockReturnValue(true),
+        waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+        shareOrDownloadCanvasPng: vi.fn().mockResolvedValue(null),
+      }),
+    })
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("button[data-export-category-cause-card]")!.click()
+    })
+    expect(container.querySelector("[data-category-cause-card-status]")?.textContent).toContain(
+      "không thể xuất tệp ảnh"
+    )
   })
 
   it("prefers beta.give.vn over vercel.app preview alias on hydration without mismatch and fails closed on invalid slugs", async () => {
@@ -292,6 +335,20 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     act(() => hydrated?.unmount())
     host.remove()
 
+    // Guarded standalone categoryName with #1208 / jargon / em-dash falls back safely
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Giáo dục khấu trừ thuế 20% — NAPAS",
+      benchmark: null,
+      isTruncated: false,
+      ledgerLimit: null,
+      origin: "https://give.vn",
+    })
+    const guardedSummary = container.querySelector("summary")?.textContent ?? ""
+    expect(guardedSummary).toContain("Danh mục gây quỹ")
+    expect(guardedSummary).not.toContain("NAPAS")
+    expect(guardedSummary).not.toContain("\u2014")
+
     // Invalid slug renders nothing (fail closed)
     renderKit({
       slug: "../evil",
@@ -314,9 +371,13 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     expect(source).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
 
     const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
+    const withoutGuardRegexes = withoutComments.replace(
+      /const CLIENT_FORBIDDEN_(?:TAX|JARGON|ACRONYM)_RE =[\s\S]*?(?=\nconst |\nfunction |\n\n)/g,
+      ""
+    )
     for (const pattern of BANNED_JARGON_PATTERNS) {
-      expect(withoutComments).not.toMatch(pattern)
+      expect(withoutGuardRegexes).not.toMatch(pattern)
     }
-    expect(withoutComments).not.toMatch(FORBIDDEN_1208_TAX_CLAIMS)
+    expect(withoutGuardRegexes).not.toMatch(FORBIDDEN_1208_TAX_CLAIMS)
   })
 })

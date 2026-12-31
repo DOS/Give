@@ -16,11 +16,14 @@ import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
  *   across every rendered string, caption, and exported `.png` filename.
  * - Honest fallback when `benchmark === null` or `campaignCount === 0`:
  *   renders a neutral non-custodial principle card and NEVER fabricates
- *   `0 ₫`, `0 chiến dịch`, or `0%`.
+ *   `0 ₫`, `0 chiến dịch`, or `0%`; when `isTruncated` is true with `0` rows,
+ *   uses `"unavailable"` and discloses the truncation caveat instead of
+ *   claiming the category has no campaigns.
  * - Caps explained disbursement ratio at `<= 99%` whenever unexplained outflows
- *   exist, are malformed, or contradict `explainedOutVnd < disbursedVnd` via
- *   `resolveCategoryEmbedExplainedPercent`.
- * - Discloses `isTruncated` scan caps and `excludedNonVndCampaignCount`.
+ *   exist (`unexplainedOutCount > 0` or `unexplainedOutVnd > 0`), are
+ *   malformed, or contradict `explainedOutVnd < disbursedVnd`.
+ * - Discloses `isTruncated` scan caps (without fabricating `5.000` if limit is
+ *   missing/invalid) and `excludedNonVndCampaignCount`.
  * - Strict `#1208` legal/tax neutrality, zero banned internal/vendor jargon,
  *   and zero U+2014 em-dashes in any rendered text, caption, or filename.
  * - Follows `DESIGN.md` semantic light palette, low corner radii, and
@@ -28,7 +31,6 @@ import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
  */
 
 export const CATEGORY_CAUSE_CARD_SIZE = 1080 as const
-export const CATEGORY_CAUSE_CARD_DEFAULT_LIMIT = 5000
 export const CATEGORY_CAUSE_CARD_DEFAULT_FILENAME = "give-danh-muc-minh-bach.png"
 export const CATEGORY_CAUSE_CARD_DEFAULT_CATEGORY_NAME = "Danh mục gây quỹ"
 export const CATEGORY_CAUSE_CARD_EYEBROW = "DANH MỤC GÂY QUỸ"
@@ -43,9 +45,13 @@ const ISO_DATE_PATTERN =
 const COMPUTED_PERCENT_VALUE_RE = /^(?:100|[1-9]?\d)%$/
 
 const FORBIDDEN_LEGAL_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|thuế\s*TNDN|thue\s*TNDN|\bCIT\b|khấu trừ(?:\s+thuế)?|khau tru(?:\s+thue)?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|thuế\s*TNDN|thue\s*TNDN|khấu trừ(?:\s+thuế)?|khau tru(?:\s+thue)?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
+const FORBIDDEN_LEGAL_TAX_ACRONYM_RE = /\bCIT\b/
 const FORBIDDEN_JARGON_RE =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|append-only|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|AER|BIN|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|gemini-|DOS\s*Claw|bốn mắt|bon mat|4\s*lớp|4\s*lop|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|append-only|BigInt|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|gemini-|DOS\s*Claw|bốn mắt|bon mat|4\s*lớp\s*(?:kiểm|bảo\s*vệ|duyệt|an\s*toàn)|4\s*lop\s*(?:kiem|bao\s*ve|duyet|an\s*toan)|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
+// Match uppercase technical acronyms strictly on NFKC-normalized unfolded text so
+// legitimate Vietnamese words such as "Rằm" / "rậm" / "rám" never false-positive.
+const FORBIDDEN_JARGON_ACRONYM_RE = /\b(?:RAM|BIN|AER|PII|PKCE)\b/
 
 /** DESIGN.md semantic light palette for crisp Zalo / Facebook 1080x1080 export cards. */
 const CARD_COLORS = {
@@ -130,20 +136,41 @@ const CHARTER_PRINCIPLES: readonly CategoryCauseCardPrinciple[] = [
 
 function foldAsciiForGuard(raw: string): string {
   return raw
+    .normalize("NFKC")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐ]/g, "d")
 }
 
-function isSafeCategoryCardText(text: string, options?: { allowComputedPercent?: boolean }): boolean {
+function isSafeCategoryCardText(
+  text: string,
+  options?: { allowComputedPercent?: boolean; skipJargonCheck?: boolean }
+): boolean {
   if (!text || text.includes("\u2014")) return false
   const cleaned = text.replace(INVISIBLE_CHARS_RE, "")
+  const nfkc = cleaned.normalize("NFKC")
   const folded = foldAsciiForGuard(cleaned)
   if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(cleaned) || containsGvCode(folded)) return false
-  if (FORBIDDEN_JARGON_RE.test(cleaned) || FORBIDDEN_JARGON_RE.test(folded)) return false
+  if (
+    options?.skipJargonCheck !== true &&
+    (FORBIDDEN_JARGON_RE.test(cleaned) ||
+      FORBIDDEN_JARGON_RE.test(nfkc) ||
+      FORBIDDEN_JARGON_RE.test(folded) ||
+      FORBIDDEN_JARGON_ACRONYM_RE.test(cleaned) ||
+      FORBIDDEN_JARGON_ACRONYM_RE.test(nfkc))
+  ) {
+    return false
+  }
   const isBareComputedPercent = options?.allowComputedPercent === true && COMPUTED_PERCENT_VALUE_RE.test(cleaned)
-  if (!isBareComputedPercent && (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded))) {
+  if (
+    !isBareComputedPercent &&
+    (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) ||
+      FORBIDDEN_LEGAL_TAX_RE.test(nfkc) ||
+      FORBIDDEN_LEGAL_TAX_RE.test(folded) ||
+      FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(cleaned) ||
+      FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(nfkc))
+  ) {
     return false
   }
   return true
@@ -159,10 +186,8 @@ function parsePositiveCeilCount(value: number | null | undefined): number {
   return Math.min(MAX_SAFE_COUNT, Math.ceil(value))
 }
 
-function parsePositiveLimitOrDefault(value: number | null | undefined): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    return CATEGORY_CAUSE_CARD_DEFAULT_LIMIT
-  }
+function parsePositiveLimitOrNull(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null
   return Math.min(MAX_SAFE_COUNT, Math.trunc(value))
 }
 
@@ -179,6 +204,14 @@ function formatGroupedInt(value: number): string {
 
 function formatCleanVnd(amount: number): string {
   return `${formatGroupedInt(amount)} ₫`
+}
+
+function buildTruncatedCaveatLine(ledgerLimit: number | null | undefined): string {
+  const limit = parsePositiveLimitOrNull(ledgerLimit)
+  if (limit !== null) {
+    return `Phạm vi tổng hợp: mới tính ${formatGroupedInt(limit)} chiến dịch công khai đầu tiên trên hệ thống.`
+  }
+  return "Phạm vi tổng hợp: mới tính một phần các chiến dịch công khai đầu tiên trên hệ thống."
 }
 
 function displayHostPath(canonicalUrl: string): string {
@@ -227,7 +260,7 @@ function formatVerifiedVietnamDate(value: string | null | undefined): string | n
 export function buildCategoryCauseCardFilename(slug: string): string {
   if (!isValidCategorySlug(slug)) return CATEGORY_CAUSE_CARD_DEFAULT_FILENAME
   const candidate = `give-danh-muc-${slug}.png`
-  return isSafeCategoryCardText(candidate) ? candidate : CATEGORY_CAUSE_CARD_DEFAULT_FILENAME
+  return isSafeCategoryCardText(candidate, { skipJargonCheck: true }) ? candidate : CATEGORY_CAUSE_CARD_DEFAULT_FILENAME
 }
 
 function sanitizeSafeCategoryName(raw: string | null | undefined): { name: string; guarded: boolean } {
@@ -242,12 +275,13 @@ function buildCharterModel(
   safeOrigin: string,
   slug: string,
   categoryName: string,
-  reason: CategoryCauseCardFallbackReason
+  reason: CategoryCauseCardFallbackReason,
+  caveatLines: readonly string[] = []
 ): CategoryCauseCardModel {
   const canonicalUrl = `${safeOrigin}/danh-muc/${encodeURIComponent(slug)}`
   const subtitle =
     reason === "unavailable"
-      ? "Số liệu trực tiếp tạm chưa tải được. Nguyên tắc minh bạch không giữ tiền luôn áp dụng cho mọi chiến dịch."
+      ? "Số liệu trực tiếp tạm chưa đầy đủ hoặc chưa tải được. Nguyên tắc minh bạch không giữ tiền luôn áp dụng."
       : reason === "empty"
         ? "Chưa có chiến dịch công khai nào trong danh mục này. Nguyên tắc minh bạch luôn áp dụng từ chiến dịch đầu tiên."
         : "Mọi chiến dịch công khai trên Give.vn đều tuân thủ nguyên tắc tách bạch tài khoản và công khai sao kê."
@@ -268,7 +302,7 @@ function buildCharterModel(
     subtitle,
     metrics: null,
     principles: CHARTER_PRINCIPLES,
-    caveatLines: [],
+    caveatLines,
     disclaimer: CATEGORY_CAUSE_CARD_DISCLAIMER,
     footerLine: CATEGORY_CAUSE_CARD_FOOTER_LINE,
     footerSubline: `${displayHostPath(canonicalUrl)} · Sổ cái mở give.vn/minh-bach`,
@@ -277,10 +311,10 @@ function buildCharterModel(
 
 function collectModelStringsWithMeta(
   model: CategoryCauseCardModel
-): { text: string; allowComputedPercent?: boolean }[] {
+): { text: string; allowComputedPercent?: boolean; skipJargonCheck?: boolean }[] {
   return [
-    { text: model.filename },
-    { text: model.canonicalUrl },
+    { text: model.filename, skipJargonCheck: true },
+    { text: model.canonicalUrl, skipJargonCheck: true },
     { text: model.categoryName },
     { text: model.eyebrow },
     { text: model.statusBadgeText },
@@ -297,13 +331,16 @@ function collectModelStringsWithMeta(
     ...model.caveatLines.map((text) => ({ text })),
     { text: model.disclaimer },
     { text: model.footerLine },
-    { text: model.footerSubline },
+    { text: model.footerSubline, skipJargonCheck: true },
   ]
 }
 
 function isModelSafe(model: CategoryCauseCardModel): boolean {
   return collectModelStringsWithMeta(model).every((entry) =>
-    isSafeCategoryCardText(entry.text, { allowComputedPercent: entry.allowComputedPercent })
+    isSafeCategoryCardText(entry.text, {
+      allowComputedPercent: entry.allowComputedPercent,
+      skipJargonCheck: entry.skipJargonCheck,
+    })
   )
 }
 
@@ -327,12 +364,17 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
     )
     return isModelSafe(safeGuard) ? safeGuard : null
   }
+
   const benchmark = input.benchmark ?? null
+  const isTruncated = input.isTruncated === true
+  const truncatedCaveatLines = isTruncated ? [buildTruncatedCaveatLine(input.ledgerLimit)] : []
 
   const campaignCount = parseNonNegativeIntOrNull(benchmark?.campaignCount)
   if (!benchmark || campaignCount === null || campaignCount === 0) {
-    const reason: CategoryCauseCardFallbackReason = benchmark && campaignCount === 0 ? "empty" : "unavailable"
-    const charterCandidate = buildCharterModel(safeOrigin, input.slug, categoryName, reason)
+    // Never claim "no campaigns" when the ledger scan was truncated at its cap.
+    const reason: CategoryCauseCardFallbackReason =
+      benchmark && campaignCount === 0 && !isTruncated ? "empty" : "unavailable"
+    const charterCandidate = buildCharterModel(safeOrigin, input.slug, categoryName, reason, truncatedCaveatLines)
     if (isModelSafe(charterCandidate)) return charterCandidate
     const safeGuard = buildCharterModel(
       CANONICAL_GIVE_SHARE_ORIGIN,
@@ -351,30 +393,46 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
   const verifiedInflowVnd = parseNonNegativeIntOrNull(benchmark.verifiedInflowVnd)
   const disbursedVnd = parseNonNegativeIntOrNull(benchmark.disbursedVnd)
   const explainedOutVnd = parseNonNegativeIntOrNull(benchmark.explainedOutVnd)
+  const unexplainedOutVnd = parseNonNegativeIntOrNull(benchmark.unexplainedOutVnd)
   const hasMalformedDisbursed = isMalformedNonNullishNumber(benchmark.disbursedVnd)
   const hasMalformedExplainedOut = isMalformedNonNullishNumber(benchmark.explainedOutVnd)
+  const hasMalformedUnexplainedVnd = isMalformedNonNullishNumber(benchmark.unexplainedOutVnd)
 
   const unexplainedOutCount = parsePositiveCeilCount(benchmark.unexplainedOutCount)
   const isUnexplainedMissing = benchmark.unexplainedOutCount === null || benchmark.unexplainedOutCount === undefined
+  const hasUnexplainedVnd = (unexplainedOutVnd ?? 0) > 0 || hasMalformedUnexplainedVnd
   const hasUncertainUnexplained =
-    isMalformedNonNullishNumber(benchmark.unexplainedOutCount) || (isUnexplainedMissing && disbursedVnd !== 0)
+    isMalformedNonNullishNumber(benchmark.unexplainedOutCount) ||
+    hasMalformedUnexplainedVnd ||
+    (isUnexplainedMissing && disbursedVnd !== 0)
   const hasLedgerUnexplainedDelta =
     disbursedVnd !== null && explainedOutVnd !== null && disbursedVnd > 0 && explainedOutVnd < disbursedVnd
-  const hasUnexplained = unexplainedOutCount > 0 || hasUncertainUnexplained || hasLedgerUnexplainedDelta
+  const hasUnexplained =
+    unexplainedOutCount > 0 || hasUnexplainedVnd || hasUncertainUnexplained || hasLedgerUnexplainedDelta
+
+  const effectiveUnexplainedCount = unexplainedOutCount > 0 ? unexplainedOutCount : (unexplainedOutVnd ?? 0) > 0 ? 1 : 0
 
   const explainedPercent =
     disbursedVnd !== null &&
     explainedOutVnd !== null &&
     !hasMalformedDisbursed &&
     !hasMalformedExplainedOut &&
+    !hasMalformedUnexplainedVnd &&
     !isUnexplainedMissing &&
     !isMalformedNonNullishNumber(benchmark.unexplainedOutCount)
       ? resolveCategoryEmbedExplainedPercent({
           disbursementsExplainedPercent: benchmark.disbursementsExplainedPercent,
           totalDisbursedVnd: disbursedVnd,
           totalExplainedOutVnd: explainedOutVnd,
-          totalUnexplainedOutCount: unexplainedOutCount,
+          totalUnexplainedOutCount: effectiveUnexplainedCount,
         })
+      : null
+
+  const clampedExplainedOutVnd =
+    explainedOutVnd !== null
+      ? disbursedVnd !== null
+        ? Math.min(explainedOutVnd, disbursedVnd)
+        : explainedOutVnd
       : null
 
   const excludedNonVndCampaignCount = parsePositiveCeilCount(benchmark.excludedNonVndCampaignCount)
@@ -382,8 +440,6 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
   const allCampaignsNonVnd =
     excludedNonVndCampaignCount >= campaignCount && (verifiedInflowVnd ?? 0) === 0 && (disbursedVnd ?? 0) === 0
 
-  const isTruncated = input.isTruncated === true
-  const limit = parsePositiveLimitOrDefault(input.ledgerLimit)
   const verifiedDate = formatVerifiedVietnamDate(input.generatedAt)
   const canonicalUrl = `${safeOrigin}/danh-muc/${encodeURIComponent(input.slug)}`
 
@@ -434,10 +490,10 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
       subText:
         unexplainedOutCount > 0
           ? `Còn ${formatGroupedInt(unexplainedOutCount)} khoản chưa giải trình`
-          : hasUncertainUnexplained || hasLedgerUnexplainedDelta
+          : hasUnexplainedVnd || hasUncertainUnexplained || hasLedgerUnexplainedDelta
             ? "Có khoản chi cần đối chiếu thêm"
-            : explainedOutVnd !== null
-              ? `Đã giải trình ${formatCleanVnd(explainedOutVnd)}`
+            : clampedExplainedOutVnd !== null
+              ? `Đã giải trình ${formatCleanVnd(clampedExplainedOutVnd)}`
               : "Theo sao kê đã giải trình công khai",
       tone: isFull ? "brand" : "warning",
     }
@@ -490,7 +546,7 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
   const caveatLines: string[] = []
   if (unexplainedOutCount > 0) {
     caveatLines.push(`Lưu ý: còn ${formatGroupedInt(unexplainedOutCount)} khoản chi chưa giải trình công khai.`)
-  } else if (hasUncertainUnexplained || hasLedgerUnexplainedDelta) {
+  } else if (hasUnexplainedVnd || hasUncertainUnexplained || hasLedgerUnexplainedDelta) {
     caveatLines.push("Lưu ý: có khoản chi chưa giải trình cần đối chiếu trực tiếp trên sổ cái công khai.")
   }
 
@@ -504,11 +560,7 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
     caveatLines.push("Lưu ý: sổ cái có thể gồm chiến dịch dùng đơn vị ngoài VND không cộng vào tổng VND.")
   }
 
-  if (isTruncated) {
-    caveatLines.push(
-      `Phạm vi tổng hợp: mới tính ${formatGroupedInt(limit)} chiến dịch công khai đầu tiên trên hệ thống.`
-    )
-  }
+  caveatLines.push(...truncatedCaveatLines)
 
   const subtitle = verifiedDate
     ? `Minh bạch danh mục từ sao kê công khai · Cập nhật ${verifiedDate} (giờ VN)`
@@ -567,7 +619,13 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
  * caveats, and fails closed to a minimal canonical link caption on guard failure.
  */
 export function buildCategoryCauseShareCaption(model: CategoryCauseCardModel): string {
-  const safeCanonicalUrl = model.canonicalUrl
+  const safeUrl = isValidCategorySlug(model.slug)
+    ? `${CANONICAL_GIVE_SHARE_ORIGIN}/danh-muc/${encodeURIComponent(model.slug)}`
+    : `${CANONICAL_GIVE_SHARE_ORIGIN}/danh-muc`
+  const minimalFallback = `${CATEGORY_CAUSE_CARD_DEFAULT_CATEGORY_NAME} trên Give.vn\nXem chi tiết: ${safeUrl}`
+  const safeCanonicalUrl = isSafeCategoryCardText(model.canonicalUrl, { skipJargonCheck: true })
+    ? model.canonicalUrl
+    : safeUrl
   const safeName = model.categoryName
 
   if (model.mode === "charter" || !model.metrics) {
@@ -578,10 +636,13 @@ export function buildCategoryCauseShareCaption(model: CategoryCauseCardModel): s
     const lines = [
       `${CATEGORY_CAUSE_CARD_EYEBROW} · ${safeName}`,
       intro,
+      ...model.caveatLines,
       `Xem danh mục và sao kê công khai: ${safeCanonicalUrl}`,
     ]
-    const safeLines = lines.filter((line) => isSafeCategoryCardText(line))
-    return safeLines.join("\n")
+    const safeLines = lines.filter((line, idx) =>
+      isSafeCategoryCardText(line, { skipJargonCheck: idx === lines.length - 1 })
+    )
+    return safeLines.length > 0 ? safeLines.join("\n") : minimalFallback
   }
 
   const [campaigns, inflow, explained, contributors] = model.metrics
@@ -612,16 +673,15 @@ export function buildCategoryCauseShareCaption(model: CategoryCauseCardModel): s
   lines.push("0% phí nền tảng · Give không giữ tiền · Sao kê đối chiếu công khai.")
   lines.push(`Xem chi tiết: ${safeCanonicalUrl}`)
 
-  const isAllSafe = lines.every((line) => {
+  const isAllSafe = lines.every((line, idx) => {
     if (explainedValueIsPercent && line.startsWith("- Chi tiêu đã giải trình: ")) {
       const withoutPct = line.replace(explained.valueText, "[PCT]")
       return isSafeCategoryCardText(withoutPct)
     }
-    return isSafeCategoryCardText(line)
+    return isSafeCategoryCardText(line, { skipJargonCheck: idx === lines.length - 1 })
   })
 
-  if (isAllSafe) return lines.join("\n")
-  return `${CATEGORY_CAUSE_CARD_DEFAULT_CATEGORY_NAME} trên Give.vn\nXem chi tiết: ${CANONICAL_GIVE_SHARE_ORIGIN}/danh-muc/${encodeURIComponent(model.slug)}`
+  return isAllSafe ? lines.join("\n") : minimalFallback
 }
 
 function fillRoundedRect(
@@ -882,16 +942,17 @@ export function renderCategoryCauseCardCanvas(canvas: HTMLCanvasElement, model: 
   if (model.caveatLines.length > 0) {
     const caveatTopY = bodyBottomY + 20
     const caveatAvailH = disclaimerY - 12 - caveatTopY
-    if (caveatAvailH >= 48) {
-      const caveatLineH = 23
-      const caveatPadY = 14
+    if (caveatAvailH >= 44) {
+      const caveatLineH = 20
+      const caveatPadY = 12
       const maxLines = Math.max(1, Math.floor((caveatAvailH - caveatPadY * 2) / caveatLineH))
+      const perCaveatMax = model.caveatLines.length >= 3 && maxLines <= model.caveatLines.length + 1 ? 1 : 2
       const wrappedCaveats: string[] = []
-      ctx.font = `500 18px ${sansFont}`
+      ctx.font = `500 16px ${sansFont}`
       for (const raw of model.caveatLines) {
         const remaining = maxLines - wrappedCaveats.length
         if (remaining <= 0) break
-        const lines = wrapCanvasLines(ctx, raw, contentW - 48, Math.min(2, remaining))
+        const lines = wrapCanvasLines(ctx, raw, contentW - 48, Math.min(perCaveatMax, remaining))
         wrappedCaveats.push(...lines.slice(0, remaining))
       }
       if (wrappedCaveats.length > 0) {

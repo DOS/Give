@@ -41,23 +41,54 @@ export interface CategoryShareKitProps {
   readonly categoryName: string
   readonly benchmark: CategoryBenchmark | null
   readonly isTruncated: boolean
-  readonly ledgerLimit: number
+  readonly ledgerLimit: number | null
   readonly generatedAt?: string | null
   readonly origin?: string
   /** Server-rendered Decree-13-safe caption so initial bundle never loads canvas helpers. */
   readonly initialCaption?: string
   /** Server-rendered honest scope caveats shown outside InfoTip when expanded. */
   readonly initialCaveatLines?: readonly string[]
+  /** When true, the card fell back to the canonical guard card and keeps `https://give.vn`. */
+  readonly isGuarded?: boolean
   readonly className?: string
   /** Optional lazy module loader for deterministic unit testing of chunk-failure recovery. */
   readonly loadModules?: () => Promise<CategoryCauseCardLazyModules>
+}
+
+const SAFE_CATEGORY_FALLBACK_NAME = "Danh mục gây quỹ"
+const CLIENT_FORBIDDEN_TAX_RE =
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|\bCIT\b|khấu trừ(?:\s+thuế)?|giảm\s*thuế|miễn\s*thuế|hoàn\s*thuế|tiết kiệm\s*thuế|ưu\s*đãi\s*thuế/iu
+const CLIENT_FORBIDDEN_JARGON_RE =
+  /\b(?:DOSafe|NAPAS\d*|Tingee|Supabase|Vercel|Postgres|webhook)\b|DOS\s*Claw|gemini-|bốn mắt|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+const CLIENT_FORBIDDEN_ACRONYM_RE = /\b(?:RAM|BIN|AER|PII|PKCE)\b/
+
+function sanitizeClientCategoryName(raw: string): string {
+  const scrubbed = sanitizeCategoryEmbedTitle(raw, SAFE_CATEGORY_FALLBACK_NAME)
+  const nfkc = scrubbed.normalize("NFKC")
+  if (
+    scrubbed.includes("\u2014") ||
+    CLIENT_FORBIDDEN_TAX_RE.test(scrubbed) ||
+    CLIENT_FORBIDDEN_TAX_RE.test(nfkc) ||
+    CLIENT_FORBIDDEN_JARGON_RE.test(scrubbed) ||
+    CLIENT_FORBIDDEN_JARGON_RE.test(nfkc) ||
+    CLIENT_FORBIDDEN_ACRONYM_RE.test(scrubbed) ||
+    CLIENT_FORBIDDEN_ACRONYM_RE.test(nfkc)
+  ) {
+    return SAFE_CATEGORY_FALLBACK_NAME
+  }
+  return scrubbed
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 function replaceCanonicalOrigin(text: string, safeOrigin: string, slug: string): string {
   const canonicalUrl = `${CANONICAL_GIVE_SHARE_ORIGIN}/danh-muc/${encodeURIComponent(slug)}`
   const resolvedUrl = `${safeOrigin}/danh-muc/${encodeURIComponent(slug)}`
   if (canonicalUrl === resolvedUrl) return text
-  return text.split(canonicalUrl).join(resolvedUrl)
+  const boundaryRe = new RegExp(`${escapeRegExp(canonicalUrl)}(?=$|[\\s.,;:!?)]|/)`, "g")
+  return text.replace(boundaryRe, resolvedUrl)
 }
 
 /**
@@ -87,6 +118,7 @@ export function CategoryShareKit({
   origin: configuredOrigin,
   initialCaption,
   initialCaveatLines,
+  isGuarded = false,
   className,
   loadModules = defaultLoadCategoryCauseCardModules,
 }: CategoryShareKitProps) {
@@ -95,6 +127,7 @@ export function CategoryShareKit({
   const busyRef = useRef(false)
   const mountedRef = useRef(true)
   const captionId = useId()
+  const infoTipId = useId()
 
   useEffect(() => {
     mountedRef.current = true
@@ -112,10 +145,12 @@ export function CategoryShareKit({
   if (!isValidCategorySlug(slug)) return null
 
   const safeOrigin = sanitizeGiveShareOrigin(resolveDisplayOrigin(configuredOrigin, browserOrigin))
-  const safeCategoryName = sanitizeCategoryEmbedTitle(categoryName, "Danh mục gây quỹ")
-  const fallbackUrl = `${safeOrigin}/danh-muc/${encodeURIComponent(slug)}`
+  const safeCategoryName = sanitizeClientCategoryName(categoryName)
+  const fallbackUrl = `${isGuarded ? CANONICAL_GIVE_SHARE_ORIGIN : safeOrigin}/danh-muc/${encodeURIComponent(slug)}`
   const caption = initialCaption
-    ? replaceCanonicalOrigin(initialCaption, safeOrigin, slug)
+    ? isGuarded
+      ? initialCaption
+      : replaceCanonicalOrigin(initialCaption, safeOrigin, slug)
     : `Theo dõi danh mục ${safeCategoryName} trên Give.vn: 0% phí nền tảng, Give không giữ tiền.\nXem chi tiết: ${fallbackUrl}`
   const caveatLines = initialCaveatLines ?? []
 
@@ -213,7 +248,7 @@ export function CategoryShareKit({
             Sao chép đoạn giới thiệu ngắn hoặc tải thẻ ảnh PNG 1080×1080 để đăng lên nhóm cộng đồng, Zalo hoặc Facebook.
           </p>
           <InfoTip
-            id="category-share-kit-info"
+            id={infoTipId}
             label={`Giải thích nguồn số liệu và quyền riêng tư của bộ chia sẻ danh mục ${safeCategoryName}`}
             className="mt-0.5 shrink-0"
           >

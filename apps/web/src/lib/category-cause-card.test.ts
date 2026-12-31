@@ -162,6 +162,99 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     expect(emptyCaption).not.toContain("0 ₫")
     expect(emptyCaption).not.toMatch(/giải trình[^\n]*0%/i)
     expect(emptyCaption).toContain("chưa có chiến dịch công khai")
+
+    // Truncated ledger with 0 rows in first N campaigns must NOT falsely claim "empty"
+    const truncatedEmpty = buildCategoryCauseCardModel({
+      slug: "y-te",
+      categoryName: "Y tế",
+      benchmark: makeBenchmark({ campaignCount: 0, liveCampaignCount: 0 }),
+      isTruncated: true,
+      ledgerLimit: 5000,
+      origin: "https://give.vn",
+    })!
+    expect(truncatedEmpty.mode).toBe("charter")
+    expect(truncatedEmpty.fallbackReason).toBe("unavailable")
+    expect(truncatedEmpty.caveatLines.join(" ")).toContain("5.000 chiến dịch công khai đầu tiên")
+    const truncatedEmptyCaption = buildCategoryCauseShareCaption(truncatedEmpty)
+    expect(truncatedEmptyCaption).not.toContain("chưa có chiến dịch công khai")
+    expect(truncatedEmptyCaption).toContain("5.000 chiến dịch công khai đầu tiên")
+
+    // Truncated ledger with missing/invalid limit must NOT fabricate "5.000"
+    const truncatedNoLimit = buildCategoryCauseCardModel({
+      slug: "y-te",
+      categoryName: "Y tế",
+      benchmark: makeBenchmark(),
+      isTruncated: true,
+      ledgerLimit: null,
+      origin: "https://give.vn",
+    })!
+    expect(truncatedNoLimit.caveatLines.join(" ")).toContain("một phần các chiến dịch công khai đầu tiên")
+    expect(truncatedNoLimit.caveatLines.join(" ")).not.toContain("5.000")
+  })
+
+  it("handles unexplainedOutVnd contradictions, all-non-VND categories, invalid generatedAt, and Vietnamese words like Rằm / 4 lớp học", () => {
+    const unexplainedVnd = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: makeBenchmark({
+        disbursedVnd: 100_000_000,
+        explainedOutVnd: 100_000_000,
+        unexplainedOutCount: 0,
+        unexplainedOutVnd: 5_000_000,
+        disbursementsExplainedPercent: 100,
+      }),
+      origin: "https://give.vn",
+    })!
+    expect(unexplainedVnd.statusBadgeTone).toBe("warning")
+    expect(unexplainedVnd.metrics?.[2].valueText).toBe("99%")
+    expect(unexplainedVnd.caveatLines.join(" ")).toContain("cần đối chiếu trực tiếp")
+
+    const malformedUnexplainedVnd = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: makeBenchmark({ unexplainedOutVnd: Number.NaN }),
+      origin: "https://give.vn",
+    })!
+    expect(malformedUnexplainedVnd.metrics?.[2].valueText).toBe("Chưa có")
+    expect(malformedUnexplainedVnd.statusBadgeTone).toBe("warning")
+
+    const allNonVnd = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: makeBenchmark({
+        campaignCount: 2,
+        verifiedInflowVnd: 0,
+        disbursedVnd: 0,
+        explainedOutVnd: 0,
+        excludedNonVndCampaignCount: 2,
+      }),
+      generatedAt: "2026-02-30", // invalid calendar date must be omitted
+      origin: "https://give.vn",
+    })!
+    expect(allNonVnd.metrics?.[1].valueText).toBe("Chưa có")
+    expect(allNonVnd.metrics?.[2].valueText).toBe("Chưa có")
+    expect(allNonVnd.subtitle).not.toContain("2026")
+
+    // Vietnamese words "Rằm" and "4 lớp học" and slug "ram-trung-thu" must NOT trip RAM / 4 lớp jargon guards
+    const vietnameseSafe = buildCategoryCauseCardModel({
+      slug: "ram-trung-thu",
+      categoryName: "Rằm Trung thu · 4 lớp học vùng cao",
+      benchmark: makeBenchmark(),
+      origin: "https://give.vn",
+    })!
+    expect(vietnameseSafe.mode).toBe("live")
+    expect(vietnameseSafe.title).toContain("Rằm Trung thu")
+    expect(vietnameseSafe.filename).toBe("give-danh-muc-ram-trung-thu.png")
+
+    // Uppercase acronyms and fullwidth tax homoglyphs must STILL fail closed
+    const fullwidthTax = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Giáo dục ２０％ ＣＩＴ",
+      benchmark: makeBenchmark(),
+      origin: "https://give.vn",
+    })!
+    expect(fullwidthTax.mode).toBe("charter")
+    expect(fullwidthTax.fallbackReason).toBe("guard")
   })
 
   it("caps explained disbursement percent at <= 99% when unexplained outflows exist or ledger totals disagree, and allows bare 20% computed metric without tripping #1208 tax guard", () => {
@@ -269,7 +362,7 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     expect(source).not.toMatch(/from\s+["'](?:@\/server\/|@\/lib\/supabase|server-only|node:|ai["']|@ai-sdk\/|react)/)
     const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
     const withoutRegexLiterals = withoutComments.replace(
-      /const FORBIDDEN_(?:LEGAL_TAX|JARGON)_RE =[\s\S]*?(?=\n\n|\/\*\*)/g,
+      /const FORBIDDEN_(?:LEGAL_TAX|LEGAL_TAX_ACRONYM|JARGON|JARGON_ACRONYM)_RE =[\s\S]*?(?=\nconst |\n\n|\/\*\*)/g,
       ""
     )
     for (const pattern of BANNED_JARGON_PATTERNS) {
