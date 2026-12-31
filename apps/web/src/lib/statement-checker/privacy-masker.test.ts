@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { describe, expect, it } from "vitest"
 
 import { isSafeStandaloneGvDemoCode, maskAccountNumber, maskStatementDescription } from "./privacy-masker"
@@ -266,5 +270,32 @@ describe("statement-checker privacy-masker", () => {
       masked: "GV-DEMO-01-09****678",
       redactions: 1,
     })
+  })
+
+  it("stays free of Safari <16.4 lookbehind assertions and matches single-pass digit runs accurately (DOS/Give#1635)", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "privacy-masker.ts"), "utf8")
+    expect(source).not.toContain("(?<=")
+    expect(source).not.toContain("(?<!")
+
+    // Adjacent GV-DEMO codes, overlap-safe phone retries, and 17-digit run behavior match original rules
+    expect(maskStatementDescription("CK 20260912 098 765 4321")).toEqual({
+      masked: "CK 20260912 09****321",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("CK 2026+84 912 345 678")).toEqual({
+      masked: "CK 2026+09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("12345678901234567")).toEqual({
+      masked: "12345678901234567",
+      redactions: 0,
+    })
+    expect(maskStatementDescription("0012030456789")).toEqual({
+      masked: "****6789",
+      redactions: 1,
+    })
+    const start = performance.now()
+    expect(maskStatementDescription("1".repeat(50_000)).redactions).toBe(0)
+    expect(performance.now() - start).toBeLessThan(250)
   })
 })

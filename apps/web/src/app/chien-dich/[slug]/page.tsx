@@ -9,6 +9,7 @@ import { StatusBadge, TypeBadge } from "@/components/badges"
 import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
 import { CampaignEmailAlertBox } from "@/components/campaign/CampaignEmailAlertBox"
 import { CampaignGallery } from "@/components/campaign/CampaignGallery"
+import { CampaignMomentumStrip } from "@/components/campaign/CampaignMomentumStrip"
 import { CampaignShareSheet, CampaignShareSheetTrigger } from "@/components/campaign/CampaignShareSheet"
 import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignVideo"
 import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
@@ -451,7 +452,7 @@ export default async function CampaignPage({
     (preLaunch || pledgesOpen || raised >= stretchGoalAmount)
   const showStaticStretchGoal =
     stretchGoalAmount !== null && !showStretchGoalCard && !halted && campaign.status === "succeeded"
-  const days = daysLeft(campaign.ends_at)
+  const days = daysLeft(campaign.ends_at, now)
   const options = campaign.display_options
   const people = totals ? (isGive ? totals.supporters_count : totals.backers_count) : null
   const pledgePath = campaignPledgeHref(campaign.slug, { refCode: validAmbassadorRef })
@@ -747,14 +748,19 @@ export default async function CampaignPage({
                     <p className="mt-1">
                       <Money amount={campaign.goal_amount} size="xl" />
                     </p>
-                    <p className="mt-3 text-sm text-muted">
-                      {[
-                        campaign.starts_at && `Dự kiến mở ngày ${formatDate(campaign.starts_at)}`,
-                        campaign.ends_at && `Kết thúc ${formatDate(campaign.ends_at)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
+                    <CampaignMomentumStrip
+                      status={campaign.status}
+                      type={campaign.type}
+                      raisedAmount={0}
+                      goalAmount={campaign.goal_amount}
+                      startsAt={campaign.starts_at}
+                      endsAt={campaign.ends_at}
+                      nowIso={now.toISOString()}
+                      showProgress={false}
+                      showTimeRemaining={options.time_remaining !== false}
+                      isPrelaunch
+                      className="mt-3"
+                    />
                     {showStretchGoalCard && (
                       <StretchGoalProgressCard
                         goalAmount={campaign.goal_amount}
@@ -860,9 +866,21 @@ export default async function CampaignPage({
                         <span className="font-semibold tabular-nums">{monthlySupporters}</span> người ủng hộ hằng tháng
                       </p>
                     )}
-                    {campaign.ends_at && (
-                      <p className="mt-3 text-sm text-muted">Kết thúc {formatDate(campaign.ends_at)}</p>
-                    )}
+                    <CampaignMomentumStrip
+                      status={campaign.status}
+                      type={campaign.type}
+                      raisedAmount={raised}
+                      goalAmount={campaign.goal_amount}
+                      startsAt={campaign.starts_at}
+                      endsAt={campaign.ends_at}
+                      nowIso={now.toISOString()}
+                      showProgress={options.progress_bar !== false && totals !== null}
+                      showTimeRemaining={options.time_remaining !== false}
+                      isPrelaunch={preLaunch}
+                      paymentsStopped={Boolean(campaign.payments_stopped_at || totals?.payments_stopped_at)}
+                      isAccepting={isGive ? canDonate : pledgesOpen}
+                      className="mt-3"
+                    />
                     {showStretchGoalCard ? (
                       <StretchGoalProgressCard
                         goalAmount={campaign.goal_amount}

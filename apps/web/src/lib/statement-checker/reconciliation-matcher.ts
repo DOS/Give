@@ -99,7 +99,7 @@ export function extractGvCodes(content: string | null | undefined): {
 
   const demoCodes = new Set<string>()
   for (const match of raw.matchAll(STANDALONE_SAFE_GV_DEMO_REGEX)) {
-    const candidate = match[0].toUpperCase()
+    const candidate = (match[1] ?? match[0]).toUpperCase()
     if (isSafeStandaloneGvDemoCode(candidate)) {
       demoCodes.add(candidate)
     }

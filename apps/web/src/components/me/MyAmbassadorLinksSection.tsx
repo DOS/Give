@@ -1,16 +1,30 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import type { AmbassadorLeaderboardToggleState } from "@/app/quan-ly/actions"
 import { StatusBadge } from "@/components/badges"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
-import { CheckIcon, ShareIcon } from "@/components/ui/icons"
-import { ambassadorLinkPath, type MyAmbassadorLink } from "@/lib/ambassadors"
+import { CheckIcon, QrCodeIcon, ShareIcon } from "@/components/ui/icons"
+import { ambassadorLinkPath, sanitizeAmbassadorRef, type MyAmbassadorLink } from "@/lib/ambassadors"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import { isPublicStatus } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
+import { SLUG_PATTERN } from "@/lib/slug"
+
+const LazyAmbassadorShareCardModal = dynamic(
+  () => import("@/components/me/AmbassadorShareCardModal").then((mod) => mod.AmbassadorShareCardModal),
+  { ssr: false }
+)
+
+const preloadAmbassadorShareCardModal = () => {
+  if (typeof window !== "undefined") {
+    void import("@/components/me/AmbassadorShareCardModal")
+  }
+}
 
 const noSubscribe = () => () => {}
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -66,6 +80,41 @@ function AmbassadorLinkItem({
       : item.show_on_leaderboard
   const path = ambassadorLinkPath(item.campaign_slug, item.ref_code)
   const fullUrl = `${origin}${path}`
+  const cleanRef = sanitizeAmbassadorRef(item.ref_code)
+  const canOpenShareCard =
+    isPublicStatus(item.campaign_status) &&
+    item.campaign_slug.length > 0 &&
+    item.campaign_slug.length <= 80 &&
+    SLUG_PATTERN.test(item.campaign_slug) &&
+    cleanRef !== null
+
+  const [cardHasOpened, setCardHasOpened] = useState(false)
+  const [cardOpen, setCardOpen] = useState(false)
+  const cardTriggerRef = useRef<HTMLButtonElement>(null)
+  const cardInput = useMemo(
+    () => ({
+      campaign_slug: item.campaign_slug,
+      campaign_title: item.campaign_title,
+      campaign_type: item.campaign_type,
+      campaign_status: item.campaign_status,
+      ref_code: item.ref_code,
+      display_name: item.display_name,
+      matched_count: item.matched_count,
+      matched_total_vnd: item.matched_total_vnd,
+      origin: origin || undefined,
+    }),
+    [
+      item.campaign_slug,
+      item.campaign_title,
+      item.campaign_type,
+      item.campaign_status,
+      item.ref_code,
+      item.display_name,
+      item.matched_count,
+      item.matched_total_vnd,
+      origin,
+    ]
+  )
 
   return (
     <li className="space-y-3 p-4 sm:p-6">
@@ -111,6 +160,34 @@ function AmbassadorLinkItem({
             {copied ? <CheckIcon /> : <ShareIcon />}
             {copied ? "Đã sao chép" : "Sao chép liên kết"}
           </button>
+          {canOpenShareCard && (
+            <>
+              <button
+                ref={cardTriggerRef}
+                type="button"
+                data-open-ambassador-card={item.ref_code}
+                onMouseEnter={preloadAmbassadorShareCardModal}
+                onFocus={preloadAmbassadorShareCardModal}
+                onClick={() => {
+                  setCardHasOpened(true)
+                  setCardOpen(true)
+                }}
+                className={buttonClass({ variant: "secondary", size: "sm" })}
+              >
+                <QrCodeIcon />
+                QR &amp; Thẻ ảnh
+                <span className="sr-only"> cho {item.campaign_title}</span>
+              </button>
+              {cardHasOpened && (
+                <LazyAmbassadorShareCardModal
+                  input={cardInput}
+                  open={cardOpen}
+                  onClose={() => setCardOpen(false)}
+                  returnFocusRef={cardTriggerRef}
+                />
+              )}
+            </>
+          )}
           {toggleLeaderboardAction && (
             <form action={formAction}>
               <input type="hidden" name="campaign_id" value={item.campaign_id} />

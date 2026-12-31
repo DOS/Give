@@ -6,7 +6,7 @@ import {
   GV_RECEIPT_CODE_RE,
   sanitizeGiveShareOrigin,
 } from "./give-share-origin"
-import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE, replaceBracketedVnMobiles } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 
 /**
@@ -59,12 +59,44 @@ export const CATEGORY_EMBED_FALLBACK_CAMPAIGN_TITLE = "Chiến dịch gây quỹ
 
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
 const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
-const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const EMAIL_LOCAL_CHAR_RE = /[A-Za-z0-9._%+-]/
+const EMAIL_DOMAIN_RE = /^(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/
+
+function redactEmails(text: string, replacement: string): string {
+  let at = text.indexOf("@")
+  if (at === -1) return text
+  const spans: { start: number; end: number }[] = []
+  while (at !== -1) {
+    let localStart = at
+    while (localStart > 0 && EMAIL_LOCAL_CHAR_RE.test(text[localStart - 1])) {
+      localStart -= 1
+    }
+    if (localStart < at) {
+      const domainMatch = EMAIL_DOMAIN_RE.exec(text.slice(at + 1))
+      if (domainMatch) {
+        spans.push({ start: localStart, end: at + 1 + domainMatch[0].length })
+        at = text.indexOf("@", at + 1 + domainMatch[0].length)
+        continue
+      }
+    }
+    at = text.indexOf("@", at + 1)
+  }
+  if (spans.length === 0) return text
+  let out = ""
+  let cursor = 0
+  for (const span of spans) {
+    out += text.slice(cursor, span.start) + replacement
+    cursor = span.end
+  }
+  return out + text.slice(cursor)
+}
+const ASCII_DIGIT_RE = /\d/
+const UNICODE_ALNUM_RE = /[\p{L}0-9]/u
 const MAILTO_EMAIL_RE = /\bmailto:\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/gi
 const ANGLE_EMAIL_RE = /<\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\s*>/gi
 const BRACKETED_VN_PHONE_RE = /(?:\(\+?84[\s.-]?0?|\(0)[235789]\d{1,3}\)[\s.-]?\d(?:[\s.-]?\d){5,8}/g
-const VN_PHONE_RE =
-  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.-]?|0)(?:[35789][\s.-]?\d(?:[\s.-]?\d){7}|2\d(?:[\s.-]?\d){8})(?![A-Za-z0-9]|\.\d)/g
+const VN_PHONE_RE = /(?:\+?84[\s.-]?|0)(?:[35789][\s.-]?\d(?:[\s.-]?\d){7}|2\d(?:[\s.-]?\d){8})(?![A-Za-z0-9]|\.\d)/g
+const VN_PHONE_BEFORE_BAD_RE = /[A-Za-z0-9*]/
 const GROUPED_ANY_DIGITS_RE = /\d+(?:[\s.-]\d+)+/g
 const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
 
@@ -75,13 +107,56 @@ const FORMATTED_VND_DOTS_RE = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
 const LABELED_DIGITS_RE = new RegExp(
-  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\+?\\d(?:[\\s.-]?\\d){7,})(?![A-Za-z0-9]|\\.\\d)`,
+  `${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\+?\\d(?:[\\s.-]?\\d){7,})(?![A-Za-z0-9]|\\.\\d)`,
   "giu"
 )
-const LABELED_REDACTED_TOKEN_RE = new RegExp(
-  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*\\[đã ẩn\\]`,
-  "giu"
-)
+const LABELED_REDACTED_TOKEN_RE = new RegExp(`${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*\\[đã ẩn\\]`, "giu")
+
+function prevCodePoint(text: string, offset: number): string {
+  if (offset <= 0) return ""
+  const code = text.charCodeAt(offset - 1)
+  if (code >= 0xdc00 && code <= 0xdfff && offset >= 2) {
+    const lead = text.charCodeAt(offset - 2)
+    if (lead >= 0xd800 && lead <= 0xdbff) {
+      return text.slice(offset - 2, offset)
+    }
+  }
+  return text[offset - 1]
+}
+
+function replaceWithBeforeGuard(
+  text: string,
+  regex: RegExp,
+  allowBefore: (source: string, offset: number) => boolean,
+  replacement: string
+): string {
+  const re = new RegExp(regex.source, regex.flags)
+  let out = ""
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = re.exec(text)) !== null) {
+    const start = match.index
+    if (!allowBefore(text, start)) {
+      re.lastIndex = start + 1
+      continue
+    }
+    out += text.slice(cursor, start) + replacement
+    cursor = start + match[0].length
+  }
+  return cursor === 0 ? text : out + text.slice(cursor)
+}
+
+function allowVnPhoneBefore(text: string, offset: number): boolean {
+  if (offset === 0) return true
+  const prev = text[offset - 1]
+  if (VN_PHONE_BEFORE_BAD_RE.test(prev)) return false
+  if (prev === "." && offset >= 2 && ASCII_DIGIT_RE.test(text[offset - 2])) return false
+  return true
+}
+
+function allowLabeledBefore(text: string, offset: number): boolean {
+  return offset === 0 || !UNICODE_ALNUM_RE.test(prevCodePoint(text, offset))
+}
 const REDACTION_TOKEN_RE = /\[đã ẩn\]/g
 const EMPTY_BRACKETS_RE = /\(\s*[:.,\-\u2013·|/]*\s*\)|\[\s*[:.,\-\u2013·|/]*\s*\]/g
 
@@ -272,36 +347,31 @@ export function sanitizeCategoryEmbedTitle(
     cleaned = cleaned.replace(URL_RE, " ")
   }
   if (cleaned.includes("@")) {
-    cleaned = cleaned
-      .replace(ANGLE_EMAIL_RE, " [đã ẩn] ")
-      .replace(MAILTO_EMAIL_RE, " [đã ẩn] ")
-      .replace(EMAIL_RE, " [đã ẩn] ")
+    cleaned = cleaned.replace(ANGLE_EMAIL_RE, " [đã ẩn] ").replace(MAILTO_EMAIL_RE, " [đã ẩn] ")
+    cleaned = redactEmails(cleaned, " [đã ẩn] ")
   }
 
   cleaned = cleaned
     .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
     .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
-    .replace(BRACKETED_VN_MOBILE_RE, " [đã ẩn] ")
-    .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
-    .replace(LABELED_DIGITS_RE, " [đã ẩn] ")
-    .replace(VN_PHONE_RE, " [đã ẩn] ")
-  cleaned = redactGroupedPiiDigits(cleaned)
-    .replace(ANY_8_PLUS_DIGITS_RE, " [đã ẩn] ")
-    .replace(LABELED_REDACTED_TOKEN_RE, " ")
-    .replace(REDACTION_TOKEN_RE, " ")
+  cleaned = replaceBracketedVnMobiles(cleaned, " [đã ẩn] ")
+  cleaned = cleaned.replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
+  cleaned = replaceWithBeforeGuard(cleaned, LABELED_DIGITS_RE, allowLabeledBefore, " [đã ẩn] ")
+  cleaned = replaceWithBeforeGuard(cleaned, VN_PHONE_RE, allowVnPhoneBefore, " [đã ẩn] ")
+  cleaned = redactGroupedPiiDigits(cleaned).replace(ANY_8_PLUS_DIGITS_RE, " [đã ẩn] ")
+  cleaned = replaceWithBeforeGuard(cleaned, LABELED_REDACTED_TOKEN_RE, allowLabeledBefore, " ")
+  cleaned = cleaned.replace(REDACTION_TOKEN_RE, " ")
 
   cleaned = cleanDanglingPunctuation(cleaned)
 
   if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
-    cleaned = cleanDanglingPunctuation(
-      cleaned
-        .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
-        .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
-        .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
-        .replace(/\d(?:[\s.-]?\d){7,}/g, " [đã ẩn] ")
-        .replace(LABELED_REDACTED_TOKEN_RE, " ")
-        .replace(REDACTION_TOKEN_RE, " ")
-    )
+    cleaned = cleaned
+      .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
+      .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
+      .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
+      .replace(/\d(?:[\s.-]?\d){7,}/g, " [đã ẩn] ")
+    cleaned = replaceWithBeforeGuard(cleaned, LABELED_REDACTED_TOKEN_RE, allowLabeledBefore, " ")
+    cleaned = cleanDanglingPunctuation(cleaned.replace(REDACTION_TOKEN_RE, " "))
     if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
       return fallback
     }

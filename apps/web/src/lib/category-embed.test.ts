@@ -185,7 +185,11 @@ describe("category-embed helpers (Give v114D, DOS/Give#1538)", () => {
     const withGvCode = sanitizeCategoryEmbedTitle("Ủng hộ mã GVA7K3M9P và GV-DEMO-204")
     expect(containsGvCode(withGvCode)).toBe(false)
 
-    // Typographic-dash and emoji-bridged phones fail closed or scrub cleanly
+    // Typographic-dash, emoji-bridged, and letter-glued +84 phones fail closed or scrub cleanly
+    const withGluedIntlPhone = sanitizeCategoryEmbedTitle("Zalo+84 912 345 678")
+    expect(detectTextPiiKinds(withGluedIntlPhone)).toEqual([])
+    expect(withGluedIntlPhone).not.toContain("912")
+
     const withTypoDashPhone = sanitizeCategoryEmbedTitle("Liên hệ 0912–345–678")
     expect(detectTextPiiKinds(withTypoDashPhone)).toEqual([])
     expect(withTypoDashPhone).not.toContain("0912")
@@ -295,10 +299,12 @@ describe("category-embed helpers (Give v114D, DOS/Give#1538)", () => {
     expect(clampNonNegativeInt(42.9)).toBe(42)
   })
 
-  it("stays strictly client-safe with zero server imports, zero banned jargon, zero em-dashes, and #1208 neutrality", () => {
+  it("stays strictly client-safe with zero server imports, zero banned jargon, zero lookbehinds, zero em-dashes, and #1208 neutrality", () => {
     const filePath = join(dirname(fileURLToPath(import.meta.url)), "category-embed.ts")
     const source = readFileSync(filePath, "utf8")
     expect(source).not.toContain("\u2014")
+    expect(source).not.toContain("(?<=")
+    expect(source).not.toContain("(?<!")
     expect(source).not.toMatch(/from\s+["'](?:@\/server\/|@\/lib\/supabase|server-only|node:|ai["']|@ai-sdk\/)/)
     expect(source).not.toMatch(/from\s+["']\.\/(?:category-hubs|open-transparency-ledger)["']/)
 

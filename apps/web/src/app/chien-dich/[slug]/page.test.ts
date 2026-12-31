@@ -5226,3 +5226,217 @@ describe("CampaignPage zero-login email alert box visibility (DOS/Give#1178)", (
     }
   })
 })
+
+describe("CampaignPage momentum strip (DOS/Give#1636)", () => {
+  it("renders urgent countdown and verified ledger goal gap strictly excluding unfulfilled sponsor match pledges", async () => {
+    vi.useFakeTimers()
+    // 2026-12-30 10:00:00 Asia/Ho_Chi_Minh (UTC+7)
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              goal_amount: 100_000_000,
+              ends_at: "2027-01-02T03:00:00.000Z", // +3 VN calendar days
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+            },
+          }
+        }
+        if (call.target === "public_campaigns") {
+          return {
+            data: {
+              campaign_id: CAMPAIGN,
+              received_amount: 20_000_000,
+              spent_amount: 0,
+              refunded_amount: 0,
+              supporters_count: 8,
+              pledged_amount: 0,
+              paid_amount: 20_000_000,
+              other_in_amount: 0,
+              disbursed_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 0,
+              payments_stopped_at: null,
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+          }
+        }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return {
+            data: [
+              {
+                id: "match-1",
+                campaign_id: CAMPAIGN,
+                sponsor_name: "Quỹ Đối Ứng Mẫu",
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: 50_000_000,
+                matched_vnd: 0,
+                remaining_cap_vnd: 50_000_000,
+                starts_at: "2026-12-01T00:00:00.000Z",
+                ends_at: "2027-01-30T00:00:00.000Z",
+                status: "active",
+                is_verified_escrow: true,
+              },
+            ],
+          }
+        }
+        return baseAnon(call)
+      }
+
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const doc = parseDoc(html)
+      const strip = doc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      expect(strip).not.toBeNull()
+      expect(strip.getAttribute("data-phase")).toBe("active")
+      expect(strip.getAttribute("data-urgent")).toBe("true")
+      expect(strip.textContent).toContain("Còn 3 ngày cuối")
+      // Goal gap is 100M - 20M = 80M (NEVER subtracts the 50M unfulfilled sponsor match pledge!)
+      expect(strip.textContent).toContain("80.000.000")
+      expect(strip.textContent).not.toContain("30.000.000")
+      expect(strip.textContent).toContain("Kết thúc 02/01/2027")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("renders pre-launch upcoming countdown and hides goal gap when progress_bar is false", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("approved"),
+              prelaunch_public: true,
+              starts_at: "2027-01-01T03:00:00.000Z",
+              ends_at: "2027-01-31T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:campaign_follower_count") return { data: 5 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const prelaunchDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const prelaunchStrip = prelaunchDoc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      expect(prelaunchStrip.getAttribute("data-phase")).toBe("upcoming")
+      expect(prelaunchStrip.textContent).toContain("Sắp mở sau 2 ngày")
+      expect(prelaunchDoc.querySelector('[data-slot="momentum-goal-gap"]')).toBeNull()
+
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              ends_at: "2027-01-02T03:00:00.000Z",
+              display_options: { progress_bar: false, backers_count: true, time_remaining: true },
+            },
+          }
+        }
+        return baseAnon(call)
+      }
+      const hiddenProgressDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const hiddenStrip = hiddenProgressDoc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      expect(hiddenStrip.textContent).toContain("Còn 3 ngày cuối")
+      expect(hiddenProgressDoc.querySelector('[data-slot="momentum-goal-gap"]')).toBeNull()
+      expect(hiddenStrip.textContent).not.toContain("Còn thiếu")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("hides goal gap on live campaigns when verified ledger totals lookup fails (null)", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              ends_at: "2027-01-02T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "public_campaigns") return { data: null }
+        return baseAnon(call)
+      }
+      const doc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const strip = doc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      expect(strip.textContent).toContain("Còn 3 ngày cuối")
+      expect(doc.querySelector('[data-slot="momentum-goal-gap"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("matches the 'ngày còn lại' stat on 23:59 VN deadlines and avoids urgent countdowns on unpublished previews", async () => {
+    vi.useFakeTimers()
+    // 2026-12-30 10:00:00 Asia/Ho_Chi_Minh (UTC+7)
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              ends_at: "2027-01-02T16:59:00.000Z", // 23:59 VN -> ceil(85h59m/24h) = 4 days
+            },
+          }
+        }
+        return baseAnon(call)
+      }
+      const liveDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const statItem = [...liveDoc.querySelectorAll('section[aria-label="Ủng hộ chiến dịch"] dl > div')].find((el) =>
+        el.querySelector("dt")?.textContent?.includes("ngày còn lại")
+      )
+      const strip = liveDoc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      expect(statItem?.querySelector("dd")?.textContent?.trim()).toBe("4")
+      expect(strip.textContent).toContain("Còn 4 ngày")
+      expect(strip.getAttribute("data-urgent")).toBeNull()
+
+      // Unpublished organizer preview with future ends_at and null starts_at must NOT show urgent warning countdown
+      state.session = { user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" }, accessToken: "org-token" }
+      state.anonHandler = () => ({ data: null })
+      state.userHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("draft"),
+              starts_at: null,
+              ends_at: "2027-01-01T03:00:00.000Z",
+            },
+          }
+        }
+        if (
+          call.target === "campaign_milestones" ||
+          call.target === "campaign_updates" ||
+          call.target === "campaign_media"
+        )
+          return { data: [] }
+        return undefined
+      }
+      const draftDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const draftStrip = draftDoc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      expect(draftStrip.getAttribute("data-phase")).toBe("upcoming")
+      expect(draftStrip.getAttribute("data-urgent")).toBeNull()
+      expect(draftStrip.textContent).not.toContain("ngày cuối")
+      expect(draftDoc.querySelector('[data-slot="momentum-goal-gap"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

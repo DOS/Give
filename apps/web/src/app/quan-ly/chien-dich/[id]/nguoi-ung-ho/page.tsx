@@ -43,6 +43,7 @@ import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
 import { DONATION_TONES, FULFILLMENT_TONES, toneOf } from "../../../_components/tones"
+import { ThankDonorButton } from "./ThankDonorButton"
 
 export const metadata: Metadata = {
   title: "Danh sách người ủng hộ",
@@ -479,6 +480,8 @@ export default async function CampaignSupportersPage({
                     row={row}
                     tierTitle={tierTitle}
                     campaignId={campaign.id}
+                    campaignTitle={campaign.title}
+                    campaignType={campaign.type}
                     publicStatementSlug={publicStatementSlug}
                   />
                 ))}
@@ -918,16 +921,24 @@ function SupporterRowItem({
   row,
   tierTitle,
   campaignId,
+  campaignTitle,
+  campaignType,
   publicStatementSlug,
 }: {
   row: SupporterRosterRow
   tierTitle: ReadonlyMap<string, string>
   campaignId: string
+  campaignTitle: string
+  campaignType: CampaignType
   publicStatementSlug: string | null
 }) {
   const isPledge = row.kind === "pledge"
   const referenceCode = row.reference_code
   const hasReceivedTransfer = row.net_received > 0 || row.received_amount > 0
+  const thankAmountVnd =
+    isPledge && row.is_overpaid ? Math.min(row.net_received, row.intended_amount) : row.net_received
+  const canThankDonor =
+    thankAmountVnd > 0 && !row.is_refund_due && (isPledge ? row.status === "paid" : row.status === "received")
   const statementVerifyHref =
     publicStatementSlug && hasReceivedTransfer && referenceCode.length > 0
       ? `/chien-dich/${encodeURIComponent(publicStatementSlug)}/sao-ke?filter=in`
@@ -1028,8 +1039,22 @@ function SupporterRowItem({
         <p className="text-sm text-muted tabular-nums">Còn cần thanh toán {formatVnd(row.amount_due)}.</p>
       )}
 
-      {(statementVerifyHref || unmatchedHref) && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2 text-sm print:hidden">
+      {(statementVerifyHref || unmatchedHref || canThankDonor) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-2 text-sm print:hidden">
+          {canThankDonor && (
+            <ThankDonorButton
+              input={{
+                campaignTitle,
+                campaignSlug: publicStatementSlug,
+                campaignType,
+                campaignIsPublic: publicStatementSlug !== null,
+                donorName: row.is_anonymous ? null : row.display_name,
+                isAnonymous: row.is_anonymous,
+                amountVnd: thankAmountVnd,
+                dateIso: row.created_at,
+              }}
+            />
+          )}
           {statementVerifyHref && (
             <Link href={statementVerifyHref} className="inline-flex min-h-11 items-center link font-medium">
               Đối chiếu sao kê

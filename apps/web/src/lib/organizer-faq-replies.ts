@@ -1,6 +1,11 @@
 import type { CampaignStatus, CampaignType } from "./campaigns"
 import { containsGvCode, GV_DEMO_CODE_RE, GV_RECEIPT_CODE_RE, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, INVISIBLE_CHARS_RE, isLikelyVnIntlPhoneDigits } from "./pii-guard"
+import {
+  detectTextPiiKinds,
+  INVISIBLE_CHARS_RE,
+  isLikelyVnIntlPhoneDigits,
+  replaceBracketedVnMobiles,
+} from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { truncateCodePoints } from "./viral-sharing"
 
@@ -373,8 +378,7 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   // Scrub bracketed mobile phones BEFORE currency sheltering (matching
   // `donor-share-caption.ts`) so "(+84) 912345678 đồng hành" is removed cleanly
   // without sheltering "912345678 đồng" and leaving a cosmetic "(+84)" fragment.
-  cleaned = cleaned
-    .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), ` ${REDACT_SENTINEL} `)
+  cleaned = replaceBracketedVnMobiles(cleaned, ` ${REDACT_SENTINEL} `)
     .replace(GV_DEMO_CODE_RE, ` ${REDACT_SENTINEL} `)
     .replace(GV_RECEIPT_CODE_RE, ` ${REDACT_SENTINEL} `)
 
