@@ -185,7 +185,11 @@ describe("category-embed helpers (Give v114D, DOS/Give#1538)", () => {
     const withGvCode = sanitizeCategoryEmbedTitle("Ủng hộ mã GVA7K3M9P và GV-DEMO-204")
     expect(containsGvCode(withGvCode)).toBe(false)
 
-    // Typographic-dash and emoji-bridged phones fail closed or scrub cleanly
+    // Typographic-dash, emoji-bridged, and letter-glued +84 phones fail closed or scrub cleanly
+    const withGluedIntlPhone = sanitizeCategoryEmbedTitle("Zalo+84 912 345 678")
+    expect(detectTextPiiKinds(withGluedIntlPhone)).toEqual([])
+    expect(withGluedIntlPhone).not.toContain("912")
+
     const withTypoDashPhone = sanitizeCategoryEmbedTitle("Liên hệ 0912–345–678")
     expect(detectTextPiiKinds(withTypoDashPhone)).toEqual([])
     expect(withTypoDashPhone).not.toContain("0912")

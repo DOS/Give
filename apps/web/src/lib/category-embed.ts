@@ -130,7 +130,20 @@ function replaceWithBeforeGuard(
   allowBefore: (source: string, offset: number) => boolean,
   replacement: string
 ): string {
-  return text.replace(regex, (match, offset: number) => (allowBefore(text, offset) ? replacement : match))
+  const re = new RegExp(regex.source, regex.flags)
+  let out = ""
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = re.exec(text)) !== null) {
+    const start = match.index
+    if (!allowBefore(text, start)) {
+      re.lastIndex = start + 1
+      continue
+    }
+    out += text.slice(cursor, start) + replacement
+    cursor = start + match[0].length
+  }
+  return cursor === 0 ? text : out + text.slice(cursor)
 }
 
 function allowVnPhoneBefore(text: string, offset: number): boolean {

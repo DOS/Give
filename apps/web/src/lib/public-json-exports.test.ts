@@ -661,5 +661,17 @@ describe("public-json-exports", () => {
     expect(unexplainedPayload.summary.total_unexplained_out_vnd).toBeNull()
     expect(unexplainedPayload.summary.campaigns_with_unexplained_out_count).toBe(1)
     expect(unexplainedPayload.caveats.has_unexplained_out).toBe(true)
+
+    // Unsafe paidVnd with valid positive unexplainedOutVnd and unexplainedOutCount=0 still preserves caveat & count
+    const mixedUnsafeDossier = makeDossier()
+    const mixedLive = mixedUnsafeDossier.campaigns.find((c) => c.id === "c-live")!
+    mixedLive.paidVnd = unsafeNum
+    mixedLive.unexplainedOutCount = 0
+    mixedLive.unexplainedOutVnd = 500_000
+    const mixedPayload = buildOrganizerDossierJson(mixedUnsafeDossier)
+    expect(mixedPayload.summary.total_paid_vnd).toBeNull()
+    expect(mixedPayload.summary.total_unexplained_out_vnd).toBeNull()
+    expect(mixedPayload.summary.campaigns_with_unexplained_out_count).toBe(1)
+    expect(mixedPayload.caveats.has_unexplained_out).toBe(true)
   })
 })

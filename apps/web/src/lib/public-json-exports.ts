@@ -668,7 +668,7 @@ export function buildOrganizerDossierJson(
   // Fail closed to `null` (never silent `"0"`) if any VND campaign contains an unsafe JS
   // number (> Number.MAX_SAFE_INTEGER) or malformed non-integer input, matching `ledger.json`.
   let hasUnsafeSummaryLedger = false
-  let hasUnsafeUnexplainedOut = false
+  let hasUnexplainedOutEvidence = false
   let hasUnsafeSummaryRefundOwed = false
 
   const campaigns: OrganizerDossierJsonCampaignEntry[] = []
@@ -725,7 +725,7 @@ export function buildOrganizerDossierJson(
         isUnsafeOrMalformedAmount(entry.refundedVnd)
       const hasUnsafeEntryRefundOwed = isUnsafeOrMalformedAmount(entry.refundOwedVnd)
       if (hasUnsafeEntryUnexplained) {
-        hasUnsafeUnexplainedOut = true
+        hasUnexplainedOutEvidence = true
       }
 
       goalVnd = toExactVndStringOrNull(entry.goalVnd)
@@ -742,7 +742,11 @@ export function buildOrganizerDossierJson(
       if (hasUnsafeEntryLedger) {
         hasUnsafeSummaryLedger = true
         totalUnexplainedOutCount += unexplainedOutCount
-        if (unexplainedOutCount > 0 || hasUnsafeEntryUnexplained) {
+        const hasKnownUnexplained = !hasUnsafeEntryUnexplained && parseNonNegativeBigInt(entry.unexplainedOutVnd) > 0n
+        if (hasKnownUnexplained) {
+          hasUnexplainedOutEvidence = true
+        }
+        if (unexplainedOutCount > 0 || hasUnsafeEntryUnexplained || hasKnownUnexplained) {
           campaignsWithUnexplainedOutCount += 1
         }
       } else {
@@ -897,7 +901,7 @@ export function buildOrganizerDossierJson(
     },
     caveats: {
       truncated,
-      has_unexplained_out: totalUnexplainedOutCount > 0 || totalUnexplainedOutVnd > 0n || hasUnsafeUnexplainedOut,
+      has_unexplained_out: totalUnexplainedOutCount > 0 || totalUnexplainedOutVnd > 0n || hasUnexplainedOutEvidence,
       has_excluded_non_vnd: excludedNonVndCampaignCount > 0,
       excluded_non_vnd_count: excludedNonVndCampaignCount,
       has_refund_owed: totalRefundOwedVnd > 0n || hasUnsafeSummaryRefundOwed,

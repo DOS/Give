@@ -129,9 +129,12 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(replaceBracketedVnMobiles("84(0912) 345 678", "[ẩn]")).toBe("[ẩn]")
     expect(replaceBracketedVnMobiles("84[0912] 345 678", "[ẩn]")).toBe("[ẩn]")
     expect(replaceBracketedVnMobiles("84 (0912) 345 678 (0) 987 654 321", "[ẩn]")).toBe("[ẩn] [ẩn]")
-    // Overlap-safe grouped CCCD retry when a rejected span precedes a real CCCD
+    // Overlap-safe grouped CCCD & glued `+84` landline retries when a rejected span precedes a real PII token
     expect(detectTextPiiKinds("20260912 0012 0304 5678")).toEqual(["cccd"])
     expect(detectTextPiiKinds("HD0123 0012 0304 5678")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("Zalo+84 24 3825 1234")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Gọi+84 24 3825 1234")).toEqual(["phone"])
+    expect(detectTextPiiKinds("LH+84 28 3823 4567")).toEqual(["phone"])
   })
 
   it("stays linear-time (no quadratic backtracking) on 50,000-char stress inputs (DOS/Give#1260)", () => {

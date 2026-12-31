@@ -683,15 +683,25 @@ function scanNormalizedTextPiiKinds(text: string): Set<PiiKind> {
   prepared = dateRangeSource.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), (full, offset: number) =>
     offset === 0 || !DATE_BOUNDARY_CHAR_RE.test(dateRangeSource[offset - 1]) ? " " : full
   )
-  const landlineSource = prepared
-  prepared = landlineSource.replace(
-    new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags),
-    (full, offset: number) => {
-      if (!hasValidAccountOrLandlineBefore(landlineSource, offset)) return full
-      kinds.add("phone")
-      return " "
+  // Rewind to `start + 1` on guard rejection so `+84` landlines glued after letters (e.g. `Zalo+84 24 3825 1234`)
+  // retry at `84` where the preceding `+` is allowed.
+  const landlineRe = new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags)
+  let landlineOut = ""
+  let landlineCursor = 0
+  let landlineMatch: RegExpExecArray | null
+  while ((landlineMatch = landlineRe.exec(prepared)) !== null) {
+    const start = landlineMatch.index
+    if (!hasValidAccountOrLandlineBefore(prepared, start)) {
+      landlineRe.lastIndex = start + 1
+      continue
     }
-  )
+    kinds.add("phone")
+    landlineOut += prepared.slice(landlineCursor, start) + " "
+    landlineCursor = start + landlineMatch[0].length
+  }
+  if (landlineCursor > 0) {
+    prepared = landlineOut + prepared.slice(landlineCursor)
+  }
   const bracketedLandlineRe = new RegExp(BRACKETED_VN_LANDLINE_RE.source, BRACKETED_VN_LANDLINE_RE.flags)
   prepared = prepared.replace(bracketedLandlineRe, () => {
     kinds.add("phone")
