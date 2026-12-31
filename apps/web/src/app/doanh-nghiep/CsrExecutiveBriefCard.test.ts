@@ -13,6 +13,7 @@ import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { CsrExecutiveBriefCard } from "./CsrExecutiveBriefCard"
+import { CSR_EXECUTIVE_CARD_EXPORT_BUTTON_LABEL } from "./CsrExecutiveCardExportButton"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -93,8 +94,18 @@ describe("CsrExecutiveBriefCard (Give v112C, DOS/Give#1515)", () => {
     expect(copyButton?.textContent?.trim()).toBe(CSR_EXECUTIVE_BRIEF_COPY_LABEL)
     expect(copyButton?.className).toContain("btn-secondary")
     expect(copyButton?.className).toContain("min-h-11")
+
+    const exportButton = container.querySelector<HTMLButtonElement>("[data-export-csr-executive-card]")
+    expect(exportButton).not.toBeNull()
+    expect(exportButton?.closest("[data-csr-executive-card-export-wrap]")).not.toBeNull()
+    expect(exportButton?.textContent?.trim()).toBe(CSR_EXECUTIVE_CARD_EXPORT_BUTTON_LABEL)
+    expect(exportButton?.className).toContain("btn-secondary")
+    expect(exportButton?.className).toContain("min-h-11")
+    expect(exportButton?.className).toContain("print:hidden")
+
     expect(container.querySelector(".btn-primary")).toBeNull()
     expect(container.querySelector(".card .card")).toBeNull()
+    expect(container.textContent ?? "").not.toContain(String.fromCharCode(0x2014))
 
     const details = container.querySelector<HTMLDetailsElement>("details[data-csr-executive-brief-details]")
     expect(details).not.toBeNull()
