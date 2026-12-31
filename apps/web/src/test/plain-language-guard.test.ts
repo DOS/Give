@@ -65,6 +65,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/to-chuc/page.tsx",
   "app/to-chuc/OrganizerFilterSheet.tsx",
   "app/u/[handle]/page.tsx",
+  "app/u/[handle]/OrganizerCampaignsFilter.tsx",
   "app/u/[handle]/opengraph-image.tsx",
   "app/nghi-dinh-93/page.tsx",
   "app/nghi-dinh-93/opengraph-image.tsx",
