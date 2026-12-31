@@ -284,6 +284,10 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       expect(ordinalYear.campaignTitle).toBe("Khối (09) 2026-2027")
       const ordinalDate = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đêm nhạc (02) 20.12.2026" })
       expect(ordinalDate.campaignTitle).toBe("Đêm nhạc (02) 20.12.2026")
+      const ordinalCount = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đợt (02) 100.000 cây xanh" })
+      expect(ordinalCount.campaignTitle).toBe("Đợt (02) 100.000 cây xanh")
+      const ordinalMonth = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Giai đoạn (02) 12.2026" })
+      expect(ordinalMonth.campaignTitle).toBe("Giai đoạn (02) 12.2026")
 
       // Contact-label prefix or "đồng hành" after dotted digits must still be scrubbed as phone PII
       const dongHanhPhone = buildOrganizerThankDonorModel({

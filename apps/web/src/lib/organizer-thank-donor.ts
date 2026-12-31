@@ -398,7 +398,6 @@ function isBenignBracketedOrdinalFollowup(
   input: string,
   allowOrdinalExemption: boolean
 ): boolean {
-  if (!allowOrdinalExemption) return false
   const before = input.slice(Math.max(0, offset - 48), offset)
   if (BENIGN_RANGE_PII_PREFIX_RE.test(before)) return false
   const closeIdx = Math.max(match.indexOf(")"), match.indexOf("]"))
@@ -406,6 +405,9 @@ function isBenignBracketedOrdinalFollowup(
   const prefix = match.slice(0, closeIdx + 1)
   if (!PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE.test(prefix)) return false
   const tail = match.slice(closeIdx + 1).trim()
+  // Plain 2-digit prefix + fewer than 8 trailing digits (< 10 digits total) is too short for a VN phone.
+  if (tail.replace(/\D/g, "").length < 8) return true
+  if (!allowOrdinalExemption) return false
   if (CALENDAR_DATE_DMY_RE.test(tail) || CALENDAR_DATE_YMD_RE.test(tail)) return true
   if (DOTTED_VND_AMOUNT_RE.test(tail)) {
     const after = input.slice(offset + match.length, offset + match.length + 24)

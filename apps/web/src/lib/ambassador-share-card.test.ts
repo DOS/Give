@@ -148,6 +148,8 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
       "Lan0912 345 678",
       "STK1903 4567 8901 23",
       "VCB 1903-2045 6789 0123",
+      "VCB 1903-2045 67 89 01 23",
+      "1234 5678 1903-2045",
       "0912\u0300345\u0300678",
       "0912\u206a345\u206a678",
       "0912\u115f345\u115f678",
@@ -196,6 +198,9 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
       ["Quỹ 1.000.000.000 đồng", "1.000.000.000 đồng"],
       ["Học bổng K09 2026-2027", "K09 2026-2027"],
       ["T08 20/12/2026", "T08 20/12/2026"],
+      ["Trao quà T12/2026 1000 suất", "T12/2026 1000 suất"],
+      ["Học bổng K08 - 2026-2027", "K08 - 2026-2027"],
+      ["CLB K65-2025-2026", "K65-2025-2026"],
     ] as const
     for (const [title, expected] of benignTitles) {
       expect(containsAmbassadorCardPii(title), title).toBe(false)
