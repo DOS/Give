@@ -507,6 +507,8 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     expect(source).toMatch(/^"use client"/m)
     expect(source).toContain('typeof document === "undefined"')
     expect(source).not.toContain("\u2014")
+    expect(source).not.toContain("(?<=")
+    expect(source).not.toContain("(?<!")
     expect(source).not.toMatch(/from\s+["'](?:@\/server\/|@\/lib\/supabase|server-only|node:|ai["']|@ai-sdk\/)/)
     expect(source).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
 

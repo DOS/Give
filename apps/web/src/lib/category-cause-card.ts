@@ -136,8 +136,8 @@ const CHARTER_PRINCIPLES: readonly CategoryCauseCardPrinciple[] = [
   },
 ] as const
 
-const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
-const ACCENTED_FACE_TERM_RE = /(?<![\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
+const ACCENTED_RENT_TERM_RE = /(^|[^\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
+const ACCENTED_FACE_TERM_RE = /(^|[^\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
 
 function foldAsciiForGuard(raw: string): string {
   return raw
@@ -154,8 +154,8 @@ function isSafeCategoryCardText(
   const cleaned = text.replace(INVISIBLE_CHARS_RE, "").replace(/\s+/g, " ")
   const nfkc = cleaned.normalize("NFKC").normalize("NFC").replace(/\s+/g, " ")
   const folded = foldAsciiForGuard(nfkc)
-  const foldedForTax = foldAsciiForGuard(nfkc.replace(ACCENTED_RENT_TERM_RE, "_rent_"))
-  const foldedForJargon = foldAsciiForGuard(nfkc.replace(ACCENTED_FACE_TERM_RE, "_face_"))
+  const foldedForTax = foldAsciiForGuard(nfkc.replace(ACCENTED_RENT_TERM_RE, "$1_rent_"))
+  const foldedForJargon = foldAsciiForGuard(nfkc.replace(ACCENTED_FACE_TERM_RE, "$1_face_"))
   if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(cleaned) || containsGvCode(folded)) return false
   if (

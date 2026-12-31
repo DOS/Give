@@ -551,4 +551,52 @@ describe("public-json-exports", () => {
     expect(JSON.stringify(payload)).not.toContain("Prelaunch hidden")
     expect(JSON.stringify(payload)).not.toContain("sap-ra-mat")
   })
+
+  it("fails closed to null (never silent '0') on unsafe JS numbers > Number.MAX_SAFE_INTEGER and clamps non-VND explained percent (DOS/Give#1625)", () => {
+    const unsafeNum = Number.MAX_SAFE_INTEGER + 10
+    const unsafePayload = buildCampaignStatementLedgerJson({
+      campaign: { slug: SLUG, title: "Unsafe", type: "give", status: "live" },
+      totals: makeTotals({
+        goal_amount: unsafeNum,
+        paid_amount: unsafeNum,
+        other_in_amount: 0,
+        disbursed_amount: 100_000,
+        unexplained_out_amount: 0,
+        unexplained_out_count: 0,
+        refunded_amount: 0,
+        refund_owed_amount: unsafeNum,
+        own_transfer_amount: unsafeNum,
+      }),
+      rows: [
+        makeRow({
+          id: "tx-unsafe",
+          amount: unsafeNum,
+        }),
+      ],
+    })
+    expect(unsafePayload.totals.goal_vnd).toBeNull()
+    expect(unsafePayload.totals.paid_vnd).toBeNull()
+    expect(unsafePayload.totals.verified_inflow_vnd).toBeNull()
+    expect(unsafePayload.totals.disbursed_vnd).toBeNull()
+    expect(unsafePayload.totals.explained_out_vnd).toBeNull()
+    expect(unsafePayload.totals.refund_owed_vnd).toBeNull()
+    expect(unsafePayload.totals.own_transfer_vnd).toBeNull()
+    expect(unsafePayload.totals.disbursements_explained_percent).toBeNull()
+    expect(unsafePayload.totals.is_reconciled).toBe(false)
+    expect(unsafePayload.rows[0].amount_vnd).toBeNull()
+
+    const dossier = makeDossier()
+    const usdEntry = dossier.campaigns.find((c) => c.asset === "USD")!
+    usdEntry.unexplainedOutCount = 2
+    usdEntry.disbursementsExplainedPercent = 100
+    const clampedDossierPayload = buildOrganizerDossierJson(dossier)
+    const clampedUsd = clampedDossierPayload.campaigns.find((c) => c.asset === "USD")!
+    expect(clampedUsd.disbursements_explained_percent).toBe(99)
+
+    usdEntry.disbursementsExplainedPercent = 140
+    usdEntry.unexplainedOutCount = 0
+    expect(
+      buildOrganizerDossierJson(dossier).campaigns.find((c) => c.asset === "USD")!.disbursements_explained_percent
+    ).toBe(100)
+  })
 })

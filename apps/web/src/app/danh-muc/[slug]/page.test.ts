@@ -251,6 +251,14 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(validMeta.title).toBe("Giáo dục")
     expect(validMeta.description).toBe("Hỗ trợ học bổng và xây dựng trường học vùng cao minh bạch từng đồng.")
     expect(validMeta.alternates?.canonical).toBe("/danh-muc/giao-duc")
+    expect(validMeta.alternates?.types).toStrictEqual({
+      "application/rss+xml": [
+        { url: "/danh-muc/giao-duc/feed.xml", title: "Giáo dục · Chiến dịch minh bạch · Give.vn" },
+      ],
+      "application/feed+json": [
+        { url: "/danh-muc/giao-duc/feed.json", title: "Giáo dục · Chiến dịch minh bạch · Give.vn" },
+      ],
+    })
     expect(validMeta.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",
@@ -597,5 +605,28 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(liveCaveats).toContain("5.000 chiến dịch công khai đầu tiên")
     expect(liveCaveats).toContain("2 chiến dịch dùng đơn vị ngoài VND")
     expect(live.html).not.toContain("\u2014")
+  })
+
+  it("renders quiet RSS and JSON Feed links outside .card with 44px touch targets and print:hidden (Give v122B, DOS/Give#1626)", async () => {
+    const { doc } = await renderPage("giao-duc")
+    const container = doc.querySelector("[data-category-feed-links]")
+    expect(container).not.toBeNull()
+    expect(container?.className).toContain("print:hidden")
+    expect(doc.querySelector(".card [data-category-feed-links]")).toBeNull()
+
+    const rssLink = container?.querySelector('a[data-category-feed-link="rss"]')
+    const jsonLink = container?.querySelector('a[data-category-feed-link="json"]')
+    expect(rssLink?.getAttribute("href")).toBe("/danh-muc/giao-duc/feed.xml")
+    expect(rssLink?.getAttribute("rel")).toBe("alternate")
+    expect(rssLink?.getAttribute("type")).toBe("application/rss+xml")
+    expect(rssLink?.getAttribute("aria-label")).toBe("Nguồn tin RSS danh mục Giáo dục")
+    expect(rssLink?.hasAttribute("data-no-prefetch")).toBe(true)
+    expect(rssLink?.className).toContain("min-h-11")
+    expect(jsonLink?.getAttribute("href")).toBe("/danh-muc/giao-duc/feed.json")
+    expect(jsonLink?.getAttribute("rel")).toBe("alternate")
+    expect(jsonLink?.getAttribute("type")).toBe("application/feed+json")
+    expect(jsonLink?.getAttribute("aria-label")).toBe("Dữ liệu JSON Feed danh mục Giáo dục")
+    expect(jsonLink?.hasAttribute("data-no-prefetch")).toBe(true)
+    expect(jsonLink?.className).toContain("min-h-11")
   })
 })

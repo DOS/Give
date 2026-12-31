@@ -212,7 +212,8 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
               </nav>
             </div>
 
-            <div className="grid-page items-start gap-y-6">
+            {/* The 1fr row takes the extra height of the taller right rail, so no gap opens above the cover. */}
+            <div className="grid-page items-start gap-y-6 lg:grid-rows-[auto_1fr]">
               {/* Row 1 (Main 8 cols): Title, Summary, Organizer */}
               <header className="col-span-full min-w-0 lg:col-span-8">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, CloseIcon, SearchIcon } from "@/components/ui/icons"
@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils"
 
 const LIVE_REGION_DEBOUNCE_MS = 180
+const noSubscribe = () => () => {}
 
 export interface OrganizerLiveSearchProps {
   initialQuery?: string
@@ -77,6 +78,11 @@ export function OrganizerLiveSearch({
   const [isOpen, setIsOpen] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
   const [announced, setAnnounced] = useState<{ key: string; text: string }>({ key: "", text: "" })
+  const isHydrated = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false
+  )
 
   const trimmedQuery = query.trim()
   const result = useMemo(
@@ -202,8 +208,9 @@ export function OrganizerLiveSearch({
             maxLength={ORGANIZER_SEARCH_MAX_QUERY_LENGTH}
             aria-describedby={shortcutHintId}
             className={cn(
-              "pl-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
-              query.length > 0 ? "pr-12" : "sm:pr-11"
+              "pl-10",
+              isHydrated && "[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
+              isHydrated && query.length > 0 ? "pr-12" : "sm:pr-11"
             )}
             data-organizer-search-input=""
           />
@@ -219,7 +226,7 @@ export function OrganizerLiveSearch({
               /
             </kbd>
           )}
-          {query.length > 0 && (
+          {isHydrated && query.length > 0 && (
             <button
               type="button"
               onClick={handleClear}

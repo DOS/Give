@@ -112,4 +112,83 @@ describe("MilestoneExecutionTracker mobile Badge wrap + min-w-0 (DOS/Give#1348)"
       )
     }
   })
+
+  it("hides per-milestone ProgressBar and % mục tiêu mốc when showProgressBar is false while keeping unlock status (DOS/Give#1625)", () => {
+    const html = renderToStaticMarkup(
+      createElement(MilestoneExecutionTracker, {
+        milestones: [
+          {
+            id: "ms-1",
+            stepNumber: 1,
+            sortOrder: 1,
+            title: "Mốc 1",
+            description: null,
+            targetAmount: 50_000_000,
+            isVnd: true,
+            asset: "VND",
+            reached: true,
+            executionState: "reached",
+            fundingPercent: 100,
+            remainingToUnlockVnd: 0,
+            unlockNote: null,
+            disbursedVnd: 0,
+            disbursedTargetPercent: 0,
+            disbursementCount: 0,
+            evidenceCount: 0,
+          },
+          {
+            id: "ms-2",
+            stepNumber: 2,
+            sortOrder: 2,
+            title: "Mốc 2",
+            description: null,
+            targetAmount: 100_000_000,
+            isVnd: true,
+            asset: "VND",
+            reached: false,
+            executionState: "in_progress",
+            fundingPercent: 60,
+            remainingToUnlockVnd: 40_000_000,
+            unlockNote: null,
+            disbursedVnd: 0,
+            disbursedTargetPercent: 0,
+            disbursementCount: 0,
+            evidenceCount: 0,
+          },
+        ],
+        summary: {
+          totalCount: 2,
+          reachedCount: 1,
+          disbursedMilestonesCount: 0,
+          totalEvidenceCount: 0,
+          nextMilestone: null,
+        },
+        money: {
+          status: "available",
+          showMoneyProgress: true,
+          asset: "VND",
+          isVnd: true,
+          goalAmount: 100_000_000,
+          raisedVnd: 60_000_000,
+          goalProgressPercent: 60,
+          disbursedVnd: 0,
+          disbursedSharePercent: 0,
+          supportersCount: 42,
+          unexplainedOutCount: 0,
+          evidenceCount: 0,
+          lastStatementAt: null,
+          lastStatementAtText: null,
+        },
+        statementPath: "/chien-dich/xay-truong/sao-ke",
+        showProgressBar: false,
+      })
+    )
+
+    const host = document.createElement("div")
+    host.innerHTML = html
+    expect(host.querySelectorAll('[role="progressbar"]')).toHaveLength(0)
+    expect(host.textContent).not.toContain("% mục tiêu mốc")
+    expect(host.textContent).toContain("Đã đạt ngưỡng mở khóa")
+    expect(host.textContent).toContain("Còn thiếu")
+  })
 })
