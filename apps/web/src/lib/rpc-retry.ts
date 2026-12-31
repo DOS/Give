@@ -40,10 +40,18 @@ const TRANSIENT_SOCKET_CODES: ReadonlySet<string> = new Set([
   "ENETUNREACH",
 ])
 
-const NON_RETRYABLE_NAMES: ReadonlySet<string> = new Set(["AbortError", "HeadersOverflowError", "TimeoutError"])
+const NON_RETRYABLE_NAMES: ReadonlySet<string> = new Set([
+  "AbortError",
+  "HeadersOverflowError",
+  "RequestAbortedError",
+  "TimeoutError",
+])
 
 const NON_RETRYABLE_TEXT_PATTERN =
-  /\b(ABORT_ERR|AbortError|UND_ERR_HEADERS_OVERFLOW|HeadersOverflowError|ERR_INVALID_URL|ERR_TLS_\w+|CERT_HAS_EXPIRED|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b|Request was aborted/i
+  /\b(ABORT_ERR|AbortError|RequestAbortedError|TimeoutError|UND_ERR_ABORTED|UND_ERR_HEADERS_OVERFLOW|UND_ERR_HEADERS_TIMEOUT|HeadersOverflowError|ERR_INVALID_URL|ERR_INVALID_PROTOCOL|ERR_TLS_\w+|ERR_SSL_\w+|ENOTFOUND|CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|CERT_REVOKED|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT(?:_LOCALLY)?|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b|Request was aborted/i
+
+const CAUSED_BY_LINE_PATTERN = /(?:^|\n)Caused by:\s*([^:\n]+):([^\n]*)/i
+const TRAILING_ERROR_CODE_PATTERN = /\(([A-Z0-9_]+)\)\s*$/
 
 const TRANSIENT_CODE_TEXT_PATTERN =
   /\b(UND_ERR_SOCKET|UND_ERR_CONNECT_TIMEOUT|UND_ERR_BODY_TIMEOUT|ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH)\b/
@@ -54,11 +62,12 @@ const DEFAULT_MAX_RETRIES = 2
 const HARD_MAX_RETRIES = 2
 const DEFAULT_BASE_DELAY_MS = 150
 const DEFAULT_JITTER_MS = 50
-const MAX_CAUSE_DEPTH = 4
+const MAX_CAUSE_DEPTH = 6
 
 export interface RpcResponse<T = unknown> {
   data: T | null
   error: unknown
+  status?: number
 }
 
 export interface ReadonlyRpcRetryOptions {
@@ -79,7 +88,9 @@ function defaultSleep(ms: number): Promise<void> {
 }
 
 function retryDelayMs(attempt: number, baseDelayMs: number, jitterMs: number, random: () => number): number {
-  const jitter = jitterMs > 0 ? Math.floor(Math.max(0, Math.min(1, random())) * jitterMs) : 0
+  const rawRandom = random()
+  const safeRandom = Number.isFinite(rawRandom) ? Math.max(0, Math.min(1, rawRandom)) : 0
+  const jitter = jitterMs > 0 ? Math.floor(safeRandom * jitterMs) : 0
   return Math.round(baseDelayMs * (attempt + 1) + jitter)
 }
 
@@ -91,6 +102,23 @@ function isFetchFailedMessage(name: string, message: string): boolean {
 }
 
 /**
+ * Inspects PostgREST's `Caused by: <name>: <message> (<CODE>)` line in `details`
+ * so wrapped fetch errors obey the exact same strict code allowlist as thrown
+ * errors (never falling through to bare `TypeError: fetch failed`).
+ */
+function classifyPostgrestCausedBy(details: string): boolean | null {
+  const match = CAUSED_BY_LINE_PATTERN.exec(details)
+  if (!match) return null
+  const causedName = match[1].trim()
+  if (NON_RETRYABLE_NAMES.has(causedName)) return false
+  const codeMatch = TRAILING_ERROR_CODE_PATTERN.exec(match[2])
+  if (codeMatch) {
+    return TRANSIENT_SOCKET_CODES.has(codeMatch[1].toUpperCase())
+  }
+  return null
+}
+
+/**
  * Returns true only for transient transport/socket failures (either thrown
  * directly or wrapped by `@supabase/postgrest-js` into an `{ error }` object
  * with `code: ""`, `message: "TypeError: fetch failed"`, and socket details).
@@ -99,6 +127,8 @@ export function isTransientRpcSocketError(error: unknown): boolean {
   if (!error) return false
 
   if (typeof error === "string") {
+    const causedDecision = classifyPostgrestCausedBy(error)
+    if (causedDecision !== null) return causedDecision
     if (NON_RETRYABLE_TEXT_PATTERN.test(error)) return false
     return (
       TRANSIENT_CODE_TEXT_PATTERN.test(error) ||
@@ -114,7 +144,10 @@ export function isTransientRpcSocketError(error: unknown): boolean {
   let sawTransientText = false
 
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current && typeof current === "object"; depth += 1) {
-    if (seen.has(current)) break
+    if (seen.has(current)) {
+      current = undefined
+      break
+    }
     seen.add(current)
 
     const rec = current as Record<string, unknown>
@@ -124,7 +157,13 @@ export function isTransientRpcSocketError(error: unknown): boolean {
     const name = typeof rec.name === "string" ? rec.name : ""
     if (NON_RETRYABLE_NAMES.has(name)) return false
 
-    const code = typeof rec.code === "string" ? rec.code.trim() : ""
+    const rawCode = rec.code
+    const code =
+      typeof rawCode === "string"
+        ? rawCode.trim()
+        : typeof rawCode === "number" && Number.isFinite(rawCode)
+          ? String(rawCode)
+          : ""
     if (code.length > 0) {
       return TRANSIENT_SOCKET_CODES.has(code)
     }
@@ -132,6 +171,10 @@ export function isTransientRpcSocketError(error: unknown): boolean {
     const message = typeof rec.message === "string" ? rec.message : ""
     const details = typeof rec.details === "string" ? rec.details : ""
     const hint = typeof rec.hint === "string" ? rec.hint : ""
+
+    const causedDecision = classifyPostgrestCausedBy(details)
+    if (causedDecision !== null) return causedDecision
+
     const combined = `${message}\n${details}\n${hint}`
 
     if (NON_RETRYABLE_TEXT_PATTERN.test(combined)) return false
@@ -146,6 +189,9 @@ export function isTransientRpcSocketError(error: unknown): boolean {
 
     current = rec.cause
   }
+
+  // If the cause chain exceeded MAX_CAUSE_DEPTH, fail closed instead of retrying an uninspected cause.
+  if (current && typeof current === "object" && !seen.has(current)) return false
 
   return sawTransientText
 }
@@ -164,15 +210,18 @@ export async function callReadonlyRpc<T = unknown>(
   const canRetry = RETRYABLE_READONLY_RPC_SET.has(fn)
   const requestedRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES
   const maxRetries = canRetry ? Math.max(0, Math.min(HARD_MAX_RETRIES, Math.trunc(requestedRetries))) : 0
-  const baseDelayMs = Math.max(0, options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS)
-  const jitterMs = Math.max(0, options.jitterMs ?? DEFAULT_JITTER_MS)
+  const rawBaseDelay = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS
+  const baseDelayMs = Number.isFinite(rawBaseDelay) ? Math.max(0, rawBaseDelay) : DEFAULT_BASE_DELAY_MS
+  const rawJitter = options.jitterMs ?? DEFAULT_JITTER_MS
+  const jitterMs = Number.isFinite(rawJitter) ? Math.max(0, rawJitter) : DEFAULT_JITTER_MS
   const sleep = options.sleep ?? defaultSleep
   const random = options.random ?? Math.random
 
   for (let attempt = 0; ; attempt += 1) {
     try {
       const result = (await db.rpc(fn, args)) as RpcResponse<T>
-      if (result?.error && attempt < maxRetries && isTransientRpcSocketError(result.error)) {
+      const isHttpError = typeof result?.status === "number" && result.status >= 400
+      if (!isHttpError && result?.error && attempt < maxRetries && isTransientRpcSocketError(result.error)) {
         await sleep(retryDelayMs(attempt, baseDelayMs, jitterMs, random))
         continue
       }

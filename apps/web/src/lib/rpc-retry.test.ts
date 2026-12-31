@@ -98,6 +98,28 @@ describe("isTransientRpcSocketError (DOS/Give#1562)", () => {
       })
     ).toBe(false)
 
+    // Strict allowlist parity on PostgREST-wrapped Caused by: codes (DOS/Give#1562 review).
+    for (const nonRetryable of [
+      "TypeError: fetch failed\n\nCaused by: HeadersTimeoutError: Headers Timeout Error (UND_ERR_HEADERS_TIMEOUT)",
+      "TypeError: fetch failed\n\nCaused by: Error: getaddrinfo ENOTFOUND example.invalid (ENOTFOUND)",
+      "TypeError: fetch failed\n\nCaused by: RequestAbortedError: request aborted (UND_ERR_ABORTED)",
+      "TypeError: fetch failed\n\nCaused by: Error: wrong version number (ERR_SSL_WRONG_VERSION_NUMBER)",
+      "TypeError: fetch failed\n\nCaused by: Error: unable to get local issuer certificate (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)",
+      "TypeError: fetch failed\n\nCaused by: TimeoutError: The operation was aborted (23)",
+      "TypeError: fetch failed\n\nCaused by: Error: some unknown permanent failure (EPERM)",
+    ]) {
+      expect(isTransientRpcSocketError({ code: "", message: "TypeError: fetch failed", details: nonRetryable })).toBe(
+        false
+      )
+    }
+
+    // Fail closed when cause chain exceeds MAX_CAUSE_DEPTH.
+    let deepUnknown: Record<string, unknown> = { code: "ERR_INVALID_URL", message: "bad url" }
+    for (let i = 0; i < 8; i += 1) deepUnknown = { message: "wrap", cause: deepUnknown }
+    const deepFetch = new TypeError("fetch failed")
+    ;(deepFetch as { cause?: unknown }).cause = deepUnknown
+    expect(isTransientRpcSocketError(deepFetch)).toBe(false)
+
     expect(isTransientRpcSocketError(null)).toBe(false)
     expect(isTransientRpcSocketError(undefined)).toBe(false)
     expect(isTransientRpcSocketError(42)).toBe(false)
@@ -207,6 +229,41 @@ describe("callReadonlyRpc (DOS/Give#1562)", () => {
     expect(result).toEqual({ data: null, error: rlsError })
     expect(rpc).toHaveBeenCalledTimes(1)
     expect(sleep).not.toHaveBeenCalled()
+  })
+
+  it("never retries outer HTTP 4xx/5xx responses even when body text mentions socket errors, and retries status 0 network drops", async () => {
+    const sleep = vi.fn(async () => {})
+    for (const status of [400, 500, 502, 503]) {
+      const rpc = vi.fn().mockResolvedValue({
+        data: null,
+        status,
+        error: { message: "upstream gateway: socket hang up (ECONNRESET)" },
+      })
+      const result = await callReadonlyRpc(
+        { rpc } as unknown as Db,
+        "discover_campaigns",
+        { p_status: "live" },
+        { sleep }
+      )
+      expect(result.status).toBe(status)
+      expect(rpc).toHaveBeenCalledTimes(1)
+    }
+    expect(sleep).not.toHaveBeenCalled()
+
+    // PostgREST uses status: 0 for caught network errors.
+    const networkRpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, status: 0, error: makePostgrestSocketError("UND_ERR_SOCKET") })
+      .mockResolvedValueOnce({ data: [{ campaign_id: "c1", total_count: 1 }], status: 200, error: null })
+    const retried = await callReadonlyRpc(
+      { rpc: networkRpc } as unknown as Db,
+      "discover_campaigns",
+      { p_status: "live" },
+      { sleep, random: () => Number.NaN, baseDelayMs: 100, jitterMs: 40 }
+    )
+    expect(retried.status).toBe(200)
+    expect(networkRpc).toHaveBeenCalledTimes(2)
+    expect(sleep).toHaveBeenCalledWith(100)
   })
 
   it("sends a non-allowlisted write RPC exactly once even on UND_ERR_SOCKET", async () => {
