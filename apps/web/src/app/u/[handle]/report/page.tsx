@@ -27,6 +27,7 @@ import {
 import { getPublicOrganizerProfile, type PublicOrganizerProfile } from "@/lib/organizer-profile"
 import { dbAs } from "@/lib/supabase"
 
+import { OrganizerDossierCardExportButton } from "./OrganizerDossierCardExportButton"
 import { PrintOrganizerReportButton } from "./PrintOrganizerReportButton"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -279,7 +280,7 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
           </div>
         </dl>
 
-        <div data-organizer-dossier-share className="pt-2 print:hidden">
+        <div data-organizer-dossier-share className="space-y-2 pt-2 print:hidden">
           <ShareButtons
             path={organizerReportHref(organizer.handle)}
             title={`Hồ sơ minh bạch: ${organizer.displayName}`}
@@ -303,6 +304,31 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
               isTruncated: dossier.isTruncated,
               limit: dossier.limit,
               variant: "report",
+              origin,
+            }}
+          />
+          <OrganizerDossierCardExportButton
+            input={{
+              displayName: organizer.displayName,
+              handle: organizer.handle,
+              isVerified: organizer.isVerified,
+              kindLabel: organizer.kindLabel,
+              publicCampaignCount: scorecard.publicCampaignCount,
+              liveCampaignCount: scorecard.liveCampaignCount,
+              completedCampaignCount: scorecard.completedCampaignCount,
+              publishedImpactReportCount: scorecard.publishedImpactReportCount,
+              totalVerifiedRaisedVnd: scorecard.totalVerifiedRaisedVnd,
+              totalDisbursedVnd: scorecard.totalDisbursedVnd,
+              totalExplainedOutVnd: scorecard.totalExplainedOutVnd,
+              totalUnexplainedOutCount: scorecard.totalUnexplainedOutCount,
+              totalUnexplainedOutVnd: totals.totalUnexplainedOutVnd,
+              disbursementsExplainedPercent: scorecard.disbursementsExplainedPercent,
+              excludedNonVndCampaignCount: scorecard.excludedNonVndCampaignCount,
+              missingTotalsCampaignCount: totals.missingTotalsCampaignCount,
+              isTruncated: dossier.isTruncated,
+              limit: dossier.limit,
+              latestStatementAt: dossier.latestStatementAt,
+              generatedAt: dossier.generatedAtIso,
               origin,
             }}
           />
