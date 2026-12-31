@@ -108,7 +108,7 @@ Rules:
 
 ## 4. Color
 
-Colors are **semantic tokens**, and every component uses the tokens, never raw palette classes like `gray-500`. Both themes are designed. The site declares `color-scheme: light dark` and follows the visitor's system setting, so browsers never apply their own forced dark mode.
+Colors are **semantic tokens**, and every component uses the tokens, never raw palette classes like `gray-500`. Both themes are designed. Non-embed pages default to **Light** (`color-scheme: light` on `:root`), so visitors on Dark Mode devices land on a calm, bank-statement-clear Light interface and browsers never apply their own forced dark mode. Visitors can switch between **Sáng** (Light), **Tối** (Dark), and **Theo máy** (follow OS `prefers-color-scheme`) from the header switcher (`ThemeSwitcher`), persisted client-side in `localStorage` under `"give-theme"` with zero server cookies and zero FOUC via a static pre-paint inline script on the non-embed root layout (`data-theme="dark"` or `data-theme="system"`, removed for `"light"`). Under `@media (prefers-color-scheme: dark)`, Dark tokens apply only to `:root[data-theme="system"]`, `:root:has([data-embed-theme="auto"])`, and `[data-embed-theme="auto"]`. Embed routes (`/embed/*`) keep their exact `?theme=light|dark|auto` precedence.
 
 | Token            | Light          | Dark           | Use                                        |
 | ---------------- | -------------- | -------------- | ------------------------------------------ |
@@ -282,7 +282,7 @@ A tag is **not** a button-sized box.
   - Mobile menu and mobile search drawers must always render inside an opaque, high-contrast surface (`bg-bg` / `bg-raised`) paired with a dimming backdrop `scrim` so underlying Hero headings never bleed through or get sliced in half.
   - Left: the logo, 28px.
   - Center: search, a 44px field (6.Input) at most 480px wide, which opens a full-width header drawer on phones.
-  - Right: "Khám phá", "Tạo chiến dịch" (secondary button sm) and the account menu (or "Đăng nhập" ghost).
+  - Right: "Khám phá", "Tạo chiến dịch" (secondary button sm), the compact `Sáng / Tối / Theo máy` theme switcher (also inside the mobile menu drawer), and the account menu (or "Đăng nhập" ghost).
   - All aligned to the container.
 - **Footer:**
   - `bg` band with a 1px top `border`, 64px top padding (48px on phones), as in the approved mockups, so it stays apart from the `surface` organizer band above it.

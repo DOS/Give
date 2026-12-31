@@ -4,6 +4,7 @@ import { Disclosure } from "@/components/layout/Disclosure"
 import { Logo } from "@/components/layout/Logo"
 import { NavLink } from "@/components/layout/NavLink"
 import { ReadingProgress } from "@/components/layout/ReadingProgress"
+import { ThemeSwitcher } from "@/components/layout/ThemeSwitcher"
 import { buttonClass } from "@/components/ui/Button"
 import { BellIcon, ChevronDownIcon, CloseIcon, MenuIcon, SearchIcon } from "@/components/ui/icons"
 import type { Session } from "@/lib/auth/session"
@@ -128,6 +129,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
           >
             Tạo chiến dịch
           </Link>
+          <ThemeSwitcher />
           {notices}
           {session ? (
             <Disclosure
@@ -251,6 +253,9 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
                   </>
                 )}
               </ul>
+              <div className="border-t border-border pt-6">
+                <ThemeSwitcher variant="segmented" />
+              </div>
               <div className="border-t border-border pt-6">
                 {session ? (
                   <>
