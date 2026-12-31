@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -7,13 +7,10 @@ import { createElement, type ComponentType } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import CampaignDetailLoading from "./chien-dich/[slug]/loading"
-import CampaignStatementLoading from "./chien-dich/[slug]/sao-ke/loading"
-import CampaignsDiscoveryLoading from "./chien-dich/loading"
+import CampaignsDiscoveryLoading from "./chien-dich/CampaignsDiscoveryLoading"
+import HomeLoading from "./HomeLoading"
 import StatementCheckerLoading from "./kiem-tra-sao-ke/loading"
-import HomeLoading from "./loading"
 import CreatorWorkspaceLoading from "./quan-ly/loading"
-import DemoShowcaseLoading from "./trai-nghiem/loading"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -29,31 +26,17 @@ const ROUTE_SKELETONS: readonly {
 }[] = [
   {
     route: "/",
-    relPath: "./loading.tsx",
+    relPath: "./HomeLoading.tsx",
     Component: HomeLoading,
     expectedLabel: "Đang tải trang chủ...",
     minSkeletonBlocks: 20,
   },
   {
     route: "/chien-dich",
-    relPath: "./chien-dich/loading.tsx",
+    relPath: "./chien-dich/CampaignsDiscoveryLoading.tsx",
     Component: CampaignsDiscoveryLoading,
     expectedLabel: "Đang tải danh sách chiến dịch...",
     minSkeletonBlocks: 40,
-  },
-  {
-    route: "/chien-dich/[slug]",
-    relPath: "./chien-dich/[slug]/loading.tsx",
-    Component: CampaignDetailLoading,
-    expectedLabel: "Đang tải thông tin chiến dịch...",
-    minSkeletonBlocks: 20,
-  },
-  {
-    route: "/chien-dich/[slug]/sao-ke",
-    relPath: "./chien-dich/[slug]/sao-ke/loading.tsx",
-    Component: CampaignStatementLoading,
-    expectedLabel: "Đang tải sao kê chiến dịch...",
-    minSkeletonBlocks: 30,
   },
   {
     route: "/kiem-tra-sao-ke",
@@ -63,13 +46,6 @@ const ROUTE_SKELETONS: readonly {
     minSkeletonBlocks: 18,
   },
   {
-    route: "/trai-nghiem",
-    relPath: "./trai-nghiem/loading.tsx",
-    Component: DemoShowcaseLoading,
-    expectedLabel: "Đang tải trang trải nghiệm...",
-    minSkeletonBlocks: 20,
-  },
-  {
     route: "/quan-ly",
     relPath: "./quan-ly/loading.tsx",
     Component: CreatorWorkspaceLoading,
@@ -77,6 +53,25 @@ const ROUTE_SKELETONS: readonly {
     minSkeletonBlocks: 20,
   },
 ]
+
+const REMOVED_BLOCKING_LOADING_FILES = [
+  "./loading.tsx",
+  "./chien-dich/loading.tsx",
+  "./trai-nghiem/loading.tsx",
+  "./huong-dan/loading.tsx",
+  "./chien-dich/[slug]/loading.tsx",
+  "./chien-dich/[slug]/ap-phich/loading.tsx",
+  "./chien-dich/[slug]/bao-cao/loading.tsx",
+  "./chien-dich/[slug]/cap-nhat/loading.tsx",
+  "./chien-dich/[slug]/doi-ung/loading.tsx",
+  "./chien-dich/[slug]/dong-hanh/loading.tsx",
+  "./chien-dich/[slug]/sao-ke/loading.tsx",
+  "./danh-muc/[slug]/loading.tsx",
+  "./u/[handle]/loading.tsx",
+  "./u/[handle]/report/loading.tsx",
+  "./trai-nghiem/[slug]/loading.tsx",
+  "./huong-dan/[slug]/loading.tsx",
+] as const
 
 function renderDom(Component: ComponentType) {
   const html = renderToStaticMarkup(createElement(Component))
@@ -131,26 +126,19 @@ describe("Route-level shimmer loading skeletons (DOS/Give#754)", () => {
     expect(explore.wrapper.querySelectorAll(".card")).toHaveLength(6)
     expect(explore.html).toContain("lg:grid-cols-3")
 
-    const detail = renderDom(CampaignDetailLoading)
-    expect(detail.html).toContain("lg:grid-cols-12")
-    expect(detail.html).toContain("lg:sticky")
-    expect(detail.html).toContain("aspect-video")
-
-    const statement = renderDom(CampaignStatementLoading)
-    expect(statement.html).toContain("lg:grid-cols-12")
-    expect(statement.html).toContain("divide-y divide-border card")
-
     const checker = renderDom(StatementCheckerLoading)
     expect(checker.wrapper.querySelectorAll(".h-9.w-28")).toHaveLength(9)
     expect(checker.html).toContain("h-32 w-full rounded-md")
-
-    const demo = renderDom(DemoShowcaseLoading)
-    expect(demo.wrapper.querySelectorAll(".h-11.w-40")).toHaveLength(6)
-    expect(demo.html).toContain("lg:grid-cols-4")
 
     const creator = renderDom(CreatorWorkspaceLoading)
     expect(creator.html).toContain("lg:col-span-3")
     expect(creator.html).toContain("lg:col-span-9")
     expect(creator.html).toContain("sm:grid-cols-3")
+  })
+
+  it("keeps root, parent, and 404-capable dynamic public loading.tsx files removed so notFound() returns true HTTP 404 (DOS/Give#1547)", () => {
+    for (const relPath of REMOVED_BLOCKING_LOADING_FILES) {
+      expect(existsSync(resolve(HERE, relPath)), `expected removed: ${relPath}`).toBe(false)
+    }
   })
 })

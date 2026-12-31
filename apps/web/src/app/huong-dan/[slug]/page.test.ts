@@ -24,7 +24,6 @@ vi.mock("next/link", () => ({
 }))
 
 import PublicGuideDetailErrorPage from "./error"
-import PublicGuideDetailLoading from "./loading"
 import PublicGuideDetailPage, { dynamicParams, generateMetadata, generateStaticParams } from "./page"
 
 const RAW_TAILWIND_PALETTE_REGEX =
@@ -340,36 +339,5 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
     expect(renderedText).not.toContain("SECRET_DIGEST_1447")
     expect(renderedText).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(container.innerHTML).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
-  })
-
-  it("renders pure Server Component loading.tsx shimmer skeleton with zero nested borders and semantic tokens only", () => {
-    const source = readFileSync(resolve(__dirname, "loading.tsx"), "utf8")
-    expect(source).not.toMatch(/["']use client["']/)
-
-    const html = renderToStaticMarkup(createElement(PublicGuideDetailLoading))
-    const wrapper = document.createElement("div")
-    wrapper.innerHTML = html
-
-    const rootEl = wrapper.firstElementChild as HTMLElement | null
-    expect(rootEl?.getAttribute("role")).toBe("status")
-    expect(rootEl?.getAttribute("aria-busy")).toBe("true")
-    expect(rootEl?.getAttribute("aria-live")).toBe("polite")
-    expect(rootEl?.getAttribute("aria-label")).toBe("Đang tải hướng dẫn chi tiết...")
-    expect(rootEl?.querySelector(".sr-only")?.textContent).toBe("Đang tải hướng dẫn chi tiết...")
-
-    const blocks = Array.from(wrapper.querySelectorAll<HTMLElement>('[data-slot="skeleton"]'))
-    expect(blocks.length).toBeGreaterThanOrEqual(20)
-    for (const block of blocks) {
-      expect(block.className).toContain("animate-shimmer")
-      expect(block.className).toContain("bg-surface")
-      expect(block.className).toContain("motion-reduce:animate-none")
-      expect(block.className).not.toContain("animate-pulse")
-    }
-
-    expect(html).toContain("container-page")
-    expect(html).not.toContain("rounded-full")
-    expect(html).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
-    expect(wrapper.querySelectorAll(".card .card")).toHaveLength(0)
-    expect(wrapper.querySelectorAll(".card .border")).toHaveLength(0)
   })
 })

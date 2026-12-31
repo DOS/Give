@@ -12,7 +12,7 @@ export default function CampaignsDiscoveryLoading() {
       aria-busy="true"
       aria-live="polite"
       aria-label="Đang tải danh sách chiến dịch..."
-      className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24"
+      className="container-page pt-6 sm:pt-12"
     >
       <span className="sr-only">Đang tải danh sách chiến dịch...</span>
 
