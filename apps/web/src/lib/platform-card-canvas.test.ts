@@ -23,20 +23,30 @@ const BANNED_JARGON_RE =
 const FORBIDDEN_1208_RE =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn|miễn thuế|hoàn thuế|chứng nhận chính thức|được cấp phép|đã được duyệt pháp lý/i
 
-function collectModelStrings(model: PlatformCardModel): string[] {
+function collectModelEntries(model: PlatformCardModel): { text: string; allowComputedPercent?: boolean }[] {
   return [
-    model.canonicalUrl,
-    model.eyebrow,
-    model.statusBadgeText,
-    model.title,
-    model.subtitle,
-    ...(model.metrics ? model.metrics.flatMap((m) => [m.label, m.valueText, m.subText]) : []),
-    ...(model.principles ? model.principles.flatMap((p) => [p.title, p.body]) : []),
-    ...model.caveatLines,
-    model.disclaimer,
-    model.footerLine,
-    model.footerSubline,
+    { text: model.canonicalUrl },
+    { text: model.eyebrow },
+    { text: model.statusBadgeText },
+    { text: model.title },
+    { text: model.subtitle },
+    ...(model.metrics
+      ? model.metrics.flatMap((m, idx) => [
+          { text: m.label },
+          { text: m.valueText, allowComputedPercent: idx === 2 },
+          { text: m.subText },
+        ])
+      : []),
+    ...(model.principles ? model.principles.flatMap((p) => [{ text: p.title }, { text: p.body }]) : []),
+    ...model.caveatLines.map((text) => ({ text })),
+    { text: model.disclaimer },
+    { text: model.footerLine },
+    { text: model.footerSubline },
   ]
+}
+
+function collectModelStrings(model: PlatformCardModel): string[] {
+  return collectModelEntries(model).map((entry) => entry.text)
 }
 
 function assertCleanInvariants(model: PlatformCardModel) {
@@ -44,12 +54,15 @@ function assertCleanInvariants(model: PlatformCardModel) {
   expect(model.height).toBe(PLATFORM_CARD_SIZE)
   expect(model.footerLine).toBe("give.vn/minh-bach · 0% phí nền tảng · Give không giữ tiền")
 
-  for (const text of collectModelStrings(model)) {
+  for (const { text, allowComputedPercent } of collectModelEntries(model)) {
     expect(text, `em-dash in: ${text}`).not.toContain(EM_DASH)
     expect(detectTextPiiKinds(text), `PII in: ${text}`).toEqual([])
     expect(containsGvCode(text), `GV code in: ${text}`).toBe(false)
     expect(text, `banned jargon in: ${text}`).not.toMatch(BANNED_JARGON_RE)
-    expect(text, `#1208 forbidden claim in: ${text}`).not.toMatch(FORBIDDEN_1208_RE)
+    const isBarePercent = allowComputedPercent === true && /^(?:100|[1-9]?\d)%$/.test(text)
+    if (!isBarePercent) {
+      expect(text, `#1208 forbidden claim in: ${text}`).not.toMatch(FORBIDDEN_1208_RE)
+    }
   }
 }
 
@@ -203,6 +216,40 @@ describe("platform-card-canvas (Give v116B, DOS/Give#1556)", () => {
     expect(withMalformedUnexplained.metrics?.[2]).toMatchObject({ valueText: "99%", tone: "warning" })
     expect(withMalformedUnexplained.caveatLines.join(" ")).toContain("cần đối chiếu trực tiếp")
     assertCleanInvariants(withMalformedUnexplained)
+
+    // Missing/omitted totalUnexplainedOutCount with disbursements cannot claim 100%
+    const withOmittedUnexplained = buildPlatformCardModel({
+      stats: {
+        publicCampaignCount: 10,
+        totalDisbursedVnd: 100_000_000,
+        totalExplainedOutVnd: 100_000_000,
+        disbursementsExplainedPercent: 100,
+      },
+    })
+    expect(withOmittedUnexplained.mode).toBe("live")
+    expect(withOmittedUnexplained.metrics?.[2]).toMatchObject({ valueText: "99%", tone: "warning" })
+    expect(withOmittedUnexplained.caveatLines.join(" ")).toContain("cần đối chiếu trực tiếp")
+    assertCleanInvariants(withOmittedUnexplained)
+
+    // Regression: real 20% explained disbursement ratio MUST NOT collide with #1208 tax regex (\b20\s*%)
+    const withTwentyPercent = buildPlatformCardModel({
+      stats: {
+        publicCampaignCount: 10,
+        totalDisbursedVnd: 100_000_000,
+        totalExplainedOutVnd: 20_000_000,
+        totalUnexplainedOutCount: 3,
+        disbursementsExplainedPercent: 20,
+      },
+    })
+    expect(withTwentyPercent.mode).toBe("live")
+    expect(withTwentyPercent.fallbackReason).toBeNull()
+    expect(withTwentyPercent.metrics?.[2]).toMatchObject({
+      valueText: "20%",
+      tone: "warning",
+      subText: "Còn 3 khoản chưa giải trình",
+    })
+    expect(withTwentyPercent.caveatLines.join(" ")).toContain("còn 3 khoản chi chưa giải trình công khai")
+    assertCleanInvariants(withTwentyPercent)
   })
 
   it("shows honest 'Chưa có' for missing/malformed live metrics and omits invalid generatedAt dates", () => {
@@ -229,6 +276,44 @@ describe("platform-card-canvas (Give v116B, DOS/Give#1556)", () => {
       expect(text).not.toContain("0 ₫")
     }
     assertCleanInvariants(model)
+
+    // Naive ISO timestamp without timezone offset must be omitted to avoid viewer-TZ drift
+    const naiveTs = buildPlatformCardModel({
+      stats: { publicCampaignCount: 5 },
+      generatedAt: "2026-12-30T23:00:00",
+    })
+    expect(naiveTs.subtitle).not.toMatch(/\d{2}\/\d{2}\/\d{4}/)
+
+    // Date-only ISO string is deterministic (UTC midnight -> same date in UTC+7)
+    const dateOnly = buildPlatformCardModel({
+      stats: { publicCampaignCount: 5 },
+      generatedAt: "2026-12-30",
+    })
+    expect(dateOnly.subtitle).toContain("30/12/2026")
+
+    // BigInt, decimal string, float, negative, and >MAX_VND_BIGINT amount handling
+    const hugeAndMalformed = buildPlatformCardModel({
+      stats: {
+        publicCampaignCount: 4,
+        totalVerifiedInflowVnd: 125_000_000_000n,
+        totalDisbursedVnd: 100.5,
+        totalExplainedOutVnd: -50,
+        excludedNonVndCampaignCount: Number.NaN,
+      },
+    })
+    expect(hugeAndMalformed.metrics?.[1].valueText).toBe("125.000.000.000 ₫")
+    expect(hugeAndMalformed.metrics?.[2].valueText).toBe("Chưa có")
+    expect(hugeAndMalformed.caveatLines.join(" ")).toContain("đơn vị ngoài VND")
+    assertCleanInvariants(hugeAndMalformed)
+
+    const overMax = buildPlatformCardModel({
+      stats: {
+        publicCampaignCount: 4,
+        totalVerifiedInflowVnd: "9999999999999999999",
+      },
+    })
+    expect(overMax.metrics?.[1].valueText).toBe("Chưa có")
+    assertCleanInvariants(overMax)
   })
 
   it("discloses isTruncated scan cap and non-VND campaigns accurately (mixed and all-non-VND)", () => {
@@ -310,6 +395,18 @@ describe("platform-card-canvas (Give v116B, DOS/Give#1556)", () => {
     expect(liveDrawn).not.toContain("100%")
     expect(liveDrawn).toContain("Nghị định 13/2023")
     expect(liveDrawn).toContain("5.000")
+    // Geometry non-overlap: caveats strictly above disclaimer (y=868..950), disclaimer strictly above footer divider (y=964)
+    const caveatCalls = liveMock.fillTextCalls.filter(
+      (c) => c.text.startsWith("Lưu ý:") || c.text.startsWith("Phạm vi")
+    )
+    const disclaimerCalls = liveMock.fillTextCalls.filter((c) => c.text.includes("Tổng hợp từ sao kê công khai của"))
+    const footerCall = liveMock.fillTextCalls.find((c) => c.text === PLATFORM_CARD_FOOTER_LINE)!
+    expect(caveatCalls.length).toBeGreaterThan(0)
+    expect(disclaimerCalls.length).toBeGreaterThan(0)
+    expect(Math.max(...caveatCalls.map((c) => c.y)) + 23).toBeLessThan(868)
+    expect(Math.max(...disclaimerCalls.map((c) => c.y)) + 22).toBeLessThan(964)
+    expect(footerCall.y).toBeGreaterThan(964)
+    expect(footerCall.y).toBeLessThan(1080)
     for (const call of liveMock.fillTextCalls) {
       expect(call.text).not.toContain(EM_DASH)
       expect(detectTextPiiKinds(call.text)).toEqual([])

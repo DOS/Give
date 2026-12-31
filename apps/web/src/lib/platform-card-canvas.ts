@@ -48,7 +48,8 @@ const MAX_VND_BIGINT = 1_000_000_000_000_000_000n
 const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
 const ISO_DATE_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/i
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?))?$/i
+const COMPUTED_PERCENT_VALUE_RE = /^(?:100|[1-9]?\d)%$/
 
 const FORBIDDEN_LEGAL_TAX_RE =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|khấu trừ thuế chắc chắn|khau tru thue chac chan|miễn thuế|mien thue|hoàn thuế|hoan thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/i
@@ -141,14 +142,17 @@ function foldAsciiForGuard(raw: string): string {
     .replace(/[đĐ]/g, "d")
 }
 
-function isSafePlatformCardText(text: string): boolean {
+function isSafePlatformCardText(text: string, options?: { allowComputedPercent?: boolean }): boolean {
   if (!text || text.includes("\u2014")) return false
   const cleaned = text.replace(INVISIBLE_CHARS_RE, "")
   const folded = foldAsciiForGuard(cleaned)
   if (detectTextPiiKinds(cleaned).length > 0 || detectTextPiiKinds(folded).length > 0) return false
   if (containsGvCode(cleaned) || containsGvCode(folded)) return false
-  if (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded)) return false
   if (FORBIDDEN_JARGON_RE.test(cleaned) || FORBIDDEN_JARGON_RE.test(folded)) return false
+  const isBareComputedPercent = options?.allowComputedPercent === true && COMPUTED_PERCENT_VALUE_RE.test(cleaned)
+  if (!isBareComputedPercent && (FORBIDDEN_LEGAL_TAX_RE.test(cleaned) || FORBIDDEN_LEGAL_TAX_RE.test(folded))) {
+    return false
+  }
   return true
 }
 
@@ -284,20 +288,32 @@ function resolveExplainedPercent({
   return hasUnexplained ? Math.min(99, rawPercent) : Math.min(100, rawPercent)
 }
 
-function collectModelStrings(model: PlatformCardModel): string[] {
+function collectModelStringsWithMeta(model: PlatformCardModel): { text: string; allowComputedPercent?: boolean }[] {
   return [
-    model.canonicalUrl,
-    model.eyebrow,
-    model.statusBadgeText,
-    model.title,
-    model.subtitle,
-    ...(model.metrics ? model.metrics.flatMap((m) => [m.label, m.valueText, m.subText]) : []),
-    ...(model.principles ? model.principles.flatMap((p) => [p.title, p.body]) : []),
-    ...model.caveatLines,
-    model.disclaimer,
-    model.footerLine,
-    model.footerSubline,
+    { text: model.canonicalUrl },
+    { text: model.eyebrow },
+    { text: model.statusBadgeText },
+    { text: model.title },
+    { text: model.subtitle },
+    ...(model.metrics
+      ? model.metrics.flatMap((m, idx) => [
+          { text: m.label },
+          { text: m.valueText, allowComputedPercent: idx === 2 },
+          { text: m.subText },
+        ])
+      : []),
+    ...(model.principles ? model.principles.flatMap((p) => [{ text: p.title }, { text: p.body }]) : []),
+    ...model.caveatLines.map((text) => ({ text })),
+    { text: model.disclaimer },
+    { text: model.footerLine },
+    { text: model.footerSubline },
   ]
+}
+
+function isModelSafe(model: PlatformCardModel): boolean {
+  return collectModelStringsWithMeta(model).every((entry) =>
+    isSafePlatformCardText(entry.text, { allowComputedPercent: entry.allowComputedPercent })
+  )
 }
 
 function buildCharterModel(safeOrigin: string, reason: PlatformCardFallbackReason): PlatformCardModel {
@@ -348,9 +364,7 @@ export function buildPlatformCardModel(input: PlatformCardInput = {}): PlatformC
   if (!stats || publicCampaignCount === null || publicCampaignCount === 0) {
     const reason: PlatformCardFallbackReason = stats && publicCampaignCount === 0 ? "empty" : "unavailable"
     const charterCandidate = buildCharterModel(safeOrigin, reason)
-    return collectModelStrings(charterCandidate).every(isSafePlatformCardText)
-      ? charterCandidate
-      : buildCharterModel(CANONICAL_GIVE_SHARE_ORIGIN, "guard")
+    return isModelSafe(charterCandidate) ? charterCandidate : buildCharterModel(CANONICAL_GIVE_SHARE_ORIGIN, "guard")
   }
 
   const liveCampaignCountRaw = parseNonNegativeDisplayIntOrNull(stats.liveCampaignCount)
@@ -364,15 +378,18 @@ export function buildPlatformCardModel(input: PlatformCardInput = {}): PlatformC
   const hasMalformedExplainedOut = isMalformedNonNullishAmount(stats.totalExplainedOutVnd)
 
   const totalUnexplainedOutCount = parsePositiveCeilCount(stats.totalUnexplainedOutCount)
-  const hasUncertainUnexplained = isMalformedNonNullishCount(stats.totalUnexplainedOutCount)
+  const isUnexplainedCountMissing =
+    stats.totalUnexplainedOutCount === undefined || stats.totalUnexplainedOutCount === null
+  const hasUncertainUnexplained =
+    isMalformedNonNullishCount(stats.totalUnexplainedOutCount) ||
+    (isUnexplainedCountMissing && totalDisbursedVnd !== 0n)
   const hasLedgerUnexplainedDelta =
     totalDisbursedVnd !== null &&
     totalExplainedOutVnd !== null &&
     totalDisbursedVnd > 0n &&
     totalExplainedOutVnd < totalDisbursedVnd
   const hasUnexplained = totalUnexplainedOutCount > 0 || hasUncertainUnexplained || hasLedgerUnexplainedDelta
-  const canFallbackToLedger =
-    stats.totalUnexplainedOutCount !== undefined && stats.totalUnexplainedOutCount !== null && !hasUncertainUnexplained
+  const canFallbackToLedger = !isUnexplainedCountMissing && !isMalformedNonNullishCount(stats.totalUnexplainedOutCount)
 
   const explainedPercent = resolveExplainedPercent({
     disbursementsExplainedPercent: stats.disbursementsExplainedPercent,
@@ -541,14 +558,12 @@ export function buildPlatformCardModel(input: PlatformCardInput = {}): PlatformC
     footerSubline: PLATFORM_CARD_FOOTER_SUBLINE,
   }
 
-  if (collectModelStrings(liveModel).every(isSafePlatformCardText)) {
+  if (isModelSafe(liveModel)) {
     return liveModel
   }
 
   const fallback = buildCharterModel(safeOrigin, "guard")
-  return collectModelStrings(fallback).every(isSafePlatformCardText)
-    ? fallback
-    : buildCharterModel(CANONICAL_GIVE_SHARE_ORIGIN, "guard")
+  return isModelSafe(fallback) ? fallback : buildCharterModel(CANONICAL_GIVE_SHARE_ORIGIN, "guard")
 }
 
 function fillRoundedRect(
@@ -622,7 +637,7 @@ function drawBadge(
   ctx.fillStyle = options.fg
   ctx.textAlign = "left"
   ctx.textBaseline = "middle"
-  ctx.fillText(safeText, x + padX, y + height / 2 + 1)
+  ctx.fillText(safeText, x + padX, y + height / 2 + 1, maxTextWidth)
   return width
 }
 
@@ -746,9 +761,10 @@ export function renderPlatformCardCanvas(canvas: HTMLCanvasElement, model: Platf
       const labelLine = wrapCanvasLines(ctx, metric.label, colW - 56, 1)[0] ?? metric.label
       ctx.fillText(labelLine, x + 28, y + 28, colW - 56)
 
-      ctx.font = `700 42px ${sansFont}`
+      const valueFontSize = metric.valueText.length >= 16 ? 34 : 42
+      ctx.font = `700 ${valueFontSize}px ${sansFont}`
       ctx.fillStyle = valueColor
-      ctx.fillText(metric.valueText, x + 28, y + 66, colW - 56)
+      ctx.fillText(metric.valueText, x + 28, y + (valueFontSize === 34 ? 70 : 66), colW - 56)
 
       ctx.font = `500 19px ${sansFont}`
       ctx.fillStyle = metric.tone === "warning" ? CARD_COLORS.warning : CARD_COLORS.muted
@@ -827,7 +843,7 @@ export function renderPlatformCardCanvas(canvas: HTMLCanvasElement, model: Platf
         ctx.textBaseline = "top"
         ctx.fillStyle = CARD_COLORS.warning
         wrappedCaveats.forEach((line, idx) => {
-          ctx.fillText(line, padX + 24, caveatTopY + caveatPadY + idx * caveatLineH)
+          ctx.fillText(line, padX + 24, caveatTopY + caveatPadY + idx * caveatLineH, contentW - 48)
         })
       }
     }
@@ -842,7 +858,7 @@ export function renderPlatformCardCanvas(canvas: HTMLCanvasElement, model: Platf
   const disclaimerLines = wrapCanvasLines(ctx, model.disclaimer, contentW - 48, 3)
   const disclaimerTextY = disclaimerY + Math.max(12, Math.floor((disclaimerH - disclaimerLines.length * 22) / 2))
   disclaimerLines.forEach((line, idx) => {
-    ctx.fillText(line, padX + 24, disclaimerTextY + idx * 22)
+    ctx.fillText(line, padX + 24, disclaimerTextY + idx * 22, contentW - 48)
   })
 
   // 7. Footer transparency rule

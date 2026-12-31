@@ -285,7 +285,7 @@ export default async function TransparencyPage() {
                   ...platformShareCaptionInput,
                   generatedAt: openLedger?.generatedAt ?? null,
                 }}
-                className="w-full max-w-xl lg:w-72 lg:shrink-0"
+                className="w-full max-w-xl lg:w-auto lg:max-w-sm lg:min-w-72 lg:shrink-0"
               />
             </div>
 
