@@ -26,6 +26,7 @@ import {
   type DiscoverySort,
   type DiscoveryStatus,
 } from "@/lib/campaigns"
+import { buildCategoryCauseCardModel, buildCategoryCauseShareCaption } from "@/lib/category-cause-card"
 import {
   buildCategoryBenchmarksMap,
   buildCategoryHubBreadcrumbJsonLd,
@@ -54,6 +55,7 @@ import { dbAs } from "@/lib/supabase"
 import { filterActiveLiveCampaigns } from "../../chien-dich/explore-filters"
 import { CategoryEmbedDisclosure } from "./CategoryEmbedDisclosure"
 import { CategoryFilterSheet } from "./CategoryFilterSheet"
+import { CategoryShareKit } from "./CategoryShareKit"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // public transparency ledger benchmarks are cached for 300s at the data layer via unstable_cache.
@@ -453,6 +455,17 @@ export default async function CategoryHubPage({
   const otherCategories = categories.filter((c) => c.slug !== category.slug && isValidCategorySlug(c.slug)).slice(0, 8)
 
   const origin = siteOrigin()
+  const shareCardModel = buildCategoryCauseCardModel({
+    slug: category.slug,
+    categoryName: category.name,
+    benchmark,
+    isTruncated: ledger?.isTruncated ?? false,
+    ledgerLimit: ledger?.limit ?? null,
+    generatedAt: ledger?.generatedAt ?? null,
+    origin,
+  })
+  const shareCaption = shareCardModel ? buildCategoryCauseShareCaption(shareCardModel) : undefined
+  const shareCaveatLines = shareCardModel?.caveatLines ?? []
   const breadcrumbJsonLd = origin ? buildCategoryHubBreadcrumbJsonLd({ origin, category }) : null
   const collectionJsonLd = origin ? buildCategoryHubJsonLd({ origin, category, campaigns }) : null
 
@@ -675,7 +688,21 @@ export default async function CategoryHubPage({
         />
       )}
 
-      <div className="mt-6 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden" data-category-embed-kit="">
+      <div className="mt-6 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden" data-category-share-section="">
+        <CategoryShareKit
+          slug={category.slug}
+          categoryName={category.name}
+          benchmark={benchmark}
+          isTruncated={ledger?.isTruncated ?? false}
+          ledgerLimit={ledger?.limit ?? 0}
+          generatedAt={ledger?.generatedAt ?? null}
+          origin={origin}
+          initialCaption={shareCaption}
+          initialCaveatLines={shareCaveatLines}
+        />
+      </div>
+
+      <div className="mt-3 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden" data-category-embed-kit="">
         <CategoryEmbedDisclosure slug={category.slug} categoryName={category.name} origin={origin} />
       </div>
 
