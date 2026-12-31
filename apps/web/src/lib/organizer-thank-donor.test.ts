@@ -273,6 +273,18 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
         campaignTitle: "Trại hè 01.06.2026 - 30.06.2026",
       })
       expect(camp.campaignTitle).toBe("Trại hè 01.06.2026 - 30.06.2026")
+
+      const undotted = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Tết 2026 1000 phần quà",
+      })
+      expect(undotted.campaignTitle).toBe("Tết 2026 1000 phần quà")
+
+      const undottedDash = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Tết 2026 - 1000 phần quà",
+      })
+      expect(undottedDash.campaignTitle).toBe("Tết 2026 - 1000 phần quà")
     })
 
     it("preserves school-year ranges, trailing counts, dotted VND ranges, and year-range slugs while still rejecting PII-prefixed ranges", () => {
@@ -294,6 +306,9 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       })
       expect(coats.campaignTitle).toBe("Áo ấm 2026-2027 500 suất")
       expect(coats.shareUrl).toBe("https://give.vn/chien-dich/hoc-bong-2025-2026-7k3mz")
+      expect(coats.caption).toContain("Nguyễn Minh")
+      expect(coats.caption).toContain("Áo ấm 2026-2027 500 suất")
+      expect(coats.caption).toContain("https://give.vn/chien-dich/hoc-bong-2025-2026-7k3mz")
 
       const vndRange = buildOrganizerThankDonorModel({
         ...BASE_INPUT,

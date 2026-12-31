@@ -101,6 +101,8 @@ const BENIGN_DATE_RANGE_RE =
   /(^|[^\p{L}0-9/.,])((?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01]))\s*-\s*(?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01])))(?![\p{L}0-9]|[./-]\d)/gu
 const BENIGN_YEAR_WITH_DOTTED_NUM_RE =
   /(^|[^\p{L}0-9/.,])((?:19|20)\d{2}(?:\s+-\s+|\s+)[1-9]\d{0,2}(?:\.\d{3})+)(?![\p{L}0-9]|[.,/-]\d)/gu
+const BENIGN_YEAR_WITH_COUNT_RE =
+  /(^|[^\p{L}0-9/.,])((?:19|20)\d{2}(?:\s+-\s+|\s+)[1-9]\d{2,4})(?=\s+(?:phần|phan|suất|suat|em|học\s+sinh|hoc\s+sinh|trẻ|tre|bé|be|hộ|ho|gia\s+đình|gia\s+dinh|người|nguoi|quyển|quyen|cuốn|cuon|bộ|bo|chiếc|chiec|cây|cay|thùng|thung|túi|tui|gói|goi|bữa|bua|áo|ao|sách|sach|món|mon|lượt|luot|đồng|dong|vn[dđ]|đ)(?![\p{L}0-9]))/giu
 const BENIGN_YEAR_RANGE_RE = /(^|[^\p{L}0-9/.,])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?![\p{L}0-9]|-\d|\.\d)/gu
 const BENIGN_DOTTED_VND_RANGE_RE =
   /(^|[^\p{L}0-9/.,])([1-9]\d{0,2}(?:\.\d{3})+\s*-\s*[1-9]\d{0,2}(?:\.\d{3})+)(?![\p{L}0-9]|[.,/-]\d)/gu
@@ -250,6 +252,8 @@ function shieldBenignRanges(text: string): { text: string; restore: (value: stri
   shieldByRegex(BENIGN_DOTTED_VND_RANGE_RE)
   // Shield year + dotted count/amount (e.g. "2026 1.000 phần quà", "2026 - 50.000.000 ₫").
   shieldByRegex(BENIGN_YEAR_WITH_DOTTED_NUM_RE)
+  // Shield year + undotted count followed by a Vietnamese unit noun (e.g. "2026 1000 phần quà").
+  shieldByRegex(BENIGN_YEAR_WITH_COUNT_RE)
 
   // Shield chronological year ranges (e.g. "2026-2027") unless preceded by a PII/bank label
   // or immediately continued as a longer grouped number (e.g. "2026-2027-8901").
@@ -565,15 +569,18 @@ function assembleCaption(params: {
     ? `Xin chân thành cảm ơn ${ORGANIZER_THANK_DONOR_ANONYMOUS_NAME} đã ${actionVerb} "${params.campaignTitle}"${amountSegment}.`
     : `Xin chân thành cảm ơn ${params.donorName} đã ${actionVerb} "${params.campaignTitle}"${amountSegment}.`
 
-  const candidate = [
-    greeting,
-    "Mỗi đóng góp đều được đối chiếu công khai trên sao kê ngân hàng để cộng đồng cùng theo dõi.",
-    `${ORGANIZER_THANK_DONOR_FOOTER_TRUST}.`,
-    `Xem chi tiết: ${params.shareUrl}`,
-  ].join("\n")
-
-  const clean = stripEmDash(candidate)
-  if (!hasUnsafeText(clean)) return clean
+  const body = stripEmDash(
+    [
+      greeting,
+      "Mỗi đóng góp đều được đối chiếu công khai trên sao kê ngân hàng để cộng đồng cùng theo dõi.",
+      `${ORGANIZER_THANK_DONOR_FOOTER_TRUST}.`,
+    ].join("\n")
+  )
+  // Validate the dynamic caption body without the already-validated `shareUrl` line
+  // so approved slugs like `hoc-bong-2025-2026-7k3mz` are never falsely rejected as `2025-2026-7`.
+  if (!hasUnsafeText(body)) {
+    return stripEmDash(`${body}\nXem chi tiết: ${params.shareUrl}`)
+  }
 
   // Fail-closed fallback strips dynamic names/titles while keeping privacy & hide-amount intact.
   const safeFallback = [
