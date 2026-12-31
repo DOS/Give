@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
 
 import type { Db } from "./campaigns"
-import { callReadonlyRpc, isTransientRpcSocketError, RETRYABLE_READONLY_RPCS } from "./rpc-retry"
+import {
+  callReadonlyRpc,
+  DEFAULT_MAX_RETRY_ELAPSED_MS,
+  isTransientRpcSocketError,
+  RETRYABLE_READONLY_RPCS,
+} from "./rpc-retry"
 
 function makeSocketError(code = "UND_ERR_SOCKET"): TypeError {
   const err = new TypeError("fetch failed")
@@ -24,6 +29,8 @@ function makePostgrestSocketError(code = "UND_ERR_SOCKET") {
 describe("isTransientRpcSocketError (DOS/Give#1562)", () => {
   it("matches thrown fetch/socket failures and PostgREST-wrapped socket errors", () => {
     expect(isTransientRpcSocketError(makeSocketError("UND_ERR_SOCKET"))).toBe(true)
+    expect(isTransientRpcSocketError(makeSocketError("UND_ERR_CONNECT_TIMEOUT"))).toBe(true)
+    expect(isTransientRpcSocketError(makeSocketError("UND_ERR_BODY_TIMEOUT"))).toBe(true)
     expect(isTransientRpcSocketError(makeSocketError("ECONNRESET"))).toBe(true)
     expect(isTransientRpcSocketError(makeSocketError("ETIMEDOUT"))).toBe(true)
     expect(isTransientRpcSocketError(new TypeError("fetch failed"))).toBe(true)
@@ -111,6 +118,32 @@ describe("isTransientRpcSocketError (DOS/Give#1562)", () => {
       expect(isTransientRpcSocketError({ code: "", message: "TypeError: fetch failed", details: nonRetryable })).toBe(
         false
       )
+    }
+
+    // P3 fail-closed: Caused by: lines lacking a trailing (CODE) token must NOT fall through
+    // to retrying outer "TypeError: fetch failed" unless the line itself names a transient error.
+    for (const noCodeNonTransient of [
+      "TypeError: fetch failed\n\nCaused by: Error: unexpected permanent failure",
+      "TypeError: fetch failed\n\nCaused by: SyntaxError: bad response",
+      "TypeError: fetch failed\n\nCaused by: Error: fetch failed",
+      "TypeError: fetch failed\n\nCaused by: Error: certificate verify failed",
+      "TypeError: fetch failed\n\nCaused by: Error: invalid header value\n    at makeRequest",
+      "TypeError: fetch failed\n\nCaused by: abortError: request cancelled",
+    ]) {
+      expect(
+        isTransientRpcSocketError({ code: "", message: "TypeError: fetch failed", details: noCodeNonTransient })
+      ).toBe(false)
+    }
+
+    for (const noCodeTransient of [
+      "TypeError: fetch failed\n\nCaused by: SocketError: other side closed",
+      "TypeError: fetch failed\n\nCaused by: Error: read ECONNRESET",
+      "TypeError: fetch failed\n\nCaused by: Error: socket hang up",
+      "TypeError: fetch failed\n\nCaused by: Error: connect ECONNREFUSED 127.0.0.1:5432",
+    ]) {
+      expect(
+        isTransientRpcSocketError({ code: "", message: "TypeError: fetch failed", details: noCodeTransient })
+      ).toBe(true)
     }
 
     // Fail closed when cause chain exceeds MAX_CAUSE_DEPTH.
@@ -293,5 +326,85 @@ describe("callReadonlyRpc (DOS/Give#1562)", () => {
     expect(res).toEqual({ data: null, error: wrappedErr })
     expect(rpcWrapped).toHaveBeenCalledTimes(1)
     expect(sleep).not.toHaveBeenCalled()
+  })
+
+  it("enforces elapsed-time retry budget on UND_ERR_CONNECT_TIMEOUT and UND_ERR_BODY_TIMEOUT (DOS/Give#1589)", async () => {
+    expect(DEFAULT_MAX_RETRY_ELAPSED_MS).toBe(2_500)
+
+    // Thrown UND_ERR_CONNECT_TIMEOUT that already exceeded the default 2.5s budget must NOT retry.
+    let clock = 1_000
+    const connectTimeoutErr = makeSocketError("UND_ERR_CONNECT_TIMEOUT")
+    const rpcConnect = vi.fn(async () => {
+      clock += 3_000
+      throw connectTimeoutErr
+    })
+    const sleep = vi.fn(async (ms: number) => {
+      clock += ms
+    })
+    await expect(
+      callReadonlyRpc(
+        { rpc: rpcConnect } as unknown as Db,
+        "discover_campaigns",
+        { p_status: "live" },
+        {
+          sleep,
+          now: () => clock,
+          random: () => 0,
+        }
+      )
+    ).rejects.toBe(connectTimeoutErr)
+    expect(rpcConnect).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+
+    // Wrapped UND_ERR_BODY_TIMEOUT that exceeds the budget must NOT retry.
+    clock = 0
+    const bodyTimeoutWrapped = makePostgrestSocketError("UND_ERR_BODY_TIMEOUT")
+    const rpcBody = vi.fn(async () => {
+      clock += 2_400
+      return { data: null, status: 0, error: bodyTimeoutWrapped }
+    })
+    const bodyResult = await callReadonlyRpc(
+      { rpc: rpcBody } as unknown as Db,
+      "public_campaign_organizers",
+      { p_campaign_ids: ["c1"] },
+      { sleep, now: () => clock, baseDelayMs: 150, jitterMs: 0 }
+    )
+    expect(bodyResult).toEqual({ data: null, status: 0, error: bodyTimeoutWrapped })
+    expect(rpcBody).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+
+    // Partial budget: first retry fits inside maxElapsedMs, second retry's backoff would exceed it.
+    clock = 0
+    const rpcPartial = vi.fn(async () => {
+      clock += 100
+      throw makeSocketError("UND_ERR_CONNECT_TIMEOUT")
+    })
+    const delays: number[] = []
+    const sleepPartial = vi.fn(async (ms: number) => {
+      delays.push(ms)
+      clock += ms
+    })
+    await expect(
+      callReadonlyRpc(
+        { rpc: rpcPartial } as unknown as Db,
+        "public_campaign_statement_freshness",
+        { p_campaign_ids: ["c1"] },
+        { maxElapsedMs: 1_200, baseDelayMs: 500, jitterMs: 0, sleep: sleepPartial, now: () => clock }
+      )
+    ).rejects.toThrow("fetch failed")
+    expect(rpcPartial).toHaveBeenCalledTimes(2)
+    expect(delays).toEqual([500])
+
+    // maxElapsedMs: 0 disables retries completely; NaN falls back to DEFAULT_MAX_RETRY_ELAPSED_MS.
+    const rpcZero = vi.fn().mockRejectedValue(makeSocketError("UND_ERR_SOCKET"))
+    await expect(
+      callReadonlyRpc(
+        { rpc: rpcZero } as unknown as Db,
+        "public_organizer",
+        { p_campaign_id: "c1" },
+        { maxElapsedMs: 0, baseDelayMs: 0, jitterMs: 0, sleep, now: () => 0 }
+      )
+    ).rejects.toThrow("fetch failed")
+    expect(rpcZero).toHaveBeenCalledTimes(1)
   })
 })

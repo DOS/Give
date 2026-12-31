@@ -584,4 +584,52 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
       errorSpy.mockRestore()
     }
   })
+
+  it("retries discover_campaigns on transient socket drops and skips Postgres errors (DOS/Give#1589)", async () => {
+    vi.useFakeTimers()
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      let discoverAttempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:discover_campaigns") {
+          discoverAttempts += 1
+          if (discoverAttempts === 1) return { data: null, error: socketErr }
+          return { data: [{ campaign_id: "live-1" }] }
+        }
+        if (call.target === "campaigns") return { data: [candidate({ id: "live-1", slug: "live-1" })] }
+        if (call.target === "public_campaigns") return { data: [] }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        return undefined
+      }
+
+      const pending = loadRelatedLiveCampaigns(current, 3, NOW)
+      await vi.runAllTimersAsync()
+      const items = await pending
+
+      expect(discoverAttempts).toBeGreaterThanOrEqual(2)
+      expect(items.map((i) => i.campaign.id)).toEqual(["live-1"])
+
+      let pgAttempts = 0
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:discover_campaigns") {
+          pgAttempts += 1
+          return { data: null, error: { code: "42501", message: "permission denied" } }
+        }
+        return undefined
+      }
+      const empty = await loadRelatedLiveCampaigns({ ...current, categoryId: null }, 3, NOW)
+      expect(empty).toEqual([])
+      // Backfill without category queries 2 buckets (current.type + all); each bucket must fail once without retrying.
+      expect(pgAttempts).toBe(2)
+    } finally {
+      errorSpy.mockRestore()
+      vi.useRealTimers()
+    }
+  })
 })

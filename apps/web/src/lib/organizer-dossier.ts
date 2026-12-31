@@ -27,6 +27,7 @@ import {
 } from "./organizer-handle"
 import { getPublicOrganizerProfile, ORGANIZER_KIND_LABELS, type PublicOrganizerProfile } from "./organizer-profile"
 import { computeOrganizerScorecard, type OrganizerScorecard } from "./organizer-scorecard"
+import { callReadonlyRpc } from "./rpc-retry"
 import { listMoneyTotals, remainingAmount, statementHref, type MoneyTotals } from "./statement"
 import { listPublishedImpactReportCampaignIds } from "./transparency"
 
@@ -671,7 +672,7 @@ export async function fetchCampaignStatementFreshnessStrict(
   for (const batch of chunks(chunks(uniqueIds, IDS_PER_REQUEST), CONCURRENT_CHUNKS)) {
     const pages = await Promise.all(
       batch.map(async (chunk) => {
-        const { data, error } = await db.rpc("public_campaign_statement_freshness", {
+        const { data, error } = await callReadonlyRpc(db, "public_campaign_statement_freshness", {
           p_campaign_ids: chunk,
         })
         if (error) throw error

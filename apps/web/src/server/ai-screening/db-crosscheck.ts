@@ -3,6 +3,7 @@ import "server-only"
 import type { ScreeningInput } from "@/lib/ai-screening/types"
 import type { Db } from "@/lib/campaigns"
 import { normalizeAccountNumber } from "@/lib/receiving-accounts"
+import { callReadonlyRpc } from "@/lib/rpc-retry"
 
 /**
  * RLS-scoped Give database cross-check for the AI screening engine.
@@ -338,7 +339,7 @@ async function queryOrganizerAndCampaignHistory(
 
     tasks.push(
       safeQuery(async () => {
-        const { data, error } = await db.rpc("public_campaign_statement_freshness", {
+        const { data, error } = await callReadonlyRpc(db, "public_campaign_statement_freshness", {
           p_campaign_ids: [campaignId],
         })
         if (error || !Array.isArray(data)) return

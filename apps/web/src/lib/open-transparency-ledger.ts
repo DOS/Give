@@ -27,6 +27,7 @@ import {
   PLATFORM_STATS_REVALIDATE_SECONDS,
   type PlatformCampaignStatsRow,
 } from "./platform-stats"
+import { callReadonlyRpc } from "./rpc-retry"
 import { dbAs, dbService } from "./supabase"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "./tingee-public-copy"
 import { listPublishedImpactReportCampaignIds } from "./transparency"
@@ -965,7 +966,7 @@ async function fetchPublicCampaignOrganizersStrict(
   for (const batch of chunks(chunks(uniqueIds, IDS_PER_REQUEST), CONCURRENT_CHUNKS)) {
     const pages = await Promise.all(
       batch.map(async (chunk) => {
-        const { data, error } = await db.rpc("public_campaign_organizers", {
+        const { data, error } = await callReadonlyRpc(db, "public_campaign_organizers", {
           p_campaign_ids: chunk,
         })
         if (error) throw error

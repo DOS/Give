@@ -62,6 +62,8 @@ const DEFAULT_MAX_RETRIES = 2
 const HARD_MAX_RETRIES = 2
 const DEFAULT_BASE_DELAY_MS = 150
 const DEFAULT_JITTER_MS = 50
+export const DEFAULT_MAX_RETRY_ELAPSED_MS = 2_500
+const HARD_MAX_RETRY_ELAPSED_MS = 10_000
 const MAX_CAUSE_DEPTH = 6
 
 export interface RpcResponse<T = unknown> {
@@ -77,10 +79,14 @@ export interface ReadonlyRpcRetryOptions {
   baseDelayMs?: number
   /** Maximum random jitter added per retry attempt in ms. */
   jitterMs?: number
+  /** Maximum total elapsed time budget in ms allowed before scheduling another retry (clamped to 0..10000). */
+  maxElapsedMs?: number
   /** Injectable sleep for deterministic tests. */
   sleep?: (ms: number) => Promise<void>
   /** Injectable RNG returning [0, 1) for deterministic tests. */
   random?: () => number
+  /** Injectable monotonic/wall clock returning ms for deterministic tests. */
+  now?: () => number
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -105,17 +111,23 @@ function isFetchFailedMessage(name: string, message: string): boolean {
  * Inspects PostgREST's `Caused by: <name>: <message> (<CODE>)` line in `details`
  * so wrapped fetch errors obey the exact same strict code allowlist as thrown
  * errors (never falling through to bare `TypeError: fetch failed`).
+ *
+ * When a `Caused by:` line lacks a trailing `(CODE)` token, fail closed unless
+ * that line itself explicitly matches a transient socket code or socket-drop
+ * message (never retrying arbitrary wrapped permanent errors).
  */
 function classifyPostgrestCausedBy(details: string): boolean | null {
   const match = CAUSED_BY_LINE_PATTERN.exec(details)
   if (!match) return null
   const causedName = match[1].trim()
+  const causedMessage = match[2]
   if (NON_RETRYABLE_NAMES.has(causedName)) return false
-  const codeMatch = TRAILING_ERROR_CODE_PATTERN.exec(match[2])
+  if (NON_RETRYABLE_TEXT_PATTERN.test(`${causedName}: ${causedMessage}`)) return false
+  const codeMatch = TRAILING_ERROR_CODE_PATTERN.exec(causedMessage)
   if (codeMatch) {
     return TRANSIENT_SOCKET_CODES.has(codeMatch[1].toUpperCase())
   }
-  return null
+  return TRANSIENT_CODE_TEXT_PATTERN.test(causedMessage) || TRANSIENT_MESSAGE_PATTERN.test(causedMessage)
 }
 
 /**
@@ -214,22 +226,42 @@ export async function callReadonlyRpc<T = unknown>(
   const baseDelayMs = Number.isFinite(rawBaseDelay) ? Math.max(0, rawBaseDelay) : DEFAULT_BASE_DELAY_MS
   const rawJitter = options.jitterMs ?? DEFAULT_JITTER_MS
   const jitterMs = Number.isFinite(rawJitter) ? Math.max(0, rawJitter) : DEFAULT_JITTER_MS
+  const rawMaxElapsedMs = options.maxElapsedMs ?? DEFAULT_MAX_RETRY_ELAPSED_MS
+  const maxElapsedMs = Number.isFinite(rawMaxElapsedMs)
+    ? Math.max(0, Math.min(HARD_MAX_RETRY_ELAPSED_MS, rawMaxElapsedMs))
+    : DEFAULT_MAX_RETRY_ELAPSED_MS
   const sleep = options.sleep ?? defaultSleep
   const random = options.random ?? Math.random
+  const now = options.now ?? Date.now
+  const startedAt = now()
+
+  const nextRetryDelayMs = (attempt: number): number | null => {
+    if (attempt >= maxRetries) return null
+    const delayMs = retryDelayMs(attempt, baseDelayMs, jitterMs, random)
+    const elapsedMs = Math.max(0, now() - startedAt)
+    if (elapsedMs + delayMs >= maxElapsedMs) return null
+    return delayMs
+  }
 
   for (let attempt = 0; ; attempt += 1) {
     try {
       const result = (await db.rpc(fn, args)) as RpcResponse<T>
       const isHttpError = typeof result?.status === "number" && result.status >= 400
-      if (!isHttpError && result?.error && attempt < maxRetries && isTransientRpcSocketError(result.error)) {
-        await sleep(retryDelayMs(attempt, baseDelayMs, jitterMs, random))
-        continue
+      if (!isHttpError && result?.error && isTransientRpcSocketError(result.error)) {
+        const delayMs = nextRetryDelayMs(attempt)
+        if (delayMs !== null) {
+          await sleep(delayMs)
+          continue
+        }
       }
       return result
     } catch (error) {
-      if (attempt < maxRetries && isTransientRpcSocketError(error)) {
-        await sleep(retryDelayMs(attempt, baseDelayMs, jitterMs, random))
-        continue
+      if (isTransientRpcSocketError(error)) {
+        const delayMs = nextRetryDelayMs(attempt)
+        if (delayMs !== null) {
+          await sleep(delayMs)
+          continue
+        }
       }
       throw error
     }

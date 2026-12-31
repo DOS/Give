@@ -13,6 +13,7 @@ import { bankLabel } from "@/lib/banks"
 import { isStaff, listMilestones, type CampaignType, type Db } from "@/lib/campaigns"
 import { isUuid } from "@/lib/ids"
 import { normalizeAccountNumber } from "@/lib/receiving-accounts"
+import { callReadonlyRpc } from "@/lib/rpc-retry"
 import { dbAs } from "@/lib/supabase"
 import { checkScreeningRateLimit, deriveScreeningRateLimitKey, runTrustScreening } from "@/server/ai-screening"
 
@@ -205,7 +206,7 @@ async function fetchBoundReceivingAccountForCampaign(
 
 async function fetchStatementFreshnessForCampaign(db: Db, campaignId: string): Promise<string | null> {
   try {
-    const { data, error } = await db.rpc("public_campaign_statement_freshness", {
+    const { data, error } = await callReadonlyRpc(db, "public_campaign_statement_freshness", {
       p_campaign_ids: [campaignId],
     })
     if (error || !Array.isArray(data) || data.length === 0) return null

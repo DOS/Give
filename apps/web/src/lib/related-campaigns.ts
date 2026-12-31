@@ -8,6 +8,7 @@ import {
   type ListedCampaign,
   type PublicOrganizer,
 } from "./campaigns"
+import { callReadonlyRpc } from "./rpc-retry"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "./statement"
 import { dbAs } from "./supabase"
 
@@ -237,7 +238,7 @@ async function discoverLiveBucket(
   excludeId: string
 ): Promise<string[]> {
   try {
-    const { data, error } = await db.rpc("discover_campaigns", {
+    const { data, error } = await callReadonlyRpc(db, "discover_campaigns", {
       p_status: "live",
       p_type: params.type,
       p_category_id: params.categoryId,
