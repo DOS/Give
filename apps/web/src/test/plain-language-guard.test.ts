@@ -194,6 +194,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/u/[handle]/report/OrganizerDossierCardExportButton.tsx",
   "lib/category-cause-card.ts",
   "app/danh-muc/[slug]/CategoryShareKit.tsx",
+  "lib/rpc-retry.ts",
+  "lib/campaign-dossier-card-canvas.ts",
+  "app/chien-dich/[slug]/bao-cao/CampaignDossierCardExportButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

@@ -355,6 +355,51 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
     expect(nbspTax?.campaignTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
     expect(nbspTax?.organizerLabel).toBeNull()
 
+    // Full #1208 tax/legal pattern set aligned with csr-certificate-card-canvas
+    for (const badTitle of [
+      "Hỗ trợ giáo dục giảm thuế",
+      "Quỹ ưu đãi thuế cho doanh nghiệp",
+      "Chương trình tiết kiệm thuế",
+      "Hỗ trợ khấu trừ thuế TNDN",
+      "Chứng từ theo 96/2015",
+      "Tài trợ khấu trừ CIT",
+      "Khấu trừ khi đồng hành",
+    ]) {
+      const m = buildCampaignDossierCardModel(baseInput({ campaignTitle: badTitle }))
+      expect(m?.campaignTitle, badTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
+    }
+
+    // Mixed-diacritic ASCII evasions must be caught even when other words have Vietnamese diacritics,
+    // while benign accented "miễn thuê" / "hoàn thuê" / "bốn mặt" stay preserved.
+    for (const mixedTitle of [
+      "Quỹ Bản Mây mien thue",
+      "Chiến dịch duoc cap phep",
+      "Quỹ 0% giu ho tien",
+      "Quỹ bon mat",
+    ]) {
+      const m = buildCampaignDossierCardModel(baseInput({ campaignTitle: mixedTitle }))
+      expect(m?.campaignTitle, mixedTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
+    }
+    const benignMixed = buildCampaignDossierCardModel(
+      baseInput({
+        campaignTitle: "Quỹ Bản Mây miễn thuê mặt bằng và hoàn thuê rạp",
+        organizerName: "Quỹ Cửa Khẩu Xanh",
+      })
+    )
+    expect(benignMixed?.campaignTitle).toBe("Quỹ Bản Mây miễn thuê mặt bằng và hoàn thuê rạp")
+    expect(benignMixed?.organizerLabel).toBe("Quỹ Cửa Khẩu Xanh (Đã xác minh)")
+
+    // Reuses SPOOFED_VERIFIED_CLAIM_RE (bare, homoglyph, "đã được xác thực")
+    const spoofed = buildCampaignDossierCardModel(
+      baseInput({
+        campaignTitle: "Gây quỹ Bản Mây Ðã được xác thực",
+        organizerName: "Quỹ Mùa Xuân đã xác minh",
+        organizerVerified: false,
+      })
+    )
+    expect(spoofed?.campaignTitle).toBe("Gây quỹ Bản Mây")
+    expect(spoofed?.organizerLabel).toBe("Quỹ Mùa Xuân")
+
     // PII, GV code, NFD spoofed verified badge, em-dash
     const pii = buildCampaignDossierCardModel(
       baseInput({

@@ -12,13 +12,44 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v117 LIVE → Give v118 on
-> `dev`).** **Give v117** is LIVE on Production (`https://give.vn`, `PR #1583`,
-> `dc1580b6dd70328a3120de6c5c40596e07ba44c6`, `dev`
-> `a121d00bb87a5cffce74ad4eef19a86a31c61991`, Vercel
-> `dpl_Agj7vuKGTS79Vn4tQQhhUNgtwmZC` / `https://give-cxmfokz26-metados.vercel.app`,
-> `● Ready`, build `1m25s`, `13/13` live checks PASS with `0 Set-Cookie`; closed
-> `#1567`–`#1571` `Done`, `0` DB migrations, `0 VND` AI Gateway spend).
+> **Status (2026-12-31): Active Development (Give v118 LIVE → Give v119 on
+> `dev`).** **Give v118** is LIVE on Production (`https://give.vn`, `PR #1594`,
+> `2cc35bbc57cbc29165ce2dff5d1a564f2fae7e8b`, `dev`
+> `3b37f8ee43fb3a729c482b1b0156cdef5b642b78`, merged `2026-12-31T10:16:14Z`,
+> Vercel `dpl_81bf6tLib4sz5voNHYPrcF55UMAs` /
+> `https://give-glpq1ny60-metados.vercel.app`, `● Ready`, build `1m29s`,
+> `14/14` live checks PASS with `0 Set-Cookie`; closed `#1578`, `#1562`,
+> `#1563`, `#1579`, `#1580` `Done`, `0` DB migrations, `0` `globals.css` edits,
+> `0 VND` AI Gateway spend).
+
+- Give v119A: Post-v118 hardening & docs sync (register `lib/rpc-retry.ts` and
+  `lib/campaign-dossier-card-canvas.ts` in `client-boundary.test.ts` and
+  register those plus `app/chien-dich/[slug]/bao-cao/CampaignDossierCardExportButton.tsx`
+  in `plain-language-guard.test.ts`; neutralize accented `thuê` (rent) before
+  ASCII-folding `thuế` (tax) in `csr-certificate-card-canvas.ts` and
+  `CategoryShareKit.tsx`; align `campaign-dossier-card-canvas.ts` tax/legal
+  patterns with `csr-certificate-card-canvas.ts`, run ASCII tax/jargon guards
+  on unfolded text regardless of diacritics to block mixed-diacritic evasions,
+  and reuse `SPOOFED_VERIFIED_CLAIM_RE` from `organizer-share-caption.ts`) &
+  Give v118 LIVE docs sync (`#1588`).
+
+### Give v118 (2026-12-31)
+
+Promoted to Production via `PR #1594` (`main`
+`2cc35bbc57cbc29165ce2dff5d1a564f2fae7e8b`, `dev`
+`3b37f8ee43fb3a729c482b1b0156cdef5b642b78`, merged `2026-12-31T10:16:14Z`,
+Vercel `dpl_81bf6tLib4sz5voNHYPrcF55UMAs` /
+`https://give-glpq1ny60-metados.vercel.app`, `● Ready`, build `1m29s`, aliased
+to `https://give.vn`). Verified `14/14` endpoints on `https://give.vn`
+(`0 Set-Cookie`): `/manifest.webmanifest`, `/icon-512`, `/icon-512-maskable`,
+`/chien-dich`, `/huong-dan`, `/llms.txt`, `/llms-full.txt`,
+`/chien-dich/feed.json`, `/chien-dich/feed.xml`, `/doanh-nghiep`,
+`/danh-muc/disaster-relief`, `/embed/to-chuc`, `/chien-dich/chien-dich-1`
+`404`, and `/chien-dich/*` `404`. Closed `#1578`, `#1562`, `#1563`, `#1579`,
+`#1580` `Done` (`0` DB migrations, `0` `globals.css` edits, `0 VND` AI Gateway
+spend). Rollback baseline: Give v117 (`PR #1583`,
+`dc1580b6dd70328a3120de6c5c40596e07ba44c6`, Vercel
+`dpl_Agj7vuKGTS79Vn4tQQhhUNgtwmZC`).
 
 - Give v118A: Post-v117 hardening & docs sync (register 4 Give v117 client-safe
   libs and 4 UI surfaces in `client-boundary.test.ts` &
@@ -33,7 +64,19 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `typeof document === "undefined"` guard & ASCII-folded
   `CLIENT_FORBIDDEN_TAX_RE` in `CategoryShareKit.tsx`, and explicit overflow
   caveat indicator in `category-cause-card.ts`) & Give v117 LIVE docs sync
-  (`#1578`).
+  (`#1578` / `#1585`, `e15a0e3b`).
+- Give v118B: Retry allowlisted read-only public RPCs on transient socket drops
+  (`rpc-retry.ts`, `campaigns.ts`, `organizer-profile.ts`, `transparency.ts`)
+  (`#1562` / `#1586`, `3cbb8c56`).
+- Give v118C: Add 512×512 `any` and `maskable` PNG app icons (`/icon-512`,
+  `/icon-512-maskable`, `web-manifest.ts`, `proxy.ts`, `next.config.ts`,
+  `speculation-rules.ts`) (`#1563` / `#1584`, `d73cb2aa`).
+- Give v118D: `/chien-dich/[slug]/bao-cao` 1-click 1080×1080 PNG Decree 93
+  proof card (`campaign-dossier-card-canvas.ts`,
+  `CampaignDossierCardExportButton.tsx`) (`#1579` / `#1593`, `3b37f8ee`).
+- Give v118E: JSON Feed autodiscovery, `llms.txt` `/embed/to-chuc` parity &
+  `/doi-ung` JSON-LD (`llms-txt.ts`, `/chien-dich`, `/huong-dan`,
+  `/chien-dich/[slug]/doi-ung`) (`#1580` / `#1587`, `be3eb440`).
 
 ### Give v117 (2026-12-31)
 

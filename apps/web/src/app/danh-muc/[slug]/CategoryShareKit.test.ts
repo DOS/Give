@@ -370,6 +370,40 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     })
     expect(container.querySelector("summary")?.textContent ?? "").toContain("Cửa khẩu Trung tâm")
 
+    // Benign accented "thuê" (rent) must NOT false-positive as "thuế" (tax) after ASCII folding
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Hỗ trợ miễn thuê mặt bằng",
+      benchmark: null,
+      isTruncated: false,
+      ledgerLimit: null,
+      origin: "https://give.vn",
+    })
+    expect(container.querySelector("summary")?.textContent ?? "").toContain("Hỗ trợ miễn thuê mặt bằng")
+
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Hoàn thuê rạp cộng đồng",
+      benchmark: null,
+      isTruncated: false,
+      ledgerLimit: null,
+      origin: "https://give.vn",
+    })
+    expect(container.querySelector("summary")?.textContent ?? "").toContain("Hoàn thuê rạp cộng đồng")
+
+    // Accented "thuế" (NFC & NFD) and unaccented/mixed "thue" evasions stay blocked
+    for (const badName of ["Hỗ trợ miễn thuế", "Hỗ trợ miễn thuế".normalize("NFD"), "Hỗ trợ miễn thue", "Hoan thue"]) {
+      renderKit({
+        slug: "giao-duc",
+        categoryName: badName,
+        benchmark: null,
+        isTruncated: false,
+        ledgerLimit: null,
+        origin: "https://give.vn",
+      })
+      expect(container.querySelector("summary")?.textContent ?? "", badName).toContain("Danh mục gây quỹ")
+    }
+
     // Guarded export forwards forceGuard and preserves canonical https://give.vn even on beta.give.vn
     window.location.href = "https://beta.give.vn/danh-muc/giao-duc"
     const renderGuardedCanvas = vi.fn().mockReturnValue(true)
