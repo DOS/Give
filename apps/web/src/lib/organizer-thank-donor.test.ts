@@ -253,6 +253,13 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
         expect(fromTitle.caption).not.toContain(secret)
         expect(detectTextPiiKinds(fromTitle.caption)).toEqual([])
       }
+
+      // Two-digit bracketed prefixes aligned with ambassador-share-card.ts (DOS/Give#1647)
+      for (const dirty of ["LH (09) 1234 5678", "LH (+84 9) 1234 5678", "LH (02) 4382 51234"]) {
+        const res = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: dirty })
+        expect(res.caption).not.toContain("1234")
+        expect(res.caption).not.toContain("4382")
+      }
     })
 
     it("preserves year + dotted counts/amounts and dotted date ranges in campaign titles", () => {

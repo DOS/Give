@@ -1,8 +1,7 @@
 import {
   CANONICAL_GIVE_SHARE_ORIGIN,
   containsGvCode,
-  GV_DEMO_CODE_RE,
-  GV_RECEIPT_CODE_RE,
+  replaceGvCodes,
   sanitizeGiveShareOrigin,
 } from "@/lib/give-share-origin"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE, replaceBracketedVnMobiles } from "@/lib/pii-guard"
@@ -223,16 +222,12 @@ export function scrubStatementAuditBankLabel(rawBankName: string | null | undefi
   if (GENERIC_BANK_LABEL_RE.test(normalized)) return "ngân hàng"
 
   let cleaned = replaceBracketedVnMobiles(
-    normalized
-      .replace(URL_RE, " ")
-      .replace(ANGLE_EMAIL_RE, " ")
-      .replace(MAILTO_EMAIL_RE, " ")
-      .replace(EMAIL_RE, " ")
-      .replace(new RegExp(GV_DEMO_CODE_RE.source, "giu"), " ")
-      .replace(new RegExp(GV_RECEIPT_CODE_RE.source, "giu"), " ")
-      .replace(new RegExp(SPREAD_EMOJI_DIGITS_RE.source, "gu"), (match) =>
-        EMOJI_OR_KEYCAP_RE.test(match) ? " " : match
-      ),
+    replaceGvCodes(
+      normalized.replace(URL_RE, " ").replace(ANGLE_EMAIL_RE, " ").replace(MAILTO_EMAIL_RE, " ").replace(EMAIL_RE, " "),
+      " "
+    ).replace(new RegExp(SPREAD_EMOJI_DIGITS_RE.source, "gu"), (match) =>
+      EMOJI_OR_KEYCAP_RE.test(match) ? " " : match
+    ),
     " "
   )
 

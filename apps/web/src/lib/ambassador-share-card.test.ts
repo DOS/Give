@@ -142,6 +142,11 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
       "VCB/19034567890123",
       "STK 19034567890123456789012",
       "123456789012345678901",
+      "Lan0912345678",
+      "VCB19034567890123",
+      "Lan+84912345678",
+      "Lan0912 345 678",
+      "STK1903 4567 8901 23",
       "0912\u0300345\u0300678",
       "0912\u206a345\u206a678",
       "0912\u115f345\u115f678",
@@ -155,8 +160,17 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(containsAmbassadorCardPii("CLB Sinh viên Xanh")).toBe(false)
     expect(containsAmbassadorCardPii("Mục tiêu 50.000.000 đ năm 2026")).toBe(false)
     expect(containsAmbassadorCardPii("Chiến dịch 500000000 VND đợt 2")).toBe(false)
+    expect(containsAmbassadorCardPii("Quỹ 150000000     đồng")).toBe(false)
     expect(containsAmbassadorCardPii("Đêm nhạc 20/12/2026")).toBe(false)
     expect(containsAmbassadorCardPii("Giai đoạn 2025-2026")).toBe(false)
+
+    // Wide whitespace before `đồng` survives title scrubbing while glued phones are removed (DOS/Give#1647)
+    const wideCurrencyModel = buildAmbassadorShareCardModel(
+      baseInput({ campaign_title: "Quỹ 150000000     đồng cho Lan0912345678 vùng cao" })
+    )
+    expect(wideCurrencyModel!.campaignTitle).toContain("150000000")
+    expect(wideCurrencyModel!.campaignTitle).not.toContain("0912345678")
+    expect(wideCurrencyModel!.campaignTitle).toContain("Lan")
   })
 
   it("strips dangling labels and separators when scrubbing campaign titles", () => {

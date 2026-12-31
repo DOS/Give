@@ -3,9 +3,8 @@ import { scrubCampaignTitleForShare } from "./donor-share-caption"
 import { formatVnd, progressPercent } from "./format"
 import {
   CANONICAL_GIVE_SHARE_ORIGIN,
-  GV_DEMO_CODE_RE,
-  GV_RECEIPT_CODE_RE,
   containsGvCode,
+  replaceGvCodes,
   sanitizeGiveShareOrigin,
 } from "./give-share-origin"
 import {
@@ -404,14 +403,15 @@ export function scrubCampaignShareTitle(rawTitle: string, maxChars = CAMPAIGN_SH
       .replace(UNICODE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
   }
 
-  cleaned = replaceBracketedVnMobiles(
-    cleaned.replace(DIGIT_EMOJI_CLUSTER_RE, (match) =>
-      match.replace(/\D/g, "").length >= 8 ? ` ${REDACT_SENTINEL} ` : match
+  cleaned = replaceGvCodes(
+    replaceBracketedVnMobiles(
+      cleaned.replace(DIGIT_EMOJI_CLUSTER_RE, (match) =>
+        match.replace(/\D/g, "").length >= 8 ? ` ${REDACT_SENTINEL} ` : match
+      ),
+      ` ${REDACT_SENTINEL} `
     ),
     ` ${REDACT_SENTINEL} `
   )
-    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
-    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
 
   const shieldedCurrencies: string[] = []
   cleaned = cleaned.replace(
@@ -462,10 +462,7 @@ export function scrubCampaignShareTitle(rawTitle: string, maxChars = CAMPAIGN_SH
   let finalTitle = cleanDanglingPunctuation(scrubbed)
   if (finalTitle && (detectTextPiiKinds(finalTitle).length > 0 || containsGvCode(finalTitle))) {
     finalTitle = cleanDanglingPunctuation(
-      finalTitle
-        .replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `)
-        .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
-        .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+      replaceGvCodes(finalTitle.replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `), ` ${REDACT_SENTINEL} `)
         .replace(/\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d){7,}/g, ` ${REDACT_SENTINEL} `)
         .replace(LABELED_SENTINEL_RE, " ")
         .replace(REDACT_SENTINEL_RE, " ")

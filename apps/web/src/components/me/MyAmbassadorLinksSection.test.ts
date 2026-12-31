@@ -261,4 +261,16 @@ describe("MyAmbassadorLinksSection (DOS/Give#319, #331)", () => {
       act(() => root.unmount())
     }
   })
+
+  it("wraps LazyAmbassadorShareCardModal in an error boundary and catches preload rejections (DOS/Give#1647)", async () => {
+    const { readFileSync } = await import("node:fs")
+    const { resolve } = await import("node:path")
+    const linksSource = readFileSync(resolve(__dirname, "./MyAmbassadorLinksSection.tsx"), "utf8")
+    const kitSource = readFileSync(resolve(__dirname, "../../app/quan-ly/dai-su/AmbassadorKitCard.tsx"), "utf8")
+    for (const source of [linksSource, kitSource]) {
+      expect(source).toContain("AmbassadorShareCardErrorBoundary")
+      expect(source).toContain('import("@/components/me/AmbassadorShareCardModal").catch(() => {})')
+    }
+    expect(kitSource).toContain("kit.isPublicCampaign && isPublicStatus(link.campaign_status) && kit.cleanRefCode")
+  })
 })

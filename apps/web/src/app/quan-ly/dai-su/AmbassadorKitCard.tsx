@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react"
+import { Component, useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { Badge } from "@/components/ui/Badge"
@@ -27,6 +27,7 @@ import {
   type AmbassadorKitItem,
 } from "@/lib/ambassador-hub"
 import { AMBASSADOR_NAME_MAX } from "@/lib/ambassadors"
+import { isPublicStatus } from "@/lib/campaigns"
 
 import type { AmbassadorProfileEditState } from "./actions"
 
@@ -37,7 +38,30 @@ const LazyAmbassadorShareCardModal = dynamic(
 
 const preloadAmbassadorShareCardModal = () => {
   if (typeof window !== "undefined") {
-    void import("@/components/me/AmbassadorShareCardModal")
+    void import("@/components/me/AmbassadorShareCardModal").catch(() => {})
+  }
+}
+
+class AmbassadorShareCardErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          data-ambassador-share-card-error=""
+          className="mt-2 rounded-md border border-border bg-surface p-3 text-sm text-muted"
+        >
+          Công cụ tạm thời chưa tải được. Hãy tải lại trang.
+        </div>
+      )
+    }
+    return this.props.children
   }
 }
 
@@ -276,7 +300,7 @@ export function AmbassadorKitCard({
                   {copiedTarget === "link" ? <CheckIcon /> : <LinkIcon />}
                   <span>{copiedTarget === "link" ? "Đã chép liên kết" : "Sao chép liên kết"}</span>
                 </button>
-                {kit.cleanRefCode && (
+                {kit.isPublicCampaign && isPublicStatus(link.campaign_status) && kit.cleanRefCode && (
                   <>
                     <button
                       ref={cardTriggerRef}
@@ -294,12 +318,14 @@ export function AmbassadorKitCard({
                       <span>QR &amp; Thẻ ảnh</span>
                     </button>
                     {cardHasOpened && (
-                      <LazyAmbassadorShareCardModal
-                        input={cardInput}
-                        open={cardOpen}
-                        onClose={() => setCardOpen(false)}
-                        returnFocusRef={cardTriggerRef}
-                      />
+                      <AmbassadorShareCardErrorBoundary>
+                        <LazyAmbassadorShareCardModal
+                          input={cardInput}
+                          open={cardOpen}
+                          onClose={() => setCardOpen(false)}
+                          returnFocusRef={cardTriggerRef}
+                        />
+                      </AmbassadorShareCardErrorBoundary>
                     )}
                   </>
                 )}

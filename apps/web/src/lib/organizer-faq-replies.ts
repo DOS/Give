@@ -1,5 +1,5 @@
 import type { CampaignStatus, CampaignType } from "./campaigns"
-import { containsGvCode, GV_DEMO_CODE_RE, GV_RECEIPT_CODE_RE, sanitizeGiveShareOrigin } from "./give-share-origin"
+import { containsGvCode, replaceGvCodes, sanitizeGiveShareOrigin } from "./give-share-origin"
 import {
   detectTextPiiKinds,
   INVISIBLE_CHARS_RE,
@@ -378,9 +378,7 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   // Scrub bracketed mobile phones BEFORE currency sheltering (matching
   // `donor-share-caption.ts`) so "(+84) 912345678 đồng hành" is removed cleanly
   // without sheltering "912345678 đồng" and leaving a cosmetic "(+84)" fragment.
-  cleaned = replaceBracketedVnMobiles(cleaned, ` ${REDACT_SENTINEL} `)
-    .replace(GV_DEMO_CODE_RE, ` ${REDACT_SENTINEL} `)
-    .replace(GV_RECEIPT_CODE_RE, ` ${REDACT_SENTINEL} `)
+  cleaned = replaceGvCodes(replaceBracketedVnMobiles(cleaned, ` ${REDACT_SENTINEL} `), ` ${REDACT_SENTINEL} `)
 
   // Shield unlabeled unformatted >=100M VND currency amounts (same exemption
   // rules as `stripUnlabeledCurrencyAmounts` in `pii-guard.ts`) so titles like
@@ -417,10 +415,7 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
 
   if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
     cleaned = cleanDanglingPunctuation(
-      cleaned
-        .replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `)
-        .replace(GV_DEMO_CODE_RE, ` ${REDACT_SENTINEL} `)
-        .replace(GV_RECEIPT_CODE_RE, ` ${REDACT_SENTINEL} `)
+      replaceGvCodes(cleaned.replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `), ` ${REDACT_SENTINEL} `)
         .replace(/\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d){7,}/g, ` ${REDACT_SENTINEL} `)
         .replace(LABELED_SENTINEL_RE, " ")
         .replace(REDACT_SENTINEL_RE, " ")

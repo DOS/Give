@@ -82,7 +82,7 @@ const LABELED_ACCOUNT_OR_ID_RE =
 const LABELED_PHONE_RE =
   /(^|[^\p{L}0-9])(?:số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo)(?:\s*[:#.\-=/,])?\s*(?:\+?84[\s.-]{0,3}|0)?\d(?:[\s.-]{0,3}\d){6,14}(?![A-Za-z0-9])/giu
 const BRACKETED_PHONE_RE =
-  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[235789]\d{1,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*[(\[]?\s*0?[235789]\d{1,2}\s*[)\]]?)[\s.-]{0,3}\d(?:[\s.-]{0,3}\d){5,8}(?![A-Za-z0-9])/g
+  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[235789]\d{0,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*[(\[]?\s*0?[235789]\d{0,2}\s*[)\]]?)[\s.-]{0,3}\d(?:[\s.-]{0,3}\d){5,8}(?![A-Za-z0-9])/g
 // Allows multi-char separators (" - ") and 10- or 11-digit mobile numbers starting with 0[35789].
 const VN_MOBILE_OR_LANDLINE_RE =
   /(^|[^A-Za-z0-9.,/])(?:\+?84[\s.-]{0,3}|0)(?:[35789]\d(?:[\s.-]{0,3}\d){7,8}|2\d(?:[\s.-]{0,3}\d){8})(?![A-Za-z0-9]|[\s.-]\d)/g
