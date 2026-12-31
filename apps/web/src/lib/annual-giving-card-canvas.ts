@@ -225,8 +225,15 @@ function isSafeDateOrRangeCluster(raw: string): boolean {
   return false
 }
 
-function isLetterGluedCohortDateOrYearRange(lead: string, body: string): boolean {
-  if (!/^\p{L}$/u.test(lead)) return false
+function hasCohortWordBefore(text: string, digitStartOffset: number): boolean {
+  if (digitStartOffset <= 0) return false
+  const prev = text[digitStartOffset - 1]
+  if (!/^[kKtT]$/.test(prev)) return false
+  return digitStartOffset === 1 || !/[\p{L}\d]/u.test(text[digitStartOffset - 2])
+}
+
+function isLetterGluedCohortDateOrYearRange(text: string, digitStartOffset: number, body: string): boolean {
+  if (!hasCohortWordBefore(text, digitStartOffset)) return false
   const match = /^0\d(?:\s*-\s*|\s+)([\s\S]+)$/.exec(body)
   if (!match) return false
   const rest = match[1].trim()
@@ -235,8 +242,8 @@ function isLetterGluedCohortDateOrYearRange(lead: string, body: string): boolean
   return isSafeDateOrRangeCluster(rest)
 }
 
-function isLetterGluedCohortGroupedPattern(lead: string, body: string): boolean {
-  if (!/^\p{L}$/u.test(lead)) return false
+function isLetterGluedCohortGroupedPattern(text: string, digitStartOffset: number, body: string): boolean {
+  if (!hasCohortWordBefore(text, digitStartOffset)) return false
   const cohortYear = /^\d{1,2}(?:\s*-\s*|\s+)((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(body)
   if (cohortYear && Number(cohortYear[1]) <= Number(cohortYear[2])) return true
   if (/^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}\s+\d{1,5}$/.test(body)) return true
@@ -262,7 +269,8 @@ export function containsAnnualCardPii(raw: string): boolean {
   if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
   for (const match of text.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
-    if (!isLetterGluedCohortDateOrYearRange(match[1] ?? "", match[2] ?? "")) return true
+    const digitStart = (match.index ?? 0) + (match[1] ?? "").length
+    if (!isLetterGluedCohortDateOrYearRange(text, digitStart, match[2] ?? "")) return true
   }
   if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
   if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
@@ -275,9 +283,9 @@ export function containsAnnualCardPii(raw: string): boolean {
 
   const gluedGroupedRe = new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu")
   for (const match of text.matchAll(gluedGroupedRe)) {
-    const lead = match[1] ?? ""
+    const digitStart = (match.index ?? 0) + (match[1] ?? "").length
     const candidate = match[2] ?? ""
-    if (!candidate || isLetterGluedCohortGroupedPattern(lead, candidate)) continue
+    if (!candidate || isLetterGluedCohortGroupedPattern(text, digitStart, candidate)) continue
     if (countDigits(candidate) >= 9) return true
   }
 

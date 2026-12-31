@@ -139,6 +139,7 @@ describe("annual-giving-card-canvas (Give v124C, DOS/Give#1649)", () => {
       "Lan0912345678",
       "Lan0912 345 678",
       "Lan09 12.34.5678",
+      "Lan09 12.04.1978",
       "Lan09 1234-56-78",
       "VCB19034567890123",
       "Lan+84912345678",
