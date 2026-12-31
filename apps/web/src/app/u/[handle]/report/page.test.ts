@@ -469,6 +469,22 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     expect(captionBtn?.getAttribute("class")).toContain("min-h-11")
     expect(captionBtn?.getAttribute("class")).toContain("print:hidden")
 
+    const exportCardBtn = shareWrapper?.querySelector("[data-export-organizer-dossier-card]")
+    expect(exportCardBtn).not.toBeNull()
+    expect(exportCardBtn?.textContent?.trim()).toBe("Tải thẻ hồ sơ minh bạch PNG (1080×1080)")
+    expect(exportCardBtn?.getAttribute("class")).toContain("btn-secondary")
+    expect(exportCardBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(exportCardBtn?.getAttribute("class")).toContain("print:hidden")
+    const shareButtonsEl = shareWrapper?.querySelector("[data-share-buttons]")
+    expect(shareButtonsEl).not.toBeNull()
+    expect(
+      Boolean(
+        shareButtonsEl &&
+        exportCardBtn &&
+        shareButtonsEl.compareDocumentPosition(exportCardBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true)
+
     const retry = vi.fn()
     const errorHtml = renderToStaticMarkup(OrganizerProfileErrorPage({ error: new Error("boom"), retry }))
     expect(errorHtml).toContain("Không tải được hồ sơ người tổ chức")
