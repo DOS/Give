@@ -25,6 +25,12 @@ import {
   type OrganizerShareCaptionInput,
 } from "@/lib/organizer-share-caption"
 import {
+  buildPlatformTransparencyShareCaption,
+  PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL,
+  PLATFORM_TRANSPARENCY_SHARE_TOAST_LABEL,
+  type PlatformTransparencyShareCaptionInput,
+} from "@/lib/platform-transparency-share"
+import {
   buildStatementShareCaption,
   DOSSIER_SHARE_CAPTION_COPY_LABEL,
   DOSSIER_SHARE_CAPTION_TOAST_LABEL,
@@ -111,6 +117,7 @@ export function ShareButtons({
   campaignCaption,
   statementCaption,
   organizerCaption,
+  platformCaption,
   proofCard,
   compact,
   className,
@@ -130,6 +137,8 @@ export function ShareButtons({
   statementCaption?: StatementShareCaptionInput | null
   /** Optional 1-click Zalo/Facebook organizer portfolio transparency summary caption (Give v111B, DOS/Give#1503). */
   organizerCaption?: OrganizerShareCaptionInput | null
+  /** Optional 1-click Zalo/Facebook platform transparency summary caption on `/minh-bach` (Give v111E / v112A, DOS/Give#1513). */
+  platformCaption?: PlatformTransparencyShareCaptionInput | null
   /** Optional 1-click Transparency Proof Card data (Give v103D, DOS/Give#1414). */
   proofCard?: TransparencyProofCardInput | null
   /** One 52px icon button (the phone action bar); the copy status shows above it. */
@@ -309,6 +318,12 @@ export function ShareButtons({
         origin: resolveDisplayOrigin(organizerCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
       })
     : null
+  const resolvedPlatformCaption = platformCaption
+    ? buildPlatformTransparencyShareCaption({
+        ...platformCaption,
+        origin: resolveDisplayOrigin(platformCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
+      })
+    : null
 
   return (
     <div data-share-buttons className={cn("space-y-2", className)}>
@@ -407,6 +422,19 @@ export function ShareButtons({
           }
           data-share-action="organizer-caption"
           className="min-h-11 w-full print:hidden"
+          onCopy={() => {
+            if (campaignId) trackShareClick(campaignId)
+            recordGaPublicEvent("share_click", { channel: "copy", surface: resolvedSurface })
+          }}
+        />
+      )}
+      {resolvedPlatformCaption && (
+        <CopyButton
+          value={resolvedPlatformCaption}
+          label={PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL}
+          toastLabel={PLATFORM_TRANSPARENCY_SHARE_TOAST_LABEL}
+          data-share-action="platform-transparency-caption"
+          className="min-h-11 w-full print:hidden [&_svg]:shrink-0"
           onCopy={() => {
             if (campaignId) trackShareClick(campaignId)
             recordGaPublicEvent("share_click", { channel: "copy", surface: resolvedSurface })

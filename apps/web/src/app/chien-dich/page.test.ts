@@ -204,7 +204,17 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
     expect(metadata).toEqual({
       title: "Khám phá chiến dịch",
       description: "Khám phá các chiến dịch từ thiện và dự án sáng tạo minh bạch từng đồng trên Give.",
-      alternates: { canonical: "/chien-dich" },
+      alternates: {
+        canonical: "/chien-dich",
+        types: {
+          "application/rss+xml": [
+            {
+              url: "/chien-dich/feed.xml",
+              title: "Chiến dịch thiện nguyện & gây quỹ minh bạch · Give.vn",
+            },
+          ],
+        },
+      },
       openGraph: {
         type: "website",
         siteName: "Give",

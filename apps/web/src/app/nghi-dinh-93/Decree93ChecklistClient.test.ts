@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LAUNCH_DRAFT_SESSION_STORAGE_KEY, readLaunchDraftSession } from "@/app/tao-chien-dich/launch-draft"
 import { DECREE_93_CRITERIA, DECREE_93_STORAGE_KEY } from "@/lib/decree-93-checklist"
+import { DECREE_93_SHARE_COPY_LABEL } from "@/lib/decree-93-share-caption"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import {
@@ -737,5 +739,119 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("renders a compact print:hidden borderless 1-click Decree 93 readiness pledge strip that updates live across score tiers and enforces strict Mẫu 1/2 zero-PII isolation (Give v112D, DOS/Give#1516)", async () => {
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined)
+    const originalClipboard = navigator.clipboard
+    const gtagSpy = vi.fn()
+    const originalGtag = window.gtag
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextSpy },
+      configurable: true,
+    })
+    window.gtag = gtagSpy
+
+    try {
+      renderChecklist()
+
+      const strip = container.querySelector<HTMLElement>("[data-nd93-share-pledge]")!
+      expect(strip).not.toBeNull()
+      // Borderless bg-surface panel, hidden in print, and NOT nested inside .card
+      const stripClasses = strip.className.split(/\s+/)
+      expect(stripClasses).toEqual(expect.arrayContaining(["bg-surface", "rounded-md", "min-w-0", "print:hidden"]))
+      expect(stripClasses).not.toContain("card")
+      expect(strip.closest(".card")).toBeNull()
+
+      // InfoTip with descriptive label + native popover
+      const tipTrigger = strip.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+      const tipPopover = strip.querySelector<HTMLDivElement>('[data-slot="infotip-popover"][popover="auto"]')!
+      expect(tipTrigger).not.toBeNull()
+      expect(tipPopover).not.toBeNull()
+      expect((tipTrigger.getAttribute("aria-label") ?? "").length).toBeGreaterThan(15)
+
+      // Collapsed-by-default <details> with accessible <summary> (zero headings or interactive controls inside <summary>)
+      const details = strip.querySelector<HTMLDetailsElement>("[data-nd93-share-pledge-details]")!
+      const summary = details.querySelector("summary")!
+      const preview = strip.querySelector<HTMLPreElement>("[data-nd93-share-pledge-preview]")!
+      expect(details.open).toBe(false)
+      expect(details.firstElementChild).toBe(summary)
+      expect(summary.className).toContain("focus-visible:outline-primary")
+      expect(summary.className).toContain("min-h-11")
+      expect(summary.querySelector("h1, h2, h3, h4, h5, h6, button, a, input")).toBeNull()
+
+      // Secondary CopyButton with min-h-11
+      const copyBtn = strip.querySelector<HTMLButtonElement>('[data-share-action="decree93-readiness-caption"]')!
+      expect(copyBtn).not.toBeNull()
+      expect(copyBtn.className.split(/\s+/)).toContain("min-h-11")
+      expect(normalizeText(copyBtn.textContent)).toContain(DECREE_93_SHARE_COPY_LABEL)
+
+      // Initial 0/10 tier caption
+      expect(preview.textContent).toContain("0/10 tiêu chí")
+      expect(preview.textContent).toContain("Trước vận động 0/3 · Trong vận động 0/3 · Giải ngân & Công khai 0/4")
+      expect(preview.textContent).toContain("tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP")
+      expect(preview.textContent).toContain("https://give.vn/nghi-dinh-93")
+      expect(preview.textContent).toContain("https://give.vn/kiem-tra")
+
+      // Populate Mẫu 1/2 PII fields + dirty campaignTitle -> ONLY scrubbed campaignTitle appears
+      const organizerInput = container.querySelector<HTMLInputElement>("#nd93-organizer-name")!
+      const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
+      const localityInput = container.querySelector<HTMLInputElement>("#nd93-target-locality")!
+      const bankInput = container.querySelector<HTMLInputElement>("#nd93-bank-account")!
+
+      act(() => {
+        setInputValue(organizerInput, "Nguyễn Văn An - 0988777666")
+        setInputValue(localityInput, "Xã Mường Tè, Tỉnh Lai Châu")
+        setInputValue(bankInput, "19034567890123 - Techcombank - NGUYEN VAN AN")
+        setInputValue(titleInput, "Áo ấm vùng cao 2026 LH 0912 345 678 an@tochuc.vn CCCD 079203001234")
+      })
+
+      // Toggle 7 criteria -> partial tier 7/10
+      for (const criterion of DECREE_93_CRITERIA.slice(0, 7)) {
+        const checkbox = container.querySelector<HTMLButtonElement>(`#nd93-check-${criterion.id}`)!
+        act(() => {
+          checkbox.click()
+        })
+      }
+
+      const partialPreview = preview.textContent ?? ""
+      expect(partialPreview).toContain('cho "Áo ấm vùng cao 2026"')
+      expect(partialPreview).toContain("7/10 tiêu chí")
+      expect(partialPreview).toContain("Trước vận động 3/3 · Trong vận động 3/3 · Giải ngân & Công khai 1/4")
+      expect(partialPreview).not.toContain("Nguyễn Văn An")
+      expect(partialPreview).not.toContain("0988777666")
+      expect(partialPreview).not.toContain("Mường Tè")
+      expect(partialPreview).not.toContain("19034567890123")
+      expect(partialPreview).not.toContain("Techcombank")
+      expect(partialPreview).not.toContain("0912")
+      expect(partialPreview).not.toContain("an@tochuc.vn")
+      expect(partialPreview).not.toContain("079203001234")
+      expect(partialPreview).not.toContain("••••")
+      expect(detectTextPiiKinds(partialPreview)).toEqual([])
+
+      // Check all -> 10/10 tier, copy button writes live caption & fires allowlisted GA event
+      const checkAllButton = container.querySelector<HTMLButtonElement>("[data-check-all]")!
+      act(() => {
+        checkAllButton.click()
+      })
+      expect(preview.textContent).toContain("10/10 tiêu chí")
+      expect(preview.textContent).toContain("Trước vận động 3/3 · Trong vận động 3/3 · Giải ngân & Công khai 4/4")
+
+      await act(async () => {
+        copyBtn.click()
+        await Promise.resolve()
+      })
+      expect(writeTextSpy).toHaveBeenCalledTimes(1)
+      const copied = writeTextSpy.mock.calls[0]![0] as string
+      expect(copied).toBe(preview.textContent)
+      expect(detectTextPiiKinds(copied)).toEqual([])
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", {
+        channel: "copy",
+        surface: "other",
+      })
+    } finally {
+      Object.defineProperty(navigator, "clipboard", { value: originalClipboard, configurable: true })
+      window.gtag = originalGtag
+    }
   })
 })

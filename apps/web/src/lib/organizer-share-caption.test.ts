@@ -190,17 +190,23 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(inflatedCaller).not.toContain("99%")
     expect(inflatedCaller).not.toContain("100%")
 
-    // Out-of-range explainedPercent (< 0 or > 100) is ignored rather than fabricating 0% or 100%.
-    const negativePercent = buildOrganizerShareCaption({
-      displayName: "Quỹ Bản Mây",
-      handle: "quy-ban-may",
-      publicCampaignCount: 1,
-      totalVerifiedRaisedVnd: 1_000_000,
-      totalDisbursedVnd: 1_000_000,
-      disbursementsExplainedPercent: -10,
-      variant: "profile",
-    })
-    expect(negativePercent).toContain("Giải trình chi: 100%")
+    // Malformed caller percentages (NaN, Infinity, < 0, > 100) return null (omit explained %) rather than falling back to 100%.
+    for (const badPercent of [-10, 150, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const cap = buildOrganizerShareCaption({
+        displayName: "Quỹ Bản Mây",
+        handle: "quy-ban-may",
+        publicCampaignCount: 1,
+        totalVerifiedRaisedVnd: 1_000_000,
+        totalDisbursedVnd: 1_000_000,
+        totalUnexplainedOutCount: 0,
+        totalUnexplainedOutVnd: 0,
+        disbursementsExplainedPercent: badPercent,
+        variant: "profile",
+      })
+      expect(cap, String(badPercent)).not.toBeNull()
+      expect(cap, String(badPercent)).not.toContain("Giải trình chi:")
+      expect(cap, String(badPercent)).not.toContain("100%")
+    }
 
     const overPercentNoDisbursed = buildOrganizerShareCaption({
       displayName: "Quỹ Bản Mây",
@@ -210,6 +216,39 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
       variant: "profile",
     })
     expect(overPercentNoDisbursed).not.toContain("Giải trình chi:")
+
+    // Omitting disbursementsExplainedPercent with omitted/null/malformed unexplained inputs never fabricates 100% (DOS/Give#1513).
+    const basePortfolio = {
+      displayName: "Quỹ Bản Mây",
+      handle: "quy-ban-may",
+      publicCampaignCount: 1,
+      totalVerifiedRaisedVnd: 1_000_000,
+      totalDisbursedVnd: 1_000_000,
+      variant: "profile" as const,
+    }
+    for (const [label, partial] of [
+      ["both-omitted", {}],
+      ["count-only", { totalUnexplainedOutCount: 0 }],
+      ["vnd-only", { totalUnexplainedOutVnd: 0n }],
+      ["both-null", { totalUnexplainedOutCount: null, totalUnexplainedOutVnd: null }],
+      ["count-zero-vnd-null", { totalUnexplainedOutCount: 0, totalUnexplainedOutVnd: null }],
+      ["count-null-vnd-zero", { totalUnexplainedOutCount: null, totalUnexplainedOutVnd: 0n }],
+      ["malformed-vnd", { totalUnexplainedOutCount: 0, totalUnexplainedOutVnd: -1 }],
+      ["malformed-count", { totalUnexplainedOutCount: -1, totalUnexplainedOutVnd: 0 }],
+    ] as const) {
+      const cap = buildOrganizerShareCaption({ ...basePortfolio, ...partial })
+      expect(cap, label).not.toBeNull()
+      expect(cap, label).not.toContain("Giải trình chi:")
+      expect(cap, label).not.toContain("100%")
+    }
+
+    // Explicitly providing both unexplained inputs as 0 allows computed 100% fallback when percent is undefined.
+    const explicitZeroFallback = buildOrganizerShareCaption({
+      ...basePortfolio,
+      totalUnexplainedOutCount: 0,
+      totalUnexplainedOutVnd: 0n,
+    })
+    expect(explicitZeroFallback).toContain("Giải trình chi: 100%")
 
     // Fractional unexplained count (0.5 -> 1) and malformed unexplained amount fail closed (never 100%).
     const fractionalCount = buildOrganizerShareCaption({
@@ -512,6 +551,10 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
       "quysotk-2025-2026",
       "quystk-01-05-2026",
       "sdt-01-05-2026",
+      "lien-he-2025-2026",
+      "quy-lien-he-01-05-2026",
+      "lh-2025-2026",
+      "quy-lh-01-05-2026",
       "quy-gvabcdefg",
       "gv-demo-ab12",
       "quy-gv23456789",

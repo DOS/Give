@@ -362,6 +362,10 @@ describe("proxy session refresh", () => {
       "/llms.txt/",
       "/llms-full.txt",
       "/llms-full.txt/",
+      "/chien-dich/feed.xml",
+      "/chien-dich/feed.xml/",
+      "/huong-dan/feed.xml",
+      "/huong-dan/feed.xml/",
     ]) {
       const response = await proxy(
         new NextRequest(`https://give.example${publicPath}`, {
@@ -511,6 +515,20 @@ describe("proxy session refresh", () => {
       "/llmsxtxt",
       "/llms-fullxtxt",
       "/quan-ly/llms.txt",
+      "/chien-dich/FEED.XML",
+      "/Chien-Dich/feed.xml",
+      "/chien-dich/feed.xml/extra",
+      "/chien-dich/feed.xml-other",
+      "/chien-dich/feedxxml",
+      "/chien-dich/xay-truong-ban-may/feed.xml",
+      "/huong-dan/FEED.XML",
+      "/Huong-Dan/feed.xml",
+      "/huong-dan/feed.xml/extra",
+      "/huong-dan/feed.xml-other",
+      "/huong-dan/feedxxml",
+      "/huong-dan/kiem-tra-tu-thien/feed.xml",
+      "/quan-ly/feed.xml",
+      "/admin/feed.xml",
     ]) {
       fetchMock.mockResolvedValueOnce(
         Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
@@ -1300,6 +1318,45 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/llms-other.txt",
       "https://give.example/quan-ly/llms.txt",
       "https://give.example/admin/llms-full.txt",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /chien-dich/feed.xml and /huong-dan/feed.xml routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1517)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/chien-dich/feed.xml",
+      "https://give.example/chien-dich/feed.xml/",
+      "https://give.example/chien-dich/feed.xml?v=1",
+      "https://give.example/chien-dich/feed.xml/?v=1",
+      "https://give.example/huong-dan/feed.xml",
+      "https://give.example/huong-dan/feed.xml/",
+      "https://give.example/huong-dan/feed.xml?v=1",
+      "https://give.example/huong-dan/feed.xml/?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/chien-dich/FEED.XML",
+      "https://give.example/Chien-Dich/feed.xml",
+      "https://give.example/chien-dich/feed.xml/extra",
+      "https://give.example/chien-dich/feed.xml-other",
+      "https://give.example/chien-dich/feedxxml",
+      "https://give.example/chien-dich/xay-truong-ban-may/feed.xml",
+      "https://give.example/huong-dan/FEED.XML",
+      "https://give.example/Huong-Dan/feed.xml",
+      "https://give.example/huong-dan/feed.xml/extra",
+      "https://give.example/huong-dan/feed.xml-other",
+      "https://give.example/huong-dan/feedxxml",
+      "https://give.example/huong-dan/kiem-tra-tu-thien/feed.xml",
+      "https://give.example/quan-ly/feed.xml",
+      "https://give.example/admin/feed.xml",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }

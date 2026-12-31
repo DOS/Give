@@ -33,6 +33,7 @@ import {
 import { SPONSOR_MATCH_BATCH_MAX_IDS } from "@/lib/sponsor-matching"
 import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
 import { safeJsonLd } from "@/lib/jsonld"
+import { CAMPAIGNS_RSS_PATH, CAMPAIGNS_RSS_TITLE } from "@/lib/rss-feed"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
@@ -56,7 +57,12 @@ const DISCOVERY_DESCRIPTION = "Khám phá các chiến dịch từ thiện và d
 export const metadata: Metadata = {
   title: DISCOVERY_TITLE,
   description: DISCOVERY_DESCRIPTION,
-  alternates: { canonical: "/chien-dich" },
+  alternates: {
+    canonical: "/chien-dich",
+    types: {
+      "application/rss+xml": [{ url: CAMPAIGNS_RSS_PATH, title: CAMPAIGNS_RSS_TITLE }],
+    },
+  },
   openGraph: {
     type: "website",
     siteName: "Give",

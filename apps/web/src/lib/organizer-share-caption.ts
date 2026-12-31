@@ -58,7 +58,7 @@ const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER
 const HANDLE_8_PLUS_DIGITS_RE = /\d{8,}/
 const HANDLE_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 const HANDLE_PII_DISQUALIFYING_PREFIX_RE =
-  /(?:(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|tk|acc|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)|(?:stk|sotk|sdt|dtdd|cccd|cmnd))-$/
+  /(?:(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|tk|acc|dt|tel|phone|hotline|zalo|lien-he|lh|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)|(?:stk|sotk|sdt|dtdd|cccd|cmnd))-$/
 const HANDLE_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
 const HANDLE_BENIGN_DATE_RE =
   /(?<=^|[a-z]-)(?:(?:0?[1-9]|[12]\d|3[01])-(?:0?[1-9]|1[0-2])-(?:19|20)\d{2}|(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01]))(?=$|-[a-z])/g
@@ -261,12 +261,14 @@ function resolveExplainedPercent({
   hasMalformedDisbursed,
   totalUnexplainedOutVnd,
   hasUnexplained,
+  canFallbackToLedger,
 }: {
   disbursementsExplainedPercent: number | null | undefined
   totalDisbursedVnd: bigint | null
   hasMalformedDisbursed: boolean
   totalUnexplainedOutVnd: bigint
   hasUnexplained: boolean
+  canFallbackToLedger: boolean
 }): number | null {
   if (disbursementsExplainedPercent === null || totalDisbursedVnd === 0n || hasMalformedDisbursed) {
     return null
@@ -291,7 +293,7 @@ function resolveExplainedPercent({
   ) {
     const callerPercent = Math.floor(disbursementsExplainedPercent)
     rawPercent = computedFromLedger !== null ? Math.min(callerPercent, computedFromLedger) : callerPercent
-  } else if (computedFromLedger !== null) {
+  } else if (disbursementsExplainedPercent === undefined && canFallbackToLedger && computedFromLedger !== null) {
     rawPercent = computedFromLedger
   }
 
@@ -530,12 +532,19 @@ export function buildOrganizerShareCaption(input: OrganizerShareCaptionInput): s
     isMalformedNonNullishCount(input.totalUnexplainedOutCount) ||
     isMalformedNonNullishAmount(input.totalUnexplainedOutVnd)
   const hasUnexplained = totalUnexplainedOutCount > 0 || totalUnexplainedOutVnd > 0n || hasUncertainUnexplained
+  const canFallbackToLedger =
+    input.totalUnexplainedOutVnd !== undefined &&
+    input.totalUnexplainedOutVnd !== null &&
+    input.totalUnexplainedOutCount !== undefined &&
+    input.totalUnexplainedOutCount !== null &&
+    !hasUncertainUnexplained
   const explainedPercent = resolveExplainedPercent({
     disbursementsExplainedPercent: input.disbursementsExplainedPercent,
     totalDisbursedVnd,
     hasMalformedDisbursed,
     totalUnexplainedOutVnd,
     hasUnexplained,
+    canFallbackToLedger,
   })
   const excludedNonVndCampaignCount = parsePositiveCeilCount(input.excludedNonVndCampaignCount)
   const hasUncertainExcludedNonVnd = isMalformedNonNullishCount(input.excludedNonVndCampaignCount)

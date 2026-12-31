@@ -11,11 +11,14 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { BankIcon, CheckBadgeIcon, CheckIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { siteOrigin } from "@/lib/auth/origin"
 import { listPublicCampaigns, type ListedCampaign } from "@/lib/campaigns"
+import { buildCsrCorporateWebPageJsonLd, type CsrExecutiveBriefStats } from "@/lib/csr-executive-brief"
 import { buildCsrPilotHref, buildCsrProposalHref } from "@/lib/csr-funnel"
 import { formatBigIntVnd } from "@/lib/csr-proposal"
 import { daysLeft, formatVnd, progressPercent } from "@/lib/format"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { buildCampaignCsrScenario } from "@/lib/organizer-launch-kit"
 import {
   formatSponsorMatchRatio,
@@ -31,6 +34,7 @@ import { loadPublicCsrShowcase } from "@/lib/sponsor-matching.server"
 import { listMoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 
+import { CsrExecutiveBriefCard } from "./CsrExecutiveBriefCard"
 import { CsrPilotPrefillLink } from "./CsrPilotPrefillLink"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -272,10 +276,37 @@ export default async function ForSponsorsPage() {
 
   const now = new Date()
   const openGiveCampaigns = showcase !== null && showcase.campaigns.length === 0 ? await loadOpenGiveCampaigns(now) : []
+  const configuredOrigin = siteOrigin()
+  const canonicalOrigin = sanitizeGiveShareOrigin(configuredOrigin)
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(canonicalOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: PAGE_TITLE, path: "/doanh-nghiep" },
+  ])
+  const webPageJsonLd = buildCsrCorporateWebPageJsonLd({
+    origin: canonicalOrigin,
+    name: PAGE_TITLE,
+    description: PAGE_DESCRIPTION,
+  })
+  const executiveBriefStats: CsrExecutiveBriefStats | null =
+    showcase !== null && showcase.campaigns.length > 0
+      ? {
+          matchedCampaignCount: showcase.totals.matchedCampaignCount,
+          activeCampaignCount: showcase.totals.activeCampaignCount,
+          distinctSponsorCount: showcase.totals.distinctSponsorCount,
+          totalMatchCapVnd: showcase.totals.totalMatchCapVnd,
+          totalVerifiedMatchedVnd: showcase.totals.totalVerifiedMatchedVnd,
+          isTruncated: showcase.isTruncated,
+          scanLimit: SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
+        }
+      : null
 
   return (
     <div data-sponsors-page-root="" className="min-w-0">
       <style data-sponsors-page-print-css="">{SPONSORS_A4_PRINT_CSS}</style>
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       <section className="border-b border-border">
@@ -309,6 +340,7 @@ export default async function ForSponsorsPage() {
                 Xem sổ minh bạch trực tiếp
               </Link>
             </div>
+            <CsrExecutiveBriefCard origin={configuredOrigin} stats={executiveBriefStats} />
           </div>
         </div>
       </section>
