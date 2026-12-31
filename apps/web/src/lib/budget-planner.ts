@@ -1257,7 +1257,9 @@ export function buildBudgetCsv(
   rows.push([], ["II. TỔNG HỢP THEO NHÓM CHI"], ["Nhóm chi", "Số hạng mục", "Tổng tiền (VND)", "Tỷ trọng"])
 
   for (const cat of evaluation.categoryTotals) {
-    rows.push([cat.category.label, cat.itemCount, cat.totalVnd.toString(), formatBpsPercent(cat.shareBps)])
+    const shareText =
+      cat.category.id === "contingency" ? formatContingencyShare(evaluation) : formatBpsPercent(cat.shareBps)
+    rows.push([cat.category.label, cat.itemCount, cat.totalVnd.toString(), shareText])
   }
   rows.push(["TỔNG CỘNG", evaluation.items.length, evaluation.grandTotalVnd.toString(), totalShareLabel])
 

@@ -275,6 +275,7 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     expect(buildPlainTextBudgetSummary(at14996, evalAt14996)).toContain("(15%)")
     expect(buildMarkdownBudgetSummary(at14996, evalAt14996)).toContain("(15%)")
     expect(buildBudgetCsv(at14996, evalAt14996)).toContain("Dự phòng phát sinh (VND),14996000,15%")
+    expect(buildBudgetCsv(at14996, evalAt14996)).toContain("Dự phòng phát sinh,1,14996000,15%")
 
     // 15.004% -> rounds half-up to 1500 bps (15%) but exact BigInt share is strictly > 15%
     const at15004: BudgetPlanDraft = {
@@ -302,6 +303,7 @@ describe("budget-planner engine (DOS/Give#551)", () => {
       "**Dự phòng phát sinh:** 15.004.000\u00a0₫ (15%)"
     )
     expect(buildBudgetCsv(at15004, evalAt15004)).toContain("Dự phòng phát sinh (VND),15004000,> 15%")
+    expect(buildBudgetCsv(at15004, evalAt15004)).toContain("Dự phòng phát sinh,1,15004000,> 15%")
 
     // 16% -> warning
     const at16: BudgetPlanDraft = {

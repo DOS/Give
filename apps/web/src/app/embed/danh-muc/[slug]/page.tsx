@@ -550,7 +550,7 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
               ))}
             </ul>
           </section>
-        ) : totalsFailed || (topUpFailed && activeLiveCampaigns.length === 0) ? (
+        ) : totalsFailed || topUpFailed ? (
           <p className="border-t border-border pt-2 text-sm text-muted" data-embed-category-campaigns-unavailable="">
             {isCompact
               ? "Danh sách chiến dịch tạm thời chưa tải được."
