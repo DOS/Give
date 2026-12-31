@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import type { CampaignStatus, Db } from "./campaigns"
+import { callReadonlyRpc } from "./rpc-retry"
 
 /**
  * Trust moat data helpers (DOS/Give#314):
@@ -133,7 +134,7 @@ export async function getCampaignTransparencySummary(
   db: Db,
   campaignId: string
 ): Promise<CampaignTransparencySummary | null> {
-  const { data, error } = await db.rpc("campaign_transparency_summary", { p_campaign_id: campaignId })
+  const { data, error } = await callReadonlyRpc(db, "campaign_transparency_summary", { p_campaign_id: campaignId })
   if (error) throw error
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined
   if (!row || typeof row.campaign_id !== "string") return null
