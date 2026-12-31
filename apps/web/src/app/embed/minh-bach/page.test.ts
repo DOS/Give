@@ -344,13 +344,20 @@ describe("/embed/minh-bach page rendering & honesty invariants (Give v113E, DOS/
     expect(nonFiniteCompact.html).not.toContain("NaN")
     expect(nonFiniteCompact.html).not.toContain("∞")
 
-    // Non-finite publicCampaignCount falls back cleanly to static empty charter instead of rendering ∞
+    // Non-finite or sub-unit fractional publicCampaignCount falls back cleanly to static empty charter
     state.stats = makeLiveStats({
       publicCampaignCount: Number.POSITIVE_INFINITY,
     })
     const infiniteCampaigns = await renderPage()
     expect(infiniteCampaigns.doc.querySelector("article")?.getAttribute("data-embed-platform-counter")).toBe("empty")
     expect(infiniteCampaigns.html).not.toContain("∞")
+
+    state.stats = makeLiveStats({
+      publicCampaignCount: 0.5,
+    })
+    const fractionalCampaigns = await renderPage()
+    expect(fractionalCampaigns.doc.querySelector("article")?.getAttribute("data-embed-platform-counter")).toBe("empty")
+    expect(fractionalCampaigns.html).not.toContain("0 ₫")
   })
 
   it("fails honestly when stats are unavailable (null) or empty (0 campaigns) by showing static zero-custody / 0% phí charter without fabricating 0 ₫", async () => {

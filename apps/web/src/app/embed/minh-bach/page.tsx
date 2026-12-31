@@ -74,14 +74,15 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
   const ledgerUrl = buildPlatformOutboundUrl({ origin: canonicalOrigin })
   const checkerUrl = `${canonicalOrigin}${PLATFORM_EMBED_CHECKER_PATH}`
 
-  const hasPublicStats = stats !== null && Number.isFinite(stats.publicCampaignCount) && stats.publicCampaignCount > 0
+  const safePublicCampaignCount = stats !== null ? clampNonNegativeInt(stats.publicCampaignCount) : 0
+  const hasPublicStats = stats !== null && safePublicCampaignCount > 0
   const safeVerifiedInflowVnd = hasPublicStats ? clampNonNegativeInt(stats.totalVerifiedInflowVnd) : 0
   const safeContributorsCount = hasPublicStats ? clampNonNegativeInt(stats.totalContributorsCount) : 0
   const safeDisbursedVnd = hasPublicStats ? clampNonNegativeInt(stats.totalDisbursedVnd) : 0
   const allCampaignsNonVnd =
     hasPublicStats &&
     Number.isFinite(stats.excludedNonVndCampaignCount) &&
-    stats.excludedNonVndCampaignCount >= stats.publicCampaignCount &&
+    stats.excludedNonVndCampaignCount >= safePublicCampaignCount &&
     safeVerifiedInflowVnd === 0 &&
     safeDisbursedVnd === 0
 
@@ -92,7 +93,7 @@ export default async function EmbedPlatformTransparencyPage({ searchParams }: Em
     explainedPercent === null ? "text-muted" : explainedPercent === 100 ? "text-primary" : "text-warning"
 
   const campaignCountText = hasPublicStats
-    ? `${formatCount(stats.publicCampaignCount)}${stats.isTruncated ? "+" : ""}`
+    ? `${formatCount(safePublicCampaignCount)}${stats.isTruncated ? "+" : ""}`
     : ""
 
   const unexplainedCount =
