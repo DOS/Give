@@ -165,9 +165,76 @@ describe("ThemeSwitcher (DOS/Give#1595)", () => {
       expect(document.documentElement.getAttribute("data-theme")).toBe("dark")
       expect(radios[1].getAttribute("aria-checked")).toBe("true")
       expect(trigger.getAttribute("aria-label")).toBe("Giao diện: Tối")
+
+      // Unrelated storage key does not override current theme.
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key: "other-key", newValue: "light" }))
+      })
+      expect(document.documentElement.getAttribute("data-theme")).toBe("dark")
+
+      // Cross-tab storage clear (key: null) reverts to Light.
+      localStorage.clear()
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key: null, newValue: null }))
+      })
+      expect(document.documentElement.hasAttribute("data-theme")).toBe(false)
+      expect(trigger.getAttribute("aria-label")).toBe("Giao diện: Sáng")
     } finally {
       act(() => root.unmount())
       host.remove()
+    }
+  })
+
+  it("does not steal focus on cross-tab storage change while open, and closes on outside click or hidden resize", () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const wrapper = document.createElement("div")
+    const outside = document.createElement("button")
+    document.body.append(wrapper, outside)
+    const root = createRoot(wrapper)
+
+    try {
+      act(() => {
+        root.render(createElement(ThemeSwitcher))
+      })
+      const trigger = wrapper.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!
+
+      // Open menu, move focus to "Theo máy" (index 2), fire cross-tab storage event for "dark" (index 1).
+      act(() => {
+        trigger.click()
+      })
+      const items = [...wrapper.querySelectorAll<HTMLButtonElement>('button[role="menuitemradio"]')]
+      act(() => {
+        items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }))
+      })
+      expect(document.activeElement).toBe(items[2])
+
+      localStorage.setItem(THEME_STORAGE_KEY, "dark")
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key: THEME_STORAGE_KEY, newValue: "dark" }))
+      })
+      expect(document.activeElement).toBe(items[2])
+      expect(items[1].getAttribute("aria-checked")).toBe("true")
+
+      // Click outside closes menu.
+      act(() => {
+        outside.click()
+      })
+      expect(trigger.getAttribute("aria-expanded")).toBe("false")
+
+      // Reopen, hide ancestor (simulating lg -> mobile breakpoint), fire resize -> closes cleanly.
+      act(() => {
+        trigger.click()
+      })
+      expect(trigger.getAttribute("aria-expanded")).toBe("true")
+      wrapper.style.display = "none"
+      act(() => {
+        window.dispatchEvent(new Event("resize"))
+      })
+      expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    } finally {
+      act(() => root.unmount())
+      wrapper.remove()
+      outside.remove()
     }
   })
 

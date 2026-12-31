@@ -23,7 +23,7 @@ const menuOptionClass =
   "flex min-h-11 w-full items-center gap-2 rounded px-3 text-left text-sm font-medium text-fg outline-none transition-colors duration-150 hover:bg-surface focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary motion-reduce:transition-none"
 
 const segmentedOptionClass =
-  "inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded border px-2 text-sm outline-none transition-colors duration-150 focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+  "inline-flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded border px-1 py-2 text-sm outline-none transition-colors duration-150 focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:flex-row sm:px-2 sm:py-0"
 
 const listeners = new Set<() => void>()
 let storageListenerAttached = false
@@ -98,7 +98,7 @@ export function ThemeSwitcher({ variant = "menu", className }: { variant?: "menu
   useEffect(() => {
     if (variant !== "menu" || !open) return
 
-    const focusIndex = pendingFocusIndex.current ?? THEME_PREFERENCES.indexOf(theme)
+    const focusIndex = pendingFocusIndex.current ?? 0
     pendingFocusIndex.current = null
     itemRefs.current[Math.max(0, focusIndex)]?.focus()
 
@@ -114,13 +114,23 @@ export function ThemeSwitcher({ variant = "menu", className }: { variant?: "menu
         setOpen(false)
       }
     }
+    const onResize = () => {
+      for (let node: HTMLElement | null = triggerRef.current; node; node = node.parentElement) {
+        if (getComputedStyle(node).display === "none") {
+          setOpen(false)
+          return
+        }
+      }
+    }
     document.addEventListener("keydown", onKeyDown)
     document.addEventListener("click", onClickOutside)
+    window.addEventListener("resize", onResize)
     return () => {
       document.removeEventListener("keydown", onKeyDown)
       document.removeEventListener("click", onClickOutside)
+      window.removeEventListener("resize", onResize)
     }
-  }, [open, theme, variant])
+  }, [open, variant])
 
   if (variant === "segmented") {
     const labelId = `${menuId}-label`
@@ -197,10 +207,13 @@ export function ThemeSwitcher({ variant = "menu", className }: { variant?: "menu
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={menuId}
+        aria-controls={open ? menuId : undefined}
         aria-label={`Giao diện: ${THEME_LABELS[theme]}`}
         title={`Giao diện: ${THEME_LABELS[theme]}`}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) pendingFocusIndex.current = THEME_PREFERENCES.indexOf(theme)
+          setOpen((value) => !value)
+        }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {
             event.preventDefault()
@@ -234,6 +247,7 @@ export function ThemeSwitcher({ variant = "menu", className }: { variant?: "menu
                 }}
                 type="button"
                 role="menuitemradio"
+                tabIndex={-1}
                 aria-checked={active}
                 onClick={() => {
                   commitThemePreference(option)

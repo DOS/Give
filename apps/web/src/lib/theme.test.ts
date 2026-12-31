@@ -144,13 +144,14 @@ describe("globals.css & layout.tsx Light-default theme contract (DOS/Give#1595)"
     const darkBlock = GLOBALS_CSS.match(/:root\[data-theme="dark"\]\s*\{[^}]*\}/)?.[0] ?? ""
     expect(darkBlock).toContain("color-scheme: dark;")
 
-    const mediaDarkStart = GLOBALS_CSS.indexOf("@media (prefers-color-scheme: dark)")
-    expect(mediaDarkStart).toBeGreaterThan(-1)
-    const mediaDarkSlice = GLOBALS_CSS.slice(mediaDarkStart, mediaDarkStart + 900)
-    expect(mediaDarkSlice).toContain(':root[data-theme="system"]')
-    expect(mediaDarkSlice).toContain(':root:has([data-embed-theme="auto"])')
-    expect(mediaDarkSlice).toContain('[data-embed-theme="auto"]')
-    expect(mediaDarkSlice).not.toMatch(/:root\s*\{/)
+    const mediaDarkMatch = GLOBALS_CSS.match(/@media \(prefers-color-scheme: dark\)\s*\{[\s\S]*?\n\}/)
+    expect(mediaDarkMatch).not.toBeNull()
+    const mediaDarkBlock = mediaDarkMatch![0]
+    const mediaDarkStart = mediaDarkMatch!.index ?? -1
+    expect(mediaDarkBlock).toContain(':root[data-theme="system"]')
+    expect(mediaDarkBlock).toContain(':root:has([data-embed-theme="auto"])')
+    expect(mediaDarkBlock).toContain('[data-embed-theme="auto"]')
+    expect(mediaDarkBlock).not.toMatch(/:root\s*\{/)
 
     // Embed explicit overrides MUST come AFTER data-theme and prefers-color-scheme: dark rules.
     const dataThemeIndex = GLOBALS_CSS.indexOf(':root[data-theme="dark"]')
