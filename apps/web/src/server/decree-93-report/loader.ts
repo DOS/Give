@@ -26,6 +26,7 @@ import {
   type Decree93TransparencyInput,
   type Decree93VerificationQrs,
 } from "@/lib/decree-93-report"
+import { callReadonlyRpc } from "@/lib/rpc-retry"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import type { MoneyTotals } from "@/lib/statement"
@@ -162,7 +163,7 @@ async function loadRawPublicTotals(db: Db, campaignId: string): Promise<RawTotal
 }
 
 async function loadPublicTransparency(db: Db, campaignId: string): Promise<LoadedTransparency | null> {
-  const { data, error } = await db.rpc("campaign_transparency_summary", { p_campaign_id: campaignId })
+  const { data, error } = await callReadonlyRpc(db, "campaign_transparency_summary", { p_campaign_id: campaignId })
   if (error) return null
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined
   if (!row || typeof row.campaign_id !== "string") return null

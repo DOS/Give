@@ -484,4 +484,54 @@ describe("Admin AI Screening Server Actions (/admin/ai-screening/actions.ts)", (
     }
     expect(state.dbServiceCalls).toBe(0)
   })
+
+  it("retries public_campaign_statement_freshness on transient socket drops (DOS/Give#1589)", async () => {
+    vi.useFakeTimers()
+    try {
+      let freshnessAttempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      state.handler = (call) => {
+        if (call.target === "rpc:is_admin") return { data: true }
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: {
+              id: CAMPAIGN_ID,
+              slug: "xay-truong",
+              type: "give",
+              status: "live",
+              organizer_id: ORG_ID,
+              title: "Xây trường",
+              summary: "Tóm tắt",
+              story: "Câu chuyện",
+              beneficiary_name: null,
+              goal_amount: 100_000_000,
+              ends_at: null,
+              organizer: null,
+            },
+          }
+        }
+        if (call.target === "rpc:public_campaign_statement_freshness") {
+          freshnessAttempts += 1
+          if (freshnessAttempts === 1) return { data: null, error: socketErr }
+          return { data: [{ campaign_id: CAMPAIGN_ID, last_statement_at: "2026-12-10T00:00:00.000Z" }] }
+        }
+        return { data: [] }
+      }
+
+      const pending = screenCampaignForAdminAction(CAMPAIGN_ID)
+      await vi.runAllTimersAsync()
+      const res = await pending
+
+      expect(res.ok).toBe(true)
+      expect(freshnessAttempts).toBe(2)
+      expect(state.lastScreeningInput?.statementFreshness).toBe("2026-12-10T00:00:00.000Z")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

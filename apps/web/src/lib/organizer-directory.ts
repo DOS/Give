@@ -12,6 +12,7 @@ import {
 } from "./campaigns"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "./organizer-handle"
 import { isCompletedCampaignStatus } from "./organizer-scorecard"
+import { callReadonlyRpc } from "./rpc-retry"
 import { dbAs } from "./supabase"
 import { listPublishedImpactReportCampaignIds } from "./transparency"
 
@@ -510,7 +511,7 @@ async function fetchPublicCampaignOrganizersStrict(
   for (const batch of chunks(chunks(uniqueIds, RPC_IDS_PER_CALL), CONCURRENT_CHUNKS)) {
     const pages = await Promise.all(
       batch.map(async (chunk) => {
-        const { data, error } = await db.rpc("public_campaign_organizers", {
+        const { data, error } = await callReadonlyRpc(db, "public_campaign_organizers", {
           p_campaign_ids: chunk,
         })
         if (error) throw error

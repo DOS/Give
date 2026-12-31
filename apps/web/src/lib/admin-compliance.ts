@@ -13,6 +13,7 @@ import { buildCsv, csvFilenameSlug, type CsvCell } from "./csv"
 import { MODERATION_ROLES } from "./evidence-moderation"
 import { isNavigableOrganizerHandle } from "./organizer-handle"
 import { FINANCE_ROLES } from "./receiving-accounts"
+import { callReadonlyRpc } from "./rpc-retry"
 
 /**
  * Admin Finance Decree 93/2021 Compliance & Financial Risk Radar
@@ -945,7 +946,7 @@ async function fetchStatementFreshnessStrict(db: Db, campaignIds: readonly strin
   for (const batch of chunks(chunks(uniqueIds, IDS_PER_REQUEST), CONCURRENT_CHUNKS)) {
     const pages = await Promise.all(
       batch.map(async (chunk) => {
-        const { data, error } = await db.rpc("public_campaign_statement_freshness", {
+        const { data, error } = await callReadonlyRpc(db, "public_campaign_statement_freshness", {
           p_campaign_ids: chunk,
         })
         if (error) throw error
@@ -1017,7 +1018,7 @@ async function fetchPublicCampaignOrganizersStrict(
   for (const batch of chunks(chunks(uniqueIds, IDS_PER_REQUEST), CONCURRENT_CHUNKS)) {
     const pages = await Promise.all(
       batch.map(async (chunk) => {
-        const { data, error } = await db.rpc("public_campaign_organizers", {
+        const { data, error } = await callReadonlyRpc(db, "public_campaign_organizers", {
           p_campaign_ids: chunk,
         })
         if (error) throw error

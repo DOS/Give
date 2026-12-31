@@ -778,4 +778,51 @@ describe("fetchOrganizerDirectory & loadOrganizerDirectory (DOS/Give#405)", () =
       },
     })
   })
+
+  it("retries public_campaign_organizers on transient socket drops and skips Postgres errors (DOS/Give#1589)", async () => {
+    vi.useFakeTimers()
+    try {
+      let organizerAttempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      const db = fakeDb((call) => {
+        if (call.target === "public_campaigns") return { data: [makeCampaign({ id: "c1" })] }
+        if (call.target === "campaign_impact_reports") return { data: [] }
+        if (call.target === "rpc:public_campaign_organizers") {
+          organizerAttempts += 1
+          if (organizerAttempts === 1) return { data: null, error: socketErr }
+          return {
+            data: [{ campaign_id: "c1", ...makeOrganizer({ handle: "quy-ban-may" }) }],
+          }
+        }
+        return { data: [] }
+      })
+
+      const pending = fetchOrganizerDirectory(db as unknown as Db)
+      await vi.runAllTimersAsync()
+      const snapshot = await pending
+
+      expect(organizerAttempts).toBe(2)
+      expect(snapshot.organizers.map((o) => o.handle)).toEqual(["quy-ban-may"])
+
+      let pgAttempts = 0
+      const pgDb = fakeDb((call) => {
+        if (call.target === "public_campaigns") return { data: [makeCampaign({ id: "c1" })] }
+        if (call.target === "campaign_impact_reports") return { data: [] }
+        if (call.target === "rpc:public_campaign_organizers") {
+          pgAttempts += 1
+          return { data: null, error: { code: "57014", message: "statement timeout" } }
+        }
+        return { data: [] }
+      })
+      await expect(fetchOrganizerDirectory(pgDb as unknown as Db)).rejects.toMatchObject({ code: "57014" })
+      expect(pgAttempts).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

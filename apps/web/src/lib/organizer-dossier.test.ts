@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { fakeDb, op, type Call } from "@/test/fake-db"
 
@@ -381,5 +381,43 @@ describe("fetchOrganizerDossierStrict fail-closed & pagination (DOS/Give#441)", 
     await expect(fetchCampaignStatementFreshnessStrict(db, ["c-1"])).rejects.toMatchObject({
       message: "rpc down",
     })
+  })
+
+  it("fetchCampaignStatementFreshnessStrict retries transient socket drops and skips Postgres errors (DOS/Give#1589)", async () => {
+    vi.useFakeTimers()
+    try {
+      let attempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      const db = fakeDb((call) => {
+        if (call.target === "rpc:public_campaign_statement_freshness") {
+          attempts += 1
+          if (attempts === 1) return { data: null, error: socketErr }
+          return { data: [{ campaign_id: "c-1", last_statement_at: "2026-12-08T10:00:00.000Z" }] }
+        }
+        return { data: [] }
+      }) as unknown as Db
+
+      const pending = fetchCampaignStatementFreshnessStrict(db, ["c-1"])
+      await vi.runAllTimersAsync()
+      const map = await pending
+
+      expect(attempts).toBe(2)
+      expect(map.get("c-1")).toBe("2026-12-08T10:00:00.000Z")
+
+      let pgAttempts = 0
+      const pgDb = fakeDb(() => {
+        pgAttempts += 1
+        return { data: null, error: { code: "42501", message: "permission denied" } }
+      }) as unknown as Db
+      await expect(fetchCampaignStatementFreshnessStrict(pgDb, ["c-1"])).rejects.toMatchObject({ code: "42501" })
+      expect(pgAttempts).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
