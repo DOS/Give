@@ -14,7 +14,7 @@ import {
   scrubStatementAuditBankLabel,
   STATEMENT_AUDIT_SHARE_TABS,
 } from "./share-kit"
-import type { StatementCheckResult } from "./types"
+import type { BalanceStatus, DetectionMethod, StatementCheckResult } from "./types"
 
 const FORBIDDEN_1208_TAX_CLAIMS =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|96\/2015|thuế\s*TNDN|\bCIT\b|khấu trừ(?:\s+thuế)?|giảm\s*thuế|miễn\s*thuế|tiết kiệm\s*thuế|ưu\s*đãi\s*thuế/iu
@@ -46,9 +46,12 @@ function makeLocalStatementResult(overrides?: {
   discrepancy?: boolean
   noBalance?: boolean
   insufficientRows?: boolean
+  bankId?: string
   bankName?: string
+  detectionMethod?: DetectionMethod
   fileName?: string
   truncated?: boolean
+  skippedInvalidRows?: number
   pdfMeta?: StatementCheckResult["pdfMeta"]
 }): StatementCheckResult {
   const csv = overrides?.noBalance
@@ -90,11 +93,14 @@ function makeLocalStatementResult(overrides?: {
     ...base,
     layout: {
       ...base.layout,
+      ...(overrides?.bankId !== undefined ? { bankId: overrides.bankId } : {}),
       ...(overrides?.bankName !== undefined ? { bankName: overrides.bankName } : {}),
+      ...(overrides?.detectionMethod !== undefined ? { detectionMethod: overrides.detectionMethod } : {}),
     },
     summary: {
       ...base.summary,
       ...(overrides?.truncated ? { truncated: true } : {}),
+      ...(overrides?.skippedInvalidRows !== undefined ? { skippedInvalidRows: overrides.skippedInvalidRows } : {}),
     },
     ...(overrides?.pdfMeta ? { pdfMeta: overrides.pdfMeta } : {}),
   }
@@ -103,6 +109,7 @@ function makeLocalStatementResult(overrides?: {
 function assertCleanAuditCaption(text: string) {
   expect(detectTextPiiKinds(text)).toEqual([])
   expect(containsGvCode(text)).toBe(false)
+  expect(text).not.toContain("\u2014")
   expect(text).not.toMatch(FORBIDDEN_1208_TAX_CLAIMS)
   expect(text).not.toMatch(FORBIDDEN_ACCUSATORY_WORDS)
   for (const pattern of BANNED_JARGON_PATTERNS) {
@@ -155,7 +162,7 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
     expect(captions.comment).toContain("tham khảo")
   })
 
-  it("uses strictly neutral, non-accusatory wording when balance discrepancies exist", () => {
+  it("uses strictly neutral, non-accusatory wording without em-dashes when balance discrepancies exist", () => {
     const result = makeLocalStatementResult({ discrepancy: true })
     expect(result.summary.balanceStatus).toBe("discrepancy")
 
@@ -168,9 +175,62 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
       expect(variant).toContain("chênh lệch")
       expect(variant).toMatch(/cần đối chiếu thêm với bản (?:sao kê )?gốc/i)
     }
+
+    // Handles malformed discrepancy with empty discrepancy list and unknown runtime balanceStatus gracefully
+    const emptyDiscrepancy: StatementCheckResult = {
+      ...result,
+      summary: { ...result.summary, balanceDiscrepancies: [] },
+    }
+    for (const variant of Object.values(buildStatementAuditCaptions(emptyDiscrepancy)).slice(0, 3) as string[]) {
+      assertCleanAuditCaption(variant)
+      expect(variant).toContain("chênh lệch")
+    }
+
+    const unknownBalance: StatementCheckResult = {
+      ...result,
+      summary: { ...result.summary, balanceStatus: "unexpected" as BalanceStatus },
+    }
+    const fallbackCaptions = buildStatementAuditCaptions(unknownBalance)
+    for (const variant of [fallbackCaptions.zalo, fallbackCaptions.facebook, fallbackCaptions.comment]) {
+      assertCleanAuditCaption(variant)
+      expect(variant).toMatch(/chưa đủ dòng/i)
+    }
   })
 
-  it("handles no_balance_column, insufficient_rows, and truncated PDF/row ranges honestly", () => {
+  it("handles generic bank layouts without duplicated 'sao kê Sao kê', discloses AI column override honestly, and surfaces skippedInvalidRows caveats", () => {
+    const genericCsv = [
+      "Date,Debit,Credit,Description",
+      '01/11/2026,0,5000000,"UNG HO DOT 1"',
+      '02/11/2026,1000000,0,"CHI VAT TU"',
+    ].join("\n")
+    const genericResult = analyzeStatementCsv(genericCsv, {
+      sourceKind: "local_file",
+      sourceLabel: "Tệp từ máy của bạn",
+      fileName: "generic.csv",
+    })
+    expect(genericResult.layout.bankId).toBe("generic")
+
+    const genericCaptions = buildStatementAuditCaptions(genericResult)
+    for (const variant of [genericCaptions.zalo, genericCaptions.facebook, genericCaptions.comment]) {
+      assertCleanAuditCaption(variant)
+      expect(variant).not.toMatch(/sao kê\s+sao kê/iu)
+      expect(variant).toContain("sao kê ngân hàng")
+    }
+
+    const aiOverrideResult = makeLocalStatementResult({
+      detectionMethod: "ai-override",
+      skippedInvalidRows: 3,
+    })
+    const aiCaptions = buildStatementAuditCaptions(aiOverrideResult, { sha256Hex: VALID_SHA256 })
+    expect(aiCaptions.zalo).not.toContain("(100% trên trình duyệt)")
+    for (const variant of [aiCaptions.zalo, aiCaptions.facebook, aiCaptions.comment]) {
+      assertCleanAuditCaption(variant)
+      expect(variant).toContain("AI hỗ trợ nhận diện cột từ mẫu đã ẩn danh")
+      expect(variant).toContain("3 dòng không đọc được số tiền")
+    }
+  })
+
+  it("handles no_balance_column, insufficient_rows, truncated PDF/row ranges, and NaN/negative summary fields honestly", () => {
     const noBal = buildStatementAuditCaptions(makeLocalStatementResult({ noBalance: true }))
     for (const variant of [noBal.zalo, noBal.facebook, noBal.comment]) {
       assertCleanAuditCaption(variant)
@@ -192,6 +252,37 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
     for (const variant of [truncated.zalo, truncated.facebook, truncated.comment]) {
       assertCleanAuditCaption(variant)
       expect(variant).toContain("150/220 trang PDF đầu tiên")
+    }
+
+    // Malformed pdfMeta (processedPages: 0) with summary.truncated: true still emits row-truncation caveat
+    const malformedPdfTruncated = buildStatementAuditCaptions(
+      makeLocalStatementResult({
+        truncated: true,
+        pdfMeta: { totalPages: 200, processedPages: 0, truncatedByPages: true },
+      })
+    )
+    for (const variant of [malformedPdfTruncated.zalo, malformedPdfTruncated.facebook, malformedPdfTruncated.comment]) {
+      assertCleanAuditCaption(variant)
+      expect(variant).toContain("3 dòng giao dịch đầu tiên")
+    }
+
+    const nanResult: StatementCheckResult = {
+      ...makeLocalStatementResult(),
+      summary: {
+        ...makeLocalStatementResult().summary,
+        totalRows: Number.NaN,
+        matchedGvCount: -5,
+        totalInboundVnd: Number.POSITIVE_INFINITY,
+        totalOutboundVnd: -1000,
+      },
+    }
+    const nanCaptions = buildStatementAuditCaptions(nanResult)
+    for (const variant of [nanCaptions.zalo, nanCaptions.facebook, nanCaptions.comment]) {
+      assertCleanAuditCaption(variant)
+      expect(variant).toContain("0 giao dịch")
+      expect(variant).toContain("0 ₫")
+      expect(variant).not.toContain("NaN")
+      expect(variant).not.toContain("Infinity")
     }
   })
 
@@ -250,23 +341,42 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
     }
   })
 
-  it("scrubs adversarial PII, GV codes, URLs, emails, and banned jargon from bankName", () => {
+  it("scrubs adversarial PII (grouped accounts, delimited phones/CCCDs, invisible fillers, spaced emoji phones, mailto/angle emails), GV codes, URLs, and banned jargon from bankName", () => {
     expect(scrubStatementAuditBankLabel("MB Bank (BIN 970422)")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("Sao kê ngân hàng (Chuẩn chung)")).toBe("ngân hàng")
     expect(scrubStatementAuditBankLabel("Vietcombank NAPAS 0912345678 GVA7K3M9P https://evil.test")).toBe("Vietcombank")
-    expect(scrubStatementAuditBankLabel("STK 19034567890123 CCCD 001203045678 test@bank.vn")).toBe("Ngân hàng")
-    expect(scrubStatementAuditBankLabel("0912🌱345678")).toBe("Ngân hàng")
+    expect(scrubStatementAuditBankLabel("STK 19034567890123 CCCD 001203045678 test@bank.vn")).toBe("ngân hàng")
+    expect(scrubStatementAuditBankLabel("MB Bank 1903 4567 8901 23")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("Vietcombank 1903-4567-8901-23")).toBe("Vietcombank")
+    expect(scrubStatementAuditBankLabel("Techcombank 1903–4567–8901–23")).toBe("Techcombank")
+    expect(scrubStatementAuditBankLabel("BIDV 1234.5678.9012")).toBe("BIDV")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912/345/678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912_345_678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912·345·678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912 (345) 678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0012/0304/5678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912\u115f345\u115f678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912 🌱 345 678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912–🌱–345–678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 0912 345 🌱 678")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank mailto:admin@bank.vn <ops@bank.vn>")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("MB Bank 20% 4 lớp bốn mắt 64 ký tự hex byte gốc")).toBe("MB Bank")
+    expect(scrubStatementAuditBankLabel("0912🌱345678")).toBe("ngân hàng")
     expect(scrubStatementAuditBankLabel("Vietcombank (0912) 345 678")).toBe("Vietcombank")
-    expect(scrubStatementAuditBankLabel("0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣")).toBe("Ngân hàng")
-    expect(scrubStatementAuditBankLabel("")).toBe("Ngân hàng")
+    expect(scrubStatementAuditBankLabel("0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣")).toBe("ngân hàng")
+    expect(scrubStatementAuditBankLabel("")).toBe("ngân hàng")
 
     const adversarialResult = makeLocalStatementResult({
-      bankName: `MB Bank NAPAS 0912345678 ${VALID_GV_1} GV-DEMO-999 TT 96/2015`,
+      bankName: `MB Bank 1903 4567 8901 23 0912/345/678 0912 🌱 345 678 mailto:a@b.vn NAPAS ${VALID_GV_1} GV-DEMO-999 20% TT 96/2015`,
     })
     const captions = buildStatementAuditCaptions(adversarialResult)
     for (const variant of [captions.zalo, captions.facebook, captions.comment]) {
       assertCleanAuditCaption(variant)
       expect(variant).toContain("MB Bank")
-      expect(variant).not.toContain("0912345678")
+      expect(variant).not.toContain("1903")
+      expect(variant).not.toContain("0912")
+      expect(variant).not.toContain("678")
+      expect(variant).not.toContain("mailto:")
       expect(variant).not.toContain(VALID_GV_1)
       expect(variant).not.toContain("GV-DEMO-999")
     }

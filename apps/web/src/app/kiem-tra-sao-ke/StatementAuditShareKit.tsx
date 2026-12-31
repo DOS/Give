@@ -25,7 +25,9 @@ export interface StatementAuditShareKitProps {
  * Design, accessibility, privacy & neutrality invariants:
  * - Client-safe imports only (zero `@/server/*`, `@/lib/supabase`, or network
  *   calls; 0 VND Vercel AI Gateway spend).
- * - Borderless `bg-surface` section (`rounded-md`, zero nested `.card .card`),
+ * - Renders directly on `bg-bg` so `ClientTabsList` scroll-edge fades blend
+ *   seamlessly in light and dark mode on 375px phones, with borderless
+ *   `bg-surface` caption preview panels (`rounded-md`, zero nested `.card .card`),
  *   semantic design tokens only (zero raw Tailwind palette classes), secondary
  *   `min-h-11` `CopyButton` controls (preserving single `.btn-primary` in the
  *   workspace), and `print:hidden` so A4 PDF certificate layout stays clean.
@@ -46,7 +48,7 @@ export function StatementAuditShareKit({ result, sha256Hex = null, origin, class
     [result, sha256Hex, origin]
   )
 
-  if (result.rows.length === 0) {
+  if (result.rows.length === 0 || !Number.isFinite(result.summary.totalRows) || result.summary.totalRows <= 0) {
     return null
   }
 
@@ -58,7 +60,7 @@ export function StatementAuditShareKit({ result, sha256Hex = null, origin, class
     <section
       aria-labelledby={headingId}
       data-statement-audit-share-kit=""
-      className={cn("min-w-0 space-y-4 rounded-md bg-surface p-4 sm:p-6 print:hidden", className)}
+      className={cn("min-w-0 space-y-4 border-t border-border pt-6 print:hidden", className)}
     >
       <div className="flex min-w-0 items-start gap-3">
         <MessageIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
@@ -117,7 +119,7 @@ export function StatementAuditShareKit({ result, sha256Hex = null, origin, class
 
               <pre
                 data-audit-share-preview={tab.channel}
-                className="overflow-x-auto rounded-md bg-raised p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg tabular-nums"
+                className="overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg tabular-nums"
               >
                 {text}
               </pre>

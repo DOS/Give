@@ -98,15 +98,15 @@ describe("StatementAuditShareKit (Give v113C, DOS/Give#1526)", () => {
     const section = container.querySelector<HTMLElement>("section[data-statement-audit-share-kit]")
     expect(section).not.toBeNull()
     expect(section?.className).toContain("print:hidden")
-    expect(section?.className).toContain("bg-surface")
-    expect(section?.className).toContain("rounded-md")
-    expect(section?.className).not.toContain("border-border")
+    expect(section?.className).toContain("border-t")
+    expect(section?.className).not.toContain("bg-surface")
 
-    // Zero .btn-primary, zero nested .card .card, zero rounded-full, zero raw Tailwind palette classes
+    // Zero .btn-primary, zero nested .card .card, zero rounded-full, zero raw Tailwind palette classes, zero em-dash
     expect(container.querySelector(".btn-primary")).toBeNull()
     expect(container.querySelector(".card .card")).toBeNull()
     expect(container.innerHTML).not.toContain("rounded-full")
     expect(container.innerHTML).not.toMatch(RAW_PALETTE_CLASS)
+    expect(section?.textContent ?? "").not.toContain("\u2014")
 
     // InfoTip with descriptive aria-label and never nested inside <p>
     const infoTrigger = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')
@@ -134,6 +134,7 @@ describe("StatementAuditShareKit (Give v113C, DOS/Give#1526)", () => {
       origin: "https://give.vn",
     })
     const zaloPreview = container.querySelector<HTMLPreElement>('[data-audit-share-preview="zalo"]')
+    expect(zaloPreview?.className).toContain("bg-surface")
     expect(zaloPreview?.textContent).toBe(expected.zalo)
     expect(detectTextPiiKinds(zaloPreview?.textContent ?? "")).toEqual([])
     expect(containsGvCode(zaloPreview?.textContent ?? "")).toBe(false)
@@ -213,7 +214,7 @@ describe("StatementAuditShareKit (Give v113C, DOS/Give#1526)", () => {
     expect(gtag).toHaveBeenCalledTimes(3)
   })
 
-  it("renders null when statement result has zero parsed rows", () => {
+  it("renders null when statement result has zero parsed rows or non-positive/NaN totalRows", () => {
     const emptyResult: StatementCheckResult = {
       ...makeLocalResult(),
       rows: [],
@@ -226,7 +227,19 @@ describe("StatementAuditShareKit (Give v113C, DOS/Give#1526)", () => {
     act(() => {
       root.render(createElement(StatementAuditShareKit, { result: emptyResult }))
     })
+    expect(container.querySelector("[data-statement-audit-share-kit]")).toBeNull()
 
+    const nanTotalResult: StatementCheckResult = {
+      ...makeLocalResult(),
+      summary: {
+        ...makeLocalResult().summary,
+        totalRows: Number.NaN,
+      },
+    }
+
+    act(() => {
+      root.render(createElement(StatementAuditShareKit, { result: nanTotalResult }))
+    })
     expect(container.querySelector("[data-statement-audit-share-kit]")).toBeNull()
   })
 

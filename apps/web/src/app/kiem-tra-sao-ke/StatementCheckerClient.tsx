@@ -17,7 +17,6 @@ import { flushSync } from "react-dom"
 import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { ShareButtons } from "@/components/ShareButtons"
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
-import { StatementAuditShareKit } from "./StatementAuditShareKit"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -79,6 +78,8 @@ import {
   type ReconciliationPrintModel,
 } from "@/lib/statement-checker/export"
 import { cn } from "@/lib/utils"
+
+import { StatementAuditShareKit } from "./StatementAuditShareKit"
 
 const noSubscribe = () => () => {}
 let initialClientLoadDate: Date | null = null
