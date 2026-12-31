@@ -214,6 +214,12 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
               title: "Chiến dịch thiện nguyện & gây quỹ minh bạch · Give.vn",
             },
           ],
+          "application/feed+json": [
+            {
+              url: "/chien-dich/feed.json",
+              title: "Chiến dịch thiện nguyện & gây quỹ minh bạch · Give.vn",
+            },
+          ],
         },
       },
       openGraph: {

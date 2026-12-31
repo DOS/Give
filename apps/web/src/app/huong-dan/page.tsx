@@ -14,6 +14,7 @@ import {
   SparkIcon,
   UsersIcon,
 } from "@/components/ui/icons"
+import { GUIDES_JSON_FEED_PATH, GUIDES_JSON_FEED_TITLE } from "@/lib/json-feed"
 import { safeJsonLd } from "@/lib/jsonld"
 import {
   buildPublicGuidesJsonLd,
@@ -35,6 +36,7 @@ export const metadata: Metadata = {
     canonical: "/huong-dan",
     types: {
       "application/rss+xml": [{ url: GUIDES_RSS_PATH, title: GUIDES_RSS_TITLE }],
+      "application/feed+json": [{ url: GUIDES_JSON_FEED_PATH, title: GUIDES_JSON_FEED_TITLE }],
     },
   },
   openGraph: {

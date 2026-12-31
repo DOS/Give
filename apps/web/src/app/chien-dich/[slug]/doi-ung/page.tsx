@@ -34,6 +34,8 @@ import {
   type VerificationQrSvgData,
 } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime } from "@/lib/format"
+import { buildBreadcrumbListJsonLd, buildStaticWebPageJsonLd, canonicalJsonLdOrigin, safeJsonLd } from "@/lib/jsonld"
+import { sanitizeRssText } from "@/lib/rss-feed"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   formatSponsorMatchRatio,
@@ -49,6 +51,9 @@ import { dbAs } from "@/lib/supabase"
 
 import { CsrCertificateShareKit } from "./CsrCertificateShareKit"
 import { PrintCertificateButton } from "./PrintCertificateButton"
+
+const CERTIFICATE_DESCRIPTION =
+  "Chứng nhận tác động tài trợ đối ứng doanh nghiệp công khai, tách bạch cam kết và thực chuyển đã đối soát sao kê ngân hàng trên Give.vn."
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
@@ -397,13 +402,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 
   const title = `${data.certificateHeading}: ${data.safeTitle}`
-  const description =
-    "Chứng nhận tác động tài trợ đối ứng doanh nghiệp công khai, tách bạch cam kết và thực chuyển đã đối soát sao kê ngân hàng trên Give.vn."
   const ogImageUrl = `${data.certificatePath}/opengraph-image`
 
   return {
     title,
-    description,
+    description: CERTIFICATE_DESCRIPTION,
     robots: { index: false, follow: false },
     alternates: {
       canonical: data.certificatePath,
@@ -414,7 +417,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       locale: "vi_VN",
       url: data.certificateQr.url,
       title,
-      description,
+      description: CERTIFICATE_DESCRIPTION,
       images: [
         {
           url: ogImageUrl,
@@ -427,7 +430,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     twitter: {
       card: "summary_large_image",
       title,
-      description,
+      description: CERTIFICATE_DESCRIPTION,
       images: [ogImageUrl],
     },
   }
@@ -480,11 +483,35 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
       ? { label: "Đối soát một phần", tone: "info" as const }
       : { label: "Chứng nhận tạm tính", tone: "warning" as const }
 
+  // JSON-LD is machine-readable, so the title also drops `GV` receipt codes and em dashes.
+  const jsonLdOrigin = canonicalJsonLdOrigin(configuredServerOrigin)
+  const jsonLdTitle = sanitizeRssText(campaign.title).replace(/\s*\u2014\s*/g, " - ")
+  const webPageJsonLd = buildStaticWebPageJsonLd({
+    origin: jsonLdOrigin,
+    path: certificatePath,
+    name: jsonLdTitle ? `${certificateHeading}: ${jsonLdTitle}` : certificateHeading,
+    description: CERTIFICATE_DESCRIPTION,
+  })
+  const breadcrumbJsonLd = jsonLdOrigin
+    ? buildBreadcrumbListJsonLd(jsonLdOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: "Khám phá", path: "/chien-dich" },
+        { name: jsonLdTitle || "Chiến dịch", path: campaignPath },
+        { name: certificateHeading, path: certificatePath },
+      ])
+    : null
+
   return (
     <div
       className="decree93-report-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:px-0 print:pt-0 print:pb-0"
       data-csr-impact-certificate
     >
+      {webPageJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
+      )}
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {/* Route-scoped A4 portrait print stylesheet (reused from Decree 93 report, zero global CSS mutation). */}
       <style data-decree93-print-css>{DECREE_93_A4_PRINT_CSS}</style>
 
