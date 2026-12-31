@@ -11,7 +11,7 @@ import {
   type Decree93PhaseId,
 } from "./decree-93-checklist"
 import { containsGvCode } from "./give-share-origin"
-import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE, stripUnlabeledCurrencyAmounts } from "./pii-guard"
 import { maskStatementDescription } from "./statement-checker/privacy-masker"
 
 /**
@@ -65,6 +65,9 @@ const DECREE_13_MASKED_TAIL_RE = new RegExp(
 const DIGIT_COMBINING_MARKS_RE = /(?<=\d)[\u0300-\u036f]+/gu
 const PUNCT_BRIDGED_DIGITS_RE = /(?<!\d)\d+(?:[\s&;|':~^%$#@!?*+./_,·\-\u2010-\u2015\u2212()[\]]{1,5}\d+)+/g
 const NON_STANDARD_BRIDGE_RE = /[&;|':~^%$#@!?*+]/
+const BRIDGE_SAFE_DATE_RE =
+  /(?<![\d/.-])(?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01]))(?![\d/.-])/g
+const BRIDGE_SAFE_GROUPED_VND_RE = /(?<![\d.,])[1-9]\d{0,2}(?:(?:\.\d{3}){2,}|(?:,\d{3}){2,})(?![\d.,])/g
 
 const PHASE_ORDER: readonly Decree93PhaseId[] = ["before", "during", "after"]
 
@@ -169,7 +172,18 @@ function foldAsciiForGuard(raw: string): string {
 }
 
 function stripPunctBridgedPiiDigits(raw: string): string {
-  return raw.replace(PUNCT_BRIDGED_DIGITS_RE, (match) => {
+  const shielded: string[] = []
+  const stash = (token: string): string => {
+    const idx = shielded.length
+    shielded.push(token)
+    return `\uE000${idx}\uE001`
+  }
+  const protectedInput = raw
+    .replace(/[\uE000\uE001]/g, " ")
+    .replace(BRIDGE_SAFE_DATE_RE, stash)
+    .replace(BRIDGE_SAFE_GROUPED_VND_RE, stash)
+
+  const stripped = protectedInput.replace(PUNCT_BRIDGED_DIGITS_RE, (match) => {
     if (!NON_STANDARD_BRIDGE_RE.test(match)) return match
     const parts = match.split(/\D+/).filter(Boolean)
     if (parts.length === 2 && parts.every((part) => /^20\d{2}$/.test(part))) {
@@ -178,6 +192,8 @@ function stripPunctBridgedPiiDigits(raw: string): string {
     const totalDigits = parts.reduce((sum, part) => sum + part.length, 0)
     return totalDigits >= 8 ? " " : match
   })
+
+  return stripped.replace(/\uE000(\d+)\uE001/g, (_full, idxStr: string) => shielded[Number(idxStr)] ?? "")
 }
 
 function stripFoldedGvTokens(raw: string): string {
@@ -189,7 +205,10 @@ function stripFoldedGvTokens(raw: string): string {
 }
 
 function isSlugifiedTextPiiFree(text: string): boolean {
-  const folded = foldAsciiForGuard(text)
+  const withoutBenignNumbers = stripUnlabeledCurrencyAmounts(text)
+    .replace(BRIDGE_SAFE_DATE_RE, " x ")
+    .replace(BRIDGE_SAFE_GROUPED_VND_RE, " x ")
+  const folded = foldAsciiForGuard(withoutBenignNumbers)
   if (detectTextPiiKinds(folded).length > 0 || containsGvCode(folded)) return false
   // Validate every <= 80-char hyphenated window against sanitizeCampaignShareSlug
   // so PII or GV… sequences past character 80 cannot evade filename-length truncation.

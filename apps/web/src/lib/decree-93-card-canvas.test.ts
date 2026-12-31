@@ -434,9 +434,12 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
   })
 
   it("enforces strict Decree 13 zero-PII & zero-GV… scrubbing on titles, filenames, and ignores extra Mẫu 1/2 PII properties", () => {
-    // Preserves benign Vietnamese titles, dates, year ranges, and VND amounts
+    // Preserves benign Vietnamese titles, dates, year ranges, ordinals, and VND amounts
     expect(scrubDecree93CardTitle("Áo ấm vùng cao 2026 - 2027")).toBe("Áo ấm vùng cao 2026 - 2027")
     expect(scrubDecree93CardTitle("Áo ấm 2026 & 2027")).toBe("Áo ấm 2026 & 2027")
+    expect(scrubDecree93CardTitle("Cứu trợ đợt 1: 15/12/2026")).toBe("Cứu trợ đợt 1: 15/12/2026")
+    expect(scrubDecree93CardTitle("Đợt 2: 100.000.000 ₫")).toBe("Đợt 2: 100.000.000 ₫")
+    expect(scrubDecree93CardTitle("Xây cầu 150000000 đồng cho bà con")).toBe("Xây cầu 150000000 đồng cho bà con")
     expect(scrubDecree93CardTitle("Xây cầu 150.000.000 ₫ đợt 15/12/2026")).toBe("Xây cầu 150.000.000 ₫ đợt 15/12/2026")
     expect(scrubDecree93CardTitle("Bữa cơm vùng cao 2026-2027 500 suất")).toBe("Bữa cơm vùng cao 2026-2027 500 suất")
 
