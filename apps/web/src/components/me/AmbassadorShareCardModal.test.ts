@@ -158,4 +158,67 @@ describe("AmbassadorShareCardModal (Give v123C, #1637)", () => {
       act(() => root.unmount())
     }
   })
+
+  it("ignores stale async export completion after modal close and reopen", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    let resolveShare: (value: "downloaded") => void = () => {}
+    canvasMocks.shareOrDownload.mockImplementationOnce(
+      () =>
+        new Promise<"downloaded">((resolve) => {
+          resolveShare = resolve
+        })
+    )
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const ref = { current: null }
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(AmbassadorShareCardModal, {
+            input: SAMPLE_INPUT,
+            open: true,
+            onClose: vi.fn(),
+            returnFocusRef: ref,
+          })
+        )
+      })
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>("[data-ambassador-card-download]")!.click()
+      })
+
+      // Close modal while export is still pending, then reopen
+      await act(async () => {
+        root.render(
+          createElement(AmbassadorShareCardModal, {
+            input: SAMPLE_INPUT,
+            open: false,
+            onClose: vi.fn(),
+            returnFocusRef: ref,
+          })
+        )
+      })
+      await act(async () => {
+        root.render(
+          createElement(AmbassadorShareCardModal, {
+            input: SAMPLE_INPUT,
+            open: true,
+            onClose: vi.fn(),
+            returnFocusRef: ref,
+          })
+        )
+      })
+
+      // Resolve stale export from the previous open session
+      await act(async () => {
+        resolveShare("downloaded")
+      })
+      expect(container.querySelector('[role="status"]')?.textContent).toBe("")
+    } finally {
+      act(() => root.unmount())
+    }
+  })
 })

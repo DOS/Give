@@ -41,36 +41,56 @@ const MAX_CAMPAIGN_TITLE_CHARS = 110
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const COUNT_FMT = new Intl.NumberFormat("vi-VN")
 
-/** Control, zero-width, and bidi override chars stripped safely (no lookbehinds). */
+/** Control, zero-width, filler, variation-selector, and bidi override chars (no lookbehinds). */
 const CONTROL_AND_INVISIBLE_RE =
-  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufe00-\ufe0f]/g
+
+/** Combining marks immediately following a digit (lookbehind-free capture). */
+const DIGIT_COMBINING_RE = /(\d)[\u0300-\u036f\u20e3]+/g
 
 /** Em-dash / en-dash / horizontal bar normalized to plain ASCII hyphen. */
 const DASH_NORMALIZE_RE = /[\u2012-\u2015]/g
 
-/** Lookbehind-free email matcher. */
-const EMAIL_TOKEN_RE = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+/** Lookbehind-free Unicode/spaced email matcher. */
+const EMAIL_TOKEN_RE = /[^\s@<>()[\]{},;:"'/?#\\]+\s*@\s*(?:[\p{L}\d-]+\.)+[\p{L}]{2,}/gu
 
-/** Lookbehind-free `GV-DEMO-...` and `GV...` receipt code matchers. */
+/** Lookbehind-free `GV-DEMO-...` (dash/space/underscore) and legacy/modern `GV...` receipt codes. */
 const GV_DEMO_TOKEN_RE =
-  /(^|[^A-Za-z0-9])(GV[-\u2010-\u2015\u2212]DEMO[-\u2010-\u2015\u2212][A-Z0-9]{2,12})(?=$|[^A-Za-z0-9])/gi
-const GV_RECEIPT_TOKEN_RE = /(^|[^A-Za-z0-9])(GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10})(?=$|[^A-Za-z0-9])/gi
+  /(^|[^A-Za-z0-9])(GV[\s_\-\u2010-\u2015\u2212]+DEMO[\s_\-\u2010-\u2015\u2212]+[A-Z0-9]{2,12})(?=$|[^A-Za-z0-9])/gi
+const GV_RECEIPT_TOKEN_RE = /(^|[^A-Za-z0-9])(GV[0-9A-Z]{6,10})(?=$|[^A-Za-z0-9])/gi
 
-/** Lookbehind-free Vietnamese mobile & landline phone matcher. */
-const VN_PHONE_TOKEN_RE =
-  /(^|[^\p{L}\d])((?:\+?84[\s.-]?|0)(?:[35789](?:[\s.-]?\d){8}|2\d(?:[\s.-]?\d){8}))(?=$|[^\p{L}\d])/gu
-const BRACKETED_VN_PHONE_TOKEN_RE =
-  /\((?:\+?84[\s.-]?|0)(?:[35789]\d{1,2}|2\d{1,2})\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?=$|[^\p{L}\d])/gu
-
-/** Lookbehind-free labeled bank account / STK / CCCD / CMND matcher. */
+/** Lookbehind-free labeled bank account / STK / CCCD / CMND / phone / email matcher (with or without diacritics). */
 const LABELED_ID_OR_STK_RE =
-  /(^|[^\p{L}\d])((?:số\s+tài\s+khoản|tài\s+khoản|số\s*tk|so\s*tk|stk|tk|acc|cccd|cmnd)(?:\s*[:#.-])?\s*\d(?:[\s.-]?\d){7,19})(?=$|[^\p{L}\d])/giu
+  /(^|[^\p{L}\d])((?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|tk|acc|cccd|cmnd|sđt|sdt|đtdđ|dtdd|đt|dt|hotline|zalo|tel|phone)(?:\s+số|\s+so)?(?:\s*[:#.\-=])?\s*(?:\+?\d|\(\+?\d{1,3}\))(?:[\s._\-/\u2022\u00b7()]?\d){6,24})(?=$|[^\p{L}\d])/giu
 
-/** Unformatted 9-20 digit run (CCCD / bank account / STK) not formatted as VND with dots. */
-const LONG_DIGIT_RUN_RE = /(^|[^\p{L}\d.,/])(\d{9,20})(?=$|[^\p{L}\d.,/])/gu
+/** Lookbehind-free bracketed and international phone matchers. */
+const BRACKETED_VN_PHONE_TOKEN_RE =
+  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)(?:[35789]\d{0,2}|2\d{0,2})\s*[)\]][\s.-]*\d(?:[\s._\-/\u2022\u00b7()]?\d){5,8}|\+?84[\s.-]*[(\[]\s*0\s*[)\]][\s.-]*[35789]\d{1,2}[\s.-]*\d(?:[\s._\-/\u2022\u00b7()]?\d){5,8}|0[35789]\d{1,2}[\s.-]*[(\[]\s*\d{2,4}\s*[)\]][\s.-]*\d(?:[\s._\-/\u2022\u00b7()]?\d){2,6})(?=$|[^\p{L}\d])/giu
 
-/** Lookbehind-free formatted currency guard so e.g. `50000000 đ` is checked only after stripping currency suffix. */
+const GENERIC_INTL_PHONE_TOKEN_RE =
+  /(^|[^\p{L}\d])(\+\d{1,3}[\s._\-/\u2022\u00b7()]*(?:\(\d{1,4}\)[\s._\-/\u2022\u00b7()]*)?\d(?:[\s._\-/\u2022\u00b7()]?\d){6,13})(?=$|[^\p{L}\d])/gu
+
+/** Lookbehind-free Vietnamese mobile & landline matcher (including `_`, `•`, `/`, emoji bridges). */
+const VN_PHONE_TOKEN_RE =
+  /(^|[^\p{L}\d])((?:\+?84|0)(?:[35789]|2\d)(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]{0,3}\d){8})(?=$|[^\p{L}\d])/gu
+
+/** Non-digit date & dot-formatted VND protections (applied ONLY during standalone digit-run scans). */
+const DATE_TOKEN_RE =
+  /(^|[^\p{L}\d])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?=$|[^\p{L}\d])/gu
+const GROUPED_VND_TOKEN_RE =
+  /(^|[^\p{L}\d.,/])[1-9]\d{0,2}(?:\.\d{3})+(?:\s*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d])))?(?=$|[^\p{L}\d])/giu
 const UNFORMATTED_VND_SUFFIX_RE = /(^|[^\p{L}\d.,/])([1-9]\d{8,11})\s*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/giu
+
+/** Unlabeled grouped CCCD/STK/phone digit sequences (e.g. `001 203 045 678`, `1903 4567 8901 23`, `0912😀345😀678`). */
+const GROUPED_SENSITIVE_DIGITS_RE =
+  /(^|[^\p{L}\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?=$|[^\p{L}\d])/gu
+
+/** Unformatted 9+ digit run (no 20-digit ceiling; allows trailing `.`, `,`, `/`). */
+const LONG_DIGIT_RUN_RE = /(^|[^\p{L}\d])(\d{9,})(?=$|[^\p{L}\d])/gu
+
+/** Orphaned trailing/standalone PII labels left after strip-mode scrubbing. */
+const DANGLING_LABEL_RE =
+  /(^|\s)(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|cccd|cmnd|email|sđt|sdt|đtdđ|dtdd|hotline|zalo|tel|phone)\s*[:#.\-=]*(?=$|[\s,;.)])/giu
 
 /** Strict DESIGN.md light semantic palette for crisp 1080x1080 Zalo/Facebook PNGs. */
 const CARD_COLORS = {
@@ -129,8 +149,18 @@ export interface AmbassadorShareCardModel {
   readonly captions: AmbassadorShareCardCaptions
 }
 
+function normalizeForPii(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .replace(DIGIT_COMBINING_RE, "$1")
+    .replace(CONTROL_AND_INVISIBLE_RE, "")
+    .replace(DASH_NORMALIZE_RE, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
 function stripInvisibleAndEmDash(raw: string): string {
-  return raw.replace(CONTROL_AND_INVISIBLE_RE, "").replace(DASH_NORMALIZE_RE, "-").replace(/\s+/g, " ").trim()
+  return normalizeForPii(raw)
 }
 
 function truncateCodePoints(text: string, maxChars: number): string {
@@ -148,29 +178,62 @@ function containsGvToken(text: string): boolean {
   return demo.test(text) || receipt.test(text)
 }
 
+function countDigits(value: string): number {
+  let count = 0
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code >= 48 && code <= 57) count += 1
+  }
+  return count
+}
+
+function isSafeDateOrRangeCluster(raw: string): boolean {
+  const compact = raw.replace(/\s+/g, "")
+  if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(compact)) return true
+  if (/^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}$/.test(compact)) return true
+  if (/^(?:19|20)\d{2}-(19|20)\d{2}$/.test(compact)) return true
+  return false
+}
+
+function stripSafeNumbers(text: string): string {
+  let out = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), "$1 ")
+  out = out.replace(new RegExp(GROUPED_VND_TOKEN_RE.source, "giu"), "$1 ")
+  out = out.replace(new RegExp(UNFORMATTED_VND_SUFFIX_RE.source, "giu"), "$1 ")
+  return out
+}
+
 /**
  * Lookbehind-free Decree 13 PII detector for short public share-card strings.
- * Catches emails, `GV...` / `GV-DEMO-...` codes, Vietnamese mobile/landline
- * phones, bracketed phones, labeled STK/CCCD/CMND, and raw 9-20 digit runs.
+ * Catches emails (Unicode/spaced), modern & legacy `GV...` / `GV-DEMO-...`
+ * codes, Vietnamese & international phones (bracketed/grouped/emoji/punct-
+ * bridged), labeled & unlabeled CCCD/STK, fullwidth digits, and 9+ digit runs.
  */
 export function containsAmbassadorCardPii(raw: string): boolean {
-  const text = stripInvisibleAndEmDash(raw)
+  const text = normalizeForPii(raw)
   if (!text) return false
 
-  if (text.includes("@") && new RegExp(EMAIL_TOKEN_RE.source).test(text)) return true
+  if (text.includes("@") && new RegExp(EMAIL_TOKEN_RE.source, "u").test(text)) return true
   if (containsGvToken(text)) return true
-  if (new RegExp(VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
-  if (new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(LABELED_ID_OR_STK_RE.source, "iu").test(text)) return true
+  if (new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "iu").test(text)) return true
+  if (new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  if (new RegExp(VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
 
-  const withoutPlainVnd = text.replace(new RegExp(UNFORMATTED_VND_SUFFIX_RE.source, "giu"), "$1 ")
-  if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(withoutPlainVnd)) return true
+  const safeStripped = stripSafeNumbers(text)
+  if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(safeStripped)) return true
+
+  const groupedRe = new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu")
+  for (const match of safeStripped.matchAll(groupedRe)) {
+    const candidate = match[2] ?? ""
+    if (!candidate || isSafeDateOrRangeCluster(candidate)) continue
+    if (countDigits(candidate) >= 9) return true
+  }
 
   return false
 }
 
 function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replaceMode: "fallback" | "strip"): string {
-  const normalized = stripInvisibleAndEmDash(raw)
+  const normalized = normalizeForPii(raw)
   if (!normalized) return fallback
 
   if (replaceMode === "fallback" && containsAmbassadorCardPii(normalized)) {
@@ -178,14 +241,27 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
   }
 
   let cleaned = normalized
-  cleaned = cleaned.replace(new RegExp(EMAIL_TOKEN_RE.source, "g"), " ")
+  const hadPii = containsAmbassadorCardPii(normalized)
+
+  cleaned = cleaned.replace(new RegExp(EMAIL_TOKEN_RE.source, "gu"), " ")
   cleaned = cleaned.replace(new RegExp(GV_DEMO_TOKEN_RE.source, "gi"), "$1 ")
   cleaned = cleaned.replace(new RegExp(GV_RECEIPT_TOKEN_RE.source, "gi"), "$1 ")
-  cleaned = cleaned.replace(new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "gu"), " ")
-  cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
   cleaned = cleaned.replace(new RegExp(LABELED_ID_OR_STK_RE.source, "giu"), "$1 ")
+  cleaned = cleaned.replace(new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "giu"), " ")
+  cleaned = cleaned.replace(new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
+  cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
 
-  // Remove raw 9-20 digit runs unless explicitly followed by a VND unit.
+  // Remove unlabeled sensitive grouped digit clusters (preserving dates and dot-formatted VND).
+  cleaned = cleaned.replace(
+    new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu"),
+    (full, lead: string, body: string) => {
+      if (isSafeDateOrRangeCluster(body)) return full
+      if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(body)) return full
+      return countDigits(body) >= 9 ? `${lead} ` : full
+    }
+  )
+
+  // Remove raw 9+ digit runs unless explicitly followed by a VND unit (9-12 digits, non-zero leading).
   cleaned = cleaned.replace(
     new RegExp(LONG_DIGIT_RUN_RE.source, "gu"),
     (full, lead: string, digits: string, offset: number) => {
@@ -197,11 +273,16 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
     }
   )
 
+  if (hadPii) {
+    cleaned = cleaned.replace(new RegExp(DANGLING_LABEL_RE.source, "giu"), "$1 ")
+    cleaned = cleaned.replace(/(?:^|\s)[/|•·]+(?=\s|$)/g, " ")
+  }
+
   cleaned = cleaned
     .replace(/\s+([,.;:!?])/g, "$1")
-    .replace(/([,.;:!?])\s*([,.;:!?])+/g, "$1")
+    .replace(/([,.;:!?/])\s*([,.;:!?/])+/g, "$1")
     .replace(/\s+/g, " ")
-    .replace(/^[\s.,;:!?-]+|[\s.,;:!?-]+$/g, "")
+    .replace(/^[\s.,;:!?\-/|]+|[\s.,;:!?\-/|]+$/g, "")
     .trim()
 
   if (!cleaned || containsAmbassadorCardPii(cleaned)) return fallback
@@ -244,15 +325,15 @@ export function isValidAmbassadorCardSlug(slug: string | null | undefined): slug
 /**
  * Strict Zero-Custody QR Target Allowlist:
  * Returns `true` ONLY for `https://[safe-sub.]give.vn/chien-dich/[slug]?ref=<code>`
- * with zero extra query params, zero hash, zero credentials, zero port.
+ * with zero extra query params, zero hash fragment (including bare `#`),
+ * zero credentials, and zero port.
  */
 export function isAllowedAmbassadorQrUrl(url: string): boolean {
-  if (typeof url !== "string" || !url.trim()) return false
+  if (typeof url !== "string" || !url.trim() || url.includes("#")) return false
   try {
     const parsed = new URL(url)
     if (parsed.protocol !== "https:") return false
     if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return false
-    if (parsed.hash !== "") return false
 
     const host = parsed.hostname.toLowerCase()
     const allowedOrigin = host === "give.vn" ? CANONICAL_ORIGIN : sanitizeAmbassadorShareOrigin(parsed.origin)
@@ -300,6 +381,9 @@ export function buildAmbassadorShareCardFilename(slug: string, refCode: string):
  * Builds ready-to-paste Zalo and Facebook captions using strictly
  * `displayName`, `campaignTitle`, `matchedCount`, `matchedTotalVnd`, and
  * the allowlisted `?ref=` campaign URL (zero PII, zero `GV...`, zero U+2014).
+ *
+ * Explicitly differentiates `give` (direct transfer to campaign account) vs
+ * `back` (pledge now; transfer only when 100% goal is reached).
  */
 export function buildAmbassadorStoryCardCaptions(input: {
   displayName: string
@@ -310,26 +394,35 @@ export function buildAmbassadorStoryCardCaptions(input: {
   matchedTotalVnd: number
   targetUrl: string
 }): AmbassadorShareCardCaptions {
-  const noun = input.campaignType === "back" ? "dự án" : "chiến dịch"
+  const isBack = input.campaignType === "back"
+  const noun = isBack ? "dự án" : "chiến dịch"
   const hasImpact = input.matchedCount > 0 && input.matchedTotalVnd > 0
   const countText = COUNT_FMT.format(input.matchedCount)
   const totalText = formatVnd(input.matchedTotalVnd)
 
   if (input.isLive) {
     const impactLine = hasImpact
-      ? `Qua liên kết của mình đã có ${countText} lượt ủng hộ đối soát (${totalText}).`
-      : "Mỗi lượt ủng hộ hoặc chia sẻ đều giúp mục tiêu sớm về đích."
+      ? `Qua liên kết của mình đã có ${countText} lượt ${isBack ? "đồng hành" : "ủng hộ"} đối soát (${totalText}).`
+      : `Mỗi lượt ${isBack ? "đồng hành" : "ủng hộ"} hoặc chia sẻ đều giúp mục tiêu sớm về đích.`
+
+    const moneyLine = isBack
+      ? "Người đồng hành chỉ cần đặt cam kết trước; chỉ chuyển tiền thẳng vào tài khoản riêng của dự án khi đạt 100% mục tiêu. Give không giữ tiền, 0% phí nền tảng."
+      : "Tiền ủng hộ đi thẳng vào tài khoản nhận của chiến dịch và có sao kê công khai. Give không giữ tiền, 0% phí nền tảng."
+
+    const zaloMoneyLine = isBack
+      ? "Đặt cam kết trước, chỉ chuyển tiền khi đạt 100% mục tiêu trên Give.vn:"
+      : "Tiền đi thẳng tới tài khoản nhận, sao kê công khai trên Give.vn:"
 
     const facebook = [
       `Mình (${input.displayName}) đang kêu gọi bạn bè cùng lan tỏa ${noun} "${input.campaignTitle}" trên Give.vn.`,
       impactLine,
-      "Tiền ủng hộ đi thẳng vào tài khoản nhận của chiến dịch và có sao kê công khai. Give không giữ tiền, 0% phí nền tảng.",
-      `Xem chi tiết & chung tay tại: ${input.targetUrl}`,
+      moneyLine,
+      `Xem chi tiết & ${isBack ? "đồng hành" : "chung tay"} tại: ${input.targetUrl}`,
     ].join("\n\n")
 
     const zaloImpact = hasImpact ? ` Đã có ${countText} lượt đối soát (${totalText}).` : ""
     const zalo = stripInvisibleAndEmDash(
-      `${input.displayName} mời mọi người cùng lan tỏa ${noun} "${input.campaignTitle}".${zaloImpact} Tiền đi thẳng tới tài khoản nhận, sao kê công khai trên Give.vn: ${input.targetUrl}`
+      `${input.displayName} mời mọi người cùng lan tỏa ${noun} "${input.campaignTitle}".${zaloImpact} ${zaloMoneyLine} ${input.targetUrl}`
     )
 
     return { facebook, zalo }
@@ -337,7 +430,7 @@ export function buildAmbassadorStoryCardCaptions(input: {
 
   const endedImpact = hasImpact
     ? `Cùng nhau, liên kết của mình đã lan tỏa ${countText} lượt đối soát (${totalText}).`
-    : "Cảm ơn mọi người đã quan tâm và sẻ chia cùng chiến dịch."
+    : `Cảm ơn mọi người đã quan tâm và sẻ chia cùng ${noun}.`
 
   const facebook = [
     `Cảm ơn mọi người đã cùng mình (${input.displayName}) đồng hành lan tỏa ${noun} "${input.campaignTitle}" trên Give.vn.`,
@@ -574,7 +667,7 @@ export function renderAmbassadorShareCardCanvas(canvas: HTMLCanvasElement, model
   let titleY = 322
   ctx.font = `500 22px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  ctx.fillText("Chiến dịch", padX, titleY)
+  ctx.fillText(isGive ? "Chiến dịch" : "Dự án", padX, titleY)
   titleY += 32
 
   ctx.font = `700 38px ${sansFont}`
@@ -611,7 +704,7 @@ export function renderAmbassadorShareCardCanvas(canvas: HTMLCanvasElement, model
 
     ctx.font = `500 22px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.muted
-    ctx.fillText("Lượt ủng hộ đã đối soát", lx, bodyY + 138)
+    ctx.fillText(isGive ? "Lượt ủng hộ đã đối soát" : "Lượt đồng hành đã đối soát", lx, bodyY + 138)
 
     ctx.font = `700 34px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.text
@@ -624,7 +717,7 @@ export function renderAmbassadorShareCardCanvas(canvas: HTMLCanvasElement, model
     const rallyLines = wrapCanvasLines(
       ctx,
       model.isLive
-        ? "Mỗi lượt chia sẻ đều đưa chiến dịch gần hơn tới mục tiêu."
+        ? `Mỗi lượt chia sẻ đều đưa ${isGive ? "chiến dịch" : "dự án"} gần hơn tới mục tiêu.`
         : "Cảm ơn bạn đã chung tay lan tỏa minh bạch.",
       lw,
       3
@@ -636,7 +729,7 @@ export function renderAmbassadorShareCardCanvas(canvas: HTMLCanvasElement, model
     }
     ctx.font = `500 21px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.primary
-    ctx.fillText("Quét mã QR để xem & ủng hộ", lx, bodyY + 180)
+    ctx.fillText(model.isLive ? "Quét mã QR để xem & ủng hộ" : "Quét mã QR để xem sao kê", lx, bodyY + 180)
   }
 
   // Divider inside left card
@@ -648,9 +741,9 @@ export function renderAmbassadorShareCardCanvas(canvas: HTMLCanvasElement, model
   ctx.lineTo(lx + lw, divY)
   ctx.stroke()
 
-  // Trust bullets (zero-custody & Decree 13)
+  // Trust bullets (zero-custody, give vs back payment model, and Decree 13)
   const bullets = [
-    "Tiền đi thẳng tới tài khoản chiến dịch",
+    isGive ? "Tiền đi thẳng tới tài khoản chiến dịch" : "Chỉ chuyển tiền khi đạt 100% mục tiêu",
     "Sao kê ngân hàng đối chiếu công khai",
     "Không lộ thông tin người ủng hộ",
   ]
@@ -685,8 +778,8 @@ export function renderAmbassadorShareCardCanvas(canvas: HTMLCanvasElement, model
   const shortLine = wrapCanvasLines(ctx, model.shortUrl, rightW - 36, 1)[0] ?? model.shortUrl
   ctx.fillText(shortLine, rightX + rightW / 2, qrY + qrBoxSize + 60)
 
-  // Footer
-  const footerY = 948
+  // Footer (2-line safe disclaimer so Decree 13 note never clips on fallback fonts)
+  const footerY = 942
   ctx.strokeStyle = CARD_COLORS.border
   ctx.lineWidth = 2
   ctx.beginPath()
@@ -698,12 +791,14 @@ export function renderAmbassadorShareCardCanvas(canvas: HTMLCanvasElement, model
   ctx.textBaseline = "top"
   ctx.font = `600 22px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.primary
-  ctx.fillText(model.footerLine, size / 2, footerY + 26)
+  ctx.fillText(model.footerLine, size / 2, footerY + 20, contentW)
 
-  ctx.font = `400 19px ${sansFont}`
+  ctx.font = `400 17px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  const disclaimerLine = wrapCanvasLines(ctx, model.disclaimer, contentW, 1)[0] ?? model.disclaimer
-  ctx.fillText(disclaimerLine, size / 2, footerY + 64)
+  const disclaimerLines = wrapCanvasLines(ctx, model.disclaimer, contentW, 2)
+  disclaimerLines.forEach((line, index) => {
+    ctx.fillText(line, size / 2, footerY + 56 + index * 24)
+  })
   ctx.textAlign = "left"
 
   return true

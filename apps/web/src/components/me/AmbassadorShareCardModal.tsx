@@ -46,7 +46,14 @@ export function AmbassadorShareCardModal({ input, open, onClose, returnFocusRef 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const busyRef = useRef(false)
   const mountedRef = useRef(true)
+  const openSessionRef = useRef(0)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      openSessionRef.current += 1
+    }
+  }, [open])
 
   useEffect(() => {
     mountedRef.current = true
@@ -95,6 +102,7 @@ export function AmbassadorShareCardModal({ input, open, onClose, returnFocusRef 
   }, [open, model])
 
   const handleClose = () => {
+    openSessionRef.current += 1
     setStatus(null)
     setCopiedChannel(null)
     onClose()
@@ -102,12 +110,13 @@ export function AmbassadorShareCardModal({ input, open, onClose, returnFocusRef 
 
   const handleExport = async (preferShare: boolean) => {
     if (!model || !canvasRef.current || busyRef.current) return
+    const sessionId = openSessionRef.current
     busyRef.current = true
     setBusy(true)
     setStatus(null)
     try {
       await waitForCanvasFonts()
-      if (!mountedRef.current || !canvasRef.current) return
+      if (!mountedRef.current || !canvasRef.current || sessionId !== openSessionRef.current) return
       const rendered = renderAmbassadorShareCardCanvas(canvasRef.current, model)
       if (!rendered) {
         setStatus("Không tạo được ảnh PNG trên trình duyệt này. Bạn vẫn có thể chép caption chia sẻ.")
@@ -119,7 +128,7 @@ export function AmbassadorShareCardModal({ input, open, onClose, returnFocusRef 
         text: model.captions.zalo,
         preferShare,
       })
-      if (!mountedRef.current) return
+      if (!mountedRef.current || sessionId !== openSessionRef.current) return
       if (outcome === "shared") {
         setStatus("Đã mở bảng chia sẻ thẻ ảnh PNG 1080×1080.")
       } else if (outcome === "downloaded") {
@@ -128,7 +137,7 @@ export function AmbassadorShareCardModal({ input, open, onClose, returnFocusRef 
         setStatus("Không xuất được tệp ảnh PNG. Hãy thử lại trên trình duyệt khác.")
       }
     } catch {
-      if (mountedRef.current) {
+      if (mountedRef.current && sessionId === openSessionRef.current) {
         setStatus("Không tạo được ảnh PNG. Hãy thử lại trên trình duyệt khác.")
       }
     } finally {
@@ -140,23 +149,24 @@ export function AmbassadorShareCardModal({ input, open, onClose, returnFocusRef 
   }
 
   const handleCopyCaption = async (channel: CaptionChannel, text: string) => {
+    const sessionId = openSessionRef.current
     if (copyTimerRef.current !== null) {
       clearTimeout(copyTimerRef.current)
       copyTimerRef.current = null
     }
     try {
       await navigator.clipboard.writeText(text)
-      if (!mountedRef.current) return
+      if (!mountedRef.current || sessionId !== openSessionRef.current) return
       setCopiedChannel(channel)
       setStatus(channel === "zalo" ? "Đã sao chép caption Zalo." : "Đã sao chép caption Facebook.")
     } catch {
-      if (!mountedRef.current) return
+      if (!mountedRef.current || sessionId !== openSessionRef.current) return
       setCopiedChannel(null)
       setStatus("Không sao chép được tự động. Hãy chọn và chép nội dung bên dưới.")
     }
     copyTimerRef.current = setTimeout(() => {
       copyTimerRef.current = null
-      if (mountedRef.current) setCopiedChannel(null)
+      if (mountedRef.current && sessionId === openSessionRef.current) setCopiedChannel(null)
     }, 3000)
   }
 

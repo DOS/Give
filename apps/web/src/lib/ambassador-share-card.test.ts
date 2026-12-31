@@ -86,6 +86,7 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(isAllowedAmbassadorQrUrl("https://user:pass@give.vn/chien-dich/abc?ref=ab23cd45ef")).toBe(false)
     expect(isAllowedAmbassadorQrUrl("https://give.vn:8443/chien-dich/abc?ref=ab23cd45ef")).toBe(false)
     expect(isAllowedAmbassadorQrUrl("https://give.vn/chien-dich/abc?ref=ab23cd45ef#top")).toBe(false)
+    expect(isAllowedAmbassadorQrUrl("https://give.vn/chien-dich/abc?ref=ab23cd45ef#")).toBe(false)
     expect(isAllowedAmbassadorQrUrl("https://give.vn/chien-dich/abc?ref=ab23cd45ef&stk=1903456789")).toBe(false)
     expect(isAllowedAmbassadorQrUrl("https://give.vn/chien-dich/abc")).toBe(false)
     expect(isAllowedAmbassadorQrUrl("https://give.vn/chien-dich/abc?ref=BAD!")).toBe(false)
@@ -108,20 +109,65 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(sanitizeAmbassadorShareOrigin("https://give.vn:443/path")).toBe("https://give.vn")
   })
 
-  it("detects Decree 13 PII and GV codes while allowing normal VND amounts & dates", () => {
-    expect(containsAmbassadorCardPii("Liên hệ 0912 345 678")).toBe(true)
-    expect(containsAmbassadorCardPii("Zalo (+84) 912345678")).toBe(true)
-    expect(containsAmbassadorCardPii("email: donor@example.vn")).toBe(true)
-    expect(containsAmbassadorCardPii("Mã đối chiếu GV2A3B4C5")).toBe(true)
-    expect(containsAmbassadorCardPii("Sample GV-DEMO-204")).toBe(true)
-    expect(containsAmbassadorCardPii("STK 19034567890123")).toBe(true)
-    expect(containsAmbassadorCardPii("CCCD: 001203045678")).toBe(true)
-    expect(containsAmbassadorCardPii("123456789012")).toBe(true)
+  it("detects Decree 13 PII and GV codes (including bypass variants) while allowing normal VND amounts & dates", () => {
+    const piiSamples = [
+      "Liên hệ 0912 345 678",
+      "Zalo (+84) 912345678",
+      "Zalo (+84) 912 345 678",
+      "LH +84 (0) 912 345 678",
+      "Call 0912 (345) 678",
+      "Phone +1 415 555 2671",
+      "Phone +44 7911 123456",
+      "Gọi 0912😀345😀678",
+      "Gọi 0912_345_678",
+      "Gọi 0912•345•678",
+      "Gọi 0912/345/678",
+      "email: donor@example.vn",
+      "đại.sứ@give.vn",
+      "minh\u00a0@\u00a0example.vn",
+      "Mã đối chiếu GV2A3B4C5",
+      "GV123456",
+      "GV012345",
+      "Sample GV-DEMO-204",
+      "GV_DEMO_204",
+      "GV DEMO 204",
+      "STK 19034567890123",
+      "so tai khoan 1903 4567 8901 23",
+      "sdt 0912_345_678",
+      "CCCD: 001203045678",
+      "001 203 045 678",
+      "1903 4567 8901 23",
+      "Ủng hộ 19034567890123. Vì trẻ em",
+      "Số 123456789012,",
+      "VCB/19034567890123",
+      "STK 19034567890123456789012",
+      "123456789012345678901",
+      "0912\u0300345\u0300678",
+      "0912\u206a345\u206a678",
+      "0912\u115f345\u115f678",
+      "0912\ufe0f345\ufe0f678",
+      "０９１２３４５６７８",
+    ]
+    for (const sample of piiSamples) {
+      expect(containsAmbassadorCardPii(sample), `expected PII detection for: ${sample}`).toBe(true)
+    }
 
     expect(containsAmbassadorCardPii("CLB Sinh viên Xanh")).toBe(false)
     expect(containsAmbassadorCardPii("Mục tiêu 50.000.000 đ năm 2026")).toBe(false)
     expect(containsAmbassadorCardPii("Chiến dịch 500000000 VND đợt 2")).toBe(false)
     expect(containsAmbassadorCardPii("Đêm nhạc 20/12/2026")).toBe(false)
+    expect(containsAmbassadorCardPii("Giai đoạn 2025-2026")).toBe(false)
+  })
+
+  it("strips dangling labels and separators when scrubbing campaign titles", () => {
+    const model = buildAmbassadorShareCardModel(
+      baseInput({
+        campaign_title: "Ủng hộ STK=19034567890123 email: user@test.vn GV2A3B4C5/GV2C3D4E5 vì trẻ em",
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.campaignTitle).toBe("Ủng hộ vì trẻ em")
+    expect(containsAmbassadorCardPii(model!.campaignTitle)).toBe(false)
   })
 
   it("fails closed for non-public campaigns, invalid slugs, and malformed ref codes", () => {
@@ -193,6 +239,23 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
         expect(entry.y).toBeLessThan(AMBASSADOR_SHARE_CARD_SIZE)
       }
 
+      // Live `back` campaign states pledge-until-100%-goal semantics accurately
+      const liveBackModel = buildAmbassadorShareCardModel(
+        baseInput({
+          campaign_type: "back",
+          campaign_status: "live",
+          matched_count: 3,
+          matched_total_vnd: 1_500_000,
+        })
+      )!
+      const liveBackMock = createMockCanvas()
+      expect(renderAmbassadorShareCardCanvas(liveBackMock.canvas, liveBackModel)).toBe(true)
+      const liveBackText = liveBackMock.fillTexts.map((entry) => entry.text).join("\n")
+      expect(liveBackText).toContain("100% mục tiêu")
+      expect(liveBackModel.captions.facebook).toContain("100% mục tiêu")
+      expect(liveBackModel.captions.zalo).toContain("100% mục tiêu")
+      expect(liveBackText).not.toContain("\u2014")
+
       // Ended + zero matched impact back campaign
       const zeroModel = buildAmbassadorShareCardModel(
         baseInput({
@@ -207,6 +270,8 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
       const zeroText = zeroMock.fillTexts.map((entry) => entry.text).join("\n")
       expect(zeroText).not.toContain("\u2014")
       expect(zeroText).toContain("Đã kết thúc")
+      expect(zeroText).toContain("Quét mã QR để xem sao kê")
+      expect(zeroText).not.toContain("Quét mã QR để xem & ủng hộ")
       expect(zeroText).not.toContain("0 ₫")
       expect(zeroModel.captions.zalo).toContain("Cảm ơn")
 
