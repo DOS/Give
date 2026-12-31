@@ -5,6 +5,17 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+const dynamicCalls = vi.hoisted(() => [] as { ssr?: boolean }[])
+
+vi.mock("next/dynamic", () => ({
+  default: (_loader: () => Promise<unknown>, opts?: { ssr?: boolean }) => {
+    dynamicCalls.push(opts ?? {})
+    return function MockDynamicModal({ open, input }: { open: boolean; input: { ref_code: string } }) {
+      return open ? createElement("div", { "data-mock-share-modal": input.ref_code }) : null
+    }
+  },
+}))
+
 import type { AmbassadorLeaderboardToggleState } from "@/app/quan-ly/actions"
 import { MyAmbassadorLinksSection } from "@/components/me/MyAmbassadorLinksSection"
 
@@ -79,7 +90,8 @@ describe("MyAmbassadorLinksSection (DOS/Give#319, #331)", () => {
     expect(html).toContain("Ẩn khỏi bảng lan tỏa")
     expect(html).toContain("Ẩn khỏi bảng xếp hạng")
     expect(html).toContain("Hiện trên bảng xếp hạng")
-    expect(doc.querySelectorAll("button")).toHaveLength(4)
+    expect(doc.querySelectorAll("button")).toHaveLength(6)
+    expect(doc.querySelectorAll("[data-open-ambassador-card]")).toHaveLength(2)
     expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may"]')).not.toBeNull()
   })
 
@@ -210,6 +222,43 @@ describe("MyAmbassadorLinksSection (DOS/Give#319, #331)", () => {
       errorSpy.mockRestore()
       act(() => hydrated?.unmount())
       host.remove()
+    }
+  })
+
+  it("lazy-loads AmbassadorShareCardModal with ssr: false and omits trigger for non-public campaigns (Give v123C, #1637)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    expect(dynamicCalls).toContainEqual({ ssr: false })
+
+    const suspendedHtml = renderToStaticMarkup(
+      createElement(MyAmbassadorLinksSection, {
+        origin: "https://give.vn",
+        links: [{ ...SAMPLE_LINKS[0], campaign_status: "suspended" as const, ref_code: "zz11yy22xx" }],
+      })
+    )
+    const suspendedDoc = new Window().document
+    suspendedDoc.body.innerHTML = suspendedHtml
+    expect(suspendedDoc.querySelector("[data-open-ambassador-card]")).toBeNull()
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(
+          createElement(MyAmbassadorLinksSection, {
+            origin: "https://give.vn",
+            links: [SAMPLE_LINKS[0]],
+          })
+        )
+      })
+      expect(container.querySelector("[data-mock-share-modal]")).toBeNull()
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-open-ambassador-card="ab23cd45ef"]')!.click()
+      })
+      expect(container.querySelector('[data-mock-share-modal="ab23cd45ef"]')).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
     }
   })
 })

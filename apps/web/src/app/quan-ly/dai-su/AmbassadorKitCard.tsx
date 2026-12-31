@@ -1,12 +1,22 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useActionState, useEffect, useId, useRef, useState } from "react"
+import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
-import { CheckIcon, CodeIcon, LedgerIcon, LinkIcon, MessageIcon, PrinterIcon, ShareIcon } from "@/components/ui/icons"
+import {
+  CheckIcon,
+  CodeIcon,
+  LedgerIcon,
+  LinkIcon,
+  MessageIcon,
+  PrinterIcon,
+  QrCodeIcon,
+  ShareIcon,
+} from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
   AMBASSADOR_NON_LIVE_POSTER_NOTE,
@@ -19,6 +29,17 @@ import {
 import { AMBASSADOR_NAME_MAX } from "@/lib/ambassadors"
 
 import type { AmbassadorProfileEditState } from "./actions"
+
+const LazyAmbassadorShareCardModal = dynamic(
+  () => import("@/components/me/AmbassadorShareCardModal").then((mod) => mod.AmbassadorShareCardModal),
+  { ssr: false }
+)
+
+const preloadAmbassadorShareCardModal = () => {
+  if (typeof window !== "undefined") {
+    void import("@/components/me/AmbassadorShareCardModal")
+  }
+}
 
 type CopyTarget = "link" | "facebook" | "zalo" | "embed"
 
@@ -49,6 +70,9 @@ export function AmbassadorKitCard({
   const leaderboardInputId = useId()
   const [copiedTarget, setCopiedTarget] = useState<CopyTarget | null>(null)
   const [failedTarget, setFailedTarget] = useState<CopyTarget | null>(null)
+  const [cardHasOpened, setCardHasOpened] = useState(false)
+  const [cardOpen, setCardOpen] = useState(false)
+  const cardTriggerRef = useRef<HTMLButtonElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mountedRef = useRef(true)
 
@@ -90,6 +114,41 @@ export function AmbassadorKitCard({
       : link.show_on_leaderboard
 
   // Keep share templates aligned with any inline display-name update.
+  const cardOrigin = useMemo(() => {
+    if (!kit.shareUrl) return undefined
+    try {
+      return new URL(kit.shareUrl).origin
+    } catch {
+      return undefined
+    }
+  }, [kit.shareUrl])
+
+  const cardInput = useMemo(
+    () => ({
+      campaign_slug: link.campaign_slug,
+      campaign_title: link.campaign_title,
+      campaign_type: link.campaign_type,
+      campaign_status: link.campaign_status,
+      ref_code: kit.cleanRefCode ?? link.ref_code,
+      display_name: currentDisplayName,
+      matched_count: kit.matchedCount,
+      matched_total_vnd: kit.matchedTotalVnd,
+      origin: cardOrigin,
+    }),
+    [
+      link.campaign_slug,
+      link.campaign_title,
+      link.campaign_type,
+      link.campaign_status,
+      kit.cleanRefCode,
+      link.ref_code,
+      currentDisplayName,
+      kit.matchedCount,
+      kit.matchedTotalVnd,
+      cardOrigin,
+    ]
+  )
+
   const templates =
     kit.shareUrl && kit.statementUrl
       ? buildAmbassadorShareTemplates({
@@ -217,6 +276,33 @@ export function AmbassadorKitCard({
                   {copiedTarget === "link" ? <CheckIcon /> : <LinkIcon />}
                   <span>{copiedTarget === "link" ? "Đã chép liên kết" : "Sao chép liên kết"}</span>
                 </button>
+                {kit.cleanRefCode && (
+                  <>
+                    <button
+                      ref={cardTriggerRef}
+                      type="button"
+                      data-open-ambassador-card={kit.cleanRefCode}
+                      onMouseEnter={preloadAmbassadorShareCardModal}
+                      onFocus={preloadAmbassadorShareCardModal}
+                      onClick={() => {
+                        setCardHasOpened(true)
+                        setCardOpen(true)
+                      }}
+                      className={buttonClass({ variant: "secondary", size: "sm" })}
+                    >
+                      <QrCodeIcon />
+                      <span>QR &amp; Thẻ ảnh</span>
+                    </button>
+                    {cardHasOpened && (
+                      <LazyAmbassadorShareCardModal
+                        input={cardInput}
+                        open={cardOpen}
+                        onClose={() => setCardOpen(false)}
+                        returnFocusRef={cardTriggerRef}
+                      />
+                    )}
+                  </>
+                )}
                 {templates && (
                   <>
                     <button

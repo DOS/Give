@@ -179,6 +179,12 @@ describe("AmbassadorsHubPage (/quan-ly/dai-su, DOS/Give#443)", () => {
     expect(doc.querySelectorAll('input[name="display_name"]').length).toBe(3)
     expect(doc.querySelectorAll('input[name="show_on_leaderboard"]').length).toBe(3)
 
+    // Personal QR & 1080x1080 Story Card trigger renders only on public campaigns (live + ended, never suspended)
+    expect(doc.querySelectorAll("[data-open-ambassador-card]").length).toBe(2)
+    expect(doc.querySelector('[data-open-ambassador-card="ab23cd45ef"]')).not.toBeNull()
+    expect(doc.querySelector('[data-open-ambassador-card="xy98zw76ab"]')).not.toBeNull()
+    expect(doc.querySelector('[data-open-ambassador-card="zz11yy22xx"]')).toBeNull()
+
     // Summary disclosures satisfy >= 44px mobile touch targets and keyboard focus ring (DOS/Give#676)
     const summaries = [...doc.querySelectorAll("details > summary")]
     expect(summaries.length).toBeGreaterThanOrEqual(5)
