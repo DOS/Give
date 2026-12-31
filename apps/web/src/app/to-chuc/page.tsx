@@ -40,9 +40,15 @@ import {
   parseOrganizerDirectoryFilters,
   type OrganizerDirectoryEntry,
 } from "@/lib/organizer-directory"
+import {
+  buildOrganizerDirectoryCardModel,
+  buildOrganizerDirectoryCardSeed,
+  buildOrganizerDirectoryShareCaption,
+} from "@/lib/organizer-directory-card-canvas"
 import { organizerProfileHref } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
 
+import { OrganizerDirectoryCardExportButton } from "./OrganizerDirectoryCardExportButton"
 import { OrganizerDirectoryEmbedDisclosure } from "./OrganizerDirectoryEmbedDisclosure"
 import { OrganizerFilterSheet } from "./OrganizerFilterSheet"
 import { OrganizerLiveSearch } from "./OrganizerLiveSearch"
@@ -320,6 +326,15 @@ export default async function OrganizersPage({
 
   const rawSiteOrigin = siteOrigin()
   const canonicalOrigin = canonicalJsonLdOrigin(rawSiteOrigin)
+  const cardSeed = buildOrganizerDirectoryCardSeed(snapshot, {
+    limit: ORGANIZER_DIRECTORY_CAMPAIGN_LIMIT,
+  })
+  const cardModel = buildOrganizerDirectoryCardModel({
+    snapshot: cardSeed,
+    origin: rawSiteOrigin,
+    limit: ORGANIZER_DIRECTORY_CAMPAIGN_LIMIT,
+  })
+  const cardCaption = buildOrganizerDirectoryShareCaption(cardModel)
   const directoryJsonLd =
     canonicalOrigin && snapshot
       ? buildOrganizerDirectoryJsonLd({
@@ -579,12 +594,12 @@ export default async function OrganizersPage({
       </section>
 
       <div
-        className="mt-8 flex min-w-0 flex-col gap-2 rounded-md bg-surface px-4 py-2 sm:px-6 md:flex-row md:items-start md:justify-between md:gap-4 print:hidden"
+        className="mt-8 flex min-w-0 flex-col gap-2 rounded-md bg-surface px-4 py-2 sm:px-6 xl:flex-row xl:items-start xl:justify-between xl:gap-4 print:hidden"
         data-organizer-directory-embed-kit=""
       >
         <OrganizerDirectoryEmbedDisclosure origin={rawSiteOrigin ?? undefined} className="min-w-0 flex-1" />
         <div
-          className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 print:hidden"
+          className="flex max-w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 print:hidden"
           data-organizer-directory-downloads=""
         >
           <a
@@ -608,6 +623,12 @@ export default async function OrganizersPage({
             <CodeIcon width={16} height={16} className="shrink-0" />
             <span>JSON mở</span>
           </a>
+          <OrganizerDirectoryCardExportButton
+            seed={cardSeed}
+            origin={rawSiteOrigin ?? undefined}
+            initialCaption={cardCaption}
+            isGuarded={cardModel.fallbackReason === "guard"}
+          />
         </div>
       </div>
 
