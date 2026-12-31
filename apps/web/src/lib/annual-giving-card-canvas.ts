@@ -637,7 +637,7 @@ export function renderAnnualGivingCardCanvas(canvas: HTMLCanvasElement, model: A
 
   // Horizontal stacked proportion bar (count-based when amount hidden!)
   const hasBothNotes = Boolean(model.truncationNote && model.refundNote)
-  const barY = divY + (hasBothNotes ? 222 : 236)
+  const barY = divY + 236
   const barH = 14
   fillRoundedRect(ctx, lx, barY, lw, barH, 6, CARD_COLORS.border)
   if (model.charityBarPercent > 0 && model.backingBarPercent > 0) {

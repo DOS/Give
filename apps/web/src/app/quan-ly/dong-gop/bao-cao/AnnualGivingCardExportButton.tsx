@@ -311,6 +311,7 @@ export function AnnualGivingCardExportButton({ input, className }: AnnualGivingC
                   <Checkbox
                     id={showAmountId}
                     checked={showAmount}
+                    disabled={isLoading || isExporting}
                     data-annual-card-toggle-amount=""
                     onCheckedChange={(next) => {
                       setPrivacyState((prev) => ({
@@ -331,6 +332,7 @@ export function AnnualGivingCardExportButton({ input, className }: AnnualGivingC
                   <Checkbox
                     id={showNameId}
                     checked={showDonorName}
+                    disabled={isLoading || isExporting}
                     data-annual-card-toggle-name=""
                     onCheckedChange={(next) => {
                       setPrivacyState((prev) => ({
