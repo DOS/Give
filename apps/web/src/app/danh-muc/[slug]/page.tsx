@@ -27,6 +27,7 @@ import {
   type DiscoveryStatus,
 } from "@/lib/campaigns"
 import { buildCategoryCauseCardModel, buildCategoryCauseShareCaption } from "@/lib/category-cause-card"
+import { categoryFeedTitle, categoryJsonFeedPath, categoryRssFeedPath } from "@/lib/category-feeds"
 import {
   buildCategoryBenchmarksMap,
   buildCategoryHubBreadcrumbJsonLd,
@@ -297,10 +298,23 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const description = categoryHubMetaDescription(category)
   const canonicalPath = categoryHubHref(category.slug)
   const ogImageUrl = `${canonicalPath}/opengraph-image`
+  const rssPath = categoryRssFeedPath(category.slug)
+  const jsonFeedPath = categoryJsonFeedPath(category.slug)
+  const feedTitle = categoryFeedTitle(category.name)
   return {
     title: category.name,
     description,
-    alternates: { canonical: canonicalPath },
+    alternates: {
+      canonical: canonicalPath,
+      ...(rssPath && jsonFeedPath
+        ? {
+            types: {
+              "application/rss+xml": [{ url: rssPath, title: feedTitle }],
+              "application/feed+json": [{ url: jsonFeedPath, title: feedTitle }],
+            },
+          }
+        : {}),
+    },
     openGraph: {
       type: "website",
       siteName: "Give",
@@ -468,6 +482,8 @@ export default async function CategoryHubPage({
   const shareCaveatLines = shareCardModel?.caveatLines ?? []
   const breadcrumbJsonLd = origin ? buildCategoryHubBreadcrumbJsonLd({ origin, category }) : null
   const collectionJsonLd = origin ? buildCategoryHubJsonLd({ origin, category, campaigns }) : null
+  const rssPath = categoryRssFeedPath(category.slug)
+  const jsonFeedPath = categoryJsonFeedPath(category.slug)
 
   return (
     <div className="container-page pt-6 pb-16 sm:pt-12 lg:pb-24">
@@ -706,6 +722,37 @@ export default async function CategoryHubPage({
       <div className="mt-3 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden" data-category-embed-kit="">
         <CategoryEmbedDisclosure slug={category.slug} categoryName={category.name} origin={origin} />
       </div>
+
+      {rssPath && jsonFeedPath && (
+        <div
+          className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted print:hidden"
+          data-category-feed-links=""
+        >
+          <span>Theo dõi cập nhật danh mục {category.name}:</span>
+          <a
+            href={rssPath}
+            rel="alternate"
+            type="application/rss+xml"
+            aria-label={`Nguồn tin RSS danh mục ${category.name}`}
+            data-no-prefetch=""
+            className="inline-flex min-h-11 items-center link"
+            data-category-feed-link="rss"
+          >
+            Nguồn tin RSS
+          </a>
+          <a
+            href={jsonFeedPath}
+            rel="alternate"
+            type="application/feed+json"
+            aria-label={`Dữ liệu JSON Feed danh mục ${category.name}`}
+            data-no-prefetch=""
+            className="inline-flex min-h-11 items-center link"
+            data-category-feed-link="json"
+          >
+            Dữ liệu JSON Feed
+          </a>
+        </div>
+      )}
 
       {otherCategories.length > 0 && (
         <section
