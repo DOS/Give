@@ -12,14 +12,43 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v111 LIVE → Give v112 on
-> `dev`).** **Give v111** is LIVE on Production (`https://give.vn`, `PR #1512`,
-> `aaf520f2695a5d097ca05b13bc0411c983aaf7f6`, Vercel
-> `dpl_EnpfowGC2EwFdhYJywovxXJjQbZs`, `● Ready`, `/llms.txt` `10,065` bytes &
-> `/llms-full.txt` `52,874` bytes HTTP `200 text/markdown nosniff` `0 Set-Cookie`,
-> `7/7` free tools HTTP `200` with `WebApplication` + `BreadcrumbList` JSON-LD,
-> `/minh-bach` HTTP `200` with `Dataset` + `BreadcrumbList` JSON-LD + Share Kit,
-> `/trai-nghiem/khong-ton-tai` `noindex=True`).
+> **Status (2026-12-31): Active Development (Give v112 LIVE → Give v113 on
+> `dev`).** **Give v112** is LIVE on Production (`https://give.vn`, `PR #1523`,
+> `7ba2cbf6daf9a10a792d28f2c9ac03c3b51bb3a5`, Vercel
+> `dpl_4MRreuw5W9SKNaUqko6uMJt9hzdp`, `● Ready`, `/chien-dich/feed.xml`
+> (`items=0`) & `/huong-dan/feed.xml` (`items=8`) `HTTP/2 200 application/rss+xml`
+> `nosniff` `noindex,follow` `0 Set-Cookie` `0 Speculation-Rules`, RSS
+> autodiscovery on `/chien-dich` & `/huong-dan`, `/doanh-nghiep` `HTTP/2 200`
+> with `BreadcrumbList` + `WebPage` + `FAQPage` JSON-LD + Executive Brief,
+> `/nghi-dinh-93`, `/minh-bach`, `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`
+> `HTTP/2 200` `0 Set-Cookie`).
+
+- Give v113A: Post-v112 P2 hardening (`LABELED_ACCOUNT_RE` 6-digit account mask,
+  Pass 2 typographic-dash/bracketed PII scrubbing guarding year ranges, and
+  post-Pass-3 fail-closed `""` guard in `rss-feed.ts`; defensive
+  `.lte("starts_at", nowIso)` bound on `datedRes` in
+  `/chien-dich/feed.xml/route.ts`; GA4 `share_click` telemetry &
+  `data-share-action="csr-executive-brief"` parity in
+  `CsrExecutiveBriefCard.tsx`; pre-masked leading-digit parity in
+  `csr-certificate-caption.ts`; batch guard registration of the 4 Give v112
+  libs in `client-boundary.test.ts` & `plain-language-guard.test.ts`) & Give
+  v112 LIVE docs sync (`#1524`).
+
+### Give v112 (2026-12-31)
+
+Promoted to Production via `PR #1523` (`main`
+`7ba2cbf6daf9a10a792d28f2c9ac03c3b51bb3a5`, `dev`
+`52fd5f35bcaa8df6e79f00464b3f9f13dcf0616c`, Vercel
+`dpl_4MRreuw5W9SKNaUqko6uMJt9hzdp` / `https://give-6o1fwa15e-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`, merged `2026-12-31T07:56+07:00`).
+Verified `/chien-dich/feed.xml` (`items=0`) & `/huong-dan/feed.xml` (`items=8`)
+`HTTP/2 200 application/rss+xml` `nosniff` `noindex,follow` `0 Set-Cookie`
+`0 Speculation-Rules`; RSS autodiscovery on `/chien-dich` & `/huong-dan`;
+`/doanh-nghiep` `HTTP/2 200` with `BreadcrumbList` + `WebPage` + `FAQPage`
+JSON-LD + Executive Brief; `/nghi-dinh-93`, `/minh-bach`, `/llms.txt`,
+`/llms-full.txt`, `/sitemap.xml` `HTTP/2 200` `0 Set-Cookie`. Rollback
+baseline: Give v111 (`aaf520f2695a5d097ca05b13bc0411c983aaf7f6`, Vercel
+`dpl_EnpfowGC2EwFdhYJywovxXJjQbZs`).
 
 - Give v112A: Post-v111 P2 hardening (`canFallbackToLedger` +
   `disbursementsExplainedPercent === undefined` honesty parity and
@@ -30,7 +59,20 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `share_click` parity; plain typographic-dash phone/CCCD/account detection
   outside the emoji-bridged branch in `pii-guard.ts` while preserving
   date-range, year-range, and currency exemptions) & Give v111 LIVE docs sync
-  (`#1513`).
+  (`#1513` / `#1520`, `826223f2`)
+- Give v112B: 1-click CSR Impact Certificate Announcement Kit
+  (`csr-certificate-caption.ts`, `CsrCertificateShareKit.tsx`) on
+  `/chien-dich/[slug]/doi-ung` (`#1514` / `#1519`, `c6562acd`)
+- Give v112C: 1-click Corporate CSR Executive Brief Kit
+  (`csr-executive-brief.ts`, `CsrExecutiveBriefCard.tsx`) &
+  `BreadcrumbList` + `WebPage` JSON-LD on `/doanh-nghiep` (`#1515` / `#1518`,
+  `72867504`)
+- Give v112D: 1-click Decree 93 Transparency Readiness Pledge Caption
+  (`decree-93-share-caption.ts`) on `/nghi-dinh-93` (`#1516` / `#1521`,
+  `44443cae`)
+- Give v112E: Public RSS 2.0 Syndication Feeds (`/chien-dich/feed.xml`,
+  `/huong-dan/feed.xml`) & autodiscovery on `/chien-dich` & `/huong-dan`
+  (`#1517` / `#1522`, `52fd5f35`)
 
 ### Give v111 (2026-12-30)
 

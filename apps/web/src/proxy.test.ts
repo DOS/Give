@@ -366,6 +366,12 @@ describe("proxy session refresh", () => {
       "/chien-dich/feed.xml/",
       "/huong-dan/feed.xml",
       "/huong-dan/feed.xml/",
+      "/manifest.webmanifest",
+      "/manifest.webmanifest/",
+      "/icon",
+      "/icon/",
+      "/apple-icon",
+      "/apple-icon/",
     ]) {
       const response = await proxy(
         new NextRequest(`https://give.example${publicPath}`, {
@@ -529,6 +535,25 @@ describe("proxy session refresh", () => {
       "/huong-dan/kiem-tra-tu-thien/feed.xml",
       "/quan-ly/feed.xml",
       "/admin/feed.xml",
+      "/MANIFEST.WEBMANIFEST",
+      "/Manifest.webmanifest",
+      "/manifest.webmanifest/extra",
+      "/manifest.webmanifest-other",
+      "/manifestxwebmanifest",
+      "/quan-ly/manifest.webmanifest",
+      "/admin/manifest.webmanifest",
+      "/ICON",
+      "/Icon",
+      "/icon/extra",
+      "/icon-other",
+      "/icons",
+      "/quan-ly/icon",
+      "/APPLE-ICON",
+      "/Apple-Icon",
+      "/apple-icon/extra",
+      "/apple-icon-other",
+      "/apple-icons",
+      "/admin/apple-icon",
     ]) {
       fetchMock.mockResolvedValueOnce(
         Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
@@ -1357,6 +1382,54 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/huong-dan/kiem-tra-tu-thien/feed.xml",
       "https://give.example/quan-ly/feed.xml",
       "https://give.example/admin/feed.xml",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /manifest.webmanifest, /icon, and /apple-icon routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1525)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/manifest.webmanifest",
+      "https://give.example/manifest.webmanifest/",
+      "https://give.example/manifest.webmanifest?v=1",
+      "https://give.example/manifest.webmanifest/?v=1",
+      "https://give.example/icon",
+      "https://give.example/icon/",
+      "https://give.example/icon?a1b2c3d4",
+      "https://give.example/icon/?a1b2c3d4",
+      "https://give.example/apple-icon",
+      "https://give.example/apple-icon/",
+      "https://give.example/apple-icon?a1b2c3d4",
+      "https://give.example/apple-icon/?a1b2c3d4",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/MANIFEST.WEBMANIFEST",
+      "https://give.example/Manifest.webmanifest",
+      "https://give.example/manifest.webmanifest/extra",
+      "https://give.example/manifest.webmanifest-other",
+      "https://give.example/manifestxwebmanifest",
+      "https://give.example/quan-ly/manifest.webmanifest",
+      "https://give.example/admin/manifest.webmanifest",
+      "https://give.example/ICON",
+      "https://give.example/Icon",
+      "https://give.example/icon/extra",
+      "https://give.example/icon-other",
+      "https://give.example/icons",
+      "https://give.example/quan-ly/icon",
+      "https://give.example/APPLE-ICON",
+      "https://give.example/Apple-Icon",
+      "https://give.example/apple-icon/extra",
+      "https://give.example/apple-icon-other",
+      "https://give.example/apple-icons",
+      "https://give.example/admin/apple-icon",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }

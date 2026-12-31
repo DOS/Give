@@ -79,6 +79,8 @@ import {
 } from "@/lib/statement-checker/export"
 import { cn } from "@/lib/utils"
 
+import { StatementAuditShareKit } from "./StatementAuditShareKit"
+
 const noSubscribe = () => () => {}
 let initialClientLoadDate: Date | null = null
 
@@ -1577,6 +1579,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
       {/* 1-click Zero-PII AI Statement Summary Card */}
       <StatementAiSummaryCard request={buildLocalCheckerAiSummaryInput(result)} headingLevel="h2" />
+
+      {/* 1-click Public Statement Audit Announcement Kit (DOS/Give#1526) */}
+      <StatementAuditShareKit result={result} sha256Hex={fileSha256} origin={origin} />
 
       {/* Filter bar + Privacy Masking Toggle + Search */}
       <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4 print:hidden">

@@ -63,7 +63,10 @@ const DECREE_13_MASK_BRACKET_RE = new RegExp(
   `${MASK_PII_LABEL_PREFIX_SRC}\\[\\s*đã\\s+ẩn(?:\\s+[^\\]]{1,40})?\\s*\\]`,
   "giu"
 )
-const DECREE_13_MASKED_TAIL_RE = new RegExp(`${MASK_PII_LABEL_PREFIX_SRC}(?:•|\\*){3,}\\s*\\d{3,4}(?!\\d)`, "giu")
+const DECREE_13_MASKED_TAIL_RE = new RegExp(
+  `${MASK_PII_LABEL_PREFIX_SRC}(?:(?<!\\d)\\d{2,4})?(?:•|\\*){3,}\\s*\\d{3,4}(?!\\d)`,
+  "giu"
+)
 const MAX_ENTITY_NAME_CHARS = 80
 const MAX_CAMPAIGN_TITLE_CHARS = 120
 

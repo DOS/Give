@@ -81,16 +81,18 @@ const XML_ENTITY_MAP: Readonly<Record<string, string>> = {
 
 const XML_ESCAPE_RE = /[&<>"']/g
 
-const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
+const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]*\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
 const GROUPED_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
 const LABELED_CCCD_CMND_RE =
   /((?:số\s+)?(?:CCCD|CMND)(?:\s+số)?(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){8,11})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const LABELED_ACCOUNT_RE =
-  /((?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
+  /((?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){5,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
 const DIGIT_DASH_RUN_RE = /(?<!\d)\d+(?:[\s.\-\u2010-\u2015\u2212]+\d+)+/g
 const DASH_NEEDS_NORMALIZE_RE = /[\u2010-\u2015\u2212]|\d[ \t]+-[ \t]*\d|\d[ \t]*-[ \t]+\d/
 const ANY_DASH_WITH_SPACES_RE = /[ \t]*[-\u2010-\u2015\u2212][ \t]*/g
+const YEAR_RANGE_OR_TYPO_DASH_RE =
+  /(?<![\d/.\-\u2010-\u2015\u2212])(?:19|20)\d{2}\s*[\u2010-\u2015\u2212]\s*(?:19|20)\d{2}(?![\d/.\-\u2010-\u2015\u2212])|[\u2010-\u2015\u2212]/g
 const PROTECTED_DATE_OR_RANGE_RE =
   /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{4})?\s*[-\u2010-\u2015\u2212]\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}\s*[-\u2010-\u2015\u2212]\s*\d{4}[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
 const VND_GROUPED_FRAGMENT_RE = /^[1-9]\d{0,2}(?:\.\d{3})+$/
@@ -241,6 +243,15 @@ function normalizePiiDashes(text: string): string {
   })
 }
 
+function normalizePass2Dashes(text: string): string {
+  const normalizedTypo = text.replace(YEAR_RANGE_OR_TYPO_DASH_RE, (match) =>
+    YEAR_RANGE_FRAGMENT_RE.test(match.trim()) ? match : "-"
+  )
+  return normalizedTypo.replace(DIGIT_DASH_RUN_RE, (run) =>
+    YEAR_RANGE_FRAGMENT_RE.test(run.trim()) ? run : run.replace(ANY_DASH_WITH_SPACES_RE, "-")
+  )
+}
+
 function applyDecree13Masks(text: string): string {
   const normalized = normalizePiiDashes(text)
   return maskDecree13Text(normalized)
@@ -262,8 +273,10 @@ function applyDecree13Masks(text: string): string {
       const digits = num.replace(/\D/g, "")
       return `${prefix}••••${digits.slice(-4)}`
     })
-    .replace(LABELED_ACCOUNT_RE, (_full, prefix: string, num: string) => {
+    .replace(LABELED_ACCOUNT_RE, (full, prefix: string, num: string) => {
+      if (VND_GROUPED_FRAGMENT_RE.test(num)) return full
       const digits = num.replace(/\D/g, "")
+      if (digits.length < 8 && !/^\d{6,7}$/.test(num)) return full
       return `${prefix}••••${digits.slice(-4)}`
     })
 }
@@ -290,10 +303,14 @@ export function sanitizeRssText(input: string | null | undefined, maxLength = 60
   const stashed = stashProtectedDates(cleaned)
   let masked = applyDecree13Masks(stashed.text).replace(/\s+/g, " ").trim()
 
-  // Defense-in-depth second pass for adversarial obfuscation (keycap emojis
-  // or emoji-bridged digits) caught by `detectTextPiiKinds`.
+  // Defense-in-depth second pass for adversarial obfuscation (keycap emojis,
+  // emoji-bridged digits, or typographic dashes inside bracketed phones /
+  // labeled accounts) caught by `detectTextPiiKinds`. Dates are already stashed
+  // and `YEAR_RANGE_FRAGMENT_RE` is preserved.
   if (detectTextPiiKinds(masked).length > 0) {
-    const deobfuscated = masked.replace(KEYCAP_COMBINING_RE, "").replace(DIGIT_BRIDGED_EMOJI_RE, " ")
+    const deobfuscated = normalizePass2Dashes(
+      masked.replace(KEYCAP_COMBINING_RE, "").replace(DIGIT_BRIDGED_EMOJI_RE, " ")
+    )
     masked = applyDecree13Masks(deobfuscated).replace(/\s+/g, " ").trim()
   }
 
@@ -303,6 +320,10 @@ export function sanitizeRssText(input: string | null | undefined, maxLength = 60
       .replace(/\d(?:[\s.-]?\d){6,}/g, (match) => (isProtectedNonPiiNumber(match) ? match : "[đã ẩn theo NĐ 13]"))
       .replace(/\s+/g, " ")
       .trim()
+  }
+
+  if (detectTextPiiKinds(masked).length > 0) {
+    return ""
   }
 
   const restored = restoreProtectedDates(masked, stashed.tokens).replace(/\s+/g, " ").trim()

@@ -2335,4 +2335,76 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
 
     assertSmWrappedBadge(container.querySelector('[data-source-badge="local_file"]'), "local file source badge")
   })
+
+  it("mounts print:hidden StatementAuditShareKit in the results panel and updates captions live with SHA-256 when a local statement is analyzed (Give v113C, DOS/Give#1526)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    const gtag = vi.fn()
+    window.gtag = gtag
+    window.history.replaceState({}, "", "/kiem-tra-sao-ke")
+
+    renderChecker()
+
+    const shareKit = container.querySelector<HTMLElement>("[data-statement-audit-share-kit]")!
+    expect(shareKit).not.toBeNull()
+    expect(shareKit.className).toContain("print:hidden")
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+
+    const initialZalo = shareKit.querySelector('[data-audit-share-preview="zalo"]')?.textContent ?? ""
+    expect(initialZalo).toContain("MB Bank")
+    expect(initialZalo).toContain("Dữ liệu mẫu minh họa")
+    expect(initialZalo).toContain("https://give.vn/kiem-tra-sao-ke")
+    expect(initialZalo).not.toContain("SHA-256")
+    expect(initialZalo).not.toContain("0900000123")
+    expect(initialZalo).not.toContain("GV-DEMO-204")
+
+    const validGv = makeReferenceCode("5M8P2W")
+    const localCsv = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch,Tài khoản đối ứng",
+      `12/12/2026,VCB01,0,2.500.000,12.500.000,"${validGv} NGUYEN VAN AN SDT 0912345678 UNG HO",19034567890123`,
+      '13/12/2026,VCB02,1.000.000,0,11.500.000,"CHI VAT TU",19039999888877',
+    ].join("\n")
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File([localCsv], "sao-ke-rieng-tu-0912345678.csv", { type: "text/csv" }))
+    await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-value]")))
+
+    const fullSha = container.querySelector("[data-file-sha256-value]")?.textContent?.trim() ?? ""
+    expect(fullSha).toMatch(/^[a-f0-9]{64}$/)
+    const sha12 = fullSha.slice(0, 12)
+
+    const updatedZalo = container.querySelector('[data-audit-share-preview="zalo"]')?.textContent ?? ""
+    expect(updatedZalo).toContain("Vietcombank")
+    expect(updatedZalo).not.toContain("Dữ liệu mẫu minh họa")
+    expect(updatedZalo).toContain("2 giao dịch")
+    expect(updatedZalo).toContain("2.500.000 ₫")
+    expect(updatedZalo).toContain(sha12)
+    expect(updatedZalo).not.toContain(fullSha)
+    expect(updatedZalo).not.toContain("0912345678")
+    expect(updatedZalo).not.toContain("19034567890123")
+    expect(updatedZalo).not.toContain("NGUYEN VAN AN")
+    expect(updatedZalo).not.toContain("sao-ke-rieng-tu")
+    expect(updatedZalo).not.toContain(validGv)
+
+    // Switch to Community Comment tab and copy with GA4 telemetry
+    const commentTab = container.querySelector<HTMLButtonElement>('[data-audit-share-tab="comment"]')!
+    act(() => {
+      commentTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      commentTab.click()
+    })
+    const commentPreview = container.querySelector('[data-audit-share-preview="comment"]')?.textContent ?? ""
+    expect(commentPreview).toContain("Vietcombank")
+    expect(commentPreview).toContain(sha12)
+
+    const copyBtn = container.querySelector<HTMLButtonElement>('[data-share-action="statement-audit-comment"]')!
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(writeText).toHaveBeenCalledWith(commentPreview)
+    expect(gtag).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+  })
 })
