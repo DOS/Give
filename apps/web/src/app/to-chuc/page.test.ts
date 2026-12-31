@@ -418,4 +418,36 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(/href="\/to-chuc"[^>]*>Người tổ chức minh bạch<\/a>/)
   })
+
+  it("mounts OrganizerLiveSearch with no-JS GET fallback, hidden filters, and zero extra directory loads (Give v121D, DOS/Give#1615)", async () => {
+    state.snapshot = {
+      organizers: [
+        makeEntry({ handle: "quy-ban-may", displayName: "Quỹ Bản Mây" }),
+        makeEntry({ handle: "hoi-da-nang", displayName: "Hội Đà Nẵng" }),
+      ],
+      scannedCampaignCount: 2,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+
+    const { doc } = await renderPage({ kind: "organization", q: "ban may", sort: "raised" })
+    expect(state.loadCalls).toBe(1)
+
+    const form = doc.querySelector("form[data-organizer-live-search]")
+    expect(form).not.toBeNull()
+    expect(form?.getAttribute("action")).toBe("/to-chuc")
+    expect(form?.getAttribute("method")).toBe("get")
+    expect(form?.getAttribute("role")).toBe("search")
+    expect(form?.querySelector('input[type="hidden"][name="kind"]')?.getAttribute("value")).toBe("organization")
+    expect(form?.querySelector('input[type="hidden"][name="sort"]')?.getAttribute("value")).toBe("raised")
+
+    const input = form?.querySelector("input[data-organizer-search-input]")
+    expect(input?.getAttribute("name")).toBe("q")
+    expect(input?.getAttribute("type")).toBe("search")
+    expect(input?.getAttribute("value")).toBe("ban may")
+    expect(input?.getAttribute("maxlength")).toBe("80")
+    expect(form?.querySelector("[data-organizer-search-clear]")?.className).toContain("min-h-11")
+    expect(form?.querySelector("[data-organizer-search-clear]")?.className).toContain("min-w-11")
+    expect(form?.querySelector("[data-organizer-search-dropdown]")).toBeNull()
+  })
 })
