@@ -32,11 +32,14 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `<ProgressBar />` and `{fundingPercent}% mục tiêu mốc`;
   `organizer-directory-export.ts` updates stale JSDoc to cite
   `sanitizeOrganizerEmbedHandle()` / `sanitizeOrganizerEmbedDisplayName()`;
-  `category-cause-card.ts` and `CategoryShareKit.tsx` replace Safari < 16.4
-  lookbehind regexes with lookbehind-free helpers; `public-json-exports.ts`
-  fails closed to `null` instead of silent `"0"` on unsafe JS numbers
-  `> Number.MAX_SAFE_INTEGER` and adds defense-in-depth clamping on non-VND
-  `disbursements_explained_percent`; removes `loading.tsx` from
+  `category-cause-card.ts` and `CategoryShareKit.tsx` remove their direct
+  Safari < 16.4 lookbehind regexes (transitive `category-embed.ts`,
+  `pii-guard.ts`, and `statement-checker/privacy-masker.ts` still retain
+  pre-existing lookbehinds outside `#1625` scope); `public-json-exports.ts`
+  fails closed to `null` instead of silent `"0"` in `ledger.json` on unsafe JS
+  numbers `> Number.MAX_SAFE_INTEGER` (non-VND `disbursements_explained_percent`
+  in `dossier.json` adds defense-in-depth clamping; schema 1.0 `dossier.json`
+  `summary.total_*_vnd` fields remain unchanged pending a follow-up); removes `loading.tsx` from
   `/email/unsubscribe` and `/plans/stop` (keeping `error.tsx`) so native no-JS
   POST forms deliver immediately without Suspense streaming;
   `sao-ke/page.tsx` discloses when active `?q=` search is ignored on the JSON
