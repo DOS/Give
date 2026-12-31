@@ -186,6 +186,14 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/json-feed.ts",
   "lib/about-fact-card.ts",
   "app/gioi-thieu/AboutPressKitCard.tsx",
+  "lib/csr-executive-card-canvas.ts",
+  "app/doanh-nghiep/CsrExecutiveCardExportButton.tsx",
+  "lib/csr-certificate-card-canvas.ts",
+  "app/chien-dich/[slug]/doi-ung/CsrCertificateCardExportButton.tsx",
+  "lib/organizer-dossier-card-canvas.ts",
+  "app/u/[handle]/report/OrganizerDossierCardExportButton.tsx",
+  "lib/category-cause-card.ts",
+  "app/danh-muc/[slug]/CategoryShareKit.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

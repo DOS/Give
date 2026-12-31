@@ -16,7 +16,7 @@ import { dbAs } from "@/lib/supabase"
 export const dynamic = "force-dynamic"
 
 const LIVE_CAMPAIGN_FEED_COLUMNS =
-  "id, slug, type, title, summary, goal_amount, status, prelaunch_public, starts_at, approved_at, ends_at, created_at, updated_at"
+  "id, slug, type, title, summary, goal_amount, status, prelaunch_public, starts_at, approved_at, ends_at, payments_stopped_at, created_at, updated_at"
 
 interface LiveCampaignRssRow {
   id: string
@@ -30,6 +30,7 @@ interface LiveCampaignRssRow {
   starts_at: string | null
   approved_at: string | null
   ends_at: string | null
+  payments_stopped_at?: string | null
   created_at: string
   updated_at: string
 }
@@ -77,6 +78,7 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         .from("campaigns")
         .select(LIVE_CAMPAIGN_FEED_COLUMNS)
         .eq("status", "live")
+        .is("payments_stopped_at", null)
         .not("starts_at", "is", null)
         .lte("starts_at", nowIso)
         .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
@@ -87,6 +89,7 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         .from("campaigns")
         .select(LIVE_CAMPAIGN_FEED_COLUMNS)
         .eq("status", "live")
+        .is("payments_stopped_at", null)
         .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
         .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
         .order("approved_at", { ascending: false, nullsFirst: false })
@@ -120,9 +123,10 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
       ) {
         continue
       }
-      // Strictly double-check live public visibility in TS (never leak draft,
-      // in_review, changes_requested, pre-launch approved, suspended, or cancelled).
+      // Strictly double-check live public visibility and payment-stop flag in TS (never leak
+      // draft, in_review, changes_requested, pre-launch approved, suspended, cancelled, or stopped).
       if (row.status !== "live") continue
+      if (row.payments_stopped_at != null) continue
       if (!isPublicStatus(row.status) || !isPublicCampaignVisible(row, now)) continue
       if (!isStarted(row.starts_at, nowMs)) continue
       if (!isNotExpired(row.ends_at, nowMs)) continue

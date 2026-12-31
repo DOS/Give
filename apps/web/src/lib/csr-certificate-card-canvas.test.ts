@@ -239,6 +239,25 @@ describe("buildCsrCertificateCardModel (Give v117C, DOS/Give#1569)", () => {
     expect(model!.campaignTitle).toContain(" - ")
   })
 
+  it("rejects accented and ASCII-folded #1208 tax claims in campaign title, sponsor names, and organizer name", () => {
+    const model = buildCsrCertificateCardModel(
+      baseInput({
+        campaignTitle: "Hỗ trợ giáo dục khấu trừ thuế 20% TT 96/2015",
+        sponsorNames: ["Công ty Giảm Thuế TNDN CIT", "Tập đoàn Mùa Xuân"],
+        organizerName: "Quỹ Khau Tru Thue",
+        organizerVerified: true,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.campaignTitle).toBe("Chiến dịch tài trợ đối ứng trên Give.vn")
+    expect(model!.sponsorSummary).toBeNull()
+    expect(model!.organizerLabel).toBeNull()
+    expect(model!.entitiesLine).toBeNull()
+    const text = modelText(model!)
+    expect(text).not.toMatch(FORBIDDEN_1208_TAX_CLAIMS)
+    expect(text).not.toMatch(/khau tru thue|giam thue|TT 96/i)
+  })
+
   it("builds Decree-13-safe and GV-free filenames with fallback for dated/unsafe slugs", () => {
     expect(buildCsrCertificateCardFilename("xay-truong-ban-may")).toBe("give-chung-nhan-doi-ung-xay-truong-ban-may.png")
     expect(buildCsrCertificateCardFilename("GV-DEMO-204")).toBe(CSR_CERTIFICATE_CARD_FILENAME_FALLBACK)

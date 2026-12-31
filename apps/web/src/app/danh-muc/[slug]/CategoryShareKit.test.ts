@@ -335,7 +335,7 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     act(() => hydrated?.unmount())
     host.remove()
 
-    // Guarded standalone categoryName with #1208 / jargon / em-dash falls back safely
+    // Guarded standalone categoryName with #1208 / jargon / em-dash (including ASCII-folded tax claims) falls back safely
     renderKit({
       slug: "giao-duc",
       categoryName: "Giáo dục khấu trừ thuế 20% — NAPAS",
@@ -348,6 +348,16 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     expect(guardedSummary).toContain("Danh mục gây quỹ")
     expect(guardedSummary).not.toContain("NAPAS")
     expect(guardedSummary).not.toContain("\u2014")
+
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Giao duc khau tru thue TNDN",
+      benchmark: null,
+      isTruncated: false,
+      ledgerLimit: null,
+      origin: "https://give.vn",
+    })
+    expect(container.querySelector("summary")?.textContent ?? "").toContain("Danh mục gây quỹ")
 
     // Guarded export forwards forceGuard and preserves canonical https://give.vn even on beta.give.vn
     window.location.href = "https://beta.give.vn/danh-muc/giao-duc"

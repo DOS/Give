@@ -400,6 +400,15 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     const noCtxCanvas = { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement
     expect(renderCategoryCauseCardCanvas(noCtxCanvas, liveModel)).toBe(false)
     expect(renderCategoryCauseCardCanvas(null as unknown as HTMLCanvasElement, liveModel)).toBe(false)
+
+    // Overflow caveat indicator matches organizer-dossier-card-canvas.ts when caveatLines exceed maxLines
+    const overflowModel = {
+      ...liveModel,
+      caveatLines: Array.from({ length: 9 }, (_, i) => `Lưu ý phạm vi số ${i + 1} cần đối chiếu trực tiếp.`),
+    }
+    const overflowFake = makeFakeCanvas()
+    expect(renderCategoryCauseCardCanvas(overflowFake.canvas, overflowModel)).toBe(true)
+    expect(overflowFake.texts.join(" ")).toContain("+3 lưu ý phạm vi khác; xem chi tiết trực tiếp trên danh mục.")
   })
 
   it("keeps category-cause-card.ts strictly client-safe, em-dash-free, jargon-free, and #1208-neutral", () => {

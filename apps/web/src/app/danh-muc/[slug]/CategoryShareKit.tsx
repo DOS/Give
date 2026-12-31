@@ -57,20 +57,31 @@ export interface CategoryShareKitProps {
 
 const SAFE_CATEGORY_FALLBACK_NAME = "Danh mục gây quỹ"
 const CLIENT_FORBIDDEN_TAX_RE =
-  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|\bCIT\b|khấu trừ(?:\s+thuế)?|giảm\s*thuế|miễn\s*thuế|hoàn\s*thuế|tiết kiệm\s*thuế|ưu\s*đãi\s*thuế/iu
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|\bCIT\b|khấu trừ(?:\s+thuế)?|khau tru(?:\s+thue)?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue/iu
 const CLIENT_FORBIDDEN_JARGON_RE =
-  /\b(?:DOSafe|NAPAS\d*|Tingee|Supabase|Vercel|Postgres|webhook)\b|DOS\s*Claw|gemini-|bốn mắt|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+  /\b(?:DOSafe|NAPAS\d*|Tingee|Supabase|Vercel|Postgres|webhook)\b|DOS\s*Claw|gemini-|bốn mắt|bon mat|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
 const CLIENT_FORBIDDEN_ACRONYM_RE = /\b(?:RAM|BIN|AER|PII|PKCE)\b/
+
+function foldAsciiForGuard(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+}
 
 function sanitizeClientCategoryName(raw: string): string {
   const scrubbed = sanitizeCategoryEmbedTitle(raw, SAFE_CATEGORY_FALLBACK_NAME)
   const nfkc = scrubbed.normalize("NFKC")
+  const folded = foldAsciiForGuard(scrubbed)
   if (
     scrubbed.includes("\u2014") ||
     CLIENT_FORBIDDEN_TAX_RE.test(scrubbed) ||
     CLIENT_FORBIDDEN_TAX_RE.test(nfkc) ||
+    CLIENT_FORBIDDEN_TAX_RE.test(folded) ||
     CLIENT_FORBIDDEN_JARGON_RE.test(scrubbed) ||
     CLIENT_FORBIDDEN_JARGON_RE.test(nfkc) ||
+    CLIENT_FORBIDDEN_JARGON_RE.test(folded) ||
     CLIENT_FORBIDDEN_ACRONYM_RE.test(scrubbed) ||
     CLIENT_FORBIDDEN_ACRONYM_RE.test(nfkc)
   ) {
@@ -186,6 +197,11 @@ export function CategoryShareKit({
         if (!mountedRef.current) return
         setStatusMessage("Không tạo được thẻ ảnh PNG cho danh mục này. Bạn có thể chép nội dung chia sẻ bên trên.")
         toast({ title: "Không tạo được thẻ ảnh PNG lúc này", tone: "danger" })
+        return
+      }
+
+      if (typeof document === "undefined") {
+        setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
         return
       }
 
