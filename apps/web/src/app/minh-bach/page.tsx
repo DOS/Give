@@ -524,7 +524,7 @@ export default async function TransparencyPage() {
             </li>
           </ol>
 
-          <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4">
             <p className="max-w-[68ch] text-sm text-muted">
               Phát hiện giao dịch bất thường hoặc chứng từ sai lệch? Bạn có thể báo cáo trực tiếp trên trang chiến dịch
               hoặc gửi thông tin về{" "}
