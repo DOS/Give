@@ -116,6 +116,17 @@ function normalizeGeneratedAt(generatedAt?: string | Date): string {
   return new Date().toISOString()
 }
 
+/**
+ * Resolves the canonical ISO `generated_at` timestamp shared by JSON exports
+ * and CSV filename derivation so both formats report the same snapshot time.
+ */
+export function resolveOrganizerDirectoryGeneratedAt(
+  snapshot: Pick<OrganizerDirectorySnapshot, "generatedAt">,
+  options: BuildOrganizerDirectoryJsonOptions = {}
+): string {
+  return normalizeGeneratedAt(options.generatedAt ?? snapshot.generatedAt)
+}
+
 function computeDisbursementsExplainedPercent(
   disbursedVnd: number,
   explainedOutVnd: number,
@@ -211,7 +222,12 @@ export function organizerDirectoryCsvRow(entry: OrganizerDirectoryEntry): CsvCel
   ]
 }
 
-/** Serializes the public organizer directory snapshot into a DDE-safe UTF-8 BOM RFC-4180 CSV string. */
+/**
+ * Serializes the public organizer directory snapshot into a DDE-safe UTF-8 BOM RFC-4180 CSV string.
+ * Note: CSV rows carry no timestamp column; pair with
+ * `organizerDirectoryCsvFilename(resolveOrganizerDirectoryGeneratedAt(snapshot, options))`
+ * so the HTTP filename matches JSON `generated_at`.
+ */
 export function buildOrganizerDirectoryCsv(snapshot: OrganizerDirectorySnapshot): string {
   const entries = sanitizeExportOrganizers(snapshot.organizers)
   return buildCsv([ORGANIZER_DIRECTORY_CSV_HEADERS, ...entries.map(organizerDirectoryCsvRow)])
@@ -294,7 +310,7 @@ export function buildOrganizerDirectoryJsonPayload(
 
   return {
     schema_version: ORGANIZER_DIRECTORY_EXPORT_SCHEMA_VERSION,
-    generated_at: normalizeGeneratedAt(options.generatedAt ?? snapshot.generatedAt),
+    generated_at: resolveOrganizerDirectoryGeneratedAt(snapshot, options),
     source: "give.public_campaigns",
     currency: "VND",
     methodology: {

@@ -12,6 +12,7 @@ import { formatDate, formatDateTime } from "./format"
 import type { OrganizerDossierModel } from "./organizer-dossier"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "./organizer-handle"
 import { isCompletedCampaignStatus } from "./organizer-scorecard"
+import { detectTextPiiKinds } from "./pii-guard"
 import {
   categoryLabel,
   counterpartyLabel,
@@ -27,6 +28,7 @@ import {
   type StatementRow,
   type StatementSearchFilters,
 } from "./statement"
+import { maskStatementDescription } from "./statement-checker/privacy-masker"
 
 /**
  * Pure, client-safe machine-readable JSON builders for public transparency
@@ -68,7 +70,37 @@ const DISBURSEMENTS_EXPLAINED_FORMULA =
 const RETURN_BANK_FEE_NOTE =
   "return_bank_fee_vnd appears on both legs of a returned transfer pair; do not sum it across rows."
 const PUBLIC_DISPLAY_NOTE =
-  "counterparty reflects only public statement labels (donor-chosen display name or 'Ẩn danh', never bank account-holder names, bank numbers, emails, phones, reference codes, or raw transfer memos); details reflects organizer-entered disbursement purpose or system return notes."
+  "For incoming rows, counterparty reflects only donor-chosen display name or 'Ẩn danh' (never bank account-holder names, bank numbers, emails, phones, reference codes, or raw transfer memos). For outgoing rows, counterparty (recipient) and details (purpose) are organizer-entered text, pattern-masked for phone, ID, bank account, and email patterns; they may still contain recipient names. System return notes are added separately."
+
+const REDACTED_TEXT = "[đã ẩn]"
+const EMAIL_MASK_RE = /(^|[^A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const MASKED_TOKEN_RE = /\d{4}\*{4}\d{4}|\d{2}\*{4}\d{3}|\*{4}\d{3,4}/g
+
+function sanitizeOutgoingPublicText(raw: string): string {
+  if (!raw) return ""
+  if (detectTextPiiKinds(raw).length === 0 && !raw.includes("****")) {
+    return raw
+  }
+
+  let sanitized = raw
+  if (sanitized.includes("@")) {
+    let prev: string
+    do {
+      prev = sanitized
+      sanitized = sanitized.replace(EMAIL_MASK_RE, `$1${REDACTED_TEXT}`)
+    } while (sanitized !== prev)
+  }
+
+  sanitized = maskStatementDescription(sanitized).masked
+  if (sanitized.includes("****")) {
+    sanitized = sanitized.replace(MASKED_TOKEN_RE, REDACTED_TEXT)
+  }
+
+  if (detectTextPiiKinds(sanitized).length > 0) {
+    return REDACTED_TEXT
+  }
+  return sanitized
+}
 
 export interface PublicJsonMethodology {
   verified_inflow_formula: string
@@ -394,6 +426,9 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
     status = row.matched ? "Đã khớp lượt ủng hộ" : "Chưa khớp lượt ủng hộ"
     details = row.after_close ? "Tiền về sau khi chiến dịch đã kết thúc." : ""
   } else if (row.explained) {
+    if (row.recipient) {
+      counterparty = sanitizeOutgoingPublicText(row.recipient)
+    }
     category = row.category ?? null
     categoryText = categoryLabel(row.category)
     if (row.is_refund) {
@@ -402,15 +437,16 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
       group = categoryText ?? ""
       milestoneId = row.milestone_id ?? null
     }
+    const safePurpose = row.purpose ? sanitizeOutgoingPublicText(row.purpose) : ""
     if (row.returned_by) {
       status = row.returned_at ? `Bị ngân hàng trả lại (${formatDate(row.returned_at)})` : "Bị ngân hàng trả lại"
       const returnNote = isVnd
         ? returnedTransferText(row, pair)
         : "Khoản này bị ngân hàng trả lại (đơn vị tiền tệ khác VND)."
-      details = row.purpose ? `${row.purpose} - ${returnNote}` : returnNote
+      details = safePurpose ? `${safePurpose} - ${returnNote}` : returnNote
     } else {
       status = row.explained_at ? `Đã giải trình (${formatDate(row.explained_at)})` : "Đã giải trình"
-      details = row.purpose ?? ""
+      details = safePurpose
     }
   } else {
     status = "Chưa giải trình"
