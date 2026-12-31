@@ -437,8 +437,11 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
     // Preserves benign Vietnamese titles, dates, year ranges, ordinals, and VND amounts
     expect(scrubDecree93CardTitle("Áo ấm vùng cao 2026 - 2027")).toBe("Áo ấm vùng cao 2026 - 2027")
     expect(scrubDecree93CardTitle("Áo ấm 2026 & 2027")).toBe("Áo ấm 2026 & 2027")
+    expect(scrubDecree93CardTitle("Trung thu 2026: 1000 phần quà")).toBe("Trung thu 2026: 1000 phần quà")
+    expect(scrubDecree93CardTitle("Trung thu 2026: 1.000 phần quà")).toBe("Trung thu 2026: 1.000 phần quà")
     expect(scrubDecree93CardTitle("Cứu trợ đợt 1: 15/12/2026")).toBe("Cứu trợ đợt 1: 15/12/2026")
     expect(scrubDecree93CardTitle("Đợt 2: 100.000.000 ₫")).toBe("Đợt 2: 100.000.000 ₫")
+    expect(scrubDecree93CardTitle("Đợt 2: 150000000 đồng")).toBe("Đợt 2: 150000000 đồng")
     expect(scrubDecree93CardTitle("Xây cầu 150000000 đồng cho bà con")).toBe("Xây cầu 150000000 đồng cho bà con")
     expect(scrubDecree93CardTitle("Xây cầu 150.000.000 ₫ đợt 15/12/2026")).toBe("Xây cầu 150.000.000 ₫ đợt 15/12/2026")
     expect(scrubDecree93CardTitle("Bữa cơm vùng cao 2026-2027 500 suất")).toBe("Bữa cơm vùng cao 2026-2027 500 suất")
@@ -456,6 +459,15 @@ describe("decree-93-card-canvas (Give v114B, DOS/Give#1536)", () => {
       { input: "Áo ấm 0912|345|678", forbiddenToken: "0912" },
       { input: "Áo ấm 0912'345'678", forbiddenToken: "0912" },
       { input: "Áo ấm 0912:345:678", forbiddenToken: "0912" },
+      { input: "Áo ấm 0912=345=678", forbiddenToken: "0912" },
+      {
+        input: "Chương trình hỗ trợ đồng bào vùng cao mùa đông năm nay dành cho các em nhỏ 0912=345=678",
+        forbiddenToken: "0912",
+      },
+      {
+        input: "Chương trình hỗ trợ đồng bào vùng cao mùa đông năm nay dành cho các em nhỏ 0912\\345\\678",
+        forbiddenToken: "0912",
+      },
       { input: "Áo ấm 0912 & 345 & 678", forbiddenToken: "0912" },
       { input: "Áo ấm 09\u030112\u030134\u030156\u030178", forbiddenToken: "09" },
       { input: "Áo ấm 0912345🌱678", forbiddenToken: "0912345" },

@@ -63,11 +63,14 @@ const DECREE_13_MASKED_TAIL_RE = new RegExp(
   "giu"
 )
 const DIGIT_COMBINING_MARKS_RE = /(?<=\d)[\u0300-\u036f]+/gu
-const PUNCT_BRIDGED_DIGITS_RE = /(?<!\d)\d+(?:[\s&;|':~^%$#@!?*+./_,·\-\u2010-\u2015\u2212()[\]]{1,5}\d+)+/g
-const NON_STANDARD_BRIDGE_RE = /[&;|':~^%$#@!?*+]/
+const PUNCT_BRIDGED_DIGITS_RE = /(?<!\d)\d+(?:[\s&;|':=~^%$#@!?*+./_,·\-\u2010-\u2015\u2212()[\]]{1,5}\d+)+/g
+const NON_STANDARD_BRIDGE_RE = /[&;|':=~^%$#@!?*+]/
 const BRIDGE_SAFE_DATE_RE =
   /(?<![\d/.-])(?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01]))(?![\d/.-])/g
 const BRIDGE_SAFE_GROUPED_VND_RE = /(?<![\d.,])[1-9]\d{0,2}(?:(?:\.\d{3}){2,}|(?:,\d{3}){2,})(?![\d.,])/g
+const BRIDGE_UNLABELED_VND_RE =
+  /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
+const BRIDGE_SAFE_YEAR_COUNT_RE = /^20\d{2}\s*[:&+]\s*(?:[1-9]\d{0,2}[.,]\d{3}|[1-9]\d{0,4})$/
 
 const PHASE_ORDER: readonly Decree93PhaseId[] = ["before", "during", "after"]
 
@@ -178,13 +181,19 @@ function stripPunctBridgedPiiDigits(raw: string): string {
     shielded.push(token)
     return `\uE000${idx}\uE001`
   }
-  const protectedInput = raw
-    .replace(/[\uE000\uE001]/g, " ")
+  const cleanRaw = raw.replace(/[\uE000\uE001]/g, " ")
+  const protectedInput = cleanRaw
+    .replace(BRIDGE_UNLABELED_VND_RE, (full, _digits: string, offset: number, source: string) => {
+      const ctxStart = Math.max(0, offset - 64)
+      const slice = source.slice(ctxStart, offset + full.length)
+      return stripUnlabeledCurrencyAmounts(slice) !== slice ? stash(full) : full
+    })
     .replace(BRIDGE_SAFE_DATE_RE, stash)
     .replace(BRIDGE_SAFE_GROUPED_VND_RE, stash)
 
   const stripped = protectedInput.replace(PUNCT_BRIDGED_DIGITS_RE, (match) => {
     if (!NON_STANDARD_BRIDGE_RE.test(match)) return match
+    if (BRIDGE_SAFE_YEAR_COUNT_RE.test(match)) return match
     const parts = match.split(/\D+/).filter(Boolean)
     if (parts.length === 2 && parts.every((part) => /^20\d{2}$/.test(part))) {
       return match
@@ -210,8 +219,9 @@ function isSlugifiedTextPiiFree(text: string): boolean {
     .replace(BRIDGE_SAFE_GROUPED_VND_RE, " x ")
   const folded = foldAsciiForGuard(withoutBenignNumbers)
   if (detectTextPiiKinds(folded).length > 0 || containsGvCode(folded)) return false
-  // Validate every <= 80-char hyphenated window against sanitizeCampaignShareSlug
-  // so PII or GV… sequences past character 80 cannot evade filename-length truncation.
+  // Validate <= 80-char hyphenated windows against sanitizeCampaignShareSlug
+  // without ever splitting across a contiguous run of numeric parts (or a
+  // preceding PII/GV token) so numbers straddling char 80 cannot evade checks.
   const fullSlug = folded
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -221,15 +231,31 @@ function isSlugifiedTextPiiFree(text: string): boolean {
     return sanitizeCampaignShareSlug(fullSlug) !== null
   }
   const parts = fullSlug.split("-")
+  const groups: string[] = []
+  let i = 0
+  while (i < parts.length) {
+    const part = parts[i]!
+    if (/^\d+$/.test(part)) {
+      const numericRun = [part]
+      while (i + 1 < parts.length && /^\d+$/.test(parts[i + 1]!)) {
+        i += 1
+        numericRun.push(parts[i]!)
+      }
+      groups.push(numericRun.join("-"))
+    } else {
+      groups.push(part)
+    }
+    i += 1
+  }
   let chunk = ""
-  for (const part of parts) {
-    if (part.length > 80) return false
-    const candidate = chunk ? `${chunk}-${part}` : part
+  for (const group of groups) {
+    if (group.length > 80) return false
+    const candidate = chunk ? `${chunk}-${group}` : group
     if (candidate.length <= 80) {
       chunk = candidate
     } else {
       if (sanitizeCampaignShareSlug(chunk) === null) return false
-      chunk = part
+      chunk = group
     }
   }
   return chunk ? sanitizeCampaignShareSlug(chunk) !== null : true
