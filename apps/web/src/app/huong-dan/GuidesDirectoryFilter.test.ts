@@ -30,7 +30,7 @@ function renderFixture() {
 
 function visibleGuideIds(rootEl: ParentNode): string[] {
   return Array.from(rootEl.querySelectorAll<HTMLElement>("[data-guide-card]"))
-    .filter((card) => !card.hidden)
+    .filter((card) => card.getAttribute("data-guide-filtered") !== "true")
     .map((card) => card.getAttribute("data-guide-card") ?? "")
 }
 
@@ -163,12 +163,14 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
 
     expect(visibleGuideIds(container)).toEqual([])
     expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 0/8 hướng dẫn")
-    expect(container.querySelector("[data-guides-grid-wrapper]")?.hasAttribute("hidden")).toBe(true)
+    const gridWrapper = container.querySelector<HTMLElement>("[data-guides-grid-wrapper]")
+    expect(gridWrapper?.getAttribute("data-guides-empty")).toBe("true")
+    expect(gridWrapper?.hasAttribute("hidden")).toBe(false)
+    expect(gridWrapper?.className).toContain("not-print:hidden")
 
     const emptyState = container.querySelector("[data-guides-empty-state]")
     expect(emptyState).not.toBeNull()
     expect(emptyState?.className).toContain("print:hidden")
-    expect(container.querySelector("[data-guides-grid-wrapper]")?.className).toContain("print:block")
     expect(container.querySelector("[data-guides-filter-reset-inline]")).not.toBeNull()
     expect(emptyState?.textContent).toContain("Không tìm thấy hướng dẫn phù hợp")
 
@@ -183,11 +185,12 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     ).toBe("true")
     expect(visibleGuideIds(container)).toHaveLength(8)
     expect(container.querySelector("[data-guides-empty-state]")).toBeNull()
-    expect(container.querySelector("[data-guides-grid-wrapper]")?.hasAttribute("hidden")).toBe(false)
+    expect(container.querySelector("[data-guides-grid-wrapper]")?.getAttribute("data-guides-empty")).toBeNull()
+    expect(container.querySelector("[data-guides-grid-wrapper]")?.className).not.toContain("not-print:hidden")
     expect(document.activeElement).toBe(input)
   })
 
-  it("resets active filters and scrolls to target card on hashchange and same-hash anchor click", () => {
+  it("resets active filters and scrolls to target card on hashchange/click only when target is filtered out", () => {
     const jumpLink = document.createElement("a")
     jumpLink.href = "#sao-ke-cong-khai"
     document.body.append(jumpLink)
@@ -199,17 +202,31 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
 
       const targetCard = container.querySelector<HTMLElement>("#sao-ke-cong-khai")!
       const scrollSpy = vi.fn(function (this: HTMLElement) {
-        expect(this.hidden).toBe(false)
+        expect(this.getAttribute("data-guide-filtered")).toBeNull()
+        expect(this.getAttribute("aria-hidden")).toBeNull()
       })
       targetCard.scrollIntoView = scrollSpy
 
       const csrChip = container.querySelector<HTMLButtonElement>('[data-guide-role-chip="csr"]')!
+      const csrCard = container.querySelector<HTMLElement>("#tai-tro-doi-ung-csr")!
+      const csrScrollSpy = vi.fn()
+      csrCard.scrollIntoView = csrScrollSpy
+
       act(() => {
         csrChip.click()
       })
-      expect(targetCard.hidden).toBe(true)
+      expect(targetCard.getAttribute("data-guide-filtered")).toBe("true")
+      expect(targetCard.getAttribute("aria-hidden")).toBe("true")
 
-      // 1) New hashchange while target is hidden -> unhides and scrolls after unhiding
+      // 0) hashchange to an ALREADY visible card keeps active filter and does not override scroll
+      act(() => {
+        window.location.hash = "#tai-tro-doi-ung-csr"
+        window.dispatchEvent(new HashChangeEvent("hashchange"))
+      })
+      expect(csrChip.getAttribute("aria-pressed")).toBe("true")
+      expect(csrScrollSpy).not.toHaveBeenCalled()
+
+      // 1) New hashchange while target is filtered out -> unhides and scrolls after unhiding
       act(() => {
         window.location.hash = "#sao-ke-cong-khai"
         window.dispatchEvent(new HashChangeEvent("hashchange"))
@@ -220,18 +237,18 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
       expect(scrollSpy).toHaveBeenCalledTimes(1)
       expect(scrollSpy).toHaveBeenCalledWith({ block: "start" })
 
-      // 2) Same hash already in URL while target is hidden -> delegated click unhides and scrolls
+      // 2) Same hash already in URL while target is filtered out -> delegated click unhides and scrolls
       act(() => {
         csrChip.click()
       })
-      expect(targetCard.hidden).toBe(true)
+      expect(targetCard.getAttribute("data-guide-filtered")).toBe("true")
 
       act(() => {
         jumpLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
       })
 
       expect(visibleGuideIds(container)).toHaveLength(8)
-      expect(targetCard.hidden).toBe(false)
+      expect(targetCard.getAttribute("data-guide-filtered")).toBeNull()
       expect(scrollSpy).toHaveBeenCalledTimes(2)
     } finally {
       jumpLink.remove()

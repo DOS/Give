@@ -69,18 +69,28 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
       const id = card.getAttribute("data-guide-card")
       if (!id) continue
       const visible = !isFiltering || matchedIds.has(id as PublicGuideId)
-      card.hidden = !visible
+      if (visible) {
+        card.removeAttribute("data-guide-filtered")
+        card.removeAttribute("aria-hidden")
+        card.removeAttribute("inert")
+        card.inert = false
+      } else {
+        card.setAttribute("data-guide-filtered", "true")
+        card.setAttribute("aria-hidden", "true")
+        card.setAttribute("inert", "")
+        card.inert = true
+      }
     }
 
     const pendingId = pendingScrollIdRef.current
-    if (pendingId && !isFiltering && !wrapper.hidden) {
+    if (pendingId && !isFiltering && matchedCount > 0) {
       pendingScrollIdRef.current = null
       const target = document.getElementById(pendingId)
       if (target && typeof target.scrollIntoView === "function") {
         target.scrollIntoView({ block: "start" })
       }
     }
-  }, [isFiltering, matchedIds, scrollTick])
+  }, [isFiltering, matchedIds, matchedCount, scrollTick])
 
   useEffect(() => {
     function matchesGuideAnchor(hashId: string): boolean {
@@ -88,8 +98,16 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
       return GUIDE_ID_SET.has(hashId) || PUBLIC_GUIDES.some((guide) => hashId.startsWith(`${guide.id}-`))
     }
 
+    function isTargetHidden(hashId: string): boolean {
+      const wrapper = gridWrapperRef.current
+      if (!wrapper) return false
+      if (wrapper.getAttribute("data-guides-empty") === "true") return true
+      const el = document.getElementById(hashId)
+      const card = el?.closest<HTMLElement>("[data-guide-card]")
+      return card?.getAttribute("data-guide-filtered") === "true"
+    }
+
     function revealAndScrollTo(hashId: string) {
-      if (!matchesGuideAnchor(hashId)) return
       pendingScrollIdRef.current = hashId
       setQuery("")
       setRole("all")
@@ -97,7 +115,9 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
     }
 
     function handleHashChange() {
-      revealAndScrollTo(window.location.hash.replace(/^#/, ""))
+      const hashId = window.location.hash.replace(/^#/, "")
+      if (!matchesGuideAnchor(hashId) || !isTargetHidden(hashId)) return
+      revealAndScrollTo(hashId)
     }
 
     function handleAnchorClick(event: MouseEvent) {
@@ -109,12 +129,7 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
       if (!link) return
       const href = link.getAttribute("href") ?? ""
       const hashId = href.slice(1)
-      if (!matchesGuideAnchor(hashId)) return
-
-      const wrapper = gridWrapperRef.current
-      const el = document.getElementById(hashId)
-      const isTargetHidden = Boolean(wrapper?.hidden) || Boolean(el?.closest<HTMLElement>("[data-guide-card]")?.hidden)
-      if (!isTargetHidden) return
+      if (!matchesGuideAnchor(hashId) || !isTargetHidden(hashId)) return
 
       event.preventDefault()
       if (window.location.hash !== `#${hashId}`) {
@@ -259,8 +274,12 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
 
       <div
         ref={gridWrapperRef}
-        hidden={matchedCount === 0}
-        className="mt-6 print:block [&_[data-guide-card][hidden]]:hidden print:[&_[data-guide-card][hidden]]:flex"
+        inert={matchedCount === 0}
+        data-guides-empty={matchedCount === 0 ? "true" : undefined}
+        className={cn(
+          'mt-6 not-print:[&_[data-guide-card][data-guide-filtered="true"]]:hidden',
+          matchedCount === 0 && "not-print:hidden"
+        )}
         data-guides-grid-wrapper
       >
         {children}
