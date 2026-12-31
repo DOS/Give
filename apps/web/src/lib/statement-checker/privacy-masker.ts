@@ -312,21 +312,29 @@ export function maskStatementDescription(raw: string): MaskResult {
 
   // 2. Vietnamese mobile phone numbers: +84 / 84 (11 digits) or 03/05/07/08/09 (10 digits),
   // optionally separated by spaces, dots, or hyphens in any grouping (e.g. 090 000 0123, 0900.000.123, +84 900 000 123).
+  // Rewind to `match.index + 1` on guard rejection so valid phones starting inside a rejected span (e.g. `CK 20260912 098 765 4321`) are never skipped.
   const intlPhoneRegex = /(?:\+84|84)[\s.-]?(?:3|5|7|8|9)(?:[\s.-]?\d){8}(?![A-Za-z0-9])/g
-  for (const match of raw.matchAll(intlPhoneRegex)) {
-    if (match.index === undefined || prevIsAsciiAlnum(raw, match.index)) continue
-    const digits = match[0].replace(/\D/g, "")
+  let phoneMatch: RegExpExecArray | null
+  while ((phoneMatch = intlPhoneRegex.exec(raw)) !== null) {
+    if (prevIsAsciiAlnum(raw, phoneMatch.index)) {
+      intlPhoneRegex.lastIndex = phoneMatch.index + 1
+      continue
+    }
+    const digits = phoneMatch[0].replace(/\D/g, "")
     if (digits.length === 11) {
-      addMatch(match.index, match.index + match[0].length, formatMaskedPhone(match[0]))
+      addMatch(phoneMatch.index, phoneMatch.index + phoneMatch[0].length, formatMaskedPhone(phoneMatch[0]))
     }
   }
 
   const domesticPhoneRegex = /0(?:3|5|7|8|9)(?:[\s.-]?\d){8}(?![A-Za-z0-9])/g
-  for (const match of raw.matchAll(domesticPhoneRegex)) {
-    if (match.index === undefined || prevIsAsciiAlnum(raw, match.index)) continue
-    const digits = match[0].replace(/\D/g, "")
+  while ((phoneMatch = domesticPhoneRegex.exec(raw)) !== null) {
+    if (prevIsAsciiAlnum(raw, phoneMatch.index)) {
+      domesticPhoneRegex.lastIndex = phoneMatch.index + 1
+      continue
+    }
+    const digits = phoneMatch[0].replace(/\D/g, "")
     if (digits.length === 10) {
-      addMatch(match.index, match.index + match[0].length, formatMaskedPhone(match[0]))
+      addMatch(phoneMatch.index, phoneMatch.index + phoneMatch[0].length, formatMaskedPhone(phoneMatch[0]))
     }
   }
 

@@ -641,7 +641,7 @@ describe("public-json-exports", () => {
     })
     expect(payload.caveats.has_unexplained_out).toBe(true)
 
-    // Unsafe refundOwedVnd alone only nulls refund_owed fields, preserving safe core ledger totals
+    // Unsafe refundOwedVnd alone only nulls refund_owed fields, preserving safe core ledger totals, and fails caveat closed
     const refundOnlyDossier = makeDossier()
     const refundLive = refundOnlyDossier.campaigns.find((c) => c.id === "c-live")!
     refundLive.refundOwedVnd = unsafeNum
@@ -650,5 +650,16 @@ describe("public-json-exports", () => {
     expect(refundPayload.summary.total_refund_owed_vnd).toBeNull()
     expect(refundPayload.summary.total_paid_vnd).toBe("55000000")
     expect(refundPayload.summary.disbursements_explained_percent).toBe(99)
+    expect(refundPayload.caveats.has_refund_owed).toBe(true)
+
+    // Unsafe unexplainedOutVnd with unexplainedOutCount=0 still fails caveats.has_unexplained_out closed
+    const unexplainedOnlyDossier = makeDossier()
+    const unexplainedLive = unexplainedOnlyDossier.campaigns.find((c) => c.id === "c-live")!
+    unexplainedLive.unexplainedOutCount = 0
+    unexplainedLive.unexplainedOutVnd = unsafeNum
+    const unexplainedPayload = buildOrganizerDossierJson(unexplainedOnlyDossier)
+    expect(unexplainedPayload.summary.total_unexplained_out_vnd).toBeNull()
+    expect(unexplainedPayload.summary.campaigns_with_unexplained_out_count).toBe(1)
+    expect(unexplainedPayload.caveats.has_unexplained_out).toBe(true)
   })
 })

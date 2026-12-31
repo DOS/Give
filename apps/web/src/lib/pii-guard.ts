@@ -123,7 +123,7 @@ const UNLABELED_VN_LANDLINE_RE = /(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-
 const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
 
 const INVISIBLE_CHARS_TOKEN_RE =
-  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d|[\ufe00-\ufe0f]+(?![\ufe00-\ufe0f\u20e3])/gu
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d|[\ufe00-\ufe0f]+/gu
 
 function replaceInvisibleChars(
   input: string,
@@ -140,7 +140,12 @@ function replaceInvisibleChars(
     } else {
       const firstCode = match.charCodeAt(0)
       if (firstCode >= 0xfe00 && firstCode <= 0xfe0f) {
-        if (offset === 0 || !isAsciiDigitCode(input.charCodeAt(offset - 1))) {
+        const end = offset + match.length
+        if (
+          offset === 0 ||
+          !isAsciiDigitCode(input.charCodeAt(offset - 1)) ||
+          (end < input.length && input.charCodeAt(end) === 0x20e3)
+        ) {
           return match
         }
       }
@@ -148,7 +153,7 @@ function replaceInvisibleChars(
     if (typeof replaceValue === "function") {
       return replaceValue(match, offset, input)
     }
-    return replaceValue
+    return String(replaceValue)
   })
 }
 
@@ -195,17 +200,41 @@ export const INVISIBLE_CHARS_RE: RegExp = (() => {
  * All regexes avoid lookbehind assertions for Safari < 16.4 compatibility and
  * run in strictly linear `O(N)` time on adversarial inputs.
  */
-const KEYCAP_COMBINING_RE = /[\ufe00-\ufe0f]*\u20e3/g
 const TIGHT_DIGIT_BRIDGED_EMOJI_RE = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+/gu
 const BRIDGE_SEP_RUN_RE = /[ \t.\-\u2010-\u2015\u2212\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+/gu
 const BRIDGE_EMOJI_CHAR_RE = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]/u
 // One number whose groups are joined by an emoji and single dashes (`0912–🌱–345–678`).
 // Spaces and dots without an emoji end the run, so a date elsewhere in the text is not included.
+// Leading `(?:^|\D)` anchor keeps matching strictly O(N) on long digit runs without lookbehind.
 const EMOJI_DASH_CLUSTER_RE =
-  /\d+(?:(?:[-\u2010-\u2015\u2212]|[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*)\d+)+/gu
+  /(?:^|\D)(\d+(?:(?:[-\u2010-\u2015\u2212]|[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*)\d+)+)/gu
 const TYPOGRAPHIC_DASH_RE = /[\u2010-\u2015\u2212]/g
 const YEAR_RANGE_BODY_RE = /(?:19|20)\d{2}[-\u2010-\u2015\u2212](?:19|20)\d{2}(?!\d)(?![-\u2010-\u2015\u2212]\d)/g
-const DIGIT_EMOJI_CLUSTER_RE = /\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
+const DIGIT_EMOJI_CLUSTER_RE = /(?:^|\D)(\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+)/gu
+
+function stripDigitKeycapCombining(input: string): string {
+  let keycap = input.indexOf("\u20e3")
+  if (keycap === -1) return input
+  let out = ""
+  let cursor = 0
+  while (keycap !== -1) {
+    let start = keycap
+    while (start > cursor) {
+      const code = input.charCodeAt(start - 1)
+      if (code >= 0xfe00 && code <= 0xfe0f) {
+        start -= 1
+      } else {
+        break
+      }
+    }
+    if (start > 0 && isAsciiDigitCode(input.charCodeAt(start - 1))) {
+      out += input.slice(cursor, start)
+      cursor = keycap + 1
+    }
+    keycap = input.indexOf("\u20e3", keycap + 1)
+  }
+  return cursor === 0 ? input : out + input.slice(cursor)
+}
 
 function splitByYearRanges(cluster: string): string[] {
   const parts: string[] = []
@@ -250,23 +279,41 @@ const BRACKETED_VN_MOBILE_BARE0_RE = new RegExp(
 )
 
 export function replaceBracketedVnMobiles(text: string, replacer: string | ((match: string) => string)): string {
-  const apply = (match: string) => (typeof replacer === "function" ? replacer(match) : replacer)
-  let out = text.replace(
-    new RegExp(BRACKETED_VN_MOBILE_WITH_BRACKET_RE.source, BRACKETED_VN_MOBILE_WITH_BRACKET_RE.flags),
-    apply
-  )
-  const bare84Source = out
-  out = bare84Source.replace(
-    new RegExp(BRACKETED_VN_MOBILE_BARE84_RE.source, BRACKETED_VN_MOBILE_BARE84_RE.flags),
-    (match, offset: number) => {
-      if (offset > 0 && AMOUNT_BOUNDARY_CHAR_RE.test(bare84Source[offset - 1])) {
-        return match
+  const candidates: { start: number; end: number }[] = []
+
+  const collect = (pattern: RegExp, allowBefore?: (source: string, offset: number) => boolean) => {
+    const re = new RegExp(pattern.source, pattern.flags)
+    let match: RegExpExecArray | null
+    while ((match = re.exec(text)) !== null) {
+      if (allowBefore && !allowBefore(text, match.index)) {
+        re.lastIndex = match.index + 1
+        continue
       }
-      return apply(match)
+      candidates.push({ start: match.index, end: match.index + match[0].length })
     }
+  }
+
+  // Collect all candidate spans against the immutable original string so pass ordering
+  // and overlapping `+84`/`84` retries match the original single-pass regex across every replacer.
+  collect(BRACKETED_VN_MOBILE_WITH_BRACKET_RE)
+  collect(
+    BRACKETED_VN_MOBILE_BARE84_RE,
+    (src, offset) => offset === 0 || !AMOUNT_BOUNDARY_CHAR_RE.test(src[offset - 1])
   )
-  out = out.replace(new RegExp(BRACKETED_VN_MOBILE_BARE0_RE.source, BRACKETED_VN_MOBILE_BARE0_RE.flags), apply)
-  return out
+  collect(BRACKETED_VN_MOBILE_BARE0_RE)
+
+  if (candidates.length === 0) return text
+  candidates.sort((a, b) => a.start - b.start || b.end - a.end)
+
+  const apply = (match: string) => (typeof replacer === "function" ? replacer(match) : replacer)
+  let out = ""
+  let cursor = 0
+  for (const span of candidates) {
+    if (span.start < cursor) continue
+    out += text.slice(cursor, span.start) + apply(text.slice(span.start, span.end))
+    cursor = span.end
+  }
+  return out + text.slice(cursor)
 }
 
 const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
@@ -315,13 +362,10 @@ const LABELED_ACCOUNT_STRONG_EXTENDED_RE =
   /(?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK)(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const LABELED_ACCOUNT_SHORT_EXTENDED_RE =
   /(?:TK|ACC)(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
-const STANDALONE_ACCOUNT_PUNCT_RE = /\d{9,}(?![A-Za-z0-9]|[.,/-]\d)/g
-
-// Unformatted >=100M VND amounts (9–12 digits starting with 1-9, never leading 0,
-// capped at 12 digits so 13+ digit bank accounts like 14-digit Techcombank accounts
-// are never treated as amounts) immediately followed by a Vietnamese currency suffix
-// (word-boundary guarded so e.g. "địa chỉ" is not matched).
-const UNLABELED_CURRENCY_AMOUNT_RE = /([1-9]\d{8,})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
+const DIGIT_RUN_RE = /\d+/g
+const STANDALONE_ACCOUNT_AFTER_BAD_RE = /[A-Za-z0-9]/
+const STANDALONE_ACCOUNT_PUNCT_AFTER_RE = /^[.,/-]\d/
+const CURRENCY_SUFFIX_RE = /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/iu
 const PII_LABEL_PREFIX_RE =
   /(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|tài\s{1,4}khoản|tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)(?:\s{1,4}(?:số|so))?(?:\s{0,4}[:#.\-\u2010-\u2015\u2212=])?\s{0,4}(?:\d{1,6}[\s.\-\u2010-\u2015\u2212]{1,2}){0,4}$/giu
 const UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE =
@@ -430,17 +474,24 @@ function hasRangePiiContactPrefix(prefix: string): boolean {
  * international `84...` phone numbers (except round trailing-zero VND amounts),
  * 13+ digit bank accounts, and any number preceded by a PII label (including
  * bank-qualified or grouped prefixes).
+ *
+ * Scans maximal digit runs in a single O(N) pass so long digit strings never backtrack.
  */
 export function stripUnlabeledCurrencyAmounts(text: string): string {
-  const re = new RegExp(UNLABELED_CURRENCY_AMOUNT_RE.source, UNLABELED_CURRENCY_AMOUNT_RE.flags)
-  return text.replace(re, (full, digits: string, offset: number) => {
-    if (digits.length > 12 || !hasValidCurrencyAmountBefore(text, offset)) {
-      return full
-    }
-    if (isLikelyVnIntlPhoneDigits(digits)) {
-      return full
-    }
-    const prefix = text.slice(Math.max(0, offset - 64), offset)
+  const re = new RegExp(DIGIT_RUN_RE.source, DIGIT_RUN_RE.flags)
+  let out = ""
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = re.exec(text)) !== null) {
+    const digits = match[0]
+    const start = match.index
+    const end = start + digits.length
+    if (digits.length < 9 || digits.length > 12 || digits[0] === "0") continue
+    if (!hasValidCurrencyAmountBefore(text, start)) continue
+    const suffixMatch = CURRENCY_SUFFIX_RE.exec(text.slice(end, end + 16))
+    if (!suffixMatch) continue
+    if (isLikelyVnIntlPhoneDigits(digits)) continue
+    const prefix = text.slice(Math.max(0, start - 64), start)
     if (
       LEADING_ZERO_GROUP_PREFIX_RE.test(prefix) ||
       VN_INTL_PHONE_PREFIX_RE.test(prefix) ||
@@ -448,10 +499,12 @@ export function stripUnlabeledCurrencyAmounts(text: string): string {
       hasUnambiguousPiiLabelPrefix(prefix) ||
       hasBankQualifiedAccountPrefix(prefix)
     ) {
-      return full
+      continue
     }
-    return " "
-  })
+    out += text.slice(cursor, start) + " "
+    cursor = end + suffixMatch[0].length
+  }
+  return cursor === 0 ? text : out + text.slice(cursor)
 }
 
 function countMatches(
@@ -681,19 +734,30 @@ function scanNormalizedTextPiiKinds(text: string): Set<PiiKind> {
     return full
   })
 
-  const groupedCccdSource = residual
-  residual = groupedCccdSource.replace(
-    new RegExp(GROUPED_OR_PUNCT_CCCD_12_RE.source, GROUPED_OR_PUNCT_CCCD_12_RE.flags),
-    (full, offset: number) => {
-      if (!hasValidAccountOrLandlineBefore(groupedCccdSource, offset)) return full
-      const digits = full.replace(/\D/g, "")
-      if (digits.length === 12) {
-        kinds.add("cccd")
-        return " "
-      }
-      return full
+  // Rewind to `match.index + 1` on guard rejection so valid CCCDs starting inside a rejected span
+  // (e.g. `20260912 0012 0304 5678`, `HD0123 0012 0304 5678`) are never skipped.
+  const groupedCccdRe = new RegExp(GROUPED_OR_PUNCT_CCCD_12_RE.source, GROUPED_OR_PUNCT_CCCD_12_RE.flags)
+  let groupedOut = ""
+  let groupedCursor = 0
+  let groupedMatch: RegExpExecArray | null
+  while ((groupedMatch = groupedCccdRe.exec(residual)) !== null) {
+    const start = groupedMatch.index
+    if (!hasValidAccountOrLandlineBefore(residual, start)) {
+      groupedCccdRe.lastIndex = start + 1
+      continue
     }
-  )
+    const digits = groupedMatch[0].replace(/\D/g, "")
+    if (digits.length !== 12) {
+      groupedCccdRe.lastIndex = start + 1
+      continue
+    }
+    kinds.add("cccd")
+    groupedOut += residual.slice(groupedCursor, start) + " "
+    groupedCursor = start + groupedMatch[0].length
+  }
+  if (groupedCursor > 0) {
+    residual = groupedOut + residual.slice(groupedCursor)
+  }
 
   const labeledAccountStrongRe = new RegExp(
     LABELED_ACCOUNT_STRONG_EXTENDED_RE.source,
@@ -724,14 +788,23 @@ function scanNormalizedTextPiiKinds(text: string): Set<PiiKind> {
     }
   )
 
-  if (
-    countMatches(
-      residual,
-      STANDALONE_ACCOUNT_PUNCT_RE,
-      (src, match) => match[0].length <= 16 && hasValidAccountOrLandlineBefore(src, match.index)
-    ) > 0
-  ) {
+  const digitRunRe = new RegExp(DIGIT_RUN_RE.source, DIGIT_RUN_RE.flags)
+  let digitMatch: RegExpExecArray | null
+  while ((digitMatch = digitRunRe.exec(residual)) !== null) {
+    const digits = digitMatch[0]
+    const start = digitMatch.index
+    const end = start + digits.length
+    if (digits.length < 9 || digits.length > 16) continue
+    if (!hasValidAccountOrLandlineBefore(residual, start)) continue
+    if (
+      end < residual.length &&
+      (STANDALONE_ACCOUNT_AFTER_BAD_RE.test(residual[end]) ||
+        STANDALONE_ACCOUNT_PUNCT_AFTER_RE.test(residual.slice(end, end + 2)))
+    ) {
+      continue
+    }
     kinds.add("bank_account")
+    break
   }
 
   if (text.includes("@") && hasEmailAddress(text)) {
@@ -762,11 +835,7 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
   if (!invisibleStripped) return []
 
   const kinds = scanNormalizedTextPiiKinds(invisibleStripped)
-  const keycapNormalized = invisibleStripped
-    .replace(new RegExp(KEYCAP_COMBINING_RE.source, KEYCAP_COMBINING_RE.flags), (match, offset: number) =>
-      offset > 0 && isAsciiDigitCode(invisibleStripped.charCodeAt(offset - 1)) ? "" : match
-    )
-    .trim()
+  const keycapNormalized = stripDigitKeycapCombining(invisibleStripped).trim()
   if (keycapNormalized && keycapNormalized !== invisibleStripped) {
     for (const kind of scanNormalizedTextPiiKinds(keycapNormalized)) {
       kinds.add(kind)
@@ -793,10 +862,8 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
     // covers mixed emoji + typographic-dash clusters (e.g. `0912–🌱–345–678`) where
     // emojis and typographic dashes alternate within the same number.
     for (const match of bridgeBase.matchAll(EMOJI_DASH_CLUSTER_RE)) {
-      const idx = match.index ?? 0
-      if (idx > 0 && isAsciiDigitCode(bridgeBase.charCodeAt(idx - 1))) continue
-      const cluster = match[0]
-      if (bridgeDigitEmojis(cluster) === cluster) continue
+      const cluster = match[1]
+      if (!cluster || bridgeDigitEmojis(cluster) === cluster) continue
       // A year range is never part of a phone. Scan the text on each side of it separately, so it neither
       // hides a phone (`2025–2026 🌱 0912–🌱–345–678`, `2025–2026 🌱 0912–345–678`) nor joins unrelated numbers into one.
       for (const part of splitByYearRanges(cluster)) {
@@ -821,9 +888,8 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
     // standalone 16-digit ceilings; flag fail-closed.
     const clusterRe = new RegExp(DIGIT_EMOJI_CLUSTER_RE.source, DIGIT_EMOJI_CLUSTER_RE.flags)
     for (const match of bridgeBase.matchAll(clusterRe)) {
-      const idx = match.index ?? 0
-      if (idx > 0 && isAsciiDigitCode(bridgeBase.charCodeAt(idx - 1))) continue
-      const cluster = match[0]
+      const cluster = match[1]
+      if (!cluster) continue
       const collapsedDigits = cluster.replace(
         new RegExp(TIGHT_DIGIT_BRIDGED_EMOJI_RE.source, TIGHT_DIGIT_BRIDGED_EMOJI_RE.flags),
         (sep, offset: number) => {

@@ -122,6 +122,16 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(replaceBracketedVnMobiles("184(912) 345 678", "[ẩn]")).toBe("184(912) 345 678")
     expect(replaceBracketedVnMobiles("84(912) 345 678", "[ẩn]")).toBe("[ẩn]")
     expect(replaceBracketedVnMobiles("1.84(912) 345 678", "[ẩn]")).toBe("1.84(912) 345 678")
+    // Differential parity against original single-pass regex across overlapping `+84`/`84` and whitespace replacer
+    expect(replaceBracketedVnMobiles("1+84(912)345678", "[ẩn]")).toBe("1+[ẩn]")
+    expect(replaceBracketedVnMobiles("1+84(0)912345678", "[ẩn]")).toBe("1+[ẩn]")
+    expect(replaceBracketedVnMobiles("84(+84) 912 345 678 (912) 345 678", " ")).toBe("84  (912) 345 678")
+    expect(replaceBracketedVnMobiles("84(0912) 345 678", "[ẩn]")).toBe("[ẩn]")
+    expect(replaceBracketedVnMobiles("84[0912] 345 678", "[ẩn]")).toBe("[ẩn]")
+    expect(replaceBracketedVnMobiles("84 (0912) 345 678 (0) 987 654 321", "[ẩn]")).toBe("[ẩn] [ẩn]")
+    // Overlap-safe grouped CCCD retry when a rejected span precedes a real CCCD
+    expect(detectTextPiiKinds("20260912 0012 0304 5678")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("HD0123 0012 0304 5678")).toEqual(["cccd"])
   })
 
   it("stays linear-time (no quadratic backtracking) on 50,000-char stress inputs (DOS/Give#1260)", () => {
@@ -257,11 +267,15 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     }
   })
 
-  it("stays linear-time on long digit, dash, and emoji runs (DOS/Give#1482)", () => {
+  it("stays linear-time on long digit, dash, variation-selector, and emoji runs (DOS/Give#1482, DOS/Give#1635)", () => {
     const start = performance.now()
     detectTextPiiKinds(`1${"\u2013".repeat(50_000)}`)
     detectTextPiiKinds(`${"1\u2013".repeat(25_000)}x`)
     detectTextPiiKinds("1🌱\u2013".repeat(15_000))
+    detectTextPiiKinds(`${"1".repeat(50_000)}🌱`)
+    detectTextPiiKinds(`${"9".repeat(50_000)}x`)
+    detectTextPiiKinds("1".repeat(50_000))
+    detectTextPiiKinds(`${"\ufe0f".repeat(50_000)}\u20e3`)
     expect(performance.now() - start).toBeLessThan(1_500)
   })
 })

@@ -59,8 +59,37 @@ export const CATEGORY_EMBED_FALLBACK_CAMPAIGN_TITLE = "Chiến dịch gây quỹ
 
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
 const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const EMAIL_LOCAL_CHAR_RE = /[A-Za-z0-9._%+-]/
+const EMAIL_DOMAIN_RE = /^(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/
+
+function redactEmails(text: string, replacement: string): string {
+  let at = text.indexOf("@")
+  if (at === -1) return text
+  const spans: { start: number; end: number }[] = []
+  while (at !== -1) {
+    let localStart = at
+    while (localStart > 0 && EMAIL_LOCAL_CHAR_RE.test(text[localStart - 1])) {
+      localStart -= 1
+    }
+    if (localStart < at) {
+      const domainMatch = EMAIL_DOMAIN_RE.exec(text.slice(at + 1))
+      if (domainMatch) {
+        spans.push({ start: localStart, end: at + 1 + domainMatch[0].length })
+        at = text.indexOf("@", at + 1 + domainMatch[0].length)
+        continue
+      }
+    }
+    at = text.indexOf("@", at + 1)
+  }
+  if (spans.length === 0) return text
+  let out = ""
+  let cursor = 0
+  for (const span of spans) {
+    out += text.slice(cursor, span.start) + replacement
+    cursor = span.end
+  }
+  return out + text.slice(cursor)
+}
 const ASCII_DIGIT_RE = /\d/
 const UNICODE_ALNUM_RE = /[\p{L}0-9]/u
 const MAILTO_EMAIL_RE = /\bmailto:\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/gi
@@ -102,10 +131,6 @@ function replaceWithBeforeGuard(
   replacement: string
 ): string {
   return text.replace(regex, (match, offset: number) => (allowBefore(text, offset) ? replacement : match))
-}
-
-function allowEmailBefore(text: string, offset: number): boolean {
-  return offset === 0 || !EMAIL_LOCAL_CHAR_RE.test(text[offset - 1])
 }
 
 function allowVnPhoneBefore(text: string, offset: number): boolean {
@@ -310,7 +335,7 @@ export function sanitizeCategoryEmbedTitle(
   }
   if (cleaned.includes("@")) {
     cleaned = cleaned.replace(ANGLE_EMAIL_RE, " [đã ẩn] ").replace(MAILTO_EMAIL_RE, " [đã ẩn] ")
-    cleaned = replaceWithBeforeGuard(cleaned, EMAIL_RE, allowEmailBefore, " [đã ẩn] ")
+    cleaned = redactEmails(cleaned, " [đã ẩn] ")
   }
 
   cleaned = cleaned

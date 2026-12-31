@@ -668,6 +668,7 @@ export function buildOrganizerDossierJson(
   // Fail closed to `null` (never silent `"0"`) if any VND campaign contains an unsafe JS
   // number (> Number.MAX_SAFE_INTEGER) or malformed non-integer input, matching `ledger.json`.
   let hasUnsafeSummaryLedger = false
+  let hasUnsafeUnexplainedOut = false
   let hasUnsafeSummaryRefundOwed = false
 
   const campaigns: OrganizerDossierJsonCampaignEntry[] = []
@@ -715,13 +716,17 @@ export function buildOrganizerDossierJson(
     let remainingVnd: string | null = null
 
     if (isVnd) {
+      const hasUnsafeEntryUnexplained = isUnsafeOrMalformedAmount(entry.unexplainedOutVnd)
       const hasUnsafeEntryLedger =
         isUnsafeOrMalformedAmount(entry.paidVnd) ||
         isUnsafeOrMalformedAmount(entry.otherInVnd) ||
         isUnsafeOrMalformedAmount(entry.disbursedVnd) ||
-        isUnsafeOrMalformedAmount(entry.unexplainedOutVnd) ||
+        hasUnsafeEntryUnexplained ||
         isUnsafeOrMalformedAmount(entry.refundedVnd)
       const hasUnsafeEntryRefundOwed = isUnsafeOrMalformedAmount(entry.refundOwedVnd)
+      if (hasUnsafeEntryUnexplained) {
+        hasUnsafeUnexplainedOut = true
+      }
 
       goalVnd = toExactVndStringOrNull(entry.goalVnd)
       pledgedVnd = toExactVndStringOrNull(entry.pledgedVnd)
@@ -737,7 +742,7 @@ export function buildOrganizerDossierJson(
       if (hasUnsafeEntryLedger) {
         hasUnsafeSummaryLedger = true
         totalUnexplainedOutCount += unexplainedOutCount
-        if (unexplainedOutCount > 0) {
+        if (unexplainedOutCount > 0 || hasUnsafeEntryUnexplained) {
           campaignsWithUnexplainedOutCount += 1
         }
       } else {
@@ -892,10 +897,10 @@ export function buildOrganizerDossierJson(
     },
     caveats: {
       truncated,
-      has_unexplained_out: totalUnexplainedOutCount > 0 || totalUnexplainedOutVnd > 0n,
+      has_unexplained_out: totalUnexplainedOutCount > 0 || totalUnexplainedOutVnd > 0n || hasUnsafeUnexplainedOut,
       has_excluded_non_vnd: excludedNonVndCampaignCount > 0,
       excluded_non_vnd_count: excludedNonVndCampaignCount,
-      has_refund_owed: totalRefundOwedVnd > 0n,
+      has_refund_owed: totalRefundOwedVnd > 0n || hasUnsafeSummaryRefundOwed,
       has_missing_totals: missingTotalsCampaignCount > 0,
     },
     campaigns,
