@@ -390,10 +390,10 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     )
     expect(html).not.toContain("rounded-full")
 
-    // Consolidated InfoTip popovers (6 focused triggers on load including Decree 13 CSV/A4 export rule + Zero-Memo CSV mode)
+    // Consolidated InfoTip popovers (7 focused triggers on load including Decree 13 CSV/A4 export rule, Zero-Memo CSV mode, and StatementAuditShareKit)
     const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
     const infoTriggers = [...doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
-    expect(infoPopovers).toHaveLength(6)
+    expect(infoPopovers).toHaveLength(7)
     expect(infoTriggers).toHaveLength(infoPopovers.length)
     for (const trigger of infoTriggers) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""
