@@ -449,4 +449,56 @@ describe("loadPublicDecree93ReportData assembly, BigInt fidelity & resilience (D
     expect(result!.verificationQrs.origin).toBe("https://give.vn")
     expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
   })
+
+  it("retries campaign_transparency_summary on transient socket drops and skips Postgres errors (DOS/Give#1589)", async () => {
+    vi.useFakeTimers()
+    try {
+      let summaryAttempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      installDefaultHandler()
+      const base = state.anonHandler
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:campaign_transparency_summary") {
+          summaryAttempts += 1
+          if (summaryAttempts === 1) return { data: null, error: socketErr }
+          return { data: [transparencyRowFixture()] }
+        }
+        return base(call)
+      }
+
+      const pending = loadPublicDecree93ReportData(SLUG, {
+        origin: "https://give.vn",
+        now: new Date("2026-12-13T10:00:00.000Z"),
+      })
+      await vi.runAllTimersAsync()
+      const result = await pending
+
+      expect(summaryAttempts).toBe(2)
+      expect(result).not.toBeNull()
+      expect(result!.bigIntLedger.matchedIncomingVnd).toBe(110_000_000n)
+
+      let pgAttempts = 0
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:campaign_transparency_summary") {
+          pgAttempts += 1
+          return { data: null, error: { code: "42501", message: "permission denied" } }
+        }
+        return base(call)
+      }
+      const degraded = await loadPublicDecree93ReportData(SLUG, {
+        origin: "https://give.vn",
+        now: new Date("2026-12-13T10:00:00.000Z"),
+      })
+      expect(pgAttempts).toBe(1)
+      expect(degraded).not.toBeNull()
+      expect(degraded!.bigIntLedger.matchedIncomingVnd).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

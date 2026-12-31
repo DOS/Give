@@ -632,6 +632,15 @@ describe("/chien-dich/[slug]/cap-nhat — error.tsx, not-found.tsx, OG metadata 
     expect(shareWrapper?.querySelector('[data-share-action="zalo"]')).not.toBeNull()
     expect(shareWrapper?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
     expect(shareWrapper?.querySelector('[data-share-action="copy"]')).not.toBeNull()
+
+    // Give v119E (DOS/Give#1592): secondary min-h-11 print:hidden 1080x1080 PNG card export button inside share wrapper
+    const exportBtn = shareWrapper?.querySelector("[data-export-campaign-updates-card]")
+    expect(exportBtn).not.toBeNull()
+    expect(exportBtn?.className).toContain("btn-secondary")
+    expect(exportBtn?.className).toContain("min-h-11")
+    expect(exportBtn?.className).toContain("print:hidden")
+    expect(exportBtn?.textContent).toContain("Tải thẻ tiến độ PNG (1080×1080)")
+    expect(shareWrapper?.querySelector("[data-campaign-updates-card-status]")?.getAttribute("aria-live")).toBe("polite")
   })
 
   it("emits static route-scoped A4 portrait print CSS, hides breadcrumbs/nav/filters/share/pagination chrome, prints full milestone roadmap, and preserves campaign updates intact (Give v98D, DOS/Give#1337)", async () => {

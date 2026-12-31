@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   ADMIN_COMPLIANCE_CSV_HEADERS,
@@ -563,5 +563,74 @@ describe("buildAdminComplianceCsv (zero-PII, UTF-8 BOM, DDE-safe)", () => {
     expect(lines[1]).toContain("unexplained_out;stale_statement")
     expect(lines[1]).not.toContain("legal_name")
     expect(lines[1]).not.toContain("organizer_id")
+  })
+})
+
+describe("fetchAdminComplianceRadar transient RPC retry (DOS/Give#1589)", () => {
+  it("retries public_campaign_statement_freshness and public_campaign_organizers on socket drops and skips Postgres errors", async () => {
+    vi.useFakeTimers()
+    try {
+      let freshnessAttempts = 0
+      let organizerAttempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      const db = fakeDb((call) => {
+        if (call.target === "public_campaigns") return { data: [makePublicRow({ id: "c1" })] }
+        if (call.target === "rpc:managed_campaigns") return { data: [makeManagedRow({ id: "c1" })] }
+        if (call.target === "campaign_impact_reports") return { data: [] }
+        if (call.target === "rpc:public_campaign_statement_freshness") {
+          freshnessAttempts += 1
+          if (freshnessAttempts === 1) return { data: null, error: socketErr }
+          return { data: [{ campaign_id: "c1", last_statement_at: "2026-12-08T00:00:00.000Z" }] }
+        }
+        if (call.target === "rpc:public_campaign_organizers") {
+          organizerAttempts += 1
+          if (organizerAttempts === 1) return { data: null, error: socketErr }
+          return {
+            data: [
+              {
+                campaign_id: "c1",
+                display_name: "Quỹ Bản Mây",
+                kind: "organization",
+                verification_status: "verified",
+                handle: "quy-ban-may",
+              },
+            ],
+          }
+        }
+        return { data: [] }
+      })
+
+      const pending = fetchAdminComplianceRadar(db as unknown as Db, { now: NOW })
+      await vi.runAllTimersAsync()
+      const radar = await pending
+
+      expect(freshnessAttempts).toBe(2)
+      expect(organizerAttempts).toBe(2)
+      expect(radar.items[0].organizerDisplayName).toBe("Quỹ Bản Mây")
+      expect(radar.items[0].statementFreshness).toBe("fresh")
+
+      let pgAttempts = 0
+      const pgDb = fakeDb((call) => {
+        if (call.target === "public_campaigns") return { data: [makePublicRow({ id: "c1" })] }
+        if (call.target === "rpc:managed_campaigns") return { data: [makeManagedRow({ id: "c1" })] }
+        if (call.target === "campaign_impact_reports") return { data: [] }
+        if (call.target === "rpc:public_campaign_statement_freshness") {
+          pgAttempts += 1
+          return { data: null, error: { code: "42501", message: "permission denied" } }
+        }
+        return { data: [] }
+      })
+      await expect(fetchAdminComplianceRadar(pgDb as unknown as Db, { now: NOW })).rejects.toMatchObject({
+        code: "42501",
+      })
+      expect(pgAttempts).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

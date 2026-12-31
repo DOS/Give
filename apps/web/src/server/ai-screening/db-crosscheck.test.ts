@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import type { Db } from "@/lib/campaigns"
 
@@ -157,5 +157,48 @@ describe("db-crosscheck & server-only/RLS invariants", () => {
     expect(res.phone.matchedOrganizerCount).toBe(0)
     expect(res.bankAccount.matchedRecordCount).toBe(0)
     expect(res.organizer.openReportCount).toBe(0)
+  })
+
+  it("retries public_campaign_statement_freshness on transient socket drops (DOS/Give#1589)", async () => {
+    vi.useFakeTimers()
+    try {
+      let attempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      const db = {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+              limit: async () => ({ data: [], error: null }),
+            }),
+            in: () => ({
+              limit: async () => ({ data: [], error: null }),
+            }),
+          }),
+        }),
+        rpc: async (name: string) => {
+          if (name === "public_campaign_statement_freshness") {
+            attempts += 1
+            if (attempts === 1) return { data: null, error: socketErr }
+            return { data: [{ campaign_id: "camp-1", last_statement_at: "2026-12-10T00:00:00.000Z" }], error: null }
+          }
+          return { data: [], error: null }
+        },
+      } as unknown as Db
+
+      const pending = runGiveDbCrossCheck({ surface: "admin", campaignId: "camp-1" }, db)
+      await vi.runAllTimersAsync()
+      const res = await pending
+
+      expect(attempts).toBe(2)
+      expect(res.organizer.lastStatementAt).toBe("2026-12-10T00:00:00.000Z")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

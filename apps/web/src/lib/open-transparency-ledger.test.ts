@@ -871,4 +871,63 @@ describe("M2 <60s realtime coverage in open-transparency-ledger (DOS/Give#893)",
     expect(keyDegraded.realtimeLiveCampaignSharePercent).toBeNull()
     expect(errSpy).toHaveBeenCalled()
   })
+
+  it("retries public_campaign_organizers on transient socket drops and skips Postgres errors (DOS/Give#1589)", async () => {
+    vi.useFakeTimers()
+    try {
+      let organizerAttempts = 0
+      const socketErr = {
+        code: "",
+        message: "TypeError: fetch failed",
+        details: "TypeError: fetch failed\n\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)",
+        hint: "",
+      }
+      const db = fakeDb((call) => {
+        if (call.target === "public_campaigns") return { data: [makePublicRow({ id: "c1" })] }
+        if (call.target === "campaigns") return { data: [makeMetaRow({ id: "c1", slug: "c1", category_id: null })] }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_impact_reports") return { data: [] }
+        if (call.target === "rpc:public_campaign_organizers") {
+          organizerAttempts += 1
+          if (organizerAttempts === 1) return { data: null, error: socketErr }
+          return {
+            data: [
+              {
+                campaign_id: "c1",
+                display_name: "Quỹ Bản Mây",
+                kind: "organization",
+                verification_status: "verified",
+                handle: "quy-ban-may",
+              },
+            ],
+          }
+        }
+        return { data: [] }
+      })
+
+      const pending = fetchOpenTransparencyLedger(db as unknown as Db)
+      await vi.runAllTimersAsync()
+      const ledger = await pending
+
+      expect(organizerAttempts).toBe(2)
+      expect(ledger.campaigns[0].organizerDisplayName).toBe("Quỹ Bản Mây")
+
+      let pgAttempts = 0
+      const pgDb = fakeDb((call) => {
+        if (call.target === "public_campaigns") return { data: [makePublicRow({ id: "c1" })] }
+        if (call.target === "campaigns") return { data: [makeMetaRow({ id: "c1", slug: "c1", category_id: null })] }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_impact_reports") return { data: [] }
+        if (call.target === "rpc:public_campaign_organizers") {
+          pgAttempts += 1
+          return { data: null, error: { code: "42501", message: "permission denied" } }
+        }
+        return { data: [] }
+      })
+      await expect(fetchOpenTransparencyLedger(pgDb as unknown as Db)).rejects.toMatchObject({ code: "42501" })
+      expect(pgAttempts).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

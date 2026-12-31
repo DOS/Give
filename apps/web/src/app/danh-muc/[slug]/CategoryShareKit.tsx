@@ -61,10 +61,13 @@ const CLIENT_FORBIDDEN_TAX_RE =
 const CLIENT_FORBIDDEN_JARGON_RE =
   /\b(?:DOSafe|NAPAS\d*|Tingee|Supabase|Vercel|Postgres|webhook)\b|DOS\s*Claw|gemini-|bốn mắt|bon mat|Đăng nhập bằng DOS\.Me|Dang nhap bang DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|0%\s*giu\s*(?:ho\s*)?tien/i
 const CLIENT_FORBIDDEN_ACRONYM_RE = /\b(?:RAM|BIN|AER|PII|PKCE)\b/
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])/giu
 
 function foldAsciiForGuard(raw: string): string {
   return raw
     .normalize("NFKC")
+    .normalize("NFC")
+    .replace(ACCENTED_RENT_TERM_RE, "_rent_")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐðÐ]/g, "d")

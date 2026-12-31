@@ -355,6 +355,70 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
     expect(nbspTax?.campaignTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
     expect(nbspTax?.organizerLabel).toBeNull()
 
+    // Full #1208 tax/legal pattern set aligned with csr-certificate-card-canvas
+    for (const badTitle of [
+      "Hỗ trợ giáo dục giảm thuế",
+      "Quỹ ưu đãi thuế cho doanh nghiệp",
+      "Chương trình tiết kiệm thuế",
+      "Hỗ trợ khấu trừ thuế TNDN",
+      "Chứng từ theo 96/2015",
+      "Tài trợ khấu trừ CIT",
+      "Khấu trừ khi đồng hành",
+    ]) {
+      const m = buildCampaignDossierCardModel(baseInput({ campaignTitle: badTitle }))
+      expect(m?.campaignTitle, badTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
+    }
+
+    // Mixed-diacritic ASCII evasions (both cross-phrase and intra-phrase) must be caught
+    // even when other words have Vietnamese diacritics, while benign accented
+    // "miễn thuê" / "hoàn thuê" / "bốn mặt" / "4 lớp học" stay preserved.
+    for (const mixedTitle of [
+      "Quỹ Bản Mây mien thue",
+      "Quỹ Bản Mây miễn thue",
+      "Quỹ Bản Mây hoan thuế",
+      "Quỹ Bản Mây giảm thue",
+      "Quỹ Bản Mây ưu đãi thue",
+      "Chiến dịch duoc cap phep",
+      "Chiến dịch được cap phep",
+      "Quỹ Bản Mây chứng nhận chinh thuc",
+      "Quỹ 0% giu ho tien",
+      "Quỹ 0% giữ ho tien",
+      "Quỹ bon mat",
+      "Quỹ bốn mat",
+      "Quỹ 4 lớp kiem tra",
+    ]) {
+      const m = buildCampaignDossierCardModel(baseInput({ campaignTitle: mixedTitle }))
+      expect(m?.campaignTitle, mixedTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
+    }
+    const benignMixed = buildCampaignDossierCardModel(
+      baseInput({
+        campaignTitle: "Quỹ Bản Mây miễn thuê mặt bằng và hoàn thuê rạp",
+        organizerName: "Quỹ Cửa Khẩu Xanh",
+      })
+    )
+    expect(benignMixed?.campaignTitle).toBe("Quỹ Bản Mây miễn thuê mặt bằng và hoàn thuê rạp")
+    expect(benignMixed?.organizerLabel).toBe("Quỹ Cửa Khẩu Xanh (Đã xác minh)")
+
+    // Reuses SPOOFED_VERIFIED_CLAIM_RE with bounded multi-pass stripping against nested claims
+    const spoofed = buildCampaignDossierCardModel(
+      baseInput({
+        campaignTitle: "Gây quỹ Bản Mây Ðã được xác thực",
+        organizerName: "Quỹ Mùa Xuân đã xác minh",
+        organizerVerified: false,
+      })
+    )
+    expect(spoofed?.campaignTitle).toBe("Gây quỹ Bản Mây")
+    expect(spoofed?.organizerLabel).toBe("Quỹ Mùa Xuân")
+
+    for (const nestedTitle of [
+      "Gây quỹ Bản Mây Đã Đã xác minh xác minh",
+      "Gây quỹ Bản Mây Đã (Đã xác minh) xác minh",
+      "Gây quỹ Bản Mây Đã đã xác minh được xác thực",
+    ]) {
+      const nested = buildCampaignDossierCardModel(baseInput({ campaignTitle: nestedTitle }))
+      expect(nested?.campaignTitle, nestedTitle).toBe("Gây quỹ Bản Mây")
+    }
+
     // PII, GV code, NFD spoofed verified badge, em-dash
     const pii = buildCampaignDossierCardModel(
       baseInput({

@@ -14,6 +14,8 @@ import { getSession, type Session } from "@/lib/auth/session"
 import { EMBED_HEADER } from "@/lib/embed"
 import { countUnreadNotices, unreadBadge } from "@/lib/notices"
 import { dbAs } from "@/lib/supabase"
+import { THEME_INIT_SCRIPT } from "@/lib/theme"
+import { OPENSEARCH_MIME_TYPE, OPENSEARCH_PATH, OPENSEARCH_SHORT_NAME } from "@/lib/well-known"
 
 import "./globals.css"
 
@@ -66,7 +68,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const gaMeasurementId = resolveGaMeasurementId(process.env)
 
   return (
-    <html lang="vi" className={font.variable}>
+    <html lang="vi" className={font.variable} suppressHydrationWarning>
+      <head>
+        {/* Static inline script (zero cookies/PII/network) prevents FOUC for saved dark/system themes (DOS/Give#1595). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <link rel="search" type={OPENSEARCH_MIME_TYPE} href={OPENSEARCH_PATH} title={OPENSEARCH_SHORT_NAME} />
+      </head>
       <body className="flex min-h-dvh flex-col overflow-x-clip">
         <SiteHeader session={session} unread={unread} />
         <main id="main" className="w-full min-w-0 flex-1">

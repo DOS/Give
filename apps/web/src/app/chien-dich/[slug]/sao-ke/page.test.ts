@@ -1919,4 +1919,75 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
       isReconciled: false,
     })
   })
+
+  it("wires the 1080x1080 statement card button inside [data-statement-share] with exact ledger props (Give v119D, DOS/Give#1591)", async () => {
+    const findCardInput = (node: unknown): Record<string, unknown> | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const found = findCardInput(item)
+          if (found) return found
+        }
+        return null
+      }
+      const el = node as { props?: { input?: Record<string, unknown>; children?: unknown } }
+      if (el.props?.input && "paidVnd" in el.props.input) return el.props.input
+      return el.props?.children ? findCardInput(el.props.children) : null
+    }
+    const load = () => StatementPage({ params: Promise.resolve({ slug: SLUG }), searchParams: Promise.resolve({}) })
+
+    const tree = await load()
+    const input = findCardInput(tree)
+    expect(input).toMatchObject({
+      campaignTitle: "Xây trường Bản Mây",
+      slug: SLUG,
+      asset: "VND",
+      isNonVndCampaign: false,
+      isReconciled: true,
+      paidVnd: "2500000",
+      disbursedVnd: "700000",
+      refundedVnd: "100000",
+      remainingVnd: "1700000",
+      explainedOutVnd: "500000",
+      unexplainedOutVnd: "200000",
+      unexplainedOutCount: 1,
+      disbursementsExplainedPercent: 71,
+      excludedNonVndCount: 0,
+      origin: "https://give.dos.me",
+    })
+
+    const doc = parseDoc(renderToStaticMarkup(tree))
+    const button = doc.querySelector("[data-statement-share] [data-export-statement-card]")
+    expect(button).not.toBeNull()
+    for (const token of ["btn-secondary", "min-h-11", "print:hidden"]) {
+      expect(button?.getAttribute("class")).toContain(token)
+    }
+
+    const baseHandler = state.anonHandler
+    for (const status of ["verified", "pending"]) {
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:public_organizer") {
+          return {
+            data: [{ display_name: "Quỹ Bản Mây", kind: "organization", verification_status: status, handle: "qbm" }],
+          }
+        }
+        if (call.target === "rpc:public_campaign_statement_freshness") {
+          return { data: [{ campaign_id: CAMPAIGN_ID, last_statement_at: "2026-12-20T08:00:00Z" }] }
+        }
+        return baseHandler(call)
+      }
+      expect(findCardInput(await load())).toMatchObject({
+        organizerName: "Quỹ Bản Mây",
+        organizerVerified: status === "verified",
+        organizerKindLabel: "Tổ chức",
+        lastStatementAt: "2026-12-20T08:00:00Z",
+      })
+    }
+
+    state.anonHandler = (call) =>
+      call.target === "public_campaigns"
+        ? { data: { ...TOTALS_ROW, asset: "USD", paid_amount: 100_000, disbursed_amount: 130_000 } }
+        : baseHandler(call)
+    expect(findCardInput(await load())).toMatchObject({ asset: "USD", isNonVndCampaign: true, isReconciled: false })
+  })
 })

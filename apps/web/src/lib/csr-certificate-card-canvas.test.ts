@@ -270,6 +270,34 @@ describe("buildCsrCertificateCardModel (Give v117C, DOS/Give#1569)", () => {
     expect(benign!.campaignTitle).toBe("Hỗ trợ trẻ em cửa khẩu Trung tâm")
     expect(benign!.sponsorSummary).toBe("Công ty Xuất Nhập Khẩu Trường Thành")
     expect(benign!.organizerLabel).toBe("Quỹ Cửa Khẩu Xanh (Đã xác minh)")
+
+    // Regression: accented "thuê" (rent) must NOT false-positive as "thuế" (tax) after ASCII folding,
+    // while accented "thuế", NFD "thuế", and unaccented/mixed "thue" evasions stay blocked.
+    const benignRent = buildCsrCertificateCardModel(
+      baseInput({
+        campaignTitle: "Hỗ trợ nhà trọ miễn thuê mặt bằng cho sinh viên",
+        sponsorNames: ["Chương trình hoàn thuê rạp chiếu"],
+        organizerName: "Quỹ Giảm Thuê Mùa Thi",
+        organizerVerified: true,
+      })
+    )
+    expect(benignRent).not.toBeNull()
+    expect(benignRent!.campaignTitle).toBe("Hỗ trợ nhà trọ miễn thuê mặt bằng cho sinh viên")
+    expect(benignRent!.sponsorSummary).toBe("Chương trình hoàn thuê rạp chiếu")
+    expect(benignRent!.organizerLabel).toBe("Quỹ Giảm Thuê Mùa Thi (Đã xác minh)")
+
+    const mixedTaxEvasion = buildCsrCertificateCardModel(
+      baseInput({
+        campaignTitle: "Quỹ Bản Mây miễn thue",
+        sponsorNames: ["Công ty hoàn\u00a0thuế".normalize("NFD"), "Tập đoàn Mùa Xuân"],
+        organizerName: "Quỹ hoan thue",
+        organizerVerified: true,
+      })
+    )
+    expect(mixedTaxEvasion).not.toBeNull()
+    expect(mixedTaxEvasion!.campaignTitle).toBe("Chiến dịch tài trợ đối ứng trên Give.vn")
+    expect(mixedTaxEvasion!.sponsorSummary).toBe("Tập đoàn Mùa Xuân")
+    expect(mixedTaxEvasion!.organizerLabel).toBeNull()
   })
 
   it("builds Decree-13-safe and GV-free filenames with fallback for dated/unsafe slugs", () => {

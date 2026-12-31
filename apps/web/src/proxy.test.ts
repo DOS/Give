@@ -380,6 +380,10 @@ describe("proxy session refresh", () => {
       "/icon-512-maskable/",
       "/apple-icon",
       "/apple-icon/",
+      "/.well-known/security.txt",
+      "/.well-known/security.txt/",
+      "/opensearch.xml",
+      "/opensearch.xml/",
     ]) {
       const response = await proxy(
         new NextRequest(`https://give.example${publicPath}`, {
@@ -587,6 +591,19 @@ describe("proxy session refresh", () => {
       "/apple-icon-other",
       "/apple-icons",
       "/admin/apple-icon",
+      "/.WELL-KNOWN/security.txt",
+      "/.well-known/SECURITY.TXT",
+      "/.well-known/security.txt/extra",
+      "/.well-known/security.txt-other",
+      "/.well-known/securityxtxt",
+      "/.well-known/other",
+      "/admin/.well-known/security.txt",
+      "/OPENSEARCH.XML",
+      "/Opensearch.xml",
+      "/opensearch.xml/extra",
+      "/opensearch.xml-other",
+      "/opensearchxxml",
+      "/quan-ly/opensearch.xml",
     ]) {
       fetchMock.mockResolvedValueOnce(
         Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
@@ -1601,6 +1618,44 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/apple-icon-other",
       "https://give.example/apple-icons",
       "https://give.example/admin/apple-icon",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /.well-known/security.txt and /opensearch.xml routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1590)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/.well-known/security.txt",
+      "https://give.example/.well-known/security.txt/",
+      "https://give.example/.well-known/security.txt?v=1",
+      "https://give.example/.well-known/security.txt/?v=1",
+      "https://give.example/opensearch.xml",
+      "https://give.example/opensearch.xml/",
+      "https://give.example/opensearch.xml?v=1",
+      "https://give.example/opensearch.xml/?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/.WELL-KNOWN/security.txt",
+      "https://give.example/.well-known/SECURITY.TXT",
+      "https://give.example/.well-known/security.txt/extra",
+      "https://give.example/.well-known/security.txt-other",
+      "https://give.example/.well-known/securityxtxt",
+      "https://give.example/.well-known/other",
+      "https://give.example/admin/.well-known/security.txt",
+      "https://give.example/OPENSEARCH.XML",
+      "https://give.example/Opensearch.xml",
+      "https://give.example/opensearch.xml/extra",
+      "https://give.example/opensearch.xml-other",
+      "https://give.example/opensearchxxml",
+      "https://give.example/quan-ly/opensearch.xml",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }
