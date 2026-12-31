@@ -4,11 +4,13 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LAUNCH_DRAFT_SESSION_STORAGE_KEY, readLaunchDraftSession } from "@/app/tao-chien-dich/launch-draft"
+import * as canvasCards from "@/lib/canvas-cards"
 import { DECREE_93_CRITERIA, DECREE_93_STORAGE_KEY } from "@/lib/decree-93-checklist"
 import { DECREE_93_SHARE_COPY_LABEL } from "@/lib/decree-93-share-caption"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
+import { DECREE_93_CARD_EXPORT_BUTTON_LABEL } from "./Decree93CardExportButton"
 import {
   buildDecree93LaunchHref,
   Decree93ChecklistClient,
@@ -853,5 +855,100 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       Object.defineProperty(navigator, "clipboard", { value: originalClipboard, configurable: true })
       window.gtag = originalGtag
     }
+  })
+
+  it("mounts Decree93CardExportButton in the sharing strip and exports a 1080x1080 PNG reflecting live score, organizer type, 90-day status, and strict Mẫu 1/2 zero-PII isolation (Give v114B, DOS/Give#1536)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const drawnTexts: string[] = []
+    const ctx = {
+      font: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      textAlign: "left",
+      textBaseline: "top",
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn((text: string) => {
+        drawnTexts.push(text)
+      }),
+      measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+    } as unknown as CanvasRenderingContext2D
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx)
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockResolvedValue(undefined)
+    const shareOrDownloadSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    renderChecklist()
+
+    const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-decree93-card]")!
+    expect(exportBtn).not.toBeNull()
+    expect(normalizeText(exportBtn.textContent)).toContain(DECREE_93_CARD_EXPORT_BUTTON_LABEL)
+    expect(exportBtn.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "print:hidden"]))
+    expect(exportBtn.closest("[data-nd93-share-pledge]")).not.toBeNull()
+
+    const organizerInput = container.querySelector<HTMLInputElement>("#nd93-organizer-name")!
+    const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
+    const localityInput = container.querySelector<HTMLInputElement>("#nd93-target-locality")!
+    const bankInput = container.querySelector<HTMLInputElement>("#nd93-bank-account")!
+    const organizerTypeSelect = container.querySelector<HTMLSelectElement>("#nd93-organizer-type")!
+    const purposeSelect = container.querySelector<HTMLSelectElement>("#nd93-campaign-purpose")!
+    const startInput = container.querySelector<HTMLInputElement>("#nd93-start-date")!
+    const endInput = container.querySelector<HTMLInputElement>("#nd93-end-date")!
+
+    act(() => {
+      setInputValue(organizerInput, "Nguyễn Văn An - 0988777666")
+      setInputValue(localityInput, "Xã Mường Tè, Tỉnh Lai Châu")
+      setInputValue(bankInput, "19034567890123 - Techcombank - NGUYEN VAN AN")
+      setInputValue(titleInput, "Áo ấm vùng cao 2026 LH 0912 345 678 GVA7K3M9P")
+      setSelectValue(organizerTypeSelect, "article_6_organization")
+      setSelectValue(purposeSelect, "disaster_relief")
+      setInputValue(startInput, "01/01/2026")
+      setInputValue(endInput, "31/03/2026")
+    })
+
+    for (const criterion of DECREE_93_CRITERIA.slice(0, 7)) {
+      const checkbox = container.querySelector<HTMLButtonElement>(`#nd93-check-${criterion.id}`)!
+      act(() => {
+        checkbox.click()
+      })
+    }
+
+    await act(async () => {
+      exportBtn.click()
+    })
+
+    expect(shareOrDownloadSpy).toHaveBeenCalledTimes(1)
+    const [canvasArg, optionsArg] = shareOrDownloadSpy.mock.calls[0]!
+    expect(canvasArg.width).toBe(1080)
+    expect(canvasArg.height).toBe(1080)
+    expect(optionsArg).toMatchObject({
+      filename: "give-nghi-dinh-93-ao-am-vung-cao-2026.png",
+      title: "Áo ấm vùng cao 2026",
+      preferShare: true,
+    })
+
+    const joinedDrawn = drawnTexts.join(" | ")
+    expect(joinedDrawn).toContain("7/10 tiêu chí (70%)")
+    expect(joinedDrawn).toContain("Tổ chức")
+    expect(joinedDrawn).toContain("Thời gian tiếp nhận: 90 ngày (≤ 90 ngày, Khoản 2 Điều 8)")
+    expect(joinedDrawn).toContain("Trước vận động")
+    expect(joinedDrawn).toContain("Trong vận động")
+    expect(joinedDrawn).toContain("Kết thúc & sao kê")
+    expect(joinedDrawn).toContain("give.vn/nghi-dinh-93")
+    expect(joinedDrawn).not.toContain("Nguyễn Văn An")
+    expect(joinedDrawn).not.toContain("0988777666")
+    expect(joinedDrawn).not.toContain("Mường Tè")
+    expect(joinedDrawn).not.toContain("19034567890123")
+    expect(joinedDrawn).not.toContain("Techcombank")
+    expect(joinedDrawn).not.toContain("0912")
+    expect(joinedDrawn).not.toContain("GVA7K3M9P")
+    expect(detectTextPiiKinds(joinedDrawn)).toEqual([])
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
