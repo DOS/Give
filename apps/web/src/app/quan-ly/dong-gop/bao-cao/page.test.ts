@@ -53,7 +53,10 @@ vi.mock("@/lib/auth/session", () => ({
     accessToken: "token",
   })),
 }))
-vi.mock("@/lib/auth/origin", () => ({ siteOrigin: vi.fn(() => "https://give.vn") }))
+vi.mock("@/lib/auth/origin", async (original) => ({
+  ...(await original<typeof import("@/lib/auth/origin")>()),
+  siteOrigin: vi.fn(() => "https://give.vn"),
+}))
 vi.mock("@/lib/supabase", () => ({ dbAs: vi.fn(() => ({})) }))
 vi.mock("@/lib/annual-giving-report", async (original) => ({
   ...(await original<typeof import("@/lib/annual-giving-report")>()),
@@ -273,6 +276,18 @@ describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", ()
 
     expect(doc.querySelector("[data-verification-qr-card]")).toBeNull()
     expect(doc.querySelector("[data-verification-qr]")).toBeNull()
+    expect(doc.querySelector("[data-export-annual-giving-card]")).toBeNull()
+  })
+
+  it("renders the print:hidden 1-tap Thẻ hành trình sẻ chia button when year has confirmed contributions (DOS/Give#1649)", async () => {
+    const html = renderToStaticMarkup(await AnnualGivingReportPage({ searchParams: Promise.resolve({ year: "2026" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const exportBtn = doc.querySelector<HTMLButtonElement>("[data-export-annual-giving-card]")
+    expect(exportBtn).not.toBeNull()
+    expect(exportBtn!.className).toContain("min-h-11")
+    expect(exportBtn!.className).toContain("print:hidden")
+    expect(exportBtn!.textContent).toContain("Thẻ hành trình năm 2026")
   })
 
   it("wraps header summary and campaign type badges inside min-w-0 containers (DOS/Give#1359)", async () => {

@@ -1,8 +1,7 @@
 import {
   CANONICAL_GIVE_SHARE_ORIGIN,
-  GV_DEMO_CODE_RE,
-  GV_RECEIPT_CODE_RE,
   containsGvCode,
+  replaceGvCodes,
   sanitizeGiveShareOrigin,
 } from "./give-share-origin"
 import { isNavigableOrganizerHandle, normalizeOrganizerHandle, organizerProfileHref } from "./organizer-handle"
@@ -211,12 +210,7 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
       .replace(EMAIL_RE, " [đã ẩn] ")
   }
 
-  cleaned = replaceBracketedVnMobiles(
-    cleaned
-      .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
-      .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] "),
-    " [đã ẩn] "
-  )
+  cleaned = replaceBracketedVnMobiles(replaceGvCodes(cleaned, " [đã ẩn] "), " [đã ẩn] ")
     .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
     .replace(LABELED_DIGITS_RE, " [đã ẩn] ")
     .replace(VN_PHONE_RE, " [đã ẩn] ")
@@ -229,10 +223,7 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
 
   if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
     cleaned = cleanDanglingPunctuation(
-      cleaned
-        .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
-        .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
-        .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
+      replaceGvCodes(cleaned.replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] "), " [đã ẩn] ")
         .replace(/\d(?:[\s.-]?\d){7,}/g, " [đã ẩn] ")
         .replace(LABELED_REDACTED_TOKEN_RE, " ")
         .replace(REDACTION_TOKEN_RE, " ")

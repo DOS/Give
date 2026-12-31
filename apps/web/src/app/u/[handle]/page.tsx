@@ -40,6 +40,11 @@ import { listPublishedImpactReportCampaignIds } from "@/lib/transparency"
 
 import { isActiveLiveCampaign } from "../../chien-dich/explore-filters"
 import { toggleOrganizerFollow } from "./actions"
+import {
+  OrganizerCampaignsFilter,
+  type OrganizerCampaignsSection,
+  type OrganizerCampaignsSectionStatus,
+} from "./OrganizerCampaignsFilter"
 
 const loadOrganizerProfile = cache(async (rawHandle: string): Promise<PublicOrganizerProfile | null> => {
   // Reject URLs containing leading/trailing or internal whitespace (e.g., %20).
@@ -93,7 +98,9 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
   }
 }
 
-function CampaignGrid({
+/** One campaign section for OrganizerCampaignsFilter, with its cards rendered on the server. */
+function campaignSection({
+  status,
   id,
   heading,
   campaigns,
@@ -102,6 +109,7 @@ function CampaignGrid({
   sponsorMatches,
   prioritizeFirst = false,
 }: {
+  status: OrganizerCampaignsSectionStatus
   id: string
   heading: string
   campaigns: readonly CardCampaign[]
@@ -109,31 +117,30 @@ function CampaignGrid({
   impactReportIds: ReadonlySet<string>
   sponsorMatches?: ReadonlyMap<string, PublicSponsorMatchBadge>
   prioritizeFirst?: boolean
-}) {
-  return (
-    <section aria-labelledby={id}>
-      <h2 id={id} className="text-h2">
-        {heading} <span className="font-normal text-muted">({campaigns.length})</span>
-      </h2>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-        {campaigns.map((campaign, index) => {
-          const t = totals.get(campaign.id)
-          return (
-            <CampaignCard
-              key={campaign.id}
-              campaign={{ ...campaign, organizer: null }}
-              raised={raisedAmount(t, campaign.type)}
-              people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-              priority={prioritizeFirst && index === 0}
-              headingLevel={3}
-              hasImpactReport={impactReportIds.has(campaign.id)}
-              sponsorMatch={sponsorMatches?.get(campaign.id) ?? null}
-            />
-          )
-        })}
-      </div>
-    </section>
-  )
+}): OrganizerCampaignsSection {
+  return {
+    status,
+    id,
+    heading,
+    items: campaigns.map((campaign, index) => {
+      const t = totals.get(campaign.id)
+      return {
+        id: campaign.id,
+        title: campaign.title,
+        card: (
+          <CampaignCard
+            campaign={{ ...campaign, organizer: null }}
+            raised={raisedAmount(t, campaign.type)}
+            people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
+            priority={prioritizeFirst && index === 0}
+            headingLevel={3}
+            hasImpactReport={impactReportIds.has(campaign.id)}
+            sponsorMatch={sponsorMatches?.get(campaign.id) ?? null}
+          />
+        ),
+      }
+    }),
+  }
 }
 
 /**
@@ -344,39 +351,38 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
           </EmptyState>
         </section>
       ) : (
-        <div data-organizer-campaigns className="mt-8 space-y-12 sm:mt-12 lg:space-y-16">
-          {liveCampaigns.length > 0 && (
-            <CampaignGrid
-              id="live-campaigns"
-              heading="Đang gây quỹ"
-              campaigns={liveCampaigns}
-              totals={totals}
-              impactReportIds={impactReportIds}
-              sponsorMatches={sponsorMatches}
-              prioritizeFirst
-            />
-          )}
-          {prelaunchCampaigns.length > 0 && (
-            <CampaignGrid
-              id="prelaunch-campaigns"
-              heading="Sắp ra mắt"
-              campaigns={prelaunchCampaigns}
-              totals={totals}
-              impactReportIds={new Set<string>()}
-              prioritizeFirst={liveCampaigns.length === 0}
-            />
-          )}
-          {pastCampaigns.length > 0 && (
-            <CampaignGrid
-              id="past-campaigns"
-              heading="Đã kết thúc"
-              campaigns={pastCampaigns}
-              totals={totals}
-              impactReportIds={impactReportIds}
-              prioritizeFirst={liveCampaigns.length === 0 && prelaunchCampaigns.length === 0}
-            />
-          )}
-        </div>
+        <OrganizerCampaignsFilter
+          sections={[
+            campaignSection({
+              status: "live",
+              id: "live-campaigns",
+              heading: "Đang gây quỹ",
+              campaigns: liveCampaigns,
+              totals,
+              impactReportIds,
+              sponsorMatches,
+              prioritizeFirst: true,
+            }),
+            campaignSection({
+              status: "prelaunch",
+              id: "prelaunch-campaigns",
+              heading: "Sắp ra mắt",
+              campaigns: prelaunchCampaigns,
+              totals,
+              impactReportIds: new Set<string>(),
+              prioritizeFirst: liveCampaigns.length === 0,
+            }),
+            campaignSection({
+              status: "past",
+              id: "past-campaigns",
+              heading: "Đã kết thúc",
+              campaigns: pastCampaigns,
+              totals,
+              impactReportIds,
+              prioritizeFirst: liveCampaigns.length === 0 && prelaunchCampaigns.length === 0,
+            }),
+          ]}
+        />
       )}
     </div>
   )

@@ -42,6 +42,7 @@ const CAMP_3 = "55555555-5555-4555-8555-555555555555"
 const CAMP_4 = "66666666-6666-4666-8666-666666666666"
 const TX_1 = "77777777-7777-4777-8777-777777777777"
 const TX_2 = "88888888-8888-4888-8888-888888888888"
+const TEST_NOW = "2026-12-15T00:00:00.000Z"
 
 function makeDb(handler: Handler): { db: Db; calls: Call[] } {
   const calls: Call[] = []
@@ -282,6 +283,7 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
       const wb = buildAdminMatchesWorkbench({
         rows: [activeRow, pendingRow, fulfilledRow, ownDraftRow],
         selfId: FINANCE_STAFF,
+        now: TEST_NOW,
       })
 
       expect(wb.summary).toEqual({
@@ -310,6 +312,7 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
       const wb = buildAdminMatchesWorkbench({
         rows: [fulfilledRow, ownDraftRow, activeRow, pendingRow],
         selfId: FINANCE_STAFF,
+        now: TEST_NOW,
       })
 
       expect(
@@ -435,6 +438,7 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
           }),
         ],
         selfId: FINANCE_STAFF,
+        now: TEST_NOW,
       })
 
       const csv = buildAdminMatchesCsv(wb.items)
@@ -552,6 +556,7 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
       const wb = buildAdminMatchesWorkbench({
         rows: [reconciledSettled, openActive, reconciledZero, unreconciledFulfilled, exhaustedActive, pendingTransfer],
         selfId: FINANCE_STAFF,
+        now: TEST_NOW,
       })
 
       expect(wb.summary).toEqual({
@@ -636,6 +641,7 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
           }),
         ],
         selfId: FINANCE_STAFF,
+        now: TEST_NOW,
       })
 
       const lines = buildAdminMatchesCsv(wb.items).slice(1).trimEnd().split("\r\n")

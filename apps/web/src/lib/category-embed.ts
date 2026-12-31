@@ -2,8 +2,7 @@ import { EMBED_THEME_LABELS, EMBED_THEMES, escapeHtmlAttr, type EmbedTheme } fro
 import {
   CANONICAL_GIVE_SHARE_ORIGIN,
   containsGvCode,
-  GV_DEMO_CODE_RE,
-  GV_RECEIPT_CODE_RE,
+  replaceGvCodes,
   sanitizeGiveShareOrigin,
 } from "./give-share-origin"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE, replaceBracketedVnMobiles } from "./pii-guard"
@@ -66,16 +65,19 @@ function redactEmails(text: string, replacement: string): string {
   let at = text.indexOf("@")
   if (at === -1) return text
   const spans: { start: number; end: number }[] = []
+  let lastEnd = 0
   while (at !== -1) {
     let localStart = at
-    while (localStart > 0 && EMAIL_LOCAL_CHAR_RE.test(text[localStart - 1])) {
+    while (localStart > lastEnd && EMAIL_LOCAL_CHAR_RE.test(text[localStart - 1])) {
       localStart -= 1
     }
     if (localStart < at) {
-      const domainMatch = EMAIL_DOMAIN_RE.exec(text.slice(at + 1))
+      const domainMatch = EMAIL_DOMAIN_RE.exec(text.slice(at + 1, at + 260))
       if (domainMatch) {
-        spans.push({ start: localStart, end: at + 1 + domainMatch[0].length })
-        at = text.indexOf("@", at + 1 + domainMatch[0].length)
+        const end = at + 1 + domainMatch[0].length
+        spans.push({ start: localStart, end })
+        lastEnd = end
+        at = text.indexOf("@", end)
         continue
       }
     }
@@ -351,9 +353,7 @@ export function sanitizeCategoryEmbedTitle(
     cleaned = redactEmails(cleaned, " [đã ẩn] ")
   }
 
-  cleaned = cleaned
-    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
-    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
+  cleaned = replaceGvCodes(cleaned, " [đã ẩn] ")
   cleaned = replaceBracketedVnMobiles(cleaned, " [đã ẩn] ")
   cleaned = cleaned.replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
   cleaned = replaceWithBeforeGuard(cleaned, LABELED_DIGITS_RE, allowLabeledBefore, " [đã ẩn] ")
@@ -365,11 +365,10 @@ export function sanitizeCategoryEmbedTitle(
   cleaned = cleanDanglingPunctuation(cleaned)
 
   if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
-    cleaned = cleaned
-      .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
-      .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
-      .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
-      .replace(/\d(?:[\s.-]?\d){7,}/g, " [đã ẩn] ")
+    cleaned = replaceGvCodes(cleaned.replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] "), " [đã ẩn] ").replace(
+      /\d(?:[\s.-]?\d){7,}/g,
+      " [đã ẩn] "
+    )
     cleaned = replaceWithBeforeGuard(cleaned, LABELED_REDACTED_TOKEN_RE, allowLabeledBefore, " ")
     cleaned = cleanDanglingPunctuation(cleaned.replace(REDACTION_TOKEN_RE, " "))
     if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {

@@ -65,6 +65,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/to-chuc/page.tsx",
   "app/to-chuc/OrganizerFilterSheet.tsx",
   "app/u/[handle]/page.tsx",
+  "app/u/[handle]/OrganizerCampaignsFilter.tsx",
   "app/u/[handle]/opengraph-image.tsx",
   "app/nghi-dinh-93/page.tsx",
   "app/nghi-dinh-93/opengraph-image.tsx",
@@ -221,6 +222,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/category-feeds.ts",
   "lib/organizer-directory-card-canvas.ts",
   "app/to-chuc/OrganizerDirectoryCardExportButton.tsx",
+  "components/campaign/CampaignMomentumStrip.tsx",
+  "lib/ambassador-share-card.ts",
+  "lib/organizer-thank-donor.ts",
+  "app/chien-dich/ExploreSearchBar.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

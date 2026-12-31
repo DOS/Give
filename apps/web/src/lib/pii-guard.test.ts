@@ -133,6 +133,22 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds("20260912 0012 0304 5678")).toEqual(["cccd"])
     expect(detectTextPiiKinds("HD0123 0012 0304 5678")).toEqual(["cccd"])
     expect(detectTextPiiKinds("Zalo+84 24 3825 1234")).toEqual(["phone"])
+
+    // INVISIBLE_CHARS_RE.exec override matches .replace semantics and resets lastIndex (DOS/Give#1647)
+    INVISIBLE_CHARS_RE.lastIndex = 0
+    expect(INVISIBLE_CHARS_RE.exec("👨‍👩‍👧")).toBeNull()
+    expect(INVISIBLE_CHARS_RE.exec("0️⃣9️⃣")).toBeNull()
+    expect(INVISIBLE_CHARS_RE.exec("0912\u200d🌱345678")?.[0]).toBe("\u200d")
+    expect(INVISIBLE_CHARS_RE.exec("0912\u200d🌱345678")).toBeNull()
+    expect(INVISIBLE_CHARS_RE.lastIndex).toBe(0)
+    expect(INVISIBLE_CHARS_RE.exec("0\ufe0f9")?.[0]).toBe("\ufe0f")
+    INVISIBLE_CHARS_RE.lastIndex = 0
+
+    // Sticky CURRENCY_SUFFIX_RE keeps exact 16-char slice parity without allocating slices (DOS/Give#1647)
+    expect(stripUnlabeledCurrencyAmounts(`150000000${" ".repeat(15)}đ`).trim()).toBe("")
+    expect(stripUnlabeledCurrencyAmounts(`150000000${" ".repeat(16)}đ`)).toContain("150000000")
+    expect(stripUnlabeledCurrencyAmounts(`150000000${" ".repeat(12)}đồng`).trim()).toBe("")
+    expect(stripUnlabeledCurrencyAmounts(`150000000${" ".repeat(13)}đồng`)).toContain("150000000")
     expect(detectTextPiiKinds("Gọi+84 24 3825 1234")).toEqual(["phone"])
     expect(detectTextPiiKinds("LH+84 28 3823 4567")).toEqual(["phone"])
   })

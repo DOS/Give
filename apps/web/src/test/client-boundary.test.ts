@@ -113,6 +113,8 @@ const CLIENT_SAFE_SHARED_MODULES = [
   "lib/organizer-search.ts",
   "lib/category-feeds.ts",
   "lib/organizer-directory-card-canvas.ts",
+  "lib/ambassador-share-card.ts",
+  "lib/organizer-thank-donor.ts",
 ] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep

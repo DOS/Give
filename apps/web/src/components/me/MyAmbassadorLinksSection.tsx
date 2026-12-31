@@ -2,7 +2,16 @@
 
 import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import {
+  Component,
+  useActionState,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 
 import type { AmbassadorLeaderboardToggleState } from "@/app/quan-ly/actions"
 import { StatusBadge } from "@/components/badges"
@@ -22,7 +31,30 @@ const LazyAmbassadorShareCardModal = dynamic(
 
 const preloadAmbassadorShareCardModal = () => {
   if (typeof window !== "undefined") {
-    void import("@/components/me/AmbassadorShareCardModal")
+    void import("@/components/me/AmbassadorShareCardModal").catch(() => {})
+  }
+}
+
+class AmbassadorShareCardErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          data-ambassador-share-card-error=""
+          className="mt-2 w-full rounded-md border border-border bg-surface p-3 text-sm text-muted"
+        >
+          Công cụ tạm thời chưa tải được. Hãy tải lại trang.
+        </div>
+      )
+    }
+    return this.props.children
   }
 }
 
@@ -179,12 +211,14 @@ function AmbassadorLinkItem({
                 <span className="sr-only"> cho {item.campaign_title}</span>
               </button>
               {cardHasOpened && (
-                <LazyAmbassadorShareCardModal
-                  input={cardInput}
-                  open={cardOpen}
-                  onClose={() => setCardOpen(false)}
-                  returnFocusRef={cardTriggerRef}
-                />
+                <AmbassadorShareCardErrorBoundary>
+                  <LazyAmbassadorShareCardModal
+                    input={cardInput}
+                    open={cardOpen}
+                    onClose={() => setCardOpen(false)}
+                    returnFocusRef={cardTriggerRef}
+                  />
+                </AmbassadorShareCardErrorBoundary>
               )}
             </>
           )}

@@ -82,7 +82,7 @@ const LABELED_ACCOUNT_OR_ID_RE =
 const LABELED_PHONE_RE =
   /(^|[^\p{L}0-9])(?:số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo)(?:\s*[:#.\-=/,])?\s*(?:\+?84[\s.-]{0,3}|0)?\d(?:[\s.-]{0,3}\d){6,14}(?![A-Za-z0-9])/giu
 const BRACKETED_PHONE_RE =
-  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[235789]\d{1,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*[(\[]?\s*0?[235789]\d{1,2}\s*[)\]]?)[\s.-]{0,3}\d(?:[\s.-]{0,3}\d){5,8}(?![A-Za-z0-9])/g
+  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[235789]\d{0,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*[(\[]?\s*0?[235789]\d{0,2}\s*[)\]]?)[\s.-]{0,3}\d(?:[\s.-]{0,3}\d){5,8}(?![A-Za-z0-9])/g
 // Allows multi-char separators (" - ") and 10- or 11-digit mobile numbers starting with 0[35789].
 const VN_MOBILE_OR_LANDLINE_RE =
   /(^|[^A-Za-z0-9.,/])(?:\+?84[\s.-]{0,3}|0)(?:[35789]\d(?:[\s.-]{0,3}\d){7,8}|2\d(?:[\s.-]{0,3}\d){8})(?![A-Za-z0-9]|[\s.-]\d)/g
@@ -390,13 +390,54 @@ export function containsGvCodeSafe(text: string): boolean {
   return stripSeparatedGvCodes(normalized).changed
 }
 
-function hasUnsafeText(text: string): boolean {
+const PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE = /^[(\[]\s*0[235789]\s*[)\]]$/
+
+function isBenignBracketedOrdinalFollowup(
+  match: string,
+  offset: number,
+  input: string,
+  allowOrdinalExemption: boolean
+): boolean {
+  if (!allowOrdinalExemption) return false
+  const before = input.slice(Math.max(0, offset - 48), offset)
+  if (BENIGN_RANGE_PII_PREFIX_RE.test(before)) return false
+  const closeIdx = Math.max(match.indexOf(")"), match.indexOf("]"))
+  if (closeIdx === -1) return false
+  const prefix = match.slice(0, closeIdx + 1)
+  if (!PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE.test(prefix)) return false
+  const tail = match.slice(closeIdx + 1).trim()
+  // Plain 2-digit prefix + fewer than 8 trailing digits (< 10 digits total) is too short for a VN phone.
+  if (tail.replace(/\D/g, "").length < 8) return true
+  if (CALENDAR_DATE_DMY_RE.test(tail) || CALENDAR_DATE_YMD_RE.test(tail)) return true
+  if (DOTTED_VND_AMOUNT_RE.test(tail)) {
+    const after = input.slice(offset + match.length, offset + match.length + 24)
+    if (/^[ \t]*đồng\s+hành(?=$|[^\p{L}0-9])/iu.test(after)) return false
+    return UNFORMATTED_CURRENCY_SUFFIX_RE.test(after)
+  }
+  const yearRange = /^((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(tail)
+  return Boolean(yearRange && Number(yearRange[1]) <= Number(yearRange[2]))
+}
+
+function stripBracketedPhones(input: string, allowOrdinalExemption = true): { text: string; changed: boolean } {
+  let changed = false
+  const text = input.replace(
+    new RegExp(BRACKETED_PHONE_RE.source, BRACKETED_PHONE_RE.flags),
+    (full, offset: number) => {
+      if (isBenignBracketedOrdinalFollowup(full, offset, input, allowOrdinalExemption)) return full
+      changed = true
+      return " "
+    }
+  )
+  return { text, changed }
+}
+
+function hasUnsafeText(text: string, allowOrdinalExemption = true): boolean {
   if (!text) return false
   if (containsGvCodeSafe(text)) return true
   if (text.includes("\u2014")) return true
   if (detectTextPiiKinds(text).length > 0) return true
   if (new RegExp(EMAIL_SCRUB_RE.source, "i").test(text)) return true
-  if (new RegExp(BRACKETED_PHONE_RE.source, "i").test(text)) return true
+  if (stripBracketedPhones(text, allowOrdinalExemption).changed) return true
   if (new RegExp(VN_MOBILE_OR_LANDLINE_RE.source, "i").test(text)) return true
   if (hasUnsafeGroupedAccount(text)) return true
   if (hasGluedPhoneOrAccount(text)) return true
@@ -416,7 +457,12 @@ function truncateCodePoints(text: string, maxChars: number): string {
     .trimEnd()}…`
 }
 
-function cleanTextForShare(raw: string | null | undefined, maxChars: number): string {
+function cleanTextForShare(
+  raw: string | null | undefined,
+  maxChars: number,
+  options: { allowOrdinalExemption?: boolean } = {}
+): string {
+  const allowOrdinalExemption = options.allowOrdinalExemption ?? true
   if (typeof raw !== "string") return ""
   const bounded = Array.from(raw).slice(0, MAX_RAW_INPUT_CHARS).join("")
   let text = stripEmDash(
@@ -440,11 +486,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
   apply(stripRegexWithPrefix(text, LABELED_ACCOUNT_OR_ID_RE))
   apply(stripRegexWithPrefix(text, LABELED_PHONE_RE))
 
-  const nextBracketed = text.replace(new RegExp(BRACKETED_PHONE_RE.source, BRACKETED_PHONE_RE.flags), " ")
-  if (nextBracketed !== text) {
-    redacted = true
-    text = nextBracketed
-  }
+  apply(stripBracketedPhones(text, allowOrdinalExemption))
 
   apply(stripRegexWithPrefix(text, VN_MOBILE_OR_LANDLINE_RE))
   apply(stripGroupedAccounts(text))
@@ -466,7 +508,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
     }
   }
 
-  if (hasUnsafeText(text)) {
+  if (hasUnsafeText(text, allowOrdinalExemption)) {
     text = text
       .replace(FALLBACK_EMAIL_FRAGMENT_RE, "$1")
       .replace(FALLBACK_LONG_DIGITS_RE, " ")
@@ -477,9 +519,9 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
       .trim()
   }
 
-  if (!text || hasUnsafeText(text)) return ""
+  if (!text || hasUnsafeText(text, allowOrdinalExemption)) return ""
   const truncated = truncateCodePoints(text, maxChars)
-  return hasUnsafeText(truncated) ? "" : truncated
+  return hasUnsafeText(truncated, allowOrdinalExemption) ? "" : truncated
 }
 
 /**
@@ -488,7 +530,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
  */
 export function resolveThankDonorName(input: Pick<OrganizerThankDonorInput, "isAnonymous" | "donorName">): string {
   if (input.isAnonymous) return ORGANIZER_THANK_DONOR_ANONYMOUS_NAME
-  const scrubbed = cleanTextForShare(input.donorName, MAX_DONOR_NAME_CHARS)
+  const scrubbed = cleanTextForShare(input.donorName, MAX_DONOR_NAME_CHARS, { allowOrdinalExemption: false })
   return scrubbed || ORGANIZER_THANK_DONOR_FALLBACK_NAME
 }
 
