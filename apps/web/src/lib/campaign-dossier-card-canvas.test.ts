@@ -414,10 +414,15 @@ describe("campaign-dossier-card-canvas (Give v118D, DOS/Give#1579)", () => {
       "Gây quỹ Bản Mây Đã Đã xác minh xác minh",
       "Gây quỹ Bản Mây Đã (Đã xác minh) xác minh",
       "Gây quỹ Bản Mây Đã đã xác minh được xác thực",
+      "Gây quỹ Bản Mây ((Đã xác minh))",
     ]) {
       const nested = buildCampaignDossierCardModel(baseInput({ campaignTitle: nestedTitle }))
       expect(nested?.campaignTitle, nestedTitle).toBe("Gây quỹ Bản Mây")
     }
+
+    // "miễn thuê TNDN" fails closed even with accented "thuê"
+    const rentTndn = buildCampaignDossierCardModel(baseInput({ campaignTitle: "Quỹ Bản Mây miễn thuê TNDN" }))
+    expect(rentTndn?.campaignTitle).toBe(CAMPAIGN_DOSSIER_CARD_DEFAULT_TITLE)
 
     // PII, GV code, NFD spoofed verified badge, em-dash
     const pii = buildCampaignDossierCardModel(

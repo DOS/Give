@@ -2,7 +2,7 @@
 
 const FALLBACK_STYLES = `
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
     --give-bg: #ffffff;
     --give-surface: #f7f8fa;
     --give-border: #e6e8ec;
@@ -13,8 +13,21 @@ const FALLBACK_STYLES = `
     --give-primary-fg: #ffffff;
   }
 
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --give-bg: #0f1115;
+    --give-surface: #171a20;
+    --give-border: #2a2f38;
+    --give-text: #f2f4f7;
+    --give-text-muted: #a3aab8;
+    --give-primary: #34d399;
+    --give-primary-hover: #6ee7b7;
+    --give-primary-fg: #052e22;
+  }
+
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root[data-theme="system"] {
+      color-scheme: dark;
       --give-bg: #0f1115;
       --give-surface: #171a20;
       --give-border: #2a2f38;

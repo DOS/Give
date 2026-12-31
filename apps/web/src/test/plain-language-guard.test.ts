@@ -197,6 +197,13 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/rpc-retry.ts",
   "lib/campaign-dossier-card-canvas.ts",
   "app/chien-dich/[slug]/bao-cao/CampaignDossierCardExportButton.tsx",
+  "lib/theme.ts",
+  "components/layout/ThemeSwitcher.tsx",
+  "lib/well-known.ts",
+  "lib/statement-card-canvas.ts",
+  "app/chien-dich/[slug]/sao-ke/StatementCardExportButton.tsx",
+  "lib/campaign-updates-card-canvas.ts",
+  "app/chien-dich/[slug]/cap-nhat/CampaignUpdatesCardExportButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

@@ -366,6 +366,37 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     const caption = buildCategoryCauseShareCaption(taxClaimCategory)
     expect(caption).not.toMatch(FORBIDDEN_1208_TAX_CLAIMS)
     expect(caption).not.toContain("\u2014")
+
+    // Benign accented "thuê" (rent) is preserved (NFC & NFD), while "miễn thuê TNDN" and "miễn thuế" fail closed
+    for (const rentName of [
+      "Hỗ trợ miễn thuê mặt bằng",
+      "Hoàn thuê rạp cộng đồng",
+      "Hỗ trợ miễn thuê mặt bằng".normalize("NFD"),
+    ]) {
+      const m = buildCategoryCauseCardModel({
+        slug: "giao-duc",
+        categoryName: rentName,
+        benchmark: makeBenchmark(),
+        origin: "https://give.vn",
+      })!
+      expect(m.mode, rentName).toBe("live")
+      expect(m.categoryName, rentName).toBe(rentName.normalize("NFC"))
+    }
+    for (const badTaxName of [
+      "Hỗ trợ miễn thuê TNDN",
+      "Hỗ trợ miễn thuế",
+      "Hỗ trợ miễn thuế".normalize("NFD"),
+      "Hỗ trợ miễn thue",
+    ]) {
+      const m = buildCategoryCauseCardModel({
+        slug: "giao-duc",
+        categoryName: badTaxName,
+        benchmark: makeBenchmark(),
+        origin: "https://give.vn",
+      })!
+      expect(m.mode, badTaxName).toBe("charter")
+      expect(m.fallbackReason, badTaxName).toBe("guard")
+    }
   })
 
   it("renders live and charter cards onto Canvas 2D cleanly and returns false when context is unavailable", () => {

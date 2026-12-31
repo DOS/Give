@@ -136,9 +136,13 @@ const CHARTER_PRINCIPLES: readonly CategoryCauseCardPrinciple[] = [
   },
 ] as const
 
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])(?!\s*TNDN)/giu
+
 function foldAsciiForGuard(raw: string): string {
   return raw
     .normalize("NFKC")
+    .normalize("NFC")
+    .replace(ACCENTED_RENT_TERM_RE, "_rent_")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐ]/g, "d")
