@@ -2,7 +2,7 @@ import { formatVndBigInt } from "./budget-planner"
 import { sanitizeCampaignShareSlug, scrubCampaignShareTitle } from "./campaign-share-caption"
 import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { CANONICAL_GIVE_SHARE_ORIGIN, containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { scrubOrganizerShareDisplayName } from "./organizer-share-caption"
+import { scrubOrganizerShareDisplayName, SPOOFED_VERIFIED_CLAIM_RE } from "./organizer-share-caption"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
 import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
 
@@ -56,16 +56,23 @@ const BANNED_ASSET_CODE_RE =
   /(?:NAPAS|DOSAFE|TINGEE|DOSCLAW|GEMINI|PAYOS|VERCEL|SUPABASE|PRISMA|GRAPHQL)|^(?:BIN|AER|RAM|PII)$/i
 const ALLOWED_KIND_LABELS: ReadonlySet<string> = new Set(["Cá nhân", "Tổ chức"])
 
-const HAS_VI_DIACRITICS_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i
 const FORBIDDEN_LEGAL_TAX_ACCENTED_RE =
-  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thông\s+tư\s+96|khấu\s+trừ\s+thuế\s+chắc\s+chắn|miễn\s+thuế|hoàn\s+thuế|chứng\s+nhận\s+chính\s+thức|được\s+cấp\s+phép|đã\s+được\s+duyệt\s+pháp\s+lý/i
+  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thông\s+tư\s+96|96\/2015|thuế\s+TNDN|(?<![\p{L}\p{N}])khấu\s+trừ(?![\p{L}\p{N}])(?:\s+thuế(?![\p{L}\p{N}]))?|giảm\s+thuế|miễn\s+thuế|hoàn\s+thuế|tiết\s+kiệm\s+thuế|ưu\s+đãi\s+thuế|chứng\s+nhận\s+chính\s+thức|được\s+cấp\s+phép|đã\s+được\s+duyệt\s+pháp\s+lý/iu
 const FORBIDDEN_LEGAL_TAX_ASCII_RE =
-  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thong\s+tu\s+96|khau\s+tru\s+thue\s+chac\s+chan|mien\s+thue|hoan\s+thue|chung\s+nhan\s+chinh\s+thuc|duoc\s+cap\s+phep|da\s+duoc\s+duyet\s+phap\s+ly/i
+  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thong\s+tu\s+96|96\/2015|thue\s+TNDN|(?<![\p{L}\p{N}])khau\s+tru(?![\p{L}\p{N}])(?:\s+thue(?![\p{L}\p{N}]))?|giam\s+thue|mien\s+thue|hoan\s+thue|tiet\s+kiem\s+thue|uu\s+dai\s+thue|chung\s+nhan\s+chinh\s+thuc|duoc\s+cap\s+phep|da\s+duoc\s+duyet\s+phap\s+ly/iu
+const FORBIDDEN_LEGAL_TAX_ACRONYM_RE = /\bCIT\b/
 const FORBIDDEN_JARGON_ACCENTED_RE =
   /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bốn\s+mắt|4\s*lớp\s*(?:kiểm|bảo\s*vệ|duyệt|an\s*toàn)|Đăng\s+nhập\s+bằng\s+DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
 const FORBIDDEN_JARGON_ASCII_RE =
   /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bon\s+mat|4\s*lop\s*(?:kiem|bao\s*ve|duyet|an\s*toan)|Dang\s+nhap\s+bang\s+DOS\.Me|0%\s*giu\s*(?:ho\s*)?tien/i
 const FORBIDDEN_ACRONYM_RE = /\b(?:RAM|AER|BIN|PII)\b/
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])/giu
+const ACCENTED_FACE_TERM_RE = /(?<![\p{L}\p{N}\p{M}])mặt(?![\p{L}\p{N}\p{M}])/giu
+const SPOOFED_VERIFIED_CLAIM_CHECK_RE = new RegExp(
+  SPOOFED_VERIFIED_CLAIM_RE.source,
+  SPOOFED_VERIFIED_CLAIM_RE.flags.replace(/g/g, "")
+)
+const MAX_SPOOF_STRIP_PASSES = 5
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -161,25 +168,34 @@ export interface CampaignDossierCardModel {
 
 function foldAsciiForGuard(raw: string): string {
   return raw
+    .normalize("NFKC")
+    .normalize("NFC")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
+    .replace(/[đĐðÐ]/g, "d")
 }
 
 function normalizeForGuard(raw: string): string {
-  return raw.replace(INVISIBLE_CHARS_RE, "").normalize("NFC").replace(/\s+/g, " ").trim()
+  return raw.replace(INVISIBLE_CHARS_RE, "").normalize("NFKC").normalize("NFC").replace(/\s+/g, " ").trim()
 }
 
 function matchesLegalTaxClaim(normalized: string): boolean {
-  if (FORBIDDEN_LEGAL_TAX_ACCENTED_RE.test(normalized)) return true
-  if (!HAS_VI_DIACRITICS_RE.test(normalized) && FORBIDDEN_LEGAL_TAX_ASCII_RE.test(normalized)) return true
-  return false
+  const foldedForTax = foldAsciiForGuard(normalized.replace(ACCENTED_RENT_TERM_RE, "_rent_"))
+  return (
+    FORBIDDEN_LEGAL_TAX_ACCENTED_RE.test(normalized) ||
+    FORBIDDEN_LEGAL_TAX_ASCII_RE.test(normalized) ||
+    FORBIDDEN_LEGAL_TAX_ASCII_RE.test(foldedForTax) ||
+    FORBIDDEN_LEGAL_TAX_ACRONYM_RE.test(normalized)
+  )
 }
 
 function matchesForbiddenJargon(normalized: string): boolean {
-  if (FORBIDDEN_JARGON_ACCENTED_RE.test(normalized)) return true
-  if (!HAS_VI_DIACRITICS_RE.test(normalized) && FORBIDDEN_JARGON_ASCII_RE.test(normalized)) return true
-  return false
+  const foldedForJargon = foldAsciiForGuard(normalized.replace(ACCENTED_FACE_TERM_RE, "_face_"))
+  return (
+    FORBIDDEN_JARGON_ACCENTED_RE.test(normalized) ||
+    FORBIDDEN_JARGON_ASCII_RE.test(normalized) ||
+    FORBIDDEN_JARGON_ASCII_RE.test(foldedForJargon)
+  )
 }
 
 function normalizeEmDashes(raw: string): string {
@@ -190,11 +206,17 @@ function normalizeEmDashes(raw: string): string {
 }
 
 function stripSpoofedVerifiedBadge(raw: string): string {
-  return raw
-    .normalize("NFC")
-    .replace(/\(\s*đã\s+xác\s+minh\s*\)/giu, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim()
+  let out = raw.normalize("NFC")
+  for (let i = 0; i < MAX_SPOOF_STRIP_PASSES; i++) {
+    const next = out
+      .replace(SPOOFED_VERIFIED_CLAIM_RE, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim()
+    if (next === out) break
+    out = next
+  }
+  if (SPOOFED_VERIFIED_CLAIM_CHECK_RE.test(out)) return ""
+  return out
 }
 
 function hasForbiddenLegalTaxClaim(raw: string): boolean {

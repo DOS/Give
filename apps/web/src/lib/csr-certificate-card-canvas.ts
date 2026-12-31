@@ -52,10 +52,13 @@ const FALLBACK_CAMPAIGN_TITLE = "Chiến dịch tài trợ đối ứng trên Gi
 const FORBIDDEN_LEGAL_TAX_RE =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|Thong tu\s*96|96\/2015|thuế\s*TNDN|thue\s*TNDN|(?<![\p{L}\p{N}])khấu\s*trừ(?![\p{L}\p{N}])(?:\s+thuế(?![\p{L}\p{N}]))?|(?<![\p{L}\p{N}])khau\s*tru(?![\p{L}\p{N}])(?:\s+thue(?![\p{L}\p{N}]))?|giảm\s*thuế|giam\s*thue|miễn\s*thuế|mien\s*thue|hoàn\s*thuế|hoan\s*thue|tiết kiệm\s*thuế|tiet kiem\s*thue|ưu\s*đãi\s*thuế|uu\s*dai\s*thue|chứng nhận chính thức|chung nhan chinh thuc|được cấp phép|duoc cap phep|đã được duyệt pháp lý|da duoc duyet phap ly/iu
 const FORBIDDEN_LEGAL_TAX_ACRONYM_RE = /\bCIT\b/
+const ACCENTED_RENT_TERM_RE = /(?<![\p{L}\p{N}\p{M}])thuê(?![\p{L}\p{N}\p{M}])/giu
 
 function foldAsciiForGuard(raw: string): string {
   return raw
     .normalize("NFKC")
+    .normalize("NFC")
+    .replace(ACCENTED_RENT_TERM_RE, "_rent_")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐðÐ]/g, "d")
