@@ -534,3 +534,43 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
   })
 })
+
+describe("ForOrganizersPage structured data (Give v114E, DOS/Give#1539)", () => {
+  it("emits FAQPage + WebPage + BreadcrumbList JSON-LD on the canonical origin and omits origin-dependent markup when the origin is unset or invalid", () => {
+    const readJsonLd = () => {
+      const { doc } = renderOrganizersPage()
+      const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+      return { items: scripts.map((el) => JSON.parse(el.textContent ?? "")) }
+    }
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const { items } = readJsonLd()
+    expect(items.map((item) => item["@type"])).toEqual(["FAQPage", "WebPage", "BreadcrumbList"])
+    expect(items[1]).toMatchObject({
+      "@context": "https://schema.org",
+      name: generateMetadata().title,
+      url: "https://give.vn/don-vi-to-chuc",
+      inLanguage: "vi",
+      isPartOf: { "@type": "WebSite", name: "Give", url: "https://give.vn" },
+      publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+    })
+    expect(items[1].description).toContain("Give.vn")
+    expect(items[1].description).not.toContain("đã ẩn")
+    expect(items.at(-1)).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Dành cho tổ chức gây quỹ", item: "https://give.vn/don-vi-to-chuc" },
+      ],
+    })
+
+    for (const badOrigin of ["", "not a url", "javascript:alert(1)"]) {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", badOrigin)
+      expect(
+        readJsonLd().items.map((item) => item["@type"]),
+        badOrigin
+      ).toEqual(["FAQPage"])
+    }
+  })
+})

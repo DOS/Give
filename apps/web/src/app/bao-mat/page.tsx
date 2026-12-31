@@ -6,7 +6,7 @@ import { CheckIcon, ChevronDownIcon, LockIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
-import { safeJsonLd } from "@/lib/jsonld"
+import { buildBreadcrumbListJsonLd, canonicalJsonLdOrigin, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Chính sách bảo mật & Bảo vệ dữ liệu cá nhân"
 const PAGE_DESCRIPTION =
@@ -147,6 +147,13 @@ const TOC_ITEMS = [
  */
 export default function PrivacyPage() {
   const origin = siteOrigin() ?? "https://give.vn"
+  const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const breadcrumbJsonLd = canonicalOrigin
+    ? buildBreadcrumbListJsonLd(canonicalOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: "Bảo mật", path: "/bao-mat" },
+      ])
+    : null
   const webPageJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -174,6 +181,9 @@ export default function PrivacyPage() {
     <div data-privacy-policy-root="" className="min-w-0">
       <style data-privacy-policy-print-css="">{PRIVACY_POLICY_A4_PRINT_CSS}</style>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
 
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">

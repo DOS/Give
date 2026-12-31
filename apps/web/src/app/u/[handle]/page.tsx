@@ -18,7 +18,7 @@ import { getSession } from "@/lib/auth/session"
 import { isPublicStatus, type CardCampaign } from "@/lib/campaigns"
 import { getOrganizerFollowerCountByHandle, isFollowingOrganizerByHandle } from "@/lib/follows"
 import { formatDate } from "@/lib/format"
-import { buildProfilePageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { buildBreadcrumbListJsonLd, buildProfilePageJsonLd, canonicalJsonLdOrigin, safeJsonLd } from "@/lib/jsonld"
 import { organizerLedgerCsvFilename, organizerLedgerCsvHref, organizerReportHref } from "@/lib/organizer-dossier"
 import { organizerProfileHref } from "@/lib/organizer-handle"
 import {
@@ -201,11 +201,22 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
         dateCreated: profile.created_at,
       })
     : null
+  const canonicalOrigin = canonicalJsonLdOrigin(origin)
+  const breadcrumbJsonLd = canonicalOrigin
+    ? buildBreadcrumbListJsonLd(canonicalOrigin, [
+        { name: "Trang chủ", path: "/" },
+        { name: "Người tổ chức minh bạch", path: "/to-chuc" },
+        { name: profile.display_name, path: organizerProfileHref(profile.handle) },
+      ])
+    : null
 
   return (
     <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
       {profileJsonLd && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(profileJsonLd) }} />
+      )}
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
       )}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
         <div className="flex min-w-0 flex-1 items-start gap-4 sm:gap-6">

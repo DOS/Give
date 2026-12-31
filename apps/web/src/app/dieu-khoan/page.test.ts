@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 
@@ -194,5 +194,39 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544, #1095)", () => {
     expect(root?.textContent).toContain("Phiên bản 1.1")
     expect(root?.textContent).toContain("17/12/2026")
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
+  })
+})
+
+describe("TermsPage structured data (Give v114E, DOS/Give#1539)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it("emits WebPage + BreadcrumbList JSON-LD on the canonical origin and omits origin-dependent markup when the origin is unset or invalid", () => {
+    const readJsonLd = () => {
+      const { doc } = renderTermsPage()
+      const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+      return { items: scripts.map((el) => JSON.parse(el.textContent ?? "")) }
+    }
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const { items } = readJsonLd()
+    expect(items.map((item) => item["@type"])).toEqual(["WebPage", "BreadcrumbList"])
+    expect(items.at(-1)).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Điều khoản", item: "https://give.vn/dieu-khoan" },
+      ],
+    })
+
+    for (const badOrigin of ["", "not a url", "javascript:alert(1)"]) {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", badOrigin)
+      expect(
+        readJsonLd().items.map((item) => item["@type"]),
+        badOrigin
+      ).toEqual(["WebPage"])
+    }
   })
 })

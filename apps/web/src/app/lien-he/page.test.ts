@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 
@@ -227,5 +227,49 @@ describe("ContactPage (/lien-he, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =>
     expect(doc.querySelector("section#bao-cao-vi-pham")?.textContent).toContain("[BÁO CÁO VI PHẠM]")
     expect(doc.querySelector("section#kenh-lien-he")?.textContent).toContain(GIVE_CONTACT_EMAIL)
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
+  })
+})
+
+describe("ContactPage structured data (Give v114E, DOS/Give#1539)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it("emits FAQPage + ContactPage + BreadcrumbList JSON-LD on the canonical origin and omits origin-dependent markup when the origin is unset or invalid", () => {
+    const readJsonLd = () => {
+      const { doc } = renderContactPage()
+      const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+      return { items: scripts.map((el) => JSON.parse(el.textContent ?? "")) }
+    }
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const { items } = readJsonLd()
+    expect(items.map((item) => item["@type"])).toEqual(["FAQPage", "ContactPage", "BreadcrumbList"])
+    expect(items[1]).toMatchObject({
+      "@context": "https://schema.org",
+      name: metadata.title,
+      url: "https://give.vn/lien-he",
+      inLanguage: "vi",
+      isPartOf: { "@type": "WebSite", name: "Give", url: "https://give.vn" },
+      publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+    })
+    expect(items[1].description).toContain("Give.vn")
+    expect(items[1].description).not.toContain("đã ẩn")
+    expect(items.at(-1)).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Liên hệ", item: "https://give.vn/lien-he" },
+      ],
+    })
+
+    for (const badOrigin of ["", "not a url", "javascript:alert(1)"]) {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", badOrigin)
+      expect(
+        readJsonLd().items.map((item) => item["@type"]),
+        badOrigin
+      ).toEqual(["FAQPage"])
+    }
   })
 })

@@ -10,8 +10,10 @@ import {
   buildOrganizerReportJsonLd,
   buildProfilePageJsonLd,
   buildStatementDatasetJsonLd,
+  buildStaticWebPageJsonLd,
   buildWebApplicationJsonLd,
   buildWebsiteJsonLd,
+  canonicalJsonLdOrigin,
   safeJsonLd,
 } from "./jsonld"
 
@@ -645,5 +647,62 @@ describe("buildWebApplicationJsonLd", () => {
     expect(betaResult.url).toBe("https://beta.give.vn/tro-ly")
     expect(betaResult["@id"]).toBe("https://beta.give.vn/tro-ly#webapp")
     expect(betaResult.publisher.url).toBe("https://beta.give.vn")
+  })
+})
+
+describe("buildStaticWebPageJsonLd (Give v114E, DOS/Give#1539)", () => {
+  it("builds WebPage, AboutPage, and ContactPage entities on the canonical origin", () => {
+    for (const type of ["WebPage", "AboutPage", "ContactPage"] as const) {
+      expect(
+        buildStaticWebPageJsonLd({
+          origin: "https://give.vn/ignored",
+          type,
+          path: "/gioi-thieu",
+          name: "Giới thiệu Give",
+          description: "Nền tảng gây quỹ minh bạch.",
+        })
+      ).toStrictEqual({
+        "@context": "https://schema.org",
+        "@type": type,
+        name: "Giới thiệu Give",
+        description: "Nền tảng gây quỹ minh bạch.",
+        url: "https://give.vn/gioi-thieu",
+        inLanguage: "vi",
+        isPartOf: { "@type": "WebSite", name: "Give", url: "https://give.vn" },
+        publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+      })
+    }
+    expect(buildStaticWebPageJsonLd({ origin: "https://give.vn", path: "/x", name: "X" })?.["@type"]).toBe("WebPage")
+  })
+
+  it("returns null when the origin is unset or invalid, or the name is empty", () => {
+    for (const origin of [undefined, null, "", "   ", "not a url", "javascript:alert(1)", "ftp://give.vn"]) {
+      expect(canonicalJsonLdOrigin(origin), String(origin)).toBeUndefined()
+      expect(buildStaticWebPageJsonLd({ origin, path: "/lien-he", name: "Liên hệ" }), String(origin)).toBeNull()
+    }
+    expect(buildStaticWebPageJsonLd({ origin: "https://give.vn", path: "/lien-he", name: " \n " })).toBeNull()
+  })
+
+  it("locks other origins to give.vn and keeps safe *.give.vn subdomains", () => {
+    for (const origin of ["https://www.give.vn", "https://evil.example", "https://give-git-x-metados.vercel.app"]) {
+      expect(canonicalJsonLdOrigin(origin), origin).toBe("https://give.vn")
+    }
+    expect(canonicalJsonLdOrigin("https://beta.give.vn")).toBe("https://beta.give.vn")
+  })
+
+  it("masks PII and serializes safely, omitting an empty description", () => {
+    const result = buildStaticWebPageJsonLd({
+      origin: "https://give.vn",
+      path: "//lien-he",
+      name: "Liên hệ 0912345678 </script>\u2028",
+      description: "  ",
+    })
+    expect(result).not.toHaveProperty("description")
+    expect(result?.url).toBe("https://give.vn/lien-he")
+    const serialized = safeJsonLd(result)
+    expect(serialized).not.toContain("0912345678")
+    expect(serialized).not.toContain("</script>")
+    expect(serialized).not.toContain("\u2028")
+    expect(JSON.parse(serialized)).toStrictEqual(result)
   })
 })
