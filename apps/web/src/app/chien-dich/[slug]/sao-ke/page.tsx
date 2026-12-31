@@ -80,6 +80,7 @@ import { donationCookieToken, guestContribution, hostnameFrom } from "@/server/c
 import { isDonationCode } from "@/server/vietqr"
 
 import { PrintStatementButton } from "./PrintStatementButton"
+import { StatementCardExportButton } from "./StatementCardExportButton"
 import { reportEvidence } from "./actions"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -590,6 +591,30 @@ export default async function StatementPage({
                 unexplainedOutVnd: statementShareLedger.unexplainedOutVnd.toString(),
                 explainedPercent: statementShareLedger.disbursementsExplainedPercent,
                 isReconciled: statementShareLedger.isReconciled,
+              }}
+            />
+            <StatementCardExportButton
+              className="sm:flex sm:w-full"
+              input={{
+                campaignTitle: campaign.title,
+                slug: campaign.slug,
+                organizerName: organizer?.display_name ?? null,
+                organizerVerified: organizer?.verification_status === "verified",
+                organizerKindLabel: organizer ? ORGANIZER_KIND_LABELS[organizer.kind] : null,
+                isReconciled: statementShareLedger.isReconciled,
+                asset: statementShareLedger.asset,
+                isNonVndCampaign: statementShareLedger.isNonVndCampaign,
+                paidVnd: statementShareLedger.paidVnd.toString(),
+                disbursedVnd: statementShareLedger.disbursedVnd.toString(),
+                refundedVnd: statementShareLedger.refundedVnd.toString(),
+                remainingVnd: statementShareLedger.remainingVnd.toString(),
+                explainedOutVnd: statementShareLedger.explainedOutVnd.toString(),
+                unexplainedOutVnd: statementShareLedger.unexplainedOutVnd.toString(),
+                unexplainedOutCount: statementShareLedger.unexplainedOutCount,
+                disbursementsExplainedPercent: statementShareLedger.disbursementsExplainedPercent,
+                lastStatementAt,
+                generatedAt: printedAtIso,
+                origin: resolvedOrigin,
               }}
             />
           </section>
