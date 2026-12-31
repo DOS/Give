@@ -61,6 +61,12 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
         title: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
       },
     ])
+    expect(metadata.alternates?.types?.["application/feed+json"]).toEqual([
+      {
+        url: "/huong-dan/feed.json",
+        title: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
+      },
+    ])
     expect(metadata.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",

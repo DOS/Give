@@ -275,6 +275,12 @@ export const LLMS_SYNDICATION_AND_EMBED_LINKS: readonly LlmsLinkEntry[] = [
       "Từ trang từng lĩnh vực trên /danh-muc, cộng đồng và báo chí có thể lấy mã iframe chỉ đọc tại /embed/danh-muc/[slug] (tùy chọn tiêu chuẩn/thu gọn, giao diện sáng/tối) để nhúng danh sách chiến dịch minh bạch.",
   },
   {
+    path: "/embed/to-chuc",
+    title: "Thẻ nhúng danh sách người tổ chức minh bạch",
+    description:
+      "Thẻ nhúng iframe công khai, chỉ đọc và ẩn danh hiển thị danh sách người tổ chức gây quỹ trên Give.vn, có tùy chọn thu gọn, chỉ hiện người đã xác minh, lọc tổ chức hoặc cá nhân và giao diện sáng/tối; lấy mã nhúng tại /to-chuc.",
+  },
+  {
     path: "/embed/kiem-tra",
     title: "Thẻ nhúng kiểm tra độ tin cậy bài kêu gọi",
     description:

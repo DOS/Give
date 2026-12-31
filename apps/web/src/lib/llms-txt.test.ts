@@ -112,6 +112,7 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       "/huong-dan/feed.json",
       "/embed/minh-bach",
       "/danh-muc",
+      "/embed/to-chuc",
       "/embed/kiem-tra",
       "/manifest.webmanifest",
     ]
@@ -121,7 +122,6 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(markdown, `syndication/embed link ${path}`).toContain(`(https://give.vn${path})`)
     }
     expect(markdown).toContain("/embed/danh-muc/[slug]")
-    expect(markdown).not.toContain("/embed/to-chuc")
 
     // Partner & legal pages
     const expectedPartnerLegalPaths = [
@@ -194,7 +194,6 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(full, `full syndication/embed title ${entry.path}`).toContain(entry.title)
     }
     expect(full).toContain("/embed/danh-muc/[slug]")
-    expect(full).not.toContain("/embed/to-chuc")
 
     // Every canonical FAQ registry imported verbatim
     for (const [label, list] of [
@@ -265,7 +264,7 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(detectTextPiiKinds(output), `${label} PII check`).toEqual([])
       expect(output, `${label} vendor/fintech jargon`).not.toMatch(BANNED_VENDOR_AND_JARGON_RE)
       expect(output, `${label} #1208 tax neutrality`).not.toMatch(FORBIDDEN_TAX_CLAIM_RE)
-      expect(output, `${label} no /embed/to-chuc`).not.toContain("/embed/to-chuc")
+      expect(output, `${label} /embed/to-chuc parity`).toContain("/embed/to-chuc")
     }
     expect(buildLlmsTxt(), "buildLlmsTxt no U+2014 em-dash").not.toContain("\u2014")
     for (const entry of LLMS_SYNDICATION_AND_EMBED_LINKS) {
