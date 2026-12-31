@@ -406,5 +406,34 @@ describe("callReadonlyRpc (DOS/Give#1562)", () => {
       )
     ).rejects.toThrow("fetch failed")
     expect(rpcZero).toHaveBeenCalledTimes(1)
+
+    let nanClock = 0
+    const rpcNan = vi.fn(async () => {
+      nanClock += 3_000
+      throw makeSocketError("UND_ERR_CONNECT_TIMEOUT")
+    })
+    await expect(
+      callReadonlyRpc(
+        { rpc: rpcNan } as unknown as Db,
+        "public_organizer",
+        { p_campaign_id: "c1" },
+        { maxElapsedMs: Number.NaN, baseDelayMs: 0, jitterMs: 0, sleep, now: () => nanClock }
+      )
+    ).rejects.toThrow("fetch failed")
+    expect(rpcNan).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+
+    // Non-finite clock delta fails closed without scheduling a retry.
+    const rpcBadClock = vi.fn().mockRejectedValue(makeSocketError("UND_ERR_SOCKET"))
+    await expect(
+      callReadonlyRpc(
+        { rpc: rpcBadClock } as unknown as Db,
+        "public_organizer",
+        { p_campaign_id: "c1" },
+        { baseDelayMs: 0, jitterMs: 0, sleep, now: () => Number.NaN }
+      )
+    ).rejects.toThrow("fetch failed")
+    expect(rpcBadClock).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
   })
 })

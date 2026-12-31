@@ -238,7 +238,9 @@ export async function callReadonlyRpc<T = unknown>(
   const nextRetryDelayMs = (attempt: number): number | null => {
     if (attempt >= maxRetries) return null
     const delayMs = retryDelayMs(attempt, baseDelayMs, jitterMs, random)
-    const elapsedMs = Math.max(0, now() - startedAt)
+    const rawElapsedMs = now() - startedAt
+    if (!Number.isFinite(rawElapsedMs)) return null
+    const elapsedMs = Math.max(0, rawElapsedMs)
     if (elapsedMs + delayMs >= maxElapsedMs) return null
     return delayMs
   }
