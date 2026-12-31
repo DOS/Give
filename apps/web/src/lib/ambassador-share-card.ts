@@ -258,8 +258,10 @@ function isStandaloneYearRange(
 
 function shieldSafeNumbers(text: string): { text: string; restore: (value: string) => string } {
   const tokens: { placeholder: string; original: string }[] = []
+  // Control chars \u0001/\u0002 are unconditionally stripped by CONTROL_AND_INVISIBLE_RE
+  // inside normalizeForPii(), so this placeholder can never collide with user text.
   const stash = (original: string) => {
-    const placeholder = `GIVESAFE${tokens.length}X`
+    const placeholder = `\u0001${tokens.length}\u0002`
     tokens.push({ placeholder, original })
     return placeholder
   }
@@ -288,7 +290,7 @@ function shieldSafeNumbers(text: string): { text: string; restore: (value: strin
     restore: (value) => {
       let restored = value
       for (const token of tokens) {
-        restored = restored.replace(token.placeholder, token.original)
+        restored = restored.replace(token.placeholder, () => token.original)
       }
       return restored
     },

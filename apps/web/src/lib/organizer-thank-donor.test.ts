@@ -273,9 +273,11 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
         expect(resTitle.caption).not.toContain("912.345.678")
       }
 
-      // Donor names never get the ordinal+currency exemption
+      // Donor names never get the ordinal+currency or short-tail exemption
       const donorOrdinal = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: "Đợt (02) 50.000.000 đ" })
       expect(donorOrdinal.donorName).not.toContain("50.000.000")
+      const donorShortTail = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: "(09) 1234 567" })
+      expect(donorShortTail.donorName).not.toContain("1234")
 
       // Benign two-digit ordinals in campaign titles before currency-suffixed VND, year ranges, or dates stay intact
       const ordinalVnd = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đợt (02) 50.000.000 đ" })

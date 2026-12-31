@@ -191,6 +191,14 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(cohortModel!.campaignTitle).toContain("VND500.000.000")
     expect(cohortModel!.campaignTitle).toContain("Quỹ150000000đ")
 
+    // Literal placeholder-like text cannot collide with internal shield sentinels (dos[bot] fix)
+    const sentinelTitle = buildAmbassadorShareCardModel(
+      baseInput({ campaign_title: "GIVESAFE0X 20/12/2026 LH 0912345678" })
+    )!
+    expect(sentinelTitle.campaignTitle).toContain("GIVESAFE0X")
+    expect(sentinelTitle.campaignTitle).toContain("20/12/2026")
+    expect(sentinelTitle.campaignTitle).not.toContain("0912345678")
+
     // Cohort + dotted VND/date and 1.000.000.000 đồng stay intact alone and alongside PII (DOS/Give#1647 re-review)
     const benignTitles = [
       ["Học bổng K65 50.000.000 đ", "50.000.000 đ"],
