@@ -349,6 +349,62 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     expect(guardedSummary).not.toContain("NAPAS")
     expect(guardedSummary).not.toContain("\u2014")
 
+    // Guarded export forwards forceGuard and preserves canonical https://give.vn even on beta.give.vn
+    window.location.href = "https://beta.give.vn/danh-muc/giao-duc"
+    const renderGuardedCanvas = vi.fn().mockReturnValue(true)
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Danh mục gây quỹ",
+      benchmark: SAMPLE_BENCHMARK,
+      isTruncated: false,
+      ledgerLimit: 5000,
+      origin: "https://give.vn",
+      isGuarded: true,
+      loadModules: vi.fn().mockResolvedValue({
+        buildCategoryCauseCardModel,
+        renderCategoryCauseCardCanvas: renderGuardedCanvas,
+        waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+        shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+      }),
+    })
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("button[data-export-category-cause-card]")!.click()
+    })
+    expect(renderGuardedCanvas).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        mode: "charter",
+        fallbackReason: "guard",
+        canonicalUrl: "https://give.vn/danh-muc/giao-duc",
+      })
+    )
+
+    // Preview origin (vercel.app) never rewrites configured canonical https://give.vn or triggers hydration error
+    const previewErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    window.location.href = "https://give-git-dev-metados.vercel.app/danh-muc/giao-duc"
+    const previewProps: ComponentProps<typeof CategoryShareKit> = {
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: null,
+      isTruncated: false,
+      ledgerLimit: 5000,
+      origin: "https://give.vn",
+      initialCaption: "Danh mục Giáo dục\nXem chi tiết: https://give.vn/danh-muc/giao-duc",
+    }
+    const previewHost = document.createElement("div")
+    previewHost.innerHTML = renderToString(createElement(CategoryShareKit, previewProps))
+    document.body.append(previewHost)
+    let previewHydrated: Root | undefined
+    await act(async () => {
+      previewHydrated = hydrateRoot(previewHost, createElement(CategoryShareKit, previewProps))
+    })
+    expect(previewHost.querySelector<HTMLTextAreaElement>("textarea[data-category-share-caption]")?.value).toContain(
+      "https://give.vn/danh-muc/giao-duc"
+    )
+    expect(previewErrorSpy).not.toHaveBeenCalled()
+    act(() => previewHydrated?.unmount())
+    previewHost.remove()
+
     // Invalid slug renders nothing (fail closed)
     renderKit({
       slug: "../evil",

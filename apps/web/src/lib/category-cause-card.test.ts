@@ -255,6 +255,53 @@ describe("category-cause-card (Give v117E, DOS/Give#1571)", () => {
     })!
     expect(fullwidthTax.mode).toBe("charter")
     expect(fullwidthTax.fallbackReason).toBe("guard")
+
+    // Missing unexplainedOutCount with disbursedVnd === 0 stays uncertain (never asserts 100%)
+    const missingUnexplainedZero = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: makeBenchmark({
+        disbursedVnd: 0,
+        explainedOutVnd: 0,
+        unexplainedOutCount: undefined as unknown as number,
+        disbursementsExplainedPercent: 100,
+      }),
+      origin: "https://give.vn",
+    })!
+    expect(missingUnexplainedZero.statusBadgeTone).toBe("warning")
+    expect(missingUnexplainedZero.metrics?.[2].valueText).toBe("Chưa có")
+    expect(missingUnexplainedZero.caveatLines.join(" ")).toContain("cần đối chiếu trực tiếp")
+
+    // Real VND refund/explainedOut prevents misclassifying category as allCampaignsNonVnd
+    const nonVndWithVndRefund = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Giáo dục",
+      benchmark: makeBenchmark({
+        campaignCount: 2,
+        liveCampaignCount: 0,
+        verifiedInflowVnd: 0,
+        disbursedVnd: 0,
+        explainedOutVnd: 0,
+        refundedVnd: 100_000,
+        excludedNonVndCampaignCount: 2,
+      }),
+      origin: "https://give.vn",
+    })!
+    expect(nonVndWithVndRefund.metrics?.[0].subText).toBe("Hiện không có chiến dịch đang gây quỹ")
+    expect(nonVndWithVndRefund.metrics?.[1].valueText).toBe("0 ₫")
+    expect(nonVndWithVndRefund.metrics?.[1].subText).toBe("Chưa phát sinh giao dịch")
+
+    // forceGuard forces canonical charter guard model even when categoryName is clean
+    const forcedGuard = buildCategoryCauseCardModel({
+      slug: "giao-duc",
+      categoryName: "Danh mục gây quỹ",
+      benchmark: makeBenchmark(),
+      origin: "https://beta.give.vn",
+      forceGuard: true,
+    })!
+    expect(forcedGuard.mode).toBe("charter")
+    expect(forcedGuard.fallbackReason).toBe("guard")
+    expect(forcedGuard.canonicalUrl).toBe("https://give.vn/danh-muc/giao-duc")
   })
 
   it("caps explained disbursement percent at <= 99% when unexplained outflows exist or ledger totals disagree, and allows bare 20% computed metric without tripping #1208 tax guard", () => {

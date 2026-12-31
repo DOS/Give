@@ -78,6 +78,8 @@ export interface CategoryCauseCardInput {
   readonly ledgerLimit?: number | null
   readonly generatedAt?: string | null
   readonly origin?: string | null
+  /** Forces the canonical guard charter model regardless of scrubbed categoryName/benchmark. */
+  readonly forceGuard?: boolean
 }
 
 export interface CategoryCauseCardMetric {
@@ -355,7 +357,7 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
 
   const safeOrigin = sanitizeGiveShareOrigin(input.origin)
   const { name: categoryName, guarded: categoryNameGuarded } = sanitizeSafeCategoryName(input.categoryName)
-  if (categoryNameGuarded) {
+  if (input.forceGuard === true || categoryNameGuarded) {
     const safeGuard = buildCharterModel(
       CANONICAL_GIVE_SHARE_ORIGIN,
       input.slug,
@@ -394,6 +396,7 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
   const disbursedVnd = parseNonNegativeIntOrNull(benchmark.disbursedVnd)
   const explainedOutVnd = parseNonNegativeIntOrNull(benchmark.explainedOutVnd)
   const unexplainedOutVnd = parseNonNegativeIntOrNull(benchmark.unexplainedOutVnd)
+  const refundedVnd = parseNonNegativeIntOrNull(benchmark.refundedVnd)
   const hasMalformedDisbursed = isMalformedNonNullishNumber(benchmark.disbursedVnd)
   const hasMalformedExplainedOut = isMalformedNonNullishNumber(benchmark.explainedOutVnd)
   const hasMalformedUnexplainedVnd = isMalformedNonNullishNumber(benchmark.unexplainedOutVnd)
@@ -402,9 +405,7 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
   const isUnexplainedMissing = benchmark.unexplainedOutCount === null || benchmark.unexplainedOutCount === undefined
   const hasUnexplainedVnd = (unexplainedOutVnd ?? 0) > 0 || hasMalformedUnexplainedVnd
   const hasUncertainUnexplained =
-    isMalformedNonNullishNumber(benchmark.unexplainedOutCount) ||
-    hasMalformedUnexplainedVnd ||
-    (isUnexplainedMissing && disbursedVnd !== 0)
+    isMalformedNonNullishNumber(benchmark.unexplainedOutCount) || hasMalformedUnexplainedVnd || isUnexplainedMissing
   const hasLedgerUnexplainedDelta =
     disbursedVnd !== null && explainedOutVnd !== null && disbursedVnd > 0 && explainedOutVnd < disbursedVnd
   const hasUnexplained =
@@ -438,7 +439,12 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
   const excludedNonVndCampaignCount = parsePositiveCeilCount(benchmark.excludedNonVndCampaignCount)
   const hasUncertainExcludedNonVnd = isMalformedNonNullishNumber(benchmark.excludedNonVndCampaignCount)
   const allCampaignsNonVnd =
-    excludedNonVndCampaignCount >= campaignCount && (verifiedInflowVnd ?? 0) === 0 && (disbursedVnd ?? 0) === 0
+    excludedNonVndCampaignCount >= campaignCount &&
+    (verifiedInflowVnd ?? 0) === 0 &&
+    (disbursedVnd ?? 0) === 0 &&
+    (explainedOutVnd ?? 0) === 0 &&
+    (unexplainedOutVnd ?? 0) === 0 &&
+    (refundedVnd ?? 0) === 0
 
   const verifiedDate = formatVerifiedVietnamDate(input.generatedAt)
   const canonicalUrl = `${safeOrigin}/danh-muc/${encodeURIComponent(input.slug)}`
@@ -446,7 +452,9 @@ export function buildCategoryCauseCardModel(input: CategoryCauseCardInput): Cate
   const campaignsSubText =
     liveCampaignCount !== null && liveCampaignCount > 0
       ? `${formatGroupedInt(liveCampaignCount)} đang gây quỹ`
-      : "Đã ghi nhận trên sao kê"
+      : liveCampaignCount === 0
+        ? "Hiện không có chiến dịch đang gây quỹ"
+        : "Đã công khai trên Give.vn"
 
   const inflowMetric: CategoryCauseCardMetric = allCampaignsNonVnd
     ? {
@@ -674,8 +682,9 @@ export function buildCategoryCauseShareCaption(model: CategoryCauseCardModel): s
   lines.push(`Xem chi tiết: ${safeCanonicalUrl}`)
 
   const isAllSafe = lines.every((line, idx) => {
-    if (explainedValueIsPercent && line.startsWith("- Chi tiêu đã giải trình: ")) {
-      const withoutPct = line.replace(explained.valueText, "[PCT]")
+    const percentPrefix = `- Chi tiêu đã giải trình: ${explained.valueText}`
+    if (explainedValueIsPercent && line.startsWith(percentPrefix)) {
+      const withoutPct = `- Chi tiêu đã giải trình: [PCT]${line.slice(percentPrefix.length)}`
       return isSafeCategoryCardText(withoutPct)
     }
     return isSafeCategoryCardText(line, { skipJargonCheck: idx === lines.length - 1 })

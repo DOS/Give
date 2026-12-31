@@ -179,7 +179,8 @@ export function CategoryShareKit({
         isTruncated,
         ledgerLimit,
         generatedAt,
-        origin: safeOrigin,
+        origin: isGuarded ? CANONICAL_GIVE_SHARE_ORIGIN : safeOrigin,
+        forceGuard: isGuarded,
       })
       if (!model) {
         if (!mountedRef.current) return
