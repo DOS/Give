@@ -52,6 +52,7 @@ import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement
 import { dbAs } from "@/lib/supabase"
 
 import { filterActiveLiveCampaigns } from "../../chien-dich/explore-filters"
+import { CategoryEmbedDisclosure } from "./CategoryEmbedDisclosure"
 import { CategoryFilterSheet } from "./CategoryFilterSheet"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
@@ -673,6 +674,10 @@ export default async function CategoryHubPage({
           ledgerLimit={ledger.limit}
         />
       )}
+
+      <div className="mt-6 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden" data-category-embed-kit="">
+        <CategoryEmbedDisclosure slug={category.slug} categoryName={category.name} origin={origin} />
+      </div>
 
       {otherCategories.length > 0 && (
         <section
