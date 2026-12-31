@@ -35,6 +35,8 @@ function renderAboutPage() {
 }
 
 beforeEach(() => {
+  // CI sets NEXT_PUBLIC_SITE_URL for every job; tests opt in to an origin explicitly.
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
   vi.stubEnv("TINGEE_CLIENT_ID", "")
   vi.stubEnv("TINGEE_SECRET_TOKEN", "")
   vi.stubEnv("TINGEE_ENABLED_BANKS", "")
@@ -360,7 +362,7 @@ describe("AboutPage structured data (Give v114E, DOS/Give#1539)", () => {
       return { items: scripts.map((el) => JSON.parse(el.textContent ?? "")) }
     }
 
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.give.vn")
     const { items } = readJsonLd()
     expect(items.map((item) => item["@type"])).toEqual(["FAQPage", "AboutPage", "BreadcrumbList"])
     expect(items[1]).toMatchObject({

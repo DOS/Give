@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CONFIRM_TTL_HOURS } from "@/lib/campaign-email-alerts"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
@@ -21,6 +21,15 @@ function renderPrivacyPage() {
   const doc = new DOMParser().parseFromString(html, "text/html")
   return { html, doc }
 }
+
+beforeEach(() => {
+  // CI sets NEXT_PUBLIC_SITE_URL for every job; tests opt in to an origin explicitly.
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
   it("exports canonical and OpenGraph metadata in plain Vietnamese", () => {
@@ -320,10 +329,6 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
 })
 
 describe("PrivacyPage structured data (Give v114E, DOS/Give#1539)", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs()
-  })
-
   it("emits WebPage + BreadcrumbList JSON-LD on the canonical origin and omits origin-dependent markup when the origin is unset or invalid", () => {
     const readJsonLd = () => {
       const { doc } = renderPrivacyPage()
@@ -331,7 +336,7 @@ describe("PrivacyPage structured data (Give v114E, DOS/Give#1539)", () => {
       return { items: scripts.map((el) => JSON.parse(el.textContent ?? "")) }
     }
 
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.give.vn")
     const { items } = readJsonLd()
     expect(items.map((item) => item["@type"])).toEqual(["WebPage", "BreadcrumbList"])
     expect(items.at(-1)).toStrictEqual({

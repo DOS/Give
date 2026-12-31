@@ -59,6 +59,8 @@ async function renderPage(params: Record<string, string | string[] | undefined> 
 }
 
 beforeEach(() => {
+  // CI sets NEXT_PUBLIC_SITE_URL for every job; tests opt in to an origin explicitly.
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
   state.loadCalls = 0
   state.snapshot = null
 })
