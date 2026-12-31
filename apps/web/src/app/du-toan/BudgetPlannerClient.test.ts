@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { readLaunchDraftSession } from "@/app/tao-chien-dich/launch-draft"
 import { BUDGET_PLANNER_STORAGE_KEY, createDraftFromPreset, serializeBudgetDraft } from "@/lib/budget-planner"
+import * as canvasCards from "@/lib/canvas-cards"
 import { OBJECT_URL_REVOKE_DELAY_MS } from "@/lib/client-download"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -547,6 +548,7 @@ describe("BudgetPlannerClient Decree 13 browser-local PII guard (Give v95D, DOS/
       expect(input.hasAttribute("aria-invalid")).toBe(false)
 
       // Export & copy controls remain strictly non-blocking
+      expect(container.querySelector<HTMLButtonElement>("[data-export-budget-card]")?.disabled).toBe(false)
       expect(container.querySelector<HTMLButtonElement>("[data-download-csv]")?.disabled).toBe(false)
       expect(container.querySelector<HTMLButtonElement>("[data-print-budget]")?.disabled).toBe(false)
 
@@ -591,5 +593,65 @@ describe("BudgetPlannerClient Decree 13 browser-local PII guard (Give v95D, DOS/
       expect(classes).not.toContain("whitespace-nowrap")
       expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
+  })
+
+  it("mounts 1-click 1080x1080 PNG Budget Proof Card export button in Quick Export toolbar with Decree 13 scrubbing and zero fetch calls (Give v113D, DOS/Give#1527)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const drawnTexts: string[] = []
+    const ctx = {
+      font: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      textAlign: "left",
+      textBaseline: "top",
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn((text: string) => {
+        drawnTexts.push(text)
+      }),
+      measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+    } as unknown as CanvasRenderingContext2D
+
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx)
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockResolvedValue(undefined)
+    const shareOrDownloadSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    renderPlanner()
+
+    const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-budget-card]")!
+    expect(exportBtn).not.toBeNull()
+    expect(normalizeText(exportBtn.textContent)).toBe("Tải thẻ ảnh PNG (Zalo / FB)")
+    expect(exportBtn.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "print:hidden"]))
+
+    // Type a title containing phone & GV receipt code -> button stays non-blocking and scrubs before drawing
+    const titleInput = container.querySelector<HTMLInputElement>("#budget-campaign-title")!
+    act(() => {
+      setInputValue(titleInput, "Học bổng vùng cao 2026 liên hệ 0912345678 GVA7K3M9P")
+    })
+    expect(exportBtn.disabled).toBe(false)
+
+    await act(async () => {
+      exportBtn.click()
+    })
+
+    expect(shareOrDownloadSpy).toHaveBeenCalledTimes(1)
+    const [canvasArg, optionsArg] = shareOrDownloadSpy.mock.calls[0]!
+    expect(canvasArg.width).toBe(1080)
+    expect(canvasArg.height).toBe(1080)
+    expect(optionsArg.filename).toBe("give-du-toan-hoc-bong-vung-cao-2026.png")
+    expect(optionsArg.filename).not.toContain("0912345678")
+    expect(optionsArg.filename).not.toContain("gva7k3m9p")
+    expect(drawnTexts.join(" ")).toContain("150.000.000 ₫")
+    expect(drawnTexts.join(" ")).toContain("give.vn/du-toan")
+    expect(drawnTexts.join(" ")).not.toContain("0912345678")
+    expect(drawnTexts.join(" ")).not.toContain("GVA7K3M9P")
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

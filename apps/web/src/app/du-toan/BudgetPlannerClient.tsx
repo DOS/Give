@@ -58,6 +58,8 @@ import { triggerBlobDownload } from "@/lib/client-download"
 import { detectTextPiiKinds, formatPiiKindLabels, type PiiKind } from "@/lib/pii-guard"
 import { cn } from "@/lib/utils"
 
+import { BudgetCardExportButton } from "./BudgetCardExportButton"
+
 const storageListeners = new Set<() => void>()
 
 function emitStorageChange(): void {
@@ -601,6 +603,7 @@ export function BudgetPlannerClient() {
         <div className="mt-6 flex flex-wrap items-center gap-3 print:hidden">
           <CopyButton value={plainSummary} label="Sao chép cho Zalo / Facebook" name="bản dự toán văn bản thuần" />
           <CopyButton value={markdownSummary} label="Sao chép Markdown" name="bản dự toán Markdown" />
+          <BudgetCardExportButton draft={draft} evaluation={evaluation} />
           <Button variant="secondary" onClick={handleDownloadCsv} data-download-csv className="min-h-11">
             <DownloadIcon width={20} height={20} />
             Tải bảng tính (Excel/CSV)
