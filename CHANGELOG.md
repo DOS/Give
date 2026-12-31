@@ -12,15 +12,48 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v119 LIVE → Give v120 on
-> `dev`).** **Give v119** is LIVE on Production (`https://give.vn`, `PR #1607`,
-> `4f762c36ba9f34a895ec4ae6b77ec4b43453df57`, `dev`
-> `f7e1746512551cbdeaed6846ba0f1e2bc1598936`, merged `2026-12-31T11:29:08Z`,
-> Vercel `dpl_EV8wa9f5rpxLU8yRBj2rykqJeUjG` /
-> `https://give-r0d1bswhy-metados.vercel.app`, `● Ready`, build `1m31s`,
-> `11/11` live checks PASS with `0 Set-Cookie`; closed `#1595`, `#1589`,
-> `#1588`, `#1591`, `#1590`, `#1592` `Done`, `0` DB migrations, `0 đồng` AI
-> Gateway spend).
+> **Status (2026-12-31): Active Development (Give v120 LIVE → Give v121 on
+> `dev`).** **Give v120** is LIVE on Production (`https://give.vn`, `PR #1618`,
+> `ea17d21fd6d7f1455065ed7dfb601567c1370e29`, `dev`
+> `01cb78ea3ff69daed6a8964ab3038ae7155bbc6d`, merged `2026-12-31T13:15:50Z`,
+> Vercel `dpl_GekCWLb4t2VDUKYvqCFDwyx72vrJ` /
+> `https://give-ous1ivk8v-metados.vercel.app`, `● Ready`, build `1m36s`,
+> `13/13` live checks PASS with `0 Set-Cookie`; closed `#1601`, `#1602`,
+> `#1600`, `#1604`, `#1603` `Done`, `0` DB migrations, `0 đồng` AI Gateway
+> spend; `#1613` / v121B cancelled as conflicting with `#1547` preserving true
+> HTTP/2 404 on dynamic public routes).
+
+- Give v121A: Post-v120 hardening, guard registration & Give v120 LIVE docs
+  sync (`campaign-updates-card-canvas.ts` gates `nextMilestonePercentText` on
+  `showProgressBar`; `chien-dich/[slug]/cap-nhat/page.tsx` gates summary strip
+  goal percent badge, `<ProgressBar />`, and supporter count cell on
+  `campaign.display_options`; `global-error.tsx` switches `useLayoutEffect` to
+  `useEffect` for warning-free SSR; `organizer-directory.ts` stores
+  `generatedAt` inside the `unstable_cache` snapshot with cache key bumped to
+  `give-organizer-directory-v2`; `organizer-directory-export.ts` reuses
+  `sanitizeOrganizerEmbedHandle()` / `sanitizeOrganizerEmbedDisplayName()`
+  and snapshot `generatedAt`; `categories-index-share.ts` adds `(?!\s*TNDN)`
+  lookahead to `ACCENTED_RENT_TERM_RE`, separates tax/jargon folding with
+  `ACCENTED_FACE_TERM_RE`, and simplifies `foldAsciiForGuard` to `NFKD`;
+  registers 9 v120B–E surfaces in `plain-language-guard.test.ts` and 2 pure
+  client-safe modules in `client-boundary.test.ts`) (`#1612`).
+
+### Give v120 (2026-12-31)
+
+Promoted to Production via `PR #1618` (`main`
+`ea17d21fd6d7f1455065ed7dfb601567c1370e29`, `dev`
+`01cb78ea3ff69daed6a8964ab3038ae7155bbc6d`, merged `2026-12-31T13:15:50Z`,
+Vercel `dpl_GekCWLb4t2VDUKYvqCFDwyx72vrJ` /
+`https://give-ous1ivk8v-metados.vercel.app`, `● Ready`, build `1m36s`, aliased
+to `https://give.vn`). Verified `13/13` endpoints on `https://give.vn`
+(`0 Set-Cookie`): `/to-chuc/organizers.json`, `/to-chuc/export`, `/to-chuc`,
+`/huong-dan`, `/danh-muc`, `/llms.txt`, `/llms-full.txt`, `/`,
+`/.well-known/security.txt`, `/opensearch.xml`, `/embed/to-chuc?theme=dark`,
+`/chien-dich/chien-dich-1` `404`, and `/chien-dich/*` `404`. Closed `#1601`,
+`#1602`, `#1600`, `#1604`, `#1603` `Done` (`0` DB migrations, `0 đồng` AI
+Gateway spend). Rollback baseline: Give v119 (`PR #1607`,
+`4f762c36ba9f34a895ec4ae6b77ec4b43453df57`, Vercel
+`dpl_EV8wa9f5rpxLU8yRBj2rykqJeUjG`).
 
 - Give v120A: Post-v119 hardening, guard registration & Give v119 LIVE docs
   sync (`global-error.tsx` Light-default fallback CSS matching `globals.css`
@@ -41,7 +74,17 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   spacing polish in `campaign-updates-card-canvas.ts`; add
   `"src/app/.well-known/**/*.ts"` to `apps/web/tsconfig.json`; register
   v119/v119C/v119D/v119E modules in `client-boundary.test.ts` and
-  `plain-language-guard.test.ts`) (`#1600`).
+  `plain-language-guard.test.ts`) (`#1600` / `#1610`, `5069ffb6`).
+- Give v120B: Shared `EmbedErrorCard` and 100% `/embed/*` error boundaries
+  (`#1601` / `#1608`, `9f332e2d`).
+- Give v120C: Open `/to-chuc/organizers.json` & `/to-chuc/export` CSV
+  directory (`organizer-directory-export.ts`) (`#1602` / `#1609`, `d97a14b3`).
+- Give v120D: `/huong-dan` instant Vietnamese search & audience filter
+  (`guides-search.ts`, `GuidesDirectoryFilter.tsx`) (`#1603` / `#1611`,
+  `01cb78ea`).
+- Give v120E: `/danh-muc` cross-cause benchmark PNG share kit & `llms.txt`
+  parity (`categories-index-share.ts`, `CategoriesBenchmarkShareKit.tsx`)
+  (`#1604` / `#1617`, `f537761d`).
 
 ### Give v119 (2026-12-31)
 

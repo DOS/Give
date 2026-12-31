@@ -145,6 +145,7 @@ export interface OrganizerDirectorySnapshot {
   scannedCampaignCount: number
   excludedNonVndCampaignCount: number
   isTruncated: boolean
+  generatedAt?: string
 }
 
 export interface ComputeOrganizerDirectoryOptions {
@@ -615,7 +616,10 @@ export async function fetchOrganizerDirectory(
   }
 
   if (publicCampaignIds.length === 0) {
-    return computeOrganizerDirectory([], new Map(), new Set(), { isTruncated })
+    return {
+      ...computeOrganizerDirectory([], new Map(), new Set(), { isTruncated }),
+      generatedAt: new Date().toISOString(),
+    }
   }
 
   const [organizersByCampaignId, publishedImpactReportIds] = await Promise.all([
@@ -623,12 +627,15 @@ export async function fetchOrganizerDirectory(
     fetchPublishedImpactReportIdsBounded(db, publicCampaignIds),
   ])
 
-  return computeOrganizerDirectory(rows, organizersByCampaignId, publishedImpactReportIds, { isTruncated })
+  return {
+    ...computeOrganizerDirectory(rows, organizersByCampaignId, publishedImpactReportIds, { isTruncated }),
+    generatedAt: new Date().toISOString(),
+  }
 }
 
 const getCachedOrganizerDirectory = unstable_cache(
   async () => fetchOrganizerDirectory(dbAs()),
-  ["give-organizer-directory-v1"],
+  ["give-organizer-directory-v2"],
   { revalidate: ORGANIZER_DIRECTORY_REVALIDATE_SECONDS }
 )
 

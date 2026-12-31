@@ -204,6 +204,15 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/chien-dich/[slug]/sao-ke/StatementCardExportButton.tsx",
   "lib/campaign-updates-card-canvas.ts",
   "app/chien-dich/[slug]/cap-nhat/CampaignUpdatesCardExportButton.tsx",
+  "components/embed/EmbedErrorCard.tsx",
+  "app/embed/[slug]/error.tsx",
+  "app/embed/doi-ung/[slug]/error.tsx",
+  "app/embed/u/[handle]/error.tsx",
+  "lib/organizer-directory-export.ts",
+  "lib/guides-search.ts",
+  "app/huong-dan/GuidesDirectoryFilter.tsx",
+  "lib/categories-index-share.ts",
+  "app/danh-muc/CategoriesBenchmarkShareKit.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

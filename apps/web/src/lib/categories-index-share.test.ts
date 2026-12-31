@@ -285,6 +285,14 @@ describe("categories-index-share (Give v120E, DOS/Give#1604)", () => {
           benchmark: { campaignCount: 2, verifiedInflowVnd: 10_000_000, unexplainedOutCount: 0 },
         },
         {
+          category: { slug: "bon-mat-nang", name: "Lớp học bốn mặt đón nắng" },
+          benchmark: { campaignCount: 2, verifiedInflowVnd: 9_000_000, unexplainedOutCount: 0 },
+        },
+        {
+          category: { slug: "bad-thue-tndn", name: "Hỗ trợ miễn thuê TNDN" },
+          benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
+        },
+        {
           category: { slug: "bad-tax", name: "Khấu trừ thuế 20% TT 96/2015" },
           benchmark: { campaignCount: 3, verifiedInflowVnd: 99_000_000, unexplainedOutCount: 0 },
         },
@@ -305,7 +313,7 @@ describe("categories-index-share (Give v120E, DOS/Give#1604)", () => {
     })
 
     expect(filtered.canonicalUrl).toBe("https://give.vn/danh-muc")
-    expect(filtered.topCauses.map((c) => c.slug)).toEqual(["thue-nha"])
+    expect(filtered.topCauses.map((c) => c.slug)).toEqual(["thue-nha", "bon-mat-nang"])
 
     const guarded = buildCategoriesIndexCardModel({
       overview: SAMPLE_OVERVIEW,

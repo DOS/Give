@@ -5,7 +5,8 @@ import {
   type OrganizerDirectoryEntry,
   type OrganizerDirectorySnapshot,
 } from "./organizer-directory"
-import { isNavigableOrganizerHandle, organizerProfileHref } from "./organizer-handle"
+import { sanitizeOrganizerEmbedDisplayName, sanitizeOrganizerEmbedHandle } from "./organizer-directory-embed"
+import { organizerProfileHref } from "./organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "./organizer-profile"
 
 /**
@@ -133,8 +134,20 @@ function normalizeEntryPercent(entry: OrganizerDirectoryEntry): number | null {
   return computeDisbursementsExplainedPercent(disbursed, explained, unexplainedCount)
 }
 
-function navigableOrganizers(organizers: readonly OrganizerDirectoryEntry[]): OrganizerDirectoryEntry[] {
-  return organizers.filter((entry) => isNavigableOrganizerHandle(entry.handle))
+function sanitizeExportOrganizers(organizers: readonly OrganizerDirectoryEntry[]): OrganizerDirectoryEntry[] {
+  const result: OrganizerDirectoryEntry[] = []
+  for (const entry of organizers) {
+    const safeHandle = sanitizeOrganizerEmbedHandle(entry.handle)
+    if (!safeHandle) continue
+    result.push({
+      ...entry,
+      handle: safeHandle,
+      displayName: sanitizeOrganizerEmbedDisplayName(entry.displayName, {
+        isVerified: entry.verificationStatus === "verified",
+      }),
+    })
+  }
+  return result
 }
 
 /** Formats an ISO timestamp or Date as `YYYY-MM-DD` in Vietnam time (UTC+7). */
@@ -200,7 +213,7 @@ export function organizerDirectoryCsvRow(entry: OrganizerDirectoryEntry): CsvCel
 
 /** Serializes the public organizer directory snapshot into a DDE-safe UTF-8 BOM RFC-4180 CSV string. */
 export function buildOrganizerDirectoryCsv(snapshot: OrganizerDirectorySnapshot): string {
-  const entries = navigableOrganizers(snapshot.organizers)
+  const entries = sanitizeExportOrganizers(snapshot.organizers)
   return buildCsv([ORGANIZER_DIRECTORY_CSV_HEADERS, ...entries.map(organizerDirectoryCsvRow)])
 }
 
@@ -209,7 +222,7 @@ export function buildOrganizerDirectoryJsonPayload(
   snapshot: OrganizerDirectorySnapshot,
   options: BuildOrganizerDirectoryJsonOptions = {}
 ): OrganizerDirectoryJsonPayload {
-  const entries = navigableOrganizers(snapshot.organizers)
+  const entries = sanitizeExportOrganizers(snapshot.organizers)
   const excludedNonVndCampaignCount = safeNonNegativeInt(snapshot.excludedNonVndCampaignCount)
 
   let verifiedOrganizerCount = 0
@@ -281,7 +294,7 @@ export function buildOrganizerDirectoryJsonPayload(
 
   return {
     schema_version: ORGANIZER_DIRECTORY_EXPORT_SCHEMA_VERSION,
-    generated_at: normalizeGeneratedAt(options.generatedAt),
+    generated_at: normalizeGeneratedAt(options.generatedAt ?? snapshot.generatedAt),
     source: "give.public_campaigns",
     currency: "VND",
     methodology: {

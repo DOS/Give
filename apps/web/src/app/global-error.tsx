@@ -1,6 +1,6 @@
 "use client"
 
-import { useLayoutEffect } from "react"
+import { useEffect } from "react"
 
 import { applyThemePreference, readStoredThemePreference } from "@/lib/theme"
 
@@ -181,7 +181,7 @@ export type GlobalErrorProps = {
  * styles so recovery stays readable even if RootLayout or globals.css fails.
  */
 export default function GlobalError({ error, reset, retry }: GlobalErrorProps) {
-  useLayoutEffect(() => {
+  useEffect(() => {
     applyThemePreference(readStoredThemePreference())
   }, [])
 
