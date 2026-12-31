@@ -98,7 +98,7 @@ export function CampaignUpdatesCardExportButton({ input, className }: CampaignUp
 
       const outcome = await shareOrDownloadCanvasPng(canvas, {
         filename: model.filename,
-        title: `Tiến độ chiến dịch: ${model.campaignTitle}`,
+        title: `${model.campaignType === "back" ? "Tiến độ dự án" : "Tiến độ chiến dịch"}: ${model.campaignTitle}`,
         preferShare: true,
       })
       if (!mountedRef.current) return

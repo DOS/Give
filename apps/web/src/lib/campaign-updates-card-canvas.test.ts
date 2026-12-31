@@ -350,4 +350,93 @@ describe("campaign-updates-card-canvas (Give v119E, DOS/Give#1592)", () => {
     } as unknown as HTMLCanvasElement
     expect(renderCampaignUpdatesCardCanvas(noCtxCanvas, model)).toBe(false)
   })
+
+  it("covers review honesty and security edge cases (failed status, funding-only milestones, degraded money, mixed diacritics, Eth, quote-split truncation, TT96 asset, subdomain/slug guard, malformed unexplained count)", () => {
+    // failed status preserves honest label & neutral tone
+    const failed = buildCampaignUpdatesCardModel(baseInput({ campaignType: "back", statusLabel: "Không đạt mục tiêu" }))
+    expect(failed?.statusBadgeText).toBe("Không đạt mục tiêu")
+    expect(failed?.statusBadgeTone).toBe("neutral")
+
+    // cancelled status preserved honestly with neutral tone
+    const cancelled = buildCampaignUpdatesCardModel(baseInput({ statusLabel: "Đã hủy" }))
+    expect(cancelled?.statusBadgeText).toBe("Đã hủy")
+    expect(cancelled?.statusBadgeTone).toBe("neutral")
+
+    // reached === total with milestoneDisbursedCount 0 or null uses funding wording, never "hoàn thành"
+    for (const disbursedCount of [0, null]) {
+      const fundedOnly = buildCampaignUpdatesCardModel(
+        baseInput({ milestoneTotalCount: 3, milestoneReachedCount: 3, milestoneDisbursedCount: disbursedCount })
+      )
+      expect(fundedOnly?.metrics[2].subText).toBe("Đã đạt ngưỡng gây quỹ mọi mốc")
+      expect(fundedOnly?.metrics[2].subText).not.toContain("hoàn thành")
+    }
+
+    // moneyStatus: "available" with raisedVnd: null degrades to unavailable AND hides milestoneReached/Disbursed
+    const degraded = buildCampaignUpdatesCardModel(
+      baseInput({
+        moneyStatus: "available",
+        raisedVnd: null,
+        milestoneTotalCount: 3,
+        milestoneReachedCount: 2,
+        milestoneDisbursedCount: 1,
+      })
+    )
+    expect(degraded?.moneyStatus).toBe("unavailable")
+    expect(degraded?.metrics[2].valueText).toBe("3 mốc")
+    expect(degraded?.metrics[2].valueText).not.toContain("2 / 3")
+    expect(degraded?.metrics[2].subText).toBe("Chưa tải đủ tiến độ mở khóa")
+
+    // disbursedVnd: 0 with unexplainedOutCount > 0 never says "Chưa phát sinh khoản chi"
+    const zeroDisbursedWarning = buildCampaignUpdatesCardModel(
+      baseInput({ disbursedVnd: 0, evidenceCount: 0, unexplainedOutCount: 1 })
+    )
+    expect(zeroDisbursedWarning?.metrics[1].subText).toBe("Cần đối chiếu khoản chi")
+    expect(zeroDisbursedWarning?.metrics[1].tone).toBe("warning")
+
+    // malformed unexplainedOutCount triggers honest warning instead of defaulting to 0
+    const malformedUnexplained = buildCampaignUpdatesCardModel(baseInput({ unexplainedOutCount: null }))
+    expect(malformedUnexplained?.statusBadgeText).toBe("Cần đối chiếu")
+    expect(malformedUnexplained?.statusBadgeTone).toBe("warning")
+    expect(malformedUnexplained?.caveatLines[0]).toContain("chưa xác định đủ số khoản chi chưa giải trình")
+
+    // mixed-diacritic ASCII #1208 / jargon & Latin Eth (Ð) homoglyph
+    expect(
+      buildCampaignUpdatesCardModel(baseInput({ campaignTitle: "Ủng hộ mien thue cho trẻ em" }))?.campaignTitle
+    ).toBe(CAMPAIGN_UPDATES_CARD_DEFAULT_TITLE)
+    expect(buildCampaignUpdatesCardModel(baseInput({ campaignTitle: "Dự án bon mat" }))?.campaignTitle).toBe(
+      CAMPAIGN_UPDATES_CARD_DEFAULT_TITLE
+    )
+    expect(
+      buildCampaignUpdatesCardModel(baseInput({ campaignTitle: "Quỹ Ðã được duyệt pháp lý" }))?.campaignTitle
+    ).toBe(CAMPAIGN_UPDATES_CARD_DEFAULT_TITLE)
+
+    // quote-split spoofed verified claim near 72-char milestone cap never leaks "(Đã xác…"
+    const quoteSplit = buildCampaignUpdatesCardModel(
+      baseInput({
+        nextMilestoneTitle: 'Hoàn thiện mái tôn phòng học điểm trường Bản Mây đợt hai số một (Đ"ã" xác minh)',
+      })
+    )
+    expect(quoteSplit?.nextMilestoneLine).not.toContain("Đã xác")
+    expect(quoteSplit?.nextMilestoneLine).not.toContain("xác minh")
+
+    // non-VND unsafe asset "TT96" degrades instead of returning null
+    const tt96Asset = buildCampaignUpdatesCardModel(
+      baseInput({ moneyStatus: "non_vnd", asset: "TT96", goalAmount: 100 })
+    )
+    expect(tt96Asset).not.toBeNull()
+    expect(tt96Asset?.headlineValueText).toBe("Đơn vị ngoài VND")
+
+    // hyphenated #1208 slug fails closed; unsafe subdomain origin falls back to https://give.vn
+    expect(buildCampaignUpdatesCardModel(baseInput({ slug: "quy-mien-thue-cho-tre" }))).toBeNull()
+    const badSubdomain = buildCampaignUpdatesCardModel(baseInput({ origin: "https://tt96.give.vn" }))
+    expect(badSubdomain?.canonicalUpdatesUrl).toBe("https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat")
+
+    // goalAmount: 0 omits percent and still renders cleanly; nextMilestone 100% renders "100% mục tiêu mốc"
+    const zeroGoal = buildCampaignUpdatesCardModel(baseInput({ goalAmount: 0, nextMilestoneFundingPercent: 100 }))
+    expect(zeroGoal?.progressPercent).toBeNull()
+    expect(zeroGoal?.headlinePercentText).toBeNull()
+    const { canvas, fillTexts } = makeMockCanvas()
+    expect(renderCampaignUpdatesCardCanvas(canvas, zeroGoal!)).toBe(true)
+    expect(fillTexts.some((t) => t === "100% mục tiêu mốc")).toBe(true)
+  })
 })

@@ -6,7 +6,7 @@ import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-c
 import { CANONICAL_GIVE_SHARE_ORIGIN, containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { scrubOrganizerShareDisplayName, SPOOFED_VERIFIED_CLAIM_RE } from "./organizer-share-caption"
 import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
-import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
+import { encodeQrMatrix, truncateCodePoints, type QrMatrix } from "./viral-sharing"
 
 /**
  * Pure view-model builder and 100% browser-local HTML5 Canvas 2D renderer for
@@ -53,30 +53,31 @@ const EMBEDDED_GV_ASSET_RE = /GV(?:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,}|-?DEMO)
 const BANNED_ASSET_CODE_RE =
   /(?:NAPAS|DOSAFE|TINGEE|DOSCLAW|GEMINI|PAYOS|VERCEL|SUPABASE|PRISMA|GRAPHQL)|^(?:BIN|AER|RAM|PII)$/i
 const ALLOWED_KIND_LABELS: ReadonlySet<string> = new Set(["Người gây quỹ", "Tổ chức gây quỹ", "Cá nhân", "Tổ chức"])
-const ALLOWED_STATUS_LABELS: ReadonlyMap<string, string> = new Map([
-  ["đang gây quỹ", "Đang gây quỹ"],
-  ["đang tất toán", "Đang tất toán"],
-  ["đã kết thúc", "Đã kết thúc"],
-  ["đã hoàn thành", "Đã hoàn thành"],
-  ["thành công", "Đã hoàn thành"],
-  ["đã đạt mục tiêu", "Đạt mục tiêu"],
-  ["không đạt mục tiêu", "Đã kết thúc"],
-  ["tạm dừng", "Tạm dừng"],
-  ["đã đóng", "Đã kết thúc"],
-  ["sắp ra mắt", "Sắp ra mắt"],
+const ALLOWED_STATUS_LABELS: ReadonlyMap<string, { label: string; tone: CampaignUpdatesCardTone }> = new Map([
+  ["đang gây quỹ", { label: "Đang gây quỹ", tone: "brand" }],
+  ["đang tất toán", { label: "Đang tất toán", tone: "brand" }],
+  ["đã kết thúc", { label: "Đã kết thúc", tone: "neutral" }],
+  ["đã hoàn thành", { label: "Đã hoàn thành", tone: "brand" }],
+  ["thành công", { label: "Đã hoàn thành", tone: "brand" }],
+  ["đã đạt mục tiêu", { label: "Đạt mục tiêu", tone: "brand" }],
+  ["không đạt mục tiêu", { label: "Không đạt mục tiêu", tone: "neutral" }],
+  ["tạm dừng", { label: "Tạm dừng", tone: "neutral" }],
+  ["đã đóng", { label: "Đã kết thúc", tone: "neutral" }],
+  ["đã hủy", { label: "Đã hủy", tone: "neutral" }],
+  ["sắp ra mắt", { label: "Sắp ra mắt", tone: "info" }],
 ])
 const SAFE_VIETNAM_DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/
 const COMPUTED_PERCENT_VALUE_RE = /^(?:100|[1-9]?\d)%$/
+const EXTRA_INVISIBLE_FILLERS_RE = /[\u115f\u1160\u17b4\u17b5\u2065\u206a-\u206f]/g
 const EMPTY_BRACKETS_RE = /[([\uFF08]\s*[:.,\-\u2013\u2014·|/]*\s*[)\]\uFF09]/g
 const MAX_SPOOF_STRIP_PASSES = 5
 
-const HAS_VI_DIACRITICS_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i
 const FORBIDDEN_LEGAL_TAX_ACCENTED_RE =
-  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thông\s+tư\s+96|khấu\s+trừ\s+thuế\s+chắc\s+chắn|miễn\s+thuế|hoàn\s+thuế|chứng\s+nhận\s+chính\s+thức|được\s+cấp\s+phép|đã\s+được\s+duyệt\s+pháp\s+lý/i
+  /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thông\s+tư\s+96|khấu\s+trừ\s+thuế\s+chắc\s+chắn|miễn\s+thuế|hoàn\s+thuế|chứng\s+nhận\s+chính\s+thức|[đdð]ược\s+cấp\s+phép|[đdð]ã\s+[đdð]ược\s+duyệt\s+pháp\s+lý/i
 const FORBIDDEN_LEGAL_TAX_ASCII_RE =
   /\b20\s*[%％]|TT\s*96(?:\/2015)?|Thong\s+tu\s+96|khau\s+tru\s+thue\s+chac\s+chan|mien\s+thue|hoan\s+thue|chung\s+nhan\s+chinh\s+thuc|duoc\s+cap\s+phep|da\s+duoc\s+duyet\s+phap\s+ly/i
 const FORBIDDEN_JARGON_ACCENTED_RE =
-  /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bốn\s+mắt|4\s*lớp\s*(?:kiểm|bảo\s*vệ|duyệt|an\s*toàn)|Đăng\s+nhập\s+bằng\s+DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+  /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bốn\s+mắt|4\s*lớp\s*(?:kiểm|bảo\s*vệ|duyệt|an\s*toàn)|[ĐDÐ]ăng\s+nhập\s+bằng\s+DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/i
 const FORBIDDEN_JARGON_ASCII_RE =
   /\b(?:AI\s+Gateway|zero-custody|all-or-nothing|append-only|BigInt|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres|webhook|HMAC-SHA512|sub-merchant|Master\s+Merchant)\b|gemini-|DOS\s*Claw|bon\s+mat|4\s*lop\s*(?:kiem|bao\s*ve|duyet|an\s*toan)|Dang\s+nhap\s+bang\s+DOS\.Me|0%\s*giu\s*(?:ho\s*)?tien/i
 const FORBIDDEN_ACRONYM_RE = /\b(?:RAM|AER|BIN|PII)\b/
@@ -188,11 +189,16 @@ function foldAsciiForGuard(raw: string): string {
   return raw
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
+    .replace(/[đĐðÐ]/g, "d")
 }
 
 function normalizeForGuard(raw: string): string {
-  return raw.replace(INVISIBLE_CHARS_RE, "").normalize("NFC").replace(/\s+/g, " ").trim()
+  return raw
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim()
 }
 
 function normalizeEmDashes(raw: string): string {
@@ -203,15 +209,26 @@ function normalizeEmDashes(raw: string): string {
 }
 
 function matchesLegalTaxClaim(normalized: string): boolean {
-  if (FORBIDDEN_LEGAL_TAX_ACCENTED_RE.test(normalized)) return true
-  if (!HAS_VI_DIACRITICS_RE.test(normalized) && FORBIDDEN_LEGAL_TAX_ASCII_RE.test(normalized)) return true
-  return false
+  return FORBIDDEN_LEGAL_TAX_ACCENTED_RE.test(normalized) || FORBIDDEN_LEGAL_TAX_ASCII_RE.test(normalized)
 }
 
 function matchesForbiddenJargon(normalized: string): boolean {
-  if (FORBIDDEN_JARGON_ACCENTED_RE.test(normalized)) return true
-  if (!HAS_VI_DIACRITICS_RE.test(normalized) && FORBIDDEN_JARGON_ASCII_RE.test(normalized)) return true
-  return false
+  return FORBIDDEN_JARGON_ACCENTED_RE.test(normalized) || FORBIDDEN_JARGON_ASCII_RE.test(normalized)
+}
+
+function sanitizeUpdatesOrigin(origin?: string | null): string {
+  const safe = sanitizeGiveShareOrigin(origin)
+  try {
+    const parsed = new URL(safe)
+    const hostParts = parsed.hostname.toLowerCase().split(".")
+    const subdomainText = hostParts.length > 2 ? hostParts.slice(0, -2).join(" ").replace(/-/g, " ") : ""
+    if (subdomainText && (matchesLegalTaxClaim(subdomainText) || matchesForbiddenJargon(subdomainText))) {
+      return CANONICAL_GIVE_SHARE_ORIGIN
+    }
+  } catch {
+    return CANONICAL_GIVE_SHARE_ORIGIN
+  }
+  return safe
 }
 
 function stripSpoofedVerifiedClaims(raw: string): string {
@@ -234,7 +251,13 @@ function stripSpoofedVerifiedClaims(raw: string): string {
 function isSafeSlugText(text: string): boolean {
   if (!text || text.includes("\u2014")) return false
   const normalized = normalizeForGuard(text)
-  return !matchesLegalTaxClaim(normalized) && !matchesForbiddenJargon(normalized)
+  const spaced = normalized.replace(/-/g, " ")
+  return (
+    !matchesLegalTaxClaim(normalized) &&
+    !matchesForbiddenJargon(normalized) &&
+    !matchesLegalTaxClaim(spaced) &&
+    !matchesForbiddenJargon(spaced)
+  )
 }
 
 function isSafeIdentityText(text: string): boolean {
@@ -270,18 +293,25 @@ function isSafeSlugStrict(rawSlug: string | null | undefined): string | null {
 
 function sanitizePublicTitle(rawTitle: string | null | undefined, maxChars: number, fallback: string): string {
   if (typeof rawTitle !== "string") return fallback
-  const preCleaned = normalizeEmDashes(rawTitle.replace(INVISIBLE_CHARS_RE, ""))
+  const preCleaned = normalizeEmDashes(rawTitle.replace(INVISIBLE_CHARS_RE, "").replace(EXTRA_INVISIBLE_FILLERS_RE, ""))
   if (!preCleaned || matchesLegalTaxClaim(normalizeForGuard(preCleaned))) return fallback
   const stripped = stripSpoofedVerifiedClaims(preCleaned)
   if (!stripped) return fallback
-  const scrubbed = normalizeEmDashes(stripSpoofedVerifiedClaims(scrubCampaignShareTitle(stripped, maxChars)))
-  if (!scrubbed || !isSafeIdentityText(scrubbed)) return fallback
-  return scrubbed
+  // Scrub quotes / NFKC / PII at full length BEFORE stripping spoofed claims and truncating.
+  const scrubbedFull = scrubCampaignShareTitle(stripped, 2000)
+  if (!scrubbedFull) return fallback
+  const deSpoofed = normalizeEmDashes(stripSpoofedVerifiedClaims(scrubbedFull))
+  if (!deSpoofed || !isSafeIdentityText(deSpoofed)) return fallback
+  const truncated = truncateCodePoints(deSpoofed, maxChars)
+    .replace(/^[\s\-\u2013\u2014·|,:;]+|[\s\-\u2013\u2014·|,:;]+$/g, "")
+    .trim()
+  if (!truncated || !isSafeIdentityText(truncated)) return fallback
+  return truncated
 }
 
 function sanitizeOrganizerName(rawName: string | null | undefined): string | null {
   if (typeof rawName !== "string") return null
-  const preCleaned = normalizeEmDashes(rawName.replace(INVISIBLE_CHARS_RE, ""))
+  const preCleaned = normalizeEmDashes(rawName.replace(INVISIBLE_CHARS_RE, "").replace(EXTRA_INVISIBLE_FILLERS_RE, ""))
   if (!preCleaned || matchesLegalTaxClaim(normalizeForGuard(preCleaned))) return null
   const stripped = stripSpoofedVerifiedClaims(preCleaned)
   if (!stripped) return null
@@ -296,10 +326,19 @@ function sanitizeKindLabel(raw: string | null | undefined): string | null {
   return ALLOWED_KIND_LABELS.has(trimmed) ? trimmed : null
 }
 
-function sanitizeStatusLabel(raw: string | null | undefined): string | null {
-  if (typeof raw !== "string") return null
+function sanitizeStatusLabel(
+  raw: string | null | undefined,
+  campaignType: CampaignType
+): { label: string; tone: CampaignUpdatesCardTone } {
+  const defaultTone: CampaignUpdatesCardTone = campaignType === "back" ? "accent" : "brand"
+  if (typeof raw !== "string") return { label: "Công khai", tone: defaultTone }
   const key = normalizeForGuard(raw).toLowerCase()
-  return ALLOWED_STATUS_LABELS.get(key) ?? null
+  const entry = ALLOWED_STATUS_LABELS.get(key)
+  if (!entry) return { label: "Công khai", tone: defaultTone }
+  return {
+    label: entry.label,
+    tone: entry.tone === "brand" ? defaultTone : entry.tone,
+  }
 }
 
 function sanitizeDisplayDate(raw: string | null | undefined): string | null {
@@ -325,6 +364,8 @@ function normalizeAsset(
     digitCount <= 2 &&
     !EMBEDDED_GV_ASSET_RE.test(trimmed) &&
     !BANNED_ASSET_CODE_RE.test(trimmed) &&
+    !matchesLegalTaxClaim(trimmed) &&
+    !matchesForbiddenJargon(trimmed) &&
     !containsGvCode(trimmed) &&
     detectTextPiiKinds(trimmed).length === 0
   return { isNonVnd: true, safeDisplayCode: isSafe ? trimmed : null }
@@ -430,7 +471,7 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
   if (!safeSlug) return null
 
   const campaignType: CampaignType = input.campaignType === "back" ? "back" : "give"
-  const safeOrigin = sanitizeGiveShareOrigin(input.origin)
+  const safeOrigin = sanitizeUpdatesOrigin(input.origin)
   const canonicalUpdatesUrl = `${safeOrigin}/chien-dich/${safeSlug}/cap-nhat`
   const shortUpdatesUrl = canonicalUpdatesUrl.replace(/^https:\/\//, "")
 
@@ -453,21 +494,41 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
 
   const goalAmount = parseNonNegativeSafeIntOrNull(input.goalAmount)
   const goalBigInt = parseNonNegativeBigIntOrNull(input.goalAmount)
-  const raisedVnd = effectiveMoneyStatus === "available" ? parseNonNegativeBigIntOrNull(input.raisedVnd) : null
-  const disbursedVnd = effectiveMoneyStatus === "available" ? parseNonNegativeBigIntOrNull(input.disbursedVnd) : null
+  const candidateRaisedVnd = effectiveMoneyStatus === "available" ? parseNonNegativeBigIntOrNull(input.raisedVnd) : null
+
+  // Effective live money requires valid `raisedVnd` so we never fabricate 0 ₫ or leak milestone counts.
+  const hasLiveMoney = effectiveMoneyStatus === "available" && candidateRaisedVnd !== null
+  const resolvedMoneyStatus: MoneyProgressStatus = isPrelaunch
+    ? "prelaunch"
+    : isNonVnd
+      ? "non_vnd"
+      : hasLiveMoney
+        ? "available"
+        : "unavailable"
+
+  const raisedVnd = resolvedMoneyStatus === "available" ? candidateRaisedVnd : null
+  const disbursedVnd = resolvedMoneyStatus === "available" ? parseNonNegativeBigIntOrNull(input.disbursedVnd) : null
   const supportersCount =
-    effectiveMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.supportersCount) : null
-  const evidenceCount = effectiveMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.evidenceCount) : null
+    resolvedMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.supportersCount) : null
+  const evidenceCount = resolvedMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.evidenceCount) : null
+  const isUnexplainedMalformed =
+    resolvedMoneyStatus === "available" &&
+    input.unexplainedOutCount !== undefined &&
+    (typeof input.unexplainedOutCount !== "number" ||
+      !Number.isInteger(input.unexplainedOutCount) ||
+      input.unexplainedOutCount < 0)
   const unexplainedOutCount =
-    effectiveMoneyStatus === "available" ? (parseNonNegativeSafeIntOrNull(input.unexplainedOutCount) ?? 0) : 0
+    resolvedMoneyStatus === "available" && !isUnexplainedMalformed
+      ? (parseNonNegativeSafeIntOrNull(input.unexplainedOutCount) ?? 0)
+      : 0
 
   const milestoneTotal = parseNonNegativeSafeIntOrNull(input.milestoneTotalCount) ?? 0
   const milestoneReachedRaw =
-    effectiveMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.milestoneReachedCount) : null
+    resolvedMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.milestoneReachedCount) : null
   const milestoneReached =
     milestoneReachedRaw !== null && milestoneTotal > 0 ? Math.min(milestoneReachedRaw, milestoneTotal) : null
   const milestoneDisbursedRaw =
-    effectiveMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.milestoneDisbursedCount) : null
+    resolvedMoneyStatus === "available" ? parseNonNegativeSafeIntOrNull(input.milestoneDisbursedCount) : null
   const milestoneDisbursed =
     milestoneDisbursedRaw !== null && milestoneTotal > 0 ? Math.min(milestoneDisbursedRaw, milestoneTotal) : null
   const publishedUpdatesCount = parseNonNegativeSafeIntOrNull(input.publishedUpdatesCount) ?? 0
@@ -476,16 +537,6 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
   const endsAtText = sanitizeDisplayDate(input.endsAtText)
   const lastStatementAtText = sanitizeDisplayDate(input.lastStatementAtText)
   const latestPublishedAtText = sanitizeDisplayDate(input.latestPublishedAtText)
-
-  // Effective live money requires valid `raisedVnd` so we never fabricate 0 ₫.
-  const hasLiveMoney = effectiveMoneyStatus === "available" && raisedVnd !== null
-  const resolvedMoneyStatus: MoneyProgressStatus = isPrelaunch
-    ? "prelaunch"
-    : isNonVnd
-      ? "non_vnd"
-      : hasLiveMoney
-        ? "available"
-        : "unavailable"
 
   let computedProgressPercent: number | null = null
   if (hasLiveMoney && raisedVnd !== null && goalBigInt !== null && goalBigInt > 0n) {
@@ -558,12 +609,15 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
               label: "ĐÃ GIẢI NGÂN",
               valueText: formatCleanVndBigInt(disbursedVnd),
               subText:
-                evidenceCount !== null && evidenceCount > 0
-                  ? `${formatGroupedInt(evidenceCount)} chứng từ công khai`
-                  : disbursedVnd === 0n
-                    ? "Chưa phát sinh khoản chi"
-                    : "Từ sao kê công khai",
-              tone: unexplainedOutCount > 0 ? "warning" : disbursedVnd > 0n ? "brand" : "neutral",
+                unexplainedOutCount > 0 || isUnexplainedMalformed
+                  ? "Cần đối chiếu khoản chi"
+                  : evidenceCount !== null && evidenceCount > 0
+                    ? `${formatGroupedInt(evidenceCount)} chứng từ công khai`
+                    : disbursedVnd === 0n
+                      ? "Chưa phát sinh khoản chi"
+                      : "Từ sao kê công khai",
+              tone:
+                unexplainedOutCount > 0 || isUnexplainedMalformed ? "warning" : disbursedVnd > 0n ? "brand" : "neutral",
             }
           : { label: "ĐÃ GIẢI NGÂN", valueText: "Chưa có", subText: "Chưa tải đủ tổng hợp", tone: "neutral" }
 
@@ -597,7 +651,7 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
                   milestoneDisbursed !== null && milestoneDisbursed > 0
                     ? `${formatGroupedInt(milestoneDisbursed)} mốc đã giải ngân`
                     : milestoneReached === milestoneTotal
-                      ? "Đã hoàn thành toàn bộ mốc"
+                      ? "Đã đạt ngưỡng gây quỹ mọi mốc"
                       : "Tính theo tổng thu sao kê",
                 tone: milestoneReached > 0 ? "brand" : "neutral",
               }
@@ -649,6 +703,8 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
     caveatLines.push(
       `Lưu ý: còn ${formatGroupedInt(unexplainedOutCount)} khoản chi chưa giải trình công khai; đối chiếu trực tiếp trên sao kê gốc.`
     )
+  } else if (isUnexplainedMalformed) {
+    caveatLines.push("Lưu ý: chưa xác định đủ số khoản chi chưa giải trình; đối chiếu trực tiếp trên sao kê gốc.")
   }
 
   const metaParts: string[] = []
@@ -674,12 +730,13 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
   } else if (resolvedMoneyStatus === "unavailable") {
     statusBadgeText = "Đang cập nhật"
     statusBadgeTone = "warning"
-  } else if (unexplainedOutCount > 0) {
+  } else if (unexplainedOutCount > 0 || isUnexplainedMalformed) {
     statusBadgeText = "Cần đối chiếu"
     statusBadgeTone = "warning"
   } else {
-    statusBadgeText = sanitizeStatusLabel(input.statusLabel) ?? "Công khai"
-    statusBadgeTone = campaignType === "back" ? "accent" : "brand"
+    const resolvedStatus = sanitizeStatusLabel(input.statusLabel, campaignType)
+    statusBadgeText = resolvedStatus.label
+    statusBadgeTone = resolvedStatus.tone
   }
 
   const model: CampaignUpdatesCardModel = {
@@ -1021,16 +1078,19 @@ export function renderCampaignUpdatesCardCanvas(canvas: HTMLCanvasElement, model
     fillRoundedRect(ctx, padX, stripCursorY, contentW, stripH, 8, CARD_COLORS.infoSoft)
     ctx.textAlign = "left"
     ctx.textBaseline = "middle"
-    const pctReserve = model.nextMilestonePercentText ? 110 : 0
+    const pctLabel = model.nextMilestonePercentText ? `${model.nextMilestonePercentText} mục tiêu mốc` : ""
+    ctx.font = `700 15px ${sansFont}`
+    const pctLabelWidth = pctLabel ? Math.min(200, Math.ceil(ctx.measureText(pctLabel).width)) : 0
+    const pctReserve = pctLabel ? pctLabelWidth + 24 : 0
     ctx.font = `600 16px ${sansFont}`
     ctx.fillStyle = CARD_COLORS.info
     const nextLine =
       wrapCanvasLines(ctx, model.nextMilestoneLine, contentW - 40 - pctReserve, 1)[0] ?? model.nextMilestoneLine
     ctx.fillText(nextLine, padX + 20, stripCursorY + stripH / 2 + 1, contentW - 40 - pctReserve)
-    if (model.nextMilestonePercentText) {
+    if (pctLabel) {
       ctx.textAlign = "right"
-      ctx.font = `700 16px ${sansFont}`
-      ctx.fillText(`${model.nextMilestonePercentText} mở khóa`, padX + contentW - 20, stripCursorY + stripH / 2 + 1)
+      ctx.font = `700 15px ${sansFont}`
+      ctx.fillText(pctLabel, padX + contentW - 20, stripCursorY + stripH / 2 + 1, pctLabelWidth)
       ctx.textAlign = "left"
     }
     stripCursorY += stripH + 8
