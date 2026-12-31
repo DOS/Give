@@ -42,6 +42,7 @@ import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-
 
 import { DossierIntegrityVerifier } from "./DossierIntegrityVerifier"
 import { OpenLedgerSection } from "./OpenLedgerSection"
+import { PlatformEmbedDisclosure } from "./PlatformEmbedDisclosure"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // loadPlatformStats() and loadOpenTransparencyLedger() cache for 300s via unstable_cache.
@@ -294,6 +295,8 @@ export default async function TransparencyPage() {
                 {platformShareCaption}
               </pre>
             </details>
+
+            <PlatformEmbedDisclosure origin={origin} className="mt-2 border-t border-border pt-2" />
           </div>
         </div>
       </section>
