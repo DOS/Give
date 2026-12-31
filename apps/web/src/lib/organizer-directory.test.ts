@@ -590,6 +590,7 @@ describe("fetchOrganizerDirectory & loadOrganizerDirectory (DOS/Give#405)", () =
     expect(snapshot?.organizers[0]?.totalVerifiedRaisedVnd).toBe(28_000_000)
     expect(snapshot?.organizers[0]?.publishedImpactReportCount).toBe(1)
     expect(snapshot?.isTruncated).toBe(false)
+    expect(snapshot?.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   })
 
   it("paginates up to maxRows, handles PGRST103 cleanly, and marks isTruncated accurately", async () => {
@@ -682,7 +683,7 @@ describe("fetchOrganizerDirectory & loadOrganizerDirectory (DOS/Give#405)", () =
     expect(ORGANIZER_DIRECTORY_REVALIDATE_SECONDS).toBe(300)
     expect(ORGANIZER_DIRECTORY_DISPLAY_PAGE_SIZE).toBe(24)
     expect(state.cacheConfigs).toContainEqual({
-      keyParts: ["give-organizer-directory-v1"],
+      keyParts: ["give-organizer-directory-v2"],
       options: { revalidate: 300 },
     })
 

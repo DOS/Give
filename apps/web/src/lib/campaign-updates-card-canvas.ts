@@ -738,7 +738,7 @@ export function buildCampaignUpdatesCardModel(input: CampaignUpdatesCardInput): 
     if (cleanNextTitle) {
       nextMilestoneLine = `Mốc kế tiếp: ${cleanNextTitle}`
       const pct = parsePercentOrNull(input.nextMilestoneFundingPercent)
-      if (pct !== null) {
+      if (showProgressBar && pct !== null) {
         nextMilestonePercentText = `${pct}%`
       }
     }
