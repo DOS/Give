@@ -731,7 +731,10 @@ export default async function CategoryHubPage({
           <span>Theo dõi cập nhật danh mục {category.name}:</span>
           <a
             href={rssPath}
+            rel="alternate"
             type="application/rss+xml"
+            aria-label={`Nguồn tin RSS danh mục ${category.name}`}
+            data-no-prefetch=""
             className="inline-flex min-h-11 items-center link"
             data-category-feed-link="rss"
           >
@@ -739,7 +742,10 @@ export default async function CategoryHubPage({
           </a>
           <a
             href={jsonFeedPath}
+            rel="alternate"
             type="application/feed+json"
+            aria-label={`Dữ liệu JSON Feed danh mục ${category.name}`}
+            data-no-prefetch=""
             className="inline-flex min-h-11 items-center link"
             data-category-feed-link="json"
           >

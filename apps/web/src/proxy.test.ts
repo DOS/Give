@@ -1774,6 +1774,7 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/danh-muc/feed.json",
       "https://give.example/danh-muc/*/feed.xml",
       "https://give.example/danh-muc/%2A/feed.json",
+      "https://give.example/danh-muc/%252A/feed.xml",
       "https://give.example/danh-muc/Giao-Duc/feed.xml",
       "https://give.example/danh-muc/giao-duc/FEED.XML",
       "https://give.example/danh-muc/giao-duc/feed.xml/extra",

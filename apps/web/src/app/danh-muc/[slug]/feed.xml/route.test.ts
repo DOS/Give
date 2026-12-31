@@ -167,6 +167,40 @@ describe("GET & HEAD /danh-muc/[slug]/feed.xml (Give v122B, DOS/Give#1626)", () 
               created_at: "2026-01-01T00:00:00.000Z",
               updated_at: "2026-01-01T00:00:00.000Z",
             },
+            {
+              id: "c-future",
+              slug: "chua-bat-dau",
+              type: "give",
+              category_id: "cat-edu",
+              title: "Chưa bắt đầu",
+              summary: "Ẩn",
+              goal_amount: 10_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2999-06-01T00:00:00.000Z",
+              approved_at: "2026-12-28T00:00:00.000Z",
+              ends_at: null,
+              payments_stopped_at: null,
+              created_at: "2026-12-28T00:00:00.000Z",
+              updated_at: "2026-12-28T00:00:00.000Z",
+            },
+            {
+              id: "c-prelaunch",
+              slug: "sap-ra-mat-teaser",
+              type: "give",
+              category_id: "cat-edu",
+              title: "Teaser sắp ra mắt",
+              summary: "Ẩn",
+              goal_amount: 10_000_000,
+              status: "approved",
+              prelaunch_public: true,
+              starts_at: "2999-06-01T00:00:00.000Z",
+              approved_at: "2026-12-28T00:00:00.000Z",
+              ends_at: null,
+              payments_stopped_at: null,
+              created_at: "2026-12-28T00:00:00.000Z",
+              updated_at: "2026-12-28T00:00:00.000Z",
+            },
           ],
         }
       }
@@ -210,7 +244,18 @@ describe("GET & HEAD /danh-muc/[slug]/feed.xml (Give v122B, DOS/Give#1626)", () 
       expect(c.ops).toContainEqual(["eq", "status", "live"])
       expect(c.ops).toContainEqual(["is", "payments_stopped_at", null])
       expect(c.ops).toContainEqual(["limit", CATEGORY_FEED_LIMIT])
+      expect(c.ops.some((entry) => entry[0] === "or" && String(entry[1]).includes("ends_at.is.null,ends_at.gt."))).toBe(
+        true
+      )
     }
+    const datedCall = campaignCalls.find((c) => op(c, "not")?.[0] === "starts_at")
+    const approvedCall = campaignCalls.find((c) => op(c, "not")?.[0] !== "starts_at")
+    expect(datedCall?.ops.some((entry) => entry[0] === "lte" && entry[1] === "starts_at")).toBe(true)
+    expect(
+      approvedCall?.ops.some(
+        (entry) => entry[0] === "or" && String(entry[1]).includes("starts_at.is.null,starts_at.lte.")
+      )
+    ).toBe(true)
 
     const xml = await res.text()
     expect(xml).toContain(
@@ -223,6 +268,8 @@ describe("GET & HEAD /danh-muc/[slug]/feed.xml (Give v122B, DOS/Give#1626)", () 
     expect(xml).not.toContain("nham-danh-muc")
     expect(xml).not.toContain("nhap-bi-mat")
     expect(xml).not.toContain("da-het-han")
+    expect(xml).not.toContain("chua-bat-dau")
+    expect(xml).not.toContain("sap-ra-mat-teaser")
     expect(xml).not.toContain("0912345678")
     expect(xml).not.toContain("donor@example.com")
     expect(xml).not.toContain("19036543210012")
