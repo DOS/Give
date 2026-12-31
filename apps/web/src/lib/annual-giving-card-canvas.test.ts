@@ -136,6 +136,14 @@ describe("annual-giving-card-canvas (Give v124C, DOS/Give#1649)", () => {
       "Minh +84 912 345 678",
       "CCCD 001203045678",
       "STK 19034567890123",
+      "Lan0912345678",
+      "Lan0912 345 678",
+      "Lan09 12.34.5678",
+      "Lan09 12.04.1978",
+      "Lan09 1234-56-78",
+      "VCB19034567890123",
+      "Lan+84912345678",
+      "STK1903 4567 8901 23",
       "Mã GV923456",
       "Mã GV-923456",
       "Mã GV 923456",
@@ -148,6 +156,8 @@ describe("annual-giving-card-canvas (Give v124C, DOS/Give#1649)", () => {
       expect(scrubAnnualCardDisplayName(raw)).toBe(ANNUAL_GIVING_CARD_FALLBACK_NAME)
     }
     expect(scrubAnnualCardDisplayName("Trần Thu Hà")).toBe("Trần Thu Hà")
+    expect(scrubAnnualCardDisplayName("CLB K65 2025-2026")).toBe("CLB K65 2025-2026")
+    expect(scrubAnnualCardDisplayName("K09 2026-2027")).toBe("K09 2026-2027")
     expect(scrubAnnualCardDisplayName("A".repeat(80)).length).toBeLessThanOrEqual(48)
   })
 

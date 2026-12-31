@@ -20,6 +20,8 @@ import { buildDonorShareCaption, DONOR_CAPTION_COPY_LABEL, DONOR_CAPTION_TOAST_L
 import { isPledgeReceiptEligible, NON_PUBLIC_STATEMENT_NOTE, type PledgeReceiptModel } from "@/lib/pledge-receipt"
 import { SLUG_PATTERN } from "@/lib/slug"
 
+import { PledgeReceiptCardExportButton } from "./PledgeReceiptCardExportButton"
+
 const noSubscribe = () => () => {}
 
 /** Validates a statement path strictly against `/chien-dich/<valid-slug>/sao-ke` (max 80-char slug). */
@@ -311,10 +313,13 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
         )}
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 print:hidden">
-          <Button variant="primary" size="md" onClick={() => window.print()}>
-            <PrinterIcon aria-hidden />
-            <span>In / Lưu biên nhận PDF</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="primary" size="md" onClick={() => window.print()}>
+              <PrinterIcon aria-hidden />
+              <span>In / Lưu biên nhận PDF</span>
+            </Button>
+            <PledgeReceiptCardExportButton receipt={receipt} qrUrl={safeStatement?.qrUrl ?? null} />
+          </div>
           {safeStatement && (
             <Link href={safeStatement.ownerPath} className="inline-flex min-h-11 items-center text-sm link">
               Xem sao kê công khai

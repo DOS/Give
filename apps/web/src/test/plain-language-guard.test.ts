@@ -226,6 +226,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/ambassador-share-card.ts",
   "lib/organizer-thank-donor.ts",
   "app/chien-dich/ExploreSearchBar.tsx",
+  "lib/annual-giving-card-canvas.ts",
+  "app/quan-ly/dong-gop/bao-cao/AnnualGivingCardExportButton.tsx",
+  "lib/receipt-card-canvas.ts",
+  "app/(public)/donations/[code]/ReceiptCardExportButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

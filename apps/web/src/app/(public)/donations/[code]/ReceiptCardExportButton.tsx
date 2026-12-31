@@ -338,7 +338,7 @@ export function ReceiptCardExportButton({ receipt, qrUrl = null, className }: Re
             </label>
 
             {includeReferenceCode && (
-              <p className="mt-2 text-xs text-muted" data-receipt-code-warning="">
+              <p className="mt-2 text-sm text-muted" data-receipt-code-warning="">
                 Khi hiện mã đối chiếu đầy đủ, người xem ảnh có thể tìm dòng tương ứng trên sao kê công khai.
               </p>
             )}

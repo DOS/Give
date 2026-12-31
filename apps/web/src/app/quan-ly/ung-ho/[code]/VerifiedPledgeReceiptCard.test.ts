@@ -116,13 +116,21 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     expect(screenStatementLink?.textContent).toBe("Xem sao kê công khai")
     expect(screenStatementLink?.parentElement?.className).toContain("print:hidden")
 
+    const exportButton = article.querySelector<HTMLButtonElement>("[data-export-pledge-receipt-card]")!
+    expect(exportButton).not.toBeNull()
+    expect(exportButton.textContent).toContain("Tải ảnh biên nhận đồng hành")
+    expect(exportButton.className).toContain("btn-secondary")
+    expect(exportButton.className).toContain("min-h-11")
+    expect(exportButton.className).toContain("print:hidden")
+    expect(exportButton.closest(".print\\:hidden")).not.toBeNull()
+
     const printButton = Array.from(article.querySelectorAll("button")).find((btn) =>
       btn.textContent?.includes("In / Lưu biên nhận PDF")
     )!
     expect(printButton).not.toBeNull()
     expect(printButton.getAttribute("type")).toBe("button")
     expect(printButton.className).toContain("btn-primary")
-    expect(printButton.parentElement?.className).toContain("print:hidden")
+    expect(printButton.closest(".print\\:hidden")).not.toBeNull()
     expect(article.querySelectorAll(".btn-primary")).toHaveLength(1)
 
     await act(async () => {

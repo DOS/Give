@@ -23,6 +23,7 @@ import { buildVerificationQrSvgData, sanitizeDecree93Origin } from "@/lib/decree
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
+import { AmbassadorCertificateCardExportButton } from "./AmbassadorCertificateCardExportButton"
 import { PrintCertificateButton } from "./PrintCertificateButton"
 
 export const dynamic = "force-dynamic"
@@ -146,6 +147,23 @@ export default async function AmbassadorCertificatePage() {
               <DownloadIcon aria-hidden />
               <span>Tải bảng tính (CSV)</span>
             </a>
+            <AmbassadorCertificateCardExportButton
+              input={{
+                holderDisplayName: cert.distinctAmbassadorNames[0] || "Đại sứ lan tỏa Give",
+                totalMatchedVnd: cert.summary.totalMatchedVnd,
+                totalMatchedCount: cert.summary.totalMatchedCount,
+                verifiedCampaignCount: cert.verifiedRows.length,
+                giveMatchedVnd: cert.summary.giveMatchedVnd,
+                giveMatchedCount: cert.summary.giveMatchedCount,
+                backMatchedVnd: cert.summary.backMatchedVnd,
+                backMatchedCount: cert.summary.backMatchedCount,
+                generatedAtText: cert.generatedAtText,
+                earliestLinkAtText: cert.earliestLinkAtText,
+                topCampaignTitle: isCampaignStatementQr ? topPublicRow!.campaignTitle : null,
+                topCampaignStatementPath: isCampaignStatementQr ? topPublicRow!.statementPath : null,
+                origin: safeOrigin,
+              }}
+            />
             <PrintCertificateButton />
           </div>
         )}
