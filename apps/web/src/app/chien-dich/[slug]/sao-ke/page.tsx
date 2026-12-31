@@ -604,6 +604,7 @@ export default async function StatementPage({
                 isReconciled: statementShareLedger.isReconciled,
                 asset: statementShareLedger.asset,
                 isNonVndCampaign: statementShareLedger.isNonVndCampaign,
+                excludedNonVndCount: breakdown?.excludedNonVndCount ?? null,
                 paidVnd: statementShareLedger.paidVnd.toString(),
                 disbursedVnd: statementShareLedger.disbursedVnd.toString(),
                 refundedVnd: statementShareLedger.refundedVnd.toString(),

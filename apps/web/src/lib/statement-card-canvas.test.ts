@@ -135,6 +135,12 @@ describe("statement-card-canvas (Give v119D, DOS/Give#1591)", () => {
     expect(nonVnd.caveatLines.join(" ")).toContain("USDC")
   })
 
+  it("discloses non-VND transactions left out of a VND campaign's totals", () => {
+    const model = buildStatementCardModel(baseInput({ excludedNonVndCount: 3 }))!
+    expect(model.metrics[0].valueText).toBe("120.000.000 ₫")
+    expect(model.caveatLines.join(" ")).toContain("3 giao dịch ngoài VND")
+  })
+
   it("flags an unreconciled ledger", () => {
     const model = buildStatementCardModel(baseInput({ isReconciled: false }))!
     expect(model.statusBadgeTone).toBe("warning")
@@ -148,12 +154,21 @@ describe("statement-card-canvas (Give v119D, DOS/Give#1591)", () => {
       baseInput({ asset: "USDC", isNonVndCampaign: true }),
       baseInput({ paidVnd: "abc", disbursementsExplainedPercent: null }),
       baseInput({ isReconciled: false, unexplainedOutCount: 2, unexplainedOutVnd: "5000" }),
+      // All four caveats at once, under a two-line title: none may be dropped from the image.
+      baseInput({
+        campaignTitle: "Xây trường và nhà bán trú cho học sinh vùng cao Bản Mây trước mùa mưa năm học mới",
+        isReconciled: false,
+        unexplainedOutCount: 2,
+        refundedVnd: "abc",
+        excludedNonVndCount: 3,
+      }),
       baseInput({ disbursedVnd: "0", explainedOutVnd: "0", remainingVnd: "118000000" }),
     ]
     for (const input of variants) {
       const model = buildStatementCardModel(input)!
       const { canvas, texts } = fakeCanvas()
       expect(renderStatementCardCanvas(canvas, model)).toBe(true)
+      for (const line of model.caveatLines) expect(texts).toContain(line)
       const all = [...modelTexts(model), ...texts].join("\n")
       expect(all).not.toMatch(/hồ sơ|bao-cao|quyết toán/i)
       expect(all).not.toContain("\u2014")

@@ -1952,6 +1952,8 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
       unexplainedOutVnd: "200000",
       unexplainedOutCount: 1,
       disbursementsExplainedPercent: 71,
+      excludedNonVndCount: 0,
+      origin: "https://give.dos.me",
     })
 
     const doc = parseDoc(renderToStaticMarkup(tree))
@@ -1962,6 +1964,26 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     }
 
     const baseHandler = state.anonHandler
+    for (const status of ["verified", "pending"]) {
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:public_organizer") {
+          return {
+            data: [{ display_name: "Quỹ Bản Mây", kind: "organization", verification_status: status, handle: "qbm" }],
+          }
+        }
+        if (call.target === "rpc:public_campaign_statement_freshness") {
+          return { data: [{ campaign_id: CAMPAIGN_ID, last_statement_at: "2026-12-20T08:00:00Z" }] }
+        }
+        return baseHandler(call)
+      }
+      expect(findCardInput(await load())).toMatchObject({
+        organizerName: "Quỹ Bản Mây",
+        organizerVerified: status === "verified",
+        organizerKindLabel: "Tổ chức",
+        lastStatementAt: "2026-12-20T08:00:00Z",
+      })
+    }
+
     state.anonHandler = (call) =>
       call.target === "public_campaigns"
         ? { data: { ...TOTALS_ROW, asset: "USD", paid_amount: 100_000, disbursed_amount: 130_000 } }

@@ -40,6 +40,7 @@ export type StatementCardInput = Pick<
   | "organizerKindLabel"
   | "asset"
   | "isNonVndCampaign"
+  | "excludedNonVndCount"
   | "paidVnd"
   | "disbursedVnd"
   | "refundedVnd"

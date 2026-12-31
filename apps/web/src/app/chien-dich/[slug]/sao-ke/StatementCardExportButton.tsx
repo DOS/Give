@@ -102,11 +102,11 @@ export function StatementCardExportButton({ input, className }: StatementCardExp
       if (!mountedRef.current) return
 
       if (outcome === "shared") {
-        recordGaPublicEvent("share_click", { channel: "native", surface: "report" })
+        recordGaPublicEvent("share_click", { channel: "native", surface: "campaign" })
         setStatusMessage(`Đã mở bảng chia sẻ thẻ sao kê PNG 1080×1080 (${model.filename}).`)
         toast({ title: "Đã mở bảng chia sẻ thẻ sao kê PNG", tone: "success" })
       } else if (outcome === "downloaded") {
-        recordGaPublicEvent("share_click", { channel: "copy", surface: "report" })
+        recordGaPublicEvent("share_click", { channel: "copy", surface: "campaign" })
         setStatusMessage(`Đã tải thẻ sao kê PNG 1080×1080 (${model.filename}).`)
         toast({ title: "Đã tải thẻ sao kê PNG sắc nét", tone: "success" })
       } else if (outcome === null) {

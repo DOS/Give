@@ -131,7 +131,7 @@ describe("StatementCardExportButton (Give v119D, DOS/Give#1591)", () => {
       preferShare: true,
     })
     expect(status.textContent).toContain("Đã tải thẻ sao kê PNG")
-    expect(gtag).toHaveBeenCalledExactlyOnceWith("event", "share_click", { channel: "copy", surface: "report" })
+    expect(gtag).toHaveBeenCalledExactlyOnceWith("event", "share_click", { channel: "copy", surface: "campaign" })
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -142,7 +142,7 @@ describe("StatementCardExportButton (Give v119D, DOS/Give#1591)", () => {
     const { button, status } = mount()
     await click(button)
     expect(status.textContent).toContain("Đã mở bảng chia sẻ")
-    expect(gtag).toHaveBeenCalledExactlyOnceWith("event", "share_click", { channel: "native", surface: "report" })
+    expect(gtag).toHaveBeenCalledExactlyOnceWith("event", "share_click", { channel: "native", surface: "campaign" })
 
     await click(button)
     expect(status.textContent).toBe("")
