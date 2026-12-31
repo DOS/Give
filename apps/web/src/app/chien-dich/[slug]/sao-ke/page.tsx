@@ -50,7 +50,7 @@ import {
 import { donationStatusLabel } from "@/lib/contributions"
 import { csvFilenameSlug } from "@/lib/csv"
 import { computeDecree93LedgerBigInt, sanitizeDecree93Origin } from "@/lib/decree-93-report"
-import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
+import { formatDate, formatDateTime, formatVnd, toVietnamLocalInput } from "@/lib/format"
 import { buildBreadcrumbListJsonLd, buildStatementDatasetJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { campaignStatementLedgerJsonHref } from "@/lib/public-json-exports"
 import { SLUG_PATTERN } from "@/lib/slug"
@@ -90,6 +90,7 @@ import { isDonationCode } from "@/server/vietqr"
 
 import { PrintStatementButton } from "./PrintStatementButton"
 import { StatementCardExportButton } from "./StatementCardExportButton"
+import { StatementSearchBar } from "./StatementSearchBar"
 import { reportEvidence } from "./actions"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -395,7 +396,7 @@ export default async function StatementPage({
   const showMilestoneControl = (showDisbursementFilters && milestones.length > 0) || milestone !== null
   const hasAdvancedFilters = Boolean(milestone || category || from || to)
   const advancedFilterCount = (milestone ? 1 : 0) + (category ? 1 : 0) + (from || to ? 1 : 0)
-  const formKey = [filter, milestone ?? "", category ?? "", from ?? "", to ?? "", q ?? ""].join("\0")
+  const advFormKey = [filter, milestone ?? "", category ?? "", from ?? "", to ?? ""].join("\0")
   const rangeText = dateRangeLabel(from, to)
   const printFilterParts: string[] = []
   if (filter !== "all") printFilterParts.push(STATEMENT_FILTER_LABELS[filter])
@@ -414,6 +415,7 @@ export default async function StatementPage({
   const canonicalUrl = `${resolvedOrigin}${canonicalPath}`
   const printedAtIso = new Date().toISOString()
   const printedAt = formatDateTime(printedAtIso)
+  const todayGmt7 = toVietnamLocalInput(printedAtIso).slice(0, 10)
   const campaignPath = `/chien-dich/${encodeURIComponent(campaign.slug)}`
   const lastStatementAt = statementFreshness.get(campaign.id) ?? null
   const statementJsonLd = buildStatementDatasetJsonLd({
@@ -666,7 +668,6 @@ export default async function StatementPage({
             </h2>
 
             <form
-              key={formKey}
               action={`/chien-dich/${campaign.slug}/sao-ke`}
               method="get"
               role="search"
@@ -675,34 +676,17 @@ export default async function StatementPage({
               className="space-y-4 card p-4 sm:p-6 print:hidden"
             >
               {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-              <div className="min-w-0">
-                <label htmlFor="statement-q" className="label">
-                  Tìm khoản ủng hộ của tôi
-                </label>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-                  <div className="relative min-w-0 flex-1">
-                    <SearchIcon
-                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
-                      aria-hidden
-                    />
-                    <input
-                      id="statement-q"
-                      name="q"
-                      type="search"
-                      defaultValue={q ?? ""}
-                      maxLength={STATEMENT_SEARCH_MAX_LENGTH}
-                      enterKeyHint="search"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      placeholder="Tìm mã ủng hộ GV… hoặc tên của bạn"
-                      className="field pl-10"
-                    />
-                  </div>
-                  <button type="submit" className={buttonClass({ variant: "primary", className: "shrink-0 sm:px-5" })}>
-                    Tìm kiếm
-                  </button>
-                </div>
-              </div>
+              <StatementSearchBar
+                slug={campaign.slug}
+                filter={filter}
+                milestone={milestone}
+                category={category}
+                from={from}
+                to={to}
+                initialQuery={q ?? ""}
+                maxLength={STATEMENT_SEARCH_MAX_LENGTH}
+                todayGmt7={todayGmt7}
+              />
 
               <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
                 <p className="text-muted tabular-nums">{COUNT.format(total)} giao dịch</p>
@@ -714,6 +698,7 @@ export default async function StatementPage({
               </div>
 
               <details
+                key={advFormKey}
                 className="group/adv border-t border-border pt-3"
                 open={hasAdvancedFilters || undefined}
                 data-statement-advanced-filters

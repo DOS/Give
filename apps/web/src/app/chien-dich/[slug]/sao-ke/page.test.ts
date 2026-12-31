@@ -2022,4 +2022,65 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     expect(link?.getAttribute("href")).toBe(`/chien-dich/${SLUG}/sao-ke/ledger.json?filter=out`)
     expect(link?.querySelector("[data-statement-ledger-json-q-note]")).toBeNull()
   })
+
+  it("mounts StatementSearchBar with deterministic GMT+7 chips across midnight rollover while preserving filters and zero-JS GET parity (DOS/Give#1659)", async () => {
+    const { existsSync } = await import("node:fs")
+    const { dirname, join } = await import("node:path")
+    const { fileURLToPath } = await import("node:url")
+    expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), "loading.tsx"))).toBe(false)
+
+    vi.useFakeTimers()
+    try {
+      // 2026-12-31T17:00:00.000Z === 2027-01-01 00:00:00 GMT+7
+      vi.setSystemTime(new Date("2026-12-31T17:00:00.000Z"))
+
+      const MILESTONE_ID = "11111111-1111-4111-8111-111111111111"
+      const html = renderToStaticMarkup(
+        await StatementPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({
+            filter: "out",
+            milestone: MILESTONE_ID,
+            category: "goods",
+            from: "2026-12-26",
+            to: "2027-01-01",
+            q: "Minh Anh",
+          }),
+        })
+      )
+      const doc = parseDoc(html)
+      const quickForm = doc.querySelector('form[role="search"][data-statement-quick-lookup]')
+      expect(quickForm).not.toBeNull()
+      expect(quickForm?.getAttribute("method")).toBe("get")
+      expect(quickForm?.getAttribute("action")).toBe(`/chien-dich/${SLUG}/sao-ke`)
+
+      const clearLink = quickForm?.querySelector("a[data-statement-search-clear]")
+      expect(clearLink?.getAttribute("href")).toBe(
+        `/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${MILESTONE_ID}&category=goods&from=2026-12-26&to=2027-01-01`
+      )
+
+      const chip7d = quickForm?.querySelector('[data-statement-time-chip="7d"] a')
+      expect(chip7d?.getAttribute("aria-current")).toBe("page")
+      expect(chip7d?.getAttribute("href")).toBe(
+        `/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${MILESTONE_ID}&category=goods&q=Minh+Anh`
+      )
+
+      const chip30d = quickForm?.querySelector('[data-statement-time-chip="30d"] a')
+      expect(chip30d?.getAttribute("aria-current")).toBeNull()
+      expect(chip30d?.getAttribute("href")).toBe(
+        `/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${MILESTONE_ID}&category=goods&from=2026-12-03&to=2027-01-01&q=Minh+Anh`
+      )
+
+      const chipYtd = quickForm?.querySelector('[data-statement-time-chip="ytd"] a')
+      expect(chipYtd?.getAttribute("aria-current")).toBeNull()
+      expect(chipYtd?.getAttribute("href")).toBe(
+        `/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${MILESTONE_ID}&category=goods&from=2027-01-01&to=2027-01-01&q=Minh+Anh`
+      )
+
+      // No cookies/analytics introduced; gvLookup stays strictly untouched
+      expect(state.serviceCalls).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
