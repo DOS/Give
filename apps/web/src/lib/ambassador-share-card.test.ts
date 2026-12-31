@@ -171,6 +171,22 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(wideCurrencyModel!.campaignTitle).toContain("150000000")
     expect(wideCurrencyModel!.campaignTitle).not.toContain("0912345678")
     expect(wideCurrencyModel!.campaignTitle).toContain("Lan")
+
+    // Cohort + school year ranges and letter-glued currency amounts stay intact (DOS/Give#1647 Opus P2 fixes)
+    expect(containsAmbassadorCardPii("Học bổng K65 2025-2026")).toBe(false)
+    expect(containsAmbassadorCardPii("CLB K65 2025-2026")).toBe(false)
+    expect(containsAmbassadorCardPii("Mục tiêu VND500.000.000")).toBe(false)
+    expect(containsAmbassadorCardPii("Quỹ150000000đ")).toBe(false)
+    const cohortModel = buildAmbassadorShareCardModel(
+      baseInput({
+        display_name: "CLB K65 2025-2026",
+        campaign_title: "Học bổng K65 2025-2026 - Mục tiêu VND500.000.000 (Quỹ150000000đ)",
+      })
+    )
+    expect(cohortModel!.displayName).toBe("CLB K65 2025-2026")
+    expect(cohortModel!.campaignTitle).toContain("Học bổng K65 2025-2026")
+    expect(cohortModel!.campaignTitle).toContain("VND500.000.000")
+    expect(cohortModel!.campaignTitle).toContain("Quỹ150000000đ")
   })
 
   it("strips dangling labels and separators when scrubbing campaign titles", () => {

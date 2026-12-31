@@ -83,6 +83,9 @@ const GLUED_GROUPED_DIGITS_RE =
   /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
 
+/** Standalone chronological year ranges (e.g. `2025-2026`), shielded before glued grouped digit scans. */
+const YEAR_RANGE_SHIELD_RE = /(^|[^\p{L}\d\-./])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?=$|[^\p{L}\d\-./])/gu
+
 /** Non-digit date & dot-formatted VND protections (applied ONLY during standalone digit-run scans). */
 const DATE_TOKEN_RE =
   /(^|[^\p{L}\d])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?=$|[^\p{L}\d])/gu
@@ -204,8 +207,45 @@ function isSafeDateOrRangeCluster(raw: string): boolean {
   return false
 }
 
+function isExemptDottedVnd(body: string): boolean {
+  return /^[1-9]\d{0,2}(?:\.\d{3})+$/.test(body)
+}
+
+function isExemptCurrencySuffix(after: string, digits: string): boolean {
+  return /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/iu.test(after) && /^[1-9]\d{8,11}$/.test(digits)
+}
+
+function shieldChronologicalYearRanges(text: string): { text: string; restore: (value: string) => string } {
+  const tokens: { placeholder: string; original: string }[] = []
+  const shielded = text.replace(
+    new RegExp(YEAR_RANGE_SHIELD_RE.source, YEAR_RANGE_SHIELD_RE.flags),
+    (full, lead: string, y1: string, y2: string) => {
+      if (Number(y1) > Number(y2)) return full
+      const range = full.slice(lead.length)
+      const placeholder = `GIVEAYR${tokens.length}X`
+      tokens.push({ placeholder, original: range })
+      return `${lead}${placeholder}`
+    }
+  )
+  if (tokens.length === 0) return { text, restore: (value) => value }
+  return {
+    text: shielded,
+    restore: (value) => {
+      let restored = value
+      for (const token of tokens) {
+        restored = restored.replace(token.placeholder, token.original)
+      }
+      return restored
+    },
+  }
+}
+
 function stripSafeNumbers(text: string): string {
   let out = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), "$1 ")
+  out = out.replace(
+    new RegExp(YEAR_RANGE_SHIELD_RE.source, YEAR_RANGE_SHIELD_RE.flags),
+    (full, lead: string, y1: string, y2: string) => (Number(y1) <= Number(y2) ? `${lead} ` : full)
+  )
   out = out.replace(new RegExp(GROUPED_VND_TOKEN_RE.source, "giu"), "$1 ")
   out = out.replace(new RegExp(UNFORMATTED_VND_SUFFIX_RE.source, "giu"), "$1 ")
   return out
@@ -232,7 +272,13 @@ export function containsAmbassadorCardPii(raw: string): boolean {
 
   const safeStripped = stripSafeNumbers(text)
   if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(safeStripped)) return true
-  if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(safeStripped)) return true
+  const gluedLongRe = new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "gu")
+  for (const match of safeStripped.matchAll(gluedLongRe)) {
+    const digits = match[2] ?? ""
+    const end = (match.index ?? 0) + match[0].length
+    const after = safeStripped.slice(end, end + 24)
+    if (!isExemptCurrencySuffix(after, digits)) return true
+  }
 
   const groupedRe = new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu")
   for (const match of safeStripped.matchAll(groupedRe)) {
@@ -244,7 +290,7 @@ export function containsAmbassadorCardPii(raw: string): boolean {
   const gluedGroupedRe = new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu")
   for (const match of safeStripped.matchAll(gluedGroupedRe)) {
     const candidate = match[2] ?? ""
-    if (!candidate || isSafeDateOrRangeCluster(candidate)) continue
+    if (!candidate || isSafeDateOrRangeCluster(candidate) || isExemptDottedVnd(candidate)) continue
     if (countDigits(candidate) >= 9) return true
   }
 
@@ -272,25 +318,29 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
   cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
   cleaned = cleaned.replace(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
 
+  // Shield standalone chronological year ranges (e.g. `K65 2025-2026`) before grouped digit scans.
+  const yearShield = shieldChronologicalYearRanges(cleaned)
+  cleaned = yearShield.text
+
   // Remove unlabeled sensitive grouped digit clusters (preserving dates and dot-formatted VND).
   cleaned = cleaned.replace(
     new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu"),
     (full, lead: string, body: string) => {
-      if (isSafeDateOrRangeCluster(body)) return full
-      if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(body)) return full
+      if (isSafeDateOrRangeCluster(body) || isExemptDottedVnd(body)) return full
       return countDigits(body) >= 9 ? `${lead} ` : full
     }
   )
   cleaned = cleaned.replace(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"), (full, lead: string, body: string) => {
-    if (isSafeDateOrRangeCluster(body)) return full
-    if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(body)) return full
+    if (isSafeDateOrRangeCluster(body) || isExemptDottedVnd(body)) return full
     return countDigits(body) >= 9 ? `${lead} ` : full
   })
+
+  cleaned = yearShield.restore(cleaned)
 
   // Remove raw 9+ digit runs unless explicitly followed by a VND unit (9-12 digits, non-zero leading).
   const scrubLongDigitRun = (full: string, lead: string, digits: string, offset: number) => {
     const after = cleaned.slice(offset + full.length, offset + full.length + 24)
-    if (/^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/iu.test(after) && /^[1-9]\d{8,11}$/.test(digits)) {
+    if (isExemptCurrencySuffix(after, digits)) {
       return full
     }
     return `${lead} `

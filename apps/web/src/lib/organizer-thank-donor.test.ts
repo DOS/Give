@@ -255,11 +255,18 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       }
 
       // Two-digit bracketed prefixes aligned with ambassador-share-card.ts (DOS/Give#1647)
-      for (const dirty of ["LH (09) 1234 5678", "LH (+84 9) 1234 5678", "LH (02) 4382 51234"]) {
+      for (const dirty of ["LH (09) 1234 5678", "LH (+84 9) 1234 5678", "LH (02) 4382 51234", "LH (+84) 912.345.678"]) {
         const res = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: dirty })
         expect(res.caption).not.toContain("1234")
         expect(res.caption).not.toContain("4382")
+        expect(res.caption).not.toContain("912.345.678")
       }
+
+      // Benign two-digit ordinals before VND amounts or year ranges stay intact (DOS/Give#1647 Opus P2 fix)
+      const ordinalVnd = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Đợt (02) 50.000.000 đ" })
+      expect(ordinalVnd.campaignTitle).toBe("Đợt (02) 50.000.000 đ")
+      const ordinalYear = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: "Khối (09) 2026-2027" })
+      expect(ordinalYear.campaignTitle).toBe("Khối (09) 2026-2027")
     })
 
     it("preserves year + dotted counts/amounts and dotted date ranges in campaign titles", () => {

@@ -55,7 +55,7 @@ class AmbassadorShareCardErrorBoundary extends Component<{ children: ReactNode }
         <div
           role="alert"
           data-ambassador-share-card-error=""
-          className="mt-2 rounded-md border border-border bg-surface p-3 text-sm text-muted"
+          className="mt-2 w-full rounded-md border border-border bg-surface p-3 text-sm text-muted"
         >
           Công cụ tạm thời chưa tải được. Hãy tải lại trang.
         </div>

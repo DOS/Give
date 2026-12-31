@@ -390,13 +390,36 @@ export function containsGvCodeSafe(text: string): boolean {
   return stripSeparatedGvCodes(normalized).changed
 }
 
+const PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE = /^[(\[]\s*0[235789]\s*[)\]]$/
+
+function isBenignBracketedOrdinalFollowup(match: string): boolean {
+  const closeIdx = Math.max(match.indexOf(")"), match.indexOf("]"))
+  if (closeIdx === -1) return false
+  const prefix = match.slice(0, closeIdx + 1)
+  if (!PLAIN_TWO_DIGIT_ORDINAL_PREFIX_RE.test(prefix)) return false
+  const tail = match.slice(closeIdx + 1).trim()
+  if (DOTTED_VND_AMOUNT_RE.test(tail)) return true
+  const yearRange = /^((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(tail)
+  return Boolean(yearRange && Number(yearRange[1]) <= Number(yearRange[2]))
+}
+
+function stripBracketedPhones(input: string): { text: string; changed: boolean } {
+  let changed = false
+  const text = input.replace(new RegExp(BRACKETED_PHONE_RE.source, BRACKETED_PHONE_RE.flags), (full) => {
+    if (isBenignBracketedOrdinalFollowup(full)) return full
+    changed = true
+    return " "
+  })
+  return { text, changed }
+}
+
 function hasUnsafeText(text: string): boolean {
   if (!text) return false
   if (containsGvCodeSafe(text)) return true
   if (text.includes("\u2014")) return true
   if (detectTextPiiKinds(text).length > 0) return true
   if (new RegExp(EMAIL_SCRUB_RE.source, "i").test(text)) return true
-  if (new RegExp(BRACKETED_PHONE_RE.source, "i").test(text)) return true
+  if (stripBracketedPhones(text).changed) return true
   if (new RegExp(VN_MOBILE_OR_LANDLINE_RE.source, "i").test(text)) return true
   if (hasUnsafeGroupedAccount(text)) return true
   if (hasGluedPhoneOrAccount(text)) return true
@@ -440,11 +463,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
   apply(stripRegexWithPrefix(text, LABELED_ACCOUNT_OR_ID_RE))
   apply(stripRegexWithPrefix(text, LABELED_PHONE_RE))
 
-  const nextBracketed = text.replace(new RegExp(BRACKETED_PHONE_RE.source, BRACKETED_PHONE_RE.flags), " ")
-  if (nextBracketed !== text) {
-    redacted = true
-    text = nextBracketed
-  }
+  apply(stripBracketedPhones(text))
 
   apply(stripRegexWithPrefix(text, VN_MOBILE_OR_LANDLINE_RE))
   apply(stripGroupedAccounts(text))
