@@ -88,12 +88,16 @@ const YEAR_RANGE_SHIELD_RE = /(^|[^\p{L}\d\-./])((?:19|20)\d{2})\s*-\s*((?:19|20
 const DIGITS_SEP_BEFORE_RE = /\d[\s._\-/\u2022\u00b7]+$/
 const SEP_DIGITS_AFTER_RE = /^[\s._\-/\u2022\u00b7]+\d/
 
-/** Non-digit date & dot-formatted VND protections (applied ONLY during standalone digit-run scans). */
+/** Non-digit date, event date range & dot-formatted VND protections (applied ONLY during standalone digit-run scans). */
+const EVENT_DATE_RANGE_TOKEN_RE =
+  /(^|[^\p{L}\d])(?:\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2}|\d{1,2}[/.]\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2})(?=$|[^\p{L}\d])/gu
 const DATE_TOKEN_RE =
   /(^|[^\p{L}\d])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?=$|[^\p{L}\d])/gu
 const GROUPED_VND_TOKEN_RE =
   /(^|[^\p{L}\d.,/])[1-9]\d{0,2}(?:\.\d{3})+(?:\s*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d])))?(?=$|[^\p{L}\d])/giu
-const UNFORMATTED_VND_SUFFIX_RE = /(^|[^\p{L}\d.,/])([1-9]\d{8,11})\s*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/giu
+const UNFORMATTED_VND_SUFFIX_RE =
+  /(^|[^\p{L}\d.,/])([1-9]\d{8,11})\s*(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d]))/giu
+const DONG_HANH_SUFFIX_RE = /^[ \t]*đồng\s+hành(?=$|[^\p{L}\d])/iu
 
 /** Unlabeled grouped CCCD/STK/phone digit sequences (e.g. `001 203 045 678`, `1903 4567 8901 23`, `0912😀345😀678`). */
 const GROUPED_SENSITIVE_DIGITS_RE =
@@ -201,11 +205,57 @@ function countDigits(value: string): number {
   return count
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
 function isSafeDateOrRangeCluster(raw: string): boolean {
   const compact = raw.replace(/\s+/g, "")
-  if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(compact)) return true
-  if (/^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}$/.test(compact)) return true
-  if (/^(?:19|20)\d{2}-(19|20)\d{2}$/.test(compact)) return true
+  const sameMonthRange = /^(\d{1,2})-(\d{1,2})([/.])(\d{1,2})\3((?:19|20)\d{2})$/.exec(compact)
+  if (sameMonthRange) {
+    const startDay = Number(sameMonthRange[1])
+    const endDay = Number(sameMonthRange[2])
+    const month = Number(sameMonthRange[4])
+    const year = Number(sameMonthRange[5])
+    return startDay <= endDay && isValidCalendarDate(year, month, startDay) && isValidCalendarDate(year, month, endDay)
+  }
+  const crossMonthRange = /^(\d{1,2})([/.])(\d{1,2})-(\d{1,2})\2(\d{1,2})\2((?:19|20)\d{2})$/.exec(compact)
+  if (crossMonthRange) {
+    const startDay = Number(crossMonthRange[1])
+    const startMonth = Number(crossMonthRange[3])
+    const endDay = Number(crossMonthRange[4])
+    const endMonth = Number(crossMonthRange[5])
+    const endYear = Number(crossMonthRange[6])
+    if (startMonth < endMonth || (startMonth === endMonth && startDay <= endDay)) {
+      return isValidCalendarDate(endYear, startMonth, startDay) && isValidCalendarDate(endYear, endMonth, endDay)
+    }
+    if (startMonth > endMonth) {
+      const startYear = endYear - 1
+      if (!isValidCalendarDate(startYear, startMonth, startDay) || !isValidCalendarDate(endYear, endMonth, endDay)) {
+        return false
+      }
+      const spanDays =
+        (Date.UTC(endYear, endMonth - 1, endDay) - Date.UTC(startYear, startMonth - 1, startDay)) / 86400000
+      return spanDays >= 0 && spanDays <= 92
+    }
+    return false
+  }
+  const dmy = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
+  if (dmy) {
+    const day = Number(dmy[1])
+    const month = Number(dmy[3])
+    const yearRaw = dmy[4]
+    const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw)
+    return isValidCalendarDate(year, month, day)
+  }
+  const ymd = /^((?:19|20)\d{2})([/.-])(\d{1,2})\2(\d{1,2})$/.exec(compact)
+  if (ymd) {
+    return isValidCalendarDate(Number(ymd[1]), Number(ymd[3]), Number(ymd[4]))
+  }
+  const yearRange = /^((?:19|20)\d{2})-((?:19|20)\d{2})$/.exec(compact)
+  if (yearRange) return Number(yearRange[1]) <= Number(yearRange[2])
   return false
 }
 
@@ -214,11 +264,19 @@ function isExemptDottedVnd(body: string): boolean {
 }
 
 function isExemptCurrencySuffix(after: string, digits: string): boolean {
+  if (DONG_HANH_SUFFIX_RE.test(after)) return false
   return /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}\d]))/iu.test(after) && /^[1-9]\d{8,11}$/.test(digits)
 }
 
-function isLetterGluedCohortDateOrYearRange(lead: string, body: string): boolean {
-  if (!/^\p{L}$/u.test(lead)) return false
+function hasCohortWordBefore(text: string, digitStartOffset: number): boolean {
+  if (digitStartOffset <= 0) return false
+  const prev = text[digitStartOffset - 1]
+  if (!/^[kKtT]$/.test(prev)) return false
+  return digitStartOffset === 1 || !/[\p{L}\d]/u.test(text[digitStartOffset - 2])
+}
+
+function isLetterGluedCohortDateOrYearRange(text: string, digitStartOffset: number, body: string): boolean {
+  if (!hasCohortWordBefore(text, digitStartOffset)) return false
   const match = /^0\d(?:\s*-\s*|\s+)([\s\S]+)$/.exec(body)
   if (!match) return false
   const rest = match[1].trim()
@@ -227,8 +285,8 @@ function isLetterGluedCohortDateOrYearRange(lead: string, body: string): boolean
   return isSafeDateOrRangeCluster(rest)
 }
 
-function isLetterGluedCohortGroupedPattern(lead: string, body: string): boolean {
-  if (!/^\p{L}$/u.test(lead)) return false
+function isLetterGluedCohortGroupedPattern(text: string, digitStartOffset: number, body: string): boolean {
+  if (!hasCohortWordBefore(text, digitStartOffset)) return false
   // e.g. `K65 2025-2026`, `K65-2025-2026`, `K08 - 2026-2027`
   const cohortYear = /^\d{1,2}(?:\s*-\s*|\s+)((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(body)
   if (cohortYear && Number(cohortYear[1]) <= Number(cohortYear[2])) return true
@@ -266,9 +324,13 @@ function shieldSafeNumbers(text: string): { text: string; restore: (value: strin
     return placeholder
   }
 
-  let shielded = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) => {
+  let shielded = text.replace(new RegExp(EVENT_DATE_RANGE_TOKEN_RE.source, "gu"), (full, lead: string) => {
     const body = full.slice(lead.length)
-    return `${lead}${stash(body)}`
+    return isSafeDateOrRangeCluster(body) ? `${lead}${stash(body)}` : full
+  })
+  shielded = shielded.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) => {
+    const body = full.slice(lead.length)
+    return isSafeDateOrRangeCluster(body) ? `${lead}${stash(body)}` : full
   })
   const yearSource = shielded
   shielded = yearSource.replace(
@@ -298,7 +360,12 @@ function shieldSafeNumbers(text: string): { text: string; restore: (value: strin
 }
 
 function stripSafeNumbers(text: string): string {
-  let out = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), "$1 ")
+  let out = text.replace(new RegExp(EVENT_DATE_RANGE_TOKEN_RE.source, "gu"), (full, lead: string) =>
+    isSafeDateOrRangeCluster(full.slice(lead.length)) ? `${lead} ` : full
+  )
+  out = out.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) =>
+    isSafeDateOrRangeCluster(full.slice(lead.length)) ? `${lead} ` : full
+  )
   const yearSource = out
   out = yearSource.replace(
     new RegExp(YEAR_RANGE_SHIELD_RE.source, YEAR_RANGE_SHIELD_RE.flags),
@@ -326,9 +393,15 @@ export function containsAmbassadorCardPii(raw: string): boolean {
   if (new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "iu").test(text)) return true
   if (new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
-  if (new RegExp(VN_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  for (const match of text.matchAll(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"))) {
+    if (!isSafeDateOrRangeCluster(match[2] ?? "")) return true
+  }
   for (const match of text.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
-    if (!isLetterGluedCohortDateOrYearRange(match[1] ?? "", match[2] ?? "")) return true
+    const body = match[2] ?? ""
+    const digitStart = (match.index ?? 0) + (match[1] ?? "").length
+    if (!isSafeDateOrRangeCluster(body) && !isLetterGluedCohortDateOrYearRange(text, digitStart, body)) {
+      return true
+    }
   }
 
   const safeStripped = stripSafeNumbers(text)
@@ -350,13 +423,13 @@ export function containsAmbassadorCardPii(raw: string): boolean {
 
   const gluedGroupedRe = new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu")
   for (const match of safeStripped.matchAll(gluedGroupedRe)) {
-    const lead = match[1] ?? ""
+    const digitStart = (match.index ?? 0) + (match[1] ?? "").length
     const candidate = match[2] ?? ""
     if (
       !candidate ||
       isSafeDateOrRangeCluster(candidate) ||
       isExemptDottedVnd(candidate) ||
-      isLetterGluedCohortGroupedPattern(lead, candidate)
+      isLetterGluedCohortGroupedPattern(safeStripped, digitStart, candidate)
     ) {
       continue
     }
@@ -385,9 +458,17 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
     cleaned = cleaned.replace(new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "giu"), " ")
     cleaned = cleaned.replace(new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
     cleaned = cleaned.replace(new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "gu"), "$1 ")
-    cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), "$1 ")
-    cleaned = cleaned.replace(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"), (full, lead: string, body: string) =>
-      isLetterGluedCohortDateOrYearRange(lead, body) ? full : `${lead} `
+    cleaned = cleaned.replace(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"), (full, lead: string, body: string) =>
+      isSafeDateOrRangeCluster(body) ? full : `${lead} `
+    )
+    const gluedPhoneSource = cleaned
+    cleaned = gluedPhoneSource.replace(
+      new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"),
+      (full, lead: string, body: string, offset: number) =>
+        isSafeDateOrRangeCluster(body) ||
+        isLetterGluedCohortDateOrYearRange(gluedPhoneSource, offset + lead.length, body)
+          ? full
+          : `${lead} `
     )
 
     // Shield dates, chronological year ranges, and dotted VND amounts before grouped digit scans
@@ -403,12 +484,20 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
         return countDigits(body) >= 9 ? `${lead} ` : full
       }
     )
-    cleaned = cleaned.replace(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"), (full, lead: string, body: string) => {
-      if (isSafeDateOrRangeCluster(body) || isExemptDottedVnd(body) || isLetterGluedCohortGroupedPattern(lead, body)) {
-        return full
+    const gluedGroupedSource = cleaned
+    cleaned = gluedGroupedSource.replace(
+      new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"),
+      (full, lead: string, body: string, offset: number) => {
+        if (
+          isSafeDateOrRangeCluster(body) ||
+          isExemptDottedVnd(body) ||
+          isLetterGluedCohortGroupedPattern(gluedGroupedSource, offset + lead.length, body)
+        ) {
+          return full
+        }
+        return countDigits(body) >= 9 ? `${lead} ` : full
       }
-      return countDigits(body) >= 9 ? `${lead} ` : full
-    })
+    )
 
     cleaned = safeShield.restore(cleaned)
 

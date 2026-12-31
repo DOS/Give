@@ -146,7 +146,21 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
       "VCB19034567890123",
       "Lan+84912345678",
       "Lan0912 345 678",
+      "Lan09 12.34.5678",
+      "Lan09 12.04.1978",
+      "Lan09 1234-56-78",
+      "K09 29/02/2026",
+      "K09 31/02/2026",
+      "K09 00/12/2026",
+      "K09 15/13/2026",
+      "K09 32/01/2026",
+      "K09 20-12/2026",
+      "K09 2026-2025",
+      "Đêm nhạc 25-20/12/2026",
+      "Đêm nhạc 20/12-10/11/2026",
       "STK1903 4567 8901 23",
+      "Quỹ 1903456789 đồng hành cùng trẻ em",
+      "Lan150000000 đồng hành",
       "VCB 1903-2045 6789 0123",
       "VCB 1903-2045 67 89 01 23",
       "1234 5678 1903-2045",
@@ -166,6 +180,13 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(containsAmbassadorCardPii("Quỹ 150000000     đồng")).toBe(false)
     expect(containsAmbassadorCardPii("Đêm nhạc 20/12/2026")).toBe(false)
     expect(containsAmbassadorCardPii("Giai đoạn 2025-2026")).toBe(false)
+
+    // Rejects `đồng hành` as a currency suffix while still preserving safe VND `đồng` (DOS/Give#1657)
+    const dongHanhModel = buildAmbassadorShareCardModel(
+      baseInput({ campaign_title: "Quỹ 1903456789 đồng hành cùng trẻ em" })
+    )!
+    expect(dongHanhModel.campaignTitle).toBe("Quỹ đồng hành cùng trẻ em")
+    expect(dongHanhModel.campaignTitle).not.toContain("1903456789")
 
     // Wide whitespace before `đồng` survives title scrubbing while glued phones are removed (DOS/Give#1647)
     const wideCurrencyModel = buildAmbassadorShareCardModel(
@@ -205,6 +226,13 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
       ["Đêm nhạc K65 20/12/2026", "20/12/2026"],
       ["Quỹ 1.000.000.000 đồng", "1.000.000.000 đồng"],
       ["Học bổng K09 2026-2027", "K09 2026-2027"],
+      ["K09 29/02/2024", "K09 29/02/2024"],
+      ["Đêm nhạc 20-25/12/2026", "20-25/12/2026"],
+      ["Hội trại 05-08/12/2026", "05-08/12/2026"],
+      ["Hội trại 09-12/04/2026", "09-12/04/2026"],
+      ["Lễ hội 20/12-25/12/2026", "20/12-25/12/2026"],
+      ["Lễ hội 28/12-03/01/2027", "28/12-03/01/2027"],
+      ["Sự kiện 20.12-25.12.2026", "20.12-25.12.2026"],
       ["T08 20/12/2026", "T08 20/12/2026"],
       ["Trao quà T12/2026 1000 suất", "T12/2026 1000 suất"],
       ["Học bổng K08 - 2026-2027", "K08 - 2026-2027"],
