@@ -41,6 +41,7 @@ import {
 import { organizerProfileHref } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
 
+import { OrganizerDirectoryEmbedDisclosure } from "./OrganizerDirectoryEmbedDisclosure"
 import { OrganizerFilterSheet } from "./OrganizerFilterSheet"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
@@ -307,7 +308,8 @@ export default async function OrganizersPage({
     )
   }
 
-  const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const rawSiteOrigin = siteOrigin()
+  const canonicalOrigin = canonicalJsonLdOrigin(rawSiteOrigin)
   const directoryJsonLd =
     canonicalOrigin && snapshot
       ? buildOrganizerDirectoryJsonLd({
@@ -587,6 +589,13 @@ export default async function OrganizersPage({
           </div>
         )}
       </section>
+
+      <div
+        className="mt-8 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden"
+        data-organizer-directory-embed-kit=""
+      >
+        <OrganizerDirectoryEmbedDisclosure origin={rawSiteOrigin ?? undefined} />
+      </div>
 
       <section
         aria-labelledby="to-chuc-cta-heading"
