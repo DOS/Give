@@ -6,7 +6,7 @@ import {
   sanitizeGiveShareOrigin,
 } from "./give-share-origin"
 import { isNavigableOrganizerHandle, normalizeOrganizerHandle, organizerProfileHref } from "./organizer-handle"
-import { BRACKETED_VN_MOBILE_RE, INVISIBLE_CHARS_RE, detectTextPiiKinds } from "./pii-guard"
+import { INVISIBLE_CHARS_RE, detectTextPiiKinds, replaceBracketedVnMobiles } from "./pii-guard"
 import { truncateCodePoints } from "./viral-sharing"
 
 /**
@@ -211,10 +211,12 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
       .replace(EMAIL_RE, " [đã ẩn] ")
   }
 
-  cleaned = cleaned
-    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
-    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
-    .replace(BRACKETED_VN_MOBILE_RE, " [đã ẩn] ")
+  cleaned = replaceBracketedVnMobiles(
+    cleaned
+      .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
+      .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] "),
+    " [đã ẩn] "
+  )
     .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
     .replace(LABELED_DIGITS_RE, " [đã ẩn] ")
     .replace(VN_PHONE_RE, " [đã ẩn] ")

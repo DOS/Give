@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest"
 import {
   detectTextPiiKinds,
   formatPiiKindLabels,
+  INVISIBLE_CHARS_RE,
   isLikelyVnIntlPhoneDigits,
   PII_KIND_LABELS,
+  replaceBracketedVnMobiles,
   stripUnlabeledCurrencyAmounts,
 } from "./pii-guard"
 
@@ -89,7 +91,7 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(stripUnlabeledCurrencyAmounts("842000000000 VND").trim()).toBe("")
   })
 
-  it("stays pure, isomorphic, zero-network, zero-DB, zero-AI, and free of nested lookbehinds", () => {
+  it("stays pure, isomorphic, zero-network, zero-DB, zero-AI, and free of Safari <16.4 lookbehind assertions", () => {
     const src = readFileSync(resolve(__dirname, "./pii-guard.ts"), "utf8")
     expect(src).toContain('from "@/lib/statement-checker/privacy-masker"')
     expect(src).not.toContain('from "react"')
@@ -97,8 +99,29 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(src).not.toContain("@/lib/supabase")
     expect(src).not.toContain('from "ai"')
     expect(src).not.toContain("@ai-sdk/")
-    // No nested lookbehind `(?<!(?<!...`
-    expect(src).not.toMatch(/\(\?<[=!][^)]*\(\?<[=!]/)
+    expect(src).not.toContain("(?<=")
+    expect(src).not.toContain("(?<!")
+  })
+
+  it("preserves emoji ZWJ sequences, strips digit-attached variation selectors, and handles bracketed mobile boundary cases without lookbehinds (DOS/Give#1635)", () => {
+    // Emoji ZWJ sequences stay intact; stray ZWJ next to digits is stripped
+    expect("👨‍👩‍👧 👩‍❤️‍👨 👨🏽‍💻".replace(INVISIBLE_CHARS_RE, "")).toBe("👨‍👩‍👧 👩‍❤️‍👨 👨🏽‍💻")
+    expect("0912\u200d🌱345678".replace(INVISIBLE_CHARS_RE, "")).toBe("0912🌱345678")
+    expect("🌱\u200d345678".replace(INVISIBLE_CHARS_RE, "")).toBe("🌱345678")
+    // Keycap combining sequences stay intact; bare variation selector after a digit is stripped
+    expect("0️⃣9️⃣".replace(INVISIBLE_CHARS_RE, "")).toBe("0️⃣9️⃣")
+    expect("0\ufe0f9".replace(INVISIBLE_CHARS_RE, "")).toBe("09")
+    expect("a\ufe0fb".replace(INVISIBLE_CHARS_RE, "")).toBe("a\ufe0fb")
+
+    // Bracketed mobile edge cases preserve preceding chars and match original boundary rules
+    expect(replaceBracketedVnMobiles("Gọi (+84) (0) 912 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("Gọi (+84)(0) 912 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("Gọi (+84) 912 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("Gọi [0912] 345 678", "[ẩn]")).toBe("Gọi [ẩn]")
+    expect(replaceBracketedVnMobiles("184(0) 912 345 678", "[ẩn]")).toBe("184[ẩn]")
+    expect(replaceBracketedVnMobiles("184(912) 345 678", "[ẩn]")).toBe("184(912) 345 678")
+    expect(replaceBracketedVnMobiles("84(912) 345 678", "[ẩn]")).toBe("[ẩn]")
+    expect(replaceBracketedVnMobiles("1.84(912) 345 678", "[ẩn]")).toBe("1.84(912) 345 678")
   })
 
   it("stays linear-time (no quadratic backtracking) on 50,000-char stress inputs (DOS/Give#1260)", () => {

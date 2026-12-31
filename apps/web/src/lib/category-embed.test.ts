@@ -295,10 +295,12 @@ describe("category-embed helpers (Give v114D, DOS/Give#1538)", () => {
     expect(clampNonNegativeInt(42.9)).toBe(42)
   })
 
-  it("stays strictly client-safe with zero server imports, zero banned jargon, zero em-dashes, and #1208 neutrality", () => {
+  it("stays strictly client-safe with zero server imports, zero banned jargon, zero lookbehinds, zero em-dashes, and #1208 neutrality", () => {
     const filePath = join(dirname(fileURLToPath(import.meta.url)), "category-embed.ts")
     const source = readFileSync(filePath, "utf8")
     expect(source).not.toContain("\u2014")
+    expect(source).not.toContain("(?<=")
+    expect(source).not.toContain("(?<!")
     expect(source).not.toMatch(/from\s+["'](?:@\/server\/|@\/lib\/supabase|server-only|node:|ai["']|@ai-sdk\/)/)
     expect(source).not.toMatch(/from\s+["']\.\/(?:category-hubs|open-transparency-ledger)["']/)
 

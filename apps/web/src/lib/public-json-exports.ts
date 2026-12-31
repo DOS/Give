@@ -274,18 +274,18 @@ export interface OrganizerDossierJsonPayload {
     give_campaign_count: number
     back_campaign_count: number
     published_impact_report_count: number
-    total_paid_vnd: string
-    total_other_in_vnd: string
-    total_verified_inflow_vnd: string
-    total_disbursed_vnd: string
-    total_explained_out_vnd: string
-    total_unexplained_out_vnd: string
+    total_paid_vnd: string | null
+    total_other_in_vnd: string | null
+    total_verified_inflow_vnd: string | null
+    total_disbursed_vnd: string | null
+    total_explained_out_vnd: string | null
+    total_unexplained_out_vnd: string | null
     total_unexplained_out_count: number
     campaigns_with_unexplained_out_count: number
     disbursements_explained_percent: number | null
-    total_refunded_vnd: string
-    total_refund_owed_vnd: string
-    total_remaining_vnd: string
+    total_refunded_vnd: string | null
+    total_refund_owed_vnd: string | null
+    total_remaining_vnd: string | null
     total_supporters_count: number
     total_backers_count: number
     total_contributors_count: number
@@ -486,7 +486,7 @@ function buildStatementJsonRow(row: StatementRow, pair: StatementPair | null): C
     Boolean(row.return_of || row.returned_by) &&
     (row.return_bank_fee != null
       ? isUnsafeOrMalformedAmount(row.return_bank_fee)
-      : Boolean(pair) && (isUnsafeOrMalformedAmount(row.amount) || isUnsafeOrMalformedAmount(pair?.amount)))
+      : pair != null && (isUnsafeOrMalformedAmount(row.amount) || isUnsafeOrMalformedAmount(pair.amount)))
 
   return {
     id: row.id,
@@ -665,6 +665,10 @@ export function buildOrganizerDossierJson(
   let totalRefundedVnd = 0n
   let totalRefundOwedVnd = 0n
   let totalRemainingVnd = 0n
+  // Fail closed to `null` (never silent `"0"`) if any VND campaign contains an unsafe JS
+  // number (> Number.MAX_SAFE_INTEGER) or malformed non-integer input, matching `ledger.json`.
+  let hasUnsafeSummaryLedger = false
+  let hasUnsafeSummaryRefundOwed = false
 
   const campaigns: OrganizerDossierJsonCampaignEntry[] = []
 
@@ -711,47 +715,67 @@ export function buildOrganizerDossierJson(
     let remainingVnd: string | null = null
 
     if (isVnd) {
-      const paid = parseNonNegativeBigInt(entry.paidVnd)
-      const otherIn = minBigInt(paid, parseNonNegativeBigInt(entry.otherInVnd))
-      const verifiedInflow = paid - otherIn
-      const disbursed = parseNonNegativeBigInt(entry.disbursedVnd)
-      const rawUnexplained = parseNonNegativeBigInt(entry.unexplainedOutVnd)
-      const unexplained = minBigInt(disbursed, rawUnexplained)
-      const explained = disbursed - unexplained
-      const refunded = parseNonNegativeBigInt(entry.refundedVnd)
-      const refundOwed = parseNonNegativeBigInt(entry.refundOwedVnd)
-      const outflows = disbursed + refunded
-      const remaining = paid > outflows ? paid - outflows : 0n
-      const goal = parseNonNegativeBigInt(entry.goalVnd)
-      const pledged = parseNonNegativeBigInt(entry.pledgedVnd)
+      const hasUnsafeEntryLedger =
+        isUnsafeOrMalformedAmount(entry.paidVnd) ||
+        isUnsafeOrMalformedAmount(entry.otherInVnd) ||
+        isUnsafeOrMalformedAmount(entry.disbursedVnd) ||
+        isUnsafeOrMalformedAmount(entry.unexplainedOutVnd) ||
+        isUnsafeOrMalformedAmount(entry.refundedVnd)
+      const hasUnsafeEntryRefundOwed = isUnsafeOrMalformedAmount(entry.refundOwedVnd)
 
-      explainedPercent = computeExplainedPercentBigInt(disbursed, explained, unexplainedOutCount, unexplained)
+      goalVnd = toExactVndStringOrNull(entry.goalVnd)
+      pledgedVnd = toExactVndStringOrNull(entry.pledgedVnd)
 
-      goalVnd = goal.toString()
-      pledgedVnd = pledged.toString()
-      paidVnd = paid.toString()
-      otherInVnd = otherIn.toString()
-      verifiedInflowVnd = verifiedInflow.toString()
-      disbursedVnd = disbursed.toString()
-      explainedOutVnd = explained.toString()
-      unexplainedOutVnd = unexplained.toString()
-      refundedVnd = refunded.toString()
-      refundOwedVnd = refundOwed.toString()
-      remainingVnd = remaining.toString()
-
-      totalPaidVnd += paid
-      totalOtherInVnd += otherIn
-      totalVerifiedInflowVnd += verifiedInflow
-      totalDisbursedVnd += disbursed
-      totalExplainedOutVnd += explained
-      totalUnexplainedOutVnd += unexplained
-      totalUnexplainedOutCount += unexplainedOutCount
-      if (unexplainedOutCount > 0 || unexplained > 0n) {
-        campaignsWithUnexplainedOutCount += 1
+      if (hasUnsafeEntryRefundOwed) {
+        hasUnsafeSummaryRefundOwed = true
+      } else {
+        const refundOwed = parseNonNegativeBigInt(entry.refundOwedVnd)
+        refundOwedVnd = refundOwed.toString()
+        totalRefundOwedVnd += refundOwed
       }
-      totalRefundedVnd += refunded
-      totalRefundOwedVnd += refundOwed
-      totalRemainingVnd += remaining
+
+      if (hasUnsafeEntryLedger) {
+        hasUnsafeSummaryLedger = true
+        totalUnexplainedOutCount += unexplainedOutCount
+        if (unexplainedOutCount > 0) {
+          campaignsWithUnexplainedOutCount += 1
+        }
+      } else {
+        const paid = parseNonNegativeBigInt(entry.paidVnd)
+        const otherIn = minBigInt(paid, parseNonNegativeBigInt(entry.otherInVnd))
+        const verifiedInflow = paid - otherIn
+        const disbursed = parseNonNegativeBigInt(entry.disbursedVnd)
+        const rawUnexplained = parseNonNegativeBigInt(entry.unexplainedOutVnd)
+        const unexplained = minBigInt(disbursed, rawUnexplained)
+        const explained = disbursed - unexplained
+        const refunded = parseNonNegativeBigInt(entry.refundedVnd)
+        const outflows = disbursed + refunded
+        const remaining = paid > outflows ? paid - outflows : 0n
+
+        explainedPercent = computeExplainedPercentBigInt(disbursed, explained, unexplainedOutCount, unexplained)
+
+        paidVnd = paid.toString()
+        otherInVnd = otherIn.toString()
+        verifiedInflowVnd = verifiedInflow.toString()
+        disbursedVnd = disbursed.toString()
+        explainedOutVnd = explained.toString()
+        unexplainedOutVnd = unexplained.toString()
+        refundedVnd = refunded.toString()
+        remainingVnd = remaining.toString()
+
+        totalPaidVnd += paid
+        totalOtherInVnd += otherIn
+        totalVerifiedInflowVnd += verifiedInflow
+        totalDisbursedVnd += disbursed
+        totalExplainedOutVnd += explained
+        totalUnexplainedOutVnd += unexplained
+        totalUnexplainedOutCount += unexplainedOutCount
+        if (unexplainedOutCount > 0 || unexplained > 0n) {
+          campaignsWithUnexplainedOutCount += 1
+        }
+        totalRefundedVnd += refunded
+        totalRemainingVnd += remaining
+      }
     } else if (hasTotals) {
       // Non-VND row keeps currency-independent `unexplainedOutCount` & defense-in-depth clamped `percent`,
       // while omitting all `*_vnd` fields so currency sums never mix.
@@ -798,12 +822,14 @@ export function buildOrganizerDossierJson(
     })
   }
 
-  const portfolioExplainedPercent = computeExplainedPercentBigInt(
-    totalDisbursedVnd,
-    totalExplainedOutVnd,
-    totalUnexplainedOutCount,
-    totalUnexplainedOutVnd
-  )
+  const portfolioExplainedPercent = hasUnsafeSummaryLedger
+    ? null
+    : computeExplainedPercentBigInt(
+        totalDisbursedVnd,
+        totalExplainedOutVnd,
+        totalUnexplainedOutCount,
+        totalUnexplainedOutVnd
+      )
   const truncated = Boolean(dossier.isTruncated || dossier.caveats.isTruncated)
   const profilePath = organizerProfileHref(organizer.handle)
   const encodedHandle = encodeURIComponent(organizer.handle)
@@ -846,18 +872,18 @@ export function buildOrganizerDossierJson(
       give_campaign_count: giveCampaignCount,
       back_campaign_count: backCampaignCount,
       published_impact_report_count: publishedImpactReportCount,
-      total_paid_vnd: totalPaidVnd.toString(),
-      total_other_in_vnd: totalOtherInVnd.toString(),
-      total_verified_inflow_vnd: totalVerifiedInflowVnd.toString(),
-      total_disbursed_vnd: totalDisbursedVnd.toString(),
-      total_explained_out_vnd: totalExplainedOutVnd.toString(),
-      total_unexplained_out_vnd: totalUnexplainedOutVnd.toString(),
+      total_paid_vnd: hasUnsafeSummaryLedger ? null : totalPaidVnd.toString(),
+      total_other_in_vnd: hasUnsafeSummaryLedger ? null : totalOtherInVnd.toString(),
+      total_verified_inflow_vnd: hasUnsafeSummaryLedger ? null : totalVerifiedInflowVnd.toString(),
+      total_disbursed_vnd: hasUnsafeSummaryLedger ? null : totalDisbursedVnd.toString(),
+      total_explained_out_vnd: hasUnsafeSummaryLedger ? null : totalExplainedOutVnd.toString(),
+      total_unexplained_out_vnd: hasUnsafeSummaryLedger ? null : totalUnexplainedOutVnd.toString(),
       total_unexplained_out_count: totalUnexplainedOutCount,
       campaigns_with_unexplained_out_count: campaignsWithUnexplainedOutCount,
       disbursements_explained_percent: portfolioExplainedPercent,
-      total_refunded_vnd: totalRefundedVnd.toString(),
-      total_refund_owed_vnd: totalRefundOwedVnd.toString(),
-      total_remaining_vnd: totalRemainingVnd.toString(),
+      total_refunded_vnd: hasUnsafeSummaryLedger ? null : totalRefundedVnd.toString(),
+      total_refund_owed_vnd: hasUnsafeSummaryRefundOwed ? null : totalRefundOwedVnd.toString(),
+      total_remaining_vnd: hasUnsafeSummaryLedger ? null : totalRemainingVnd.toString(),
       total_supporters_count: totalSupportersCount,
       total_backers_count: totalBackersCount,
       total_contributors_count: totalSupportersCount + totalBackersCount,

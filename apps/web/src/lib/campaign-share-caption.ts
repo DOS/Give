@@ -8,7 +8,12 @@ import {
   containsGvCode,
   sanitizeGiveShareOrigin,
 } from "./give-share-origin"
-import { BRACKETED_VN_MOBILE_RE, INVISIBLE_CHARS_RE, detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
+import {
+  detectTextPiiKinds,
+  INVISIBLE_CHARS_RE,
+  isLikelyVnIntlPhoneDigits,
+  replaceBracketedVnMobiles,
+} from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { truncateCodePoints } from "./viral-sharing"
 
@@ -399,9 +404,12 @@ export function scrubCampaignShareTitle(rawTitle: string, maxChars = CAMPAIGN_SH
       .replace(UNICODE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
   }
 
-  cleaned = cleaned
-    .replace(DIGIT_EMOJI_CLUSTER_RE, (match) => (match.replace(/\D/g, "").length >= 8 ? ` ${REDACT_SENTINEL} ` : match))
-    .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), ` ${REDACT_SENTINEL} `)
+  cleaned = replaceBracketedVnMobiles(
+    cleaned.replace(DIGIT_EMOJI_CLUSTER_RE, (match) =>
+      match.replace(/\D/g, "").length >= 8 ? ` ${REDACT_SENTINEL} ` : match
+    ),
+    ` ${REDACT_SENTINEL} `
+  )
     .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
     .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
 

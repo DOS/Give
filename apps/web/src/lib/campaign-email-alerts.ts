@@ -2,10 +2,10 @@ import { isPublicPrelaunch, type CampaignStatus } from "@/lib/campaigns"
 import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
 import { isUuid } from "@/lib/ids"
 import {
-  BRACKETED_VN_MOBILE_RE,
   INVISIBLE_CHARS_RE,
   detectTextPiiKinds,
   isLikelyVnIntlPhoneDigits,
+  replaceBracketedVnMobiles,
 } from "@/lib/pii-guard"
 import { SLUG_PATTERN } from "@/lib/slug"
 
@@ -221,9 +221,7 @@ function scrubInviteTitlePii(normalized: string): string {
   if (scrubbed.includes("@")) {
     scrubbed = scrubbed.replace(INVITE_EMAIL_RE, " [đã ẩn] ")
   }
-  scrubbed = scrubbed
-    .replace(INVITE_BRACKETED_LANDLINE_RE, " [đã ẩn] ")
-    .replace(BRACKETED_VN_MOBILE_RE, " [đã ẩn] ")
+  scrubbed = replaceBracketedVnMobiles(scrubbed.replace(INVITE_BRACKETED_LANDLINE_RE, " [đã ẩn] "), " [đã ẩn] ")
     .replace(INVITE_LABELED_PII_RE, " [đã ẩn] ")
     .replace(INVITE_GROUPED_CCCD_12_RE, " [đã ẩn] ")
     .replace(INVITE_VN_PHONE_RE, (match, offset: number, full: string) =>

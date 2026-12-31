@@ -5,7 +5,7 @@ import {
   GV_RECEIPT_CODE_RE,
   sanitizeGiveShareOrigin,
 } from "@/lib/give-share-origin"
-import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, INVISIBLE_CHARS_RE } from "@/lib/pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE, replaceBracketedVnMobiles } from "@/lib/pii-guard"
 import { truncateCodePoints } from "@/lib/viral-sharing"
 
 import { maskStatementDescription } from "./privacy-masker"
@@ -222,15 +222,19 @@ export function scrubStatementAuditBankLabel(rawBankName: string | null | undefi
   if (!normalized) return "ngân hàng"
   if (GENERIC_BANK_LABEL_RE.test(normalized)) return "ngân hàng"
 
-  let cleaned = normalized
-    .replace(URL_RE, " ")
-    .replace(ANGLE_EMAIL_RE, " ")
-    .replace(MAILTO_EMAIL_RE, " ")
-    .replace(EMAIL_RE, " ")
-    .replace(new RegExp(GV_DEMO_CODE_RE.source, "giu"), " ")
-    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, "giu"), " ")
-    .replace(new RegExp(SPREAD_EMOJI_DIGITS_RE.source, "gu"), (match) => (EMOJI_OR_KEYCAP_RE.test(match) ? " " : match))
-    .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, "g"), " ")
+  let cleaned = replaceBracketedVnMobiles(
+    normalized
+      .replace(URL_RE, " ")
+      .replace(ANGLE_EMAIL_RE, " ")
+      .replace(MAILTO_EMAIL_RE, " ")
+      .replace(EMAIL_RE, " ")
+      .replace(new RegExp(GV_DEMO_CODE_RE.source, "giu"), " ")
+      .replace(new RegExp(GV_RECEIPT_CODE_RE.source, "giu"), " ")
+      .replace(new RegExp(SPREAD_EMOJI_DIGITS_RE.source, "gu"), (match) =>
+        EMOJI_OR_KEYCAP_RE.test(match) ? " " : match
+      ),
+    " "
+  )
 
   cleaned = maskStatementDescription(cleaned).masked
   cleaned = cleaned.replace(DECREE_13_MASK_BRACKET_RE, " ").replace(DECREE_13_MASKED_TAIL_RE, " ")

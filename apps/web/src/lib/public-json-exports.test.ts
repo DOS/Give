@@ -599,4 +599,56 @@ describe("public-json-exports", () => {
       buildOrganizerDossierJson(dossier).campaigns.find((c) => c.asset === "USD")!.disbursements_explained_percent
     ).toBe(100)
   })
+
+  it("fails closed to null (never silent '0') in buildOrganizerDossierJson on unsafe JS numbers > Number.MAX_SAFE_INTEGER (DOS/Give#1635)", () => {
+    const unsafeNum = Number.MAX_SAFE_INTEGER + 10
+    const dossier = makeDossier()
+    const liveEntry = dossier.campaigns.find((c) => c.id === "c-live")!
+    liveEntry.goalVnd = unsafeNum
+    liveEntry.pledgedVnd = unsafeNum
+    liveEntry.paidVnd = unsafeNum
+    liveEntry.refundOwedVnd = unsafeNum
+
+    const payload = buildOrganizerDossierJson(dossier)
+    const liveCampaign = payload.campaigns.find((c) => c.id === "c-live")!
+    expect(liveCampaign).toMatchObject({
+      goal_vnd: null,
+      pledged_vnd: null,
+      paid_vnd: null,
+      other_in_vnd: null,
+      verified_inflow_vnd: null,
+      disbursed_vnd: null,
+      explained_out_vnd: null,
+      unexplained_out_vnd: null,
+      disbursements_explained_percent: null,
+      refunded_vnd: null,
+      refund_owed_vnd: null,
+      remaining_vnd: null,
+    })
+    expect(payload.summary).toMatchObject({
+      total_paid_vnd: null,
+      total_other_in_vnd: null,
+      total_verified_inflow_vnd: null,
+      total_disbursed_vnd: null,
+      total_explained_out_vnd: null,
+      total_unexplained_out_vnd: null,
+      disbursements_explained_percent: null,
+      total_refunded_vnd: null,
+      total_refund_owed_vnd: null,
+      total_remaining_vnd: null,
+      total_unexplained_out_count: 1,
+      campaigns_with_unexplained_out_count: 1,
+    })
+    expect(payload.caveats.has_unexplained_out).toBe(true)
+
+    // Unsafe refundOwedVnd alone only nulls refund_owed fields, preserving safe core ledger totals
+    const refundOnlyDossier = makeDossier()
+    const refundLive = refundOnlyDossier.campaigns.find((c) => c.id === "c-live")!
+    refundLive.refundOwedVnd = unsafeNum
+    const refundPayload = buildOrganizerDossierJson(refundOnlyDossier)
+    expect(refundPayload.campaigns.find((c) => c.id === "c-live")!.refund_owed_vnd).toBeNull()
+    expect(refundPayload.summary.total_refund_owed_vnd).toBeNull()
+    expect(refundPayload.summary.total_paid_vnd).toBe("55000000")
+    expect(refundPayload.summary.disbursements_explained_percent).toBe(99)
+  })
 })

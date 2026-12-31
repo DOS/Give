@@ -218,6 +218,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/to-chuc/OrganizerLiveSearch.tsx",
   "app/email/unsubscribe/error.tsx",
   "app/plans/stop/error.tsx",
+  "lib/category-feeds.ts",
+  "lib/organizer-directory-card-canvas.ts",
+  "app/to-chuc/OrganizerDirectoryCardExportButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
