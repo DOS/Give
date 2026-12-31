@@ -14,6 +14,8 @@ import {
   ChevronDownIcon,
   ClockIcon,
   CloseIcon,
+  CodeIcon,
+  DownloadIcon,
   SearchIcon,
   UsersIcon,
 } from "@/components/ui/icons"
@@ -591,10 +593,36 @@ export default async function OrganizersPage({
       </section>
 
       <div
-        className="mt-8 min-w-0 rounded-md bg-surface px-4 py-2 sm:px-6 print:hidden"
+        className="mt-8 flex min-w-0 flex-col gap-2 rounded-md bg-surface px-4 py-2 sm:px-6 md:flex-row md:items-start md:justify-between md:gap-4 print:hidden"
         data-organizer-directory-embed-kit=""
       >
-        <OrganizerDirectoryEmbedDisclosure origin={rawSiteOrigin ?? undefined} />
+        <OrganizerDirectoryEmbedDisclosure origin={rawSiteOrigin ?? undefined} className="min-w-0 flex-1" />
+        <div
+          className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 print:hidden"
+          data-organizer-directory-downloads=""
+        >
+          <a
+            href="/to-chuc/export"
+            download
+            data-organizer-directory-download="csv"
+            data-no-prefetch=""
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm link font-medium whitespace-nowrap"
+          >
+            <DownloadIcon width={16} height={16} className="shrink-0" />
+            <span>Tải CSV danh bạ</span>
+          </a>
+          <a
+            href="/to-chuc/organizers.json"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-organizer-directory-download="json"
+            data-no-prefetch=""
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm link font-medium whitespace-nowrap"
+          >
+            <CodeIcon width={16} height={16} className="shrink-0" />
+            <span>JSON mở</span>
+          </a>
+        </div>
       </div>
 
       <section

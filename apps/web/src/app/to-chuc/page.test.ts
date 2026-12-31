@@ -389,6 +389,27 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     expect(details?.querySelector("textarea[data-organizer-embed-code]")?.textContent).toContain(
       "https://give.vn/embed/to-chuc"
     )
+
+    // Compact print:hidden min-h-11 download links beside OrganizerDirectoryEmbedDisclosure (Give v120C, DOS/Give#1602)
+    const downloads = kit?.querySelector("[data-organizer-directory-downloads]")
+    expect(downloads).not.toBeNull()
+    expect(downloads?.className).toContain("print:hidden")
+
+    const csvLink = downloads?.querySelector('a[data-organizer-directory-download="csv"]')
+    expect(csvLink?.getAttribute("href")).toBe("/to-chuc/export")
+    expect(csvLink?.hasAttribute("download")).toBe(true)
+    expect(csvLink?.hasAttribute("data-no-prefetch")).toBe(true)
+    expect(csvLink?.className).toContain("min-h-11")
+    expect(csvLink?.textContent?.trim()).toBe("Tải CSV danh bạ")
+
+    const jsonLink = downloads?.querySelector('a[data-organizer-directory-download="json"]')
+    expect(jsonLink?.getAttribute("href")).toBe("/to-chuc/organizers.json")
+    expect(jsonLink?.getAttribute("target")).toBe("_blank")
+    expect(jsonLink?.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(jsonLink?.hasAttribute("data-no-prefetch")).toBe(true)
+    expect(jsonLink?.className).toContain("min-h-11")
+    expect(jsonLink?.textContent?.trim()).toBe("JSON mở")
+    expect(state.loadCalls).toBe(1)
   })
 
   it("links /to-chuc under the Minh bạch column in SiteFooter", () => {
