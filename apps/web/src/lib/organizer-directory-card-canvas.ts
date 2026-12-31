@@ -1591,8 +1591,12 @@ export function renderOrganizerDirectoryCardCanvas(
         wrappedCaveats.push(...lines.slice(0, remaining))
       }
       if (droppedCaveatCount > 0 && wrappedCaveats.length > 0) {
-        wrappedCaveats[wrappedCaveats.length - 1] =
-          `+${formatGroupedInt(droppedCaveatCount + 1)} lưu ý phạm vi khác; xem chi tiết trực tiếp trên danh bạ.`
+        const lastIdx = wrappedCaveats.length - 1
+        const hiddenCount = droppedCaveatCount + 1
+        wrappedCaveats[lastIdx] =
+          lastIdx === 0
+            ? `${formatGroupedInt(hiddenCount)} lưu ý phạm vi; xem chi tiết trực tiếp trên danh bạ.`
+            : `+${formatGroupedInt(hiddenCount)} lưu ý phạm vi khác; xem chi tiết trực tiếp trên danh bạ.`
       }
       if (wrappedCaveats.length > 0) {
         const boxH = Math.min(caveatAvailH, wrappedCaveats.length * caveatLineH + caveatPadY * 2)
