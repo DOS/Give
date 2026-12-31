@@ -298,6 +298,19 @@ describe("buildCsrCertificateCardModel (Give v117C, DOS/Give#1569)", () => {
     expect(mixedTaxEvasion!.campaignTitle).toBe("Chiến dịch tài trợ đối ứng trên Give.vn")
     expect(mixedTaxEvasion!.sponsorSummary).toBe("Tập đoàn Mùa Xuân")
     expect(mixedTaxEvasion!.organizerLabel).toBeNull()
+
+    // Negative lookahead blocks "miễn thuê TNDN" and multi-space tax claims stay blocked
+    const rentTndnAndMultiSpace = buildCsrCertificateCardModel(
+      baseInput({
+        campaignTitle: "Chương trình miễn thuê TNDN doanh nghiệp",
+        sponsorNames: ["Quỹ  tiết   kiệm   thuế", "Đơn vị miễn  thuế"],
+        organizerName: "Quỹ ưu  đãi  thuế",
+      })
+    )
+    expect(rentTndnAndMultiSpace).not.toBeNull()
+    expect(rentTndnAndMultiSpace!.campaignTitle).toBe("Chiến dịch tài trợ đối ứng trên Give.vn")
+    expect(rentTndnAndMultiSpace!.sponsorSummary).toBeNull()
+    expect(rentTndnAndMultiSpace!.organizerLabel).toBeNull()
   })
 
   it("builds Decree-13-safe and GV-free filenames with fallback for dated/unsafe slugs", () => {

@@ -12,16 +12,56 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v118 LIVE → Give v119 on
-> `dev`).** **Give v118** is LIVE on Production (`https://give.vn`, `PR #1594`,
-> `2cc35bbc57cbc29165ce2dff5d1a564f2fae7e8b`, `dev`
-> `3b37f8ee43fb3a729c482b1b0156cdef5b642b78`, merged `2026-12-31T10:16:14Z`,
-> Vercel `dpl_81bf6tLib4sz5voNHYPrcF55UMAs` /
-> `https://give-glpq1ny60-metados.vercel.app`, `● Ready`, build `1m29s`,
-> `14/14` live checks PASS with `0 Set-Cookie`; closed `#1578`, `#1562`,
-> `#1563`, `#1579`, `#1580` `Done`, `0` DB migrations, `0` `globals.css` edits,
-> `0 VND` AI Gateway spend).
+> **Status (2026-12-31): Active Development (Give v119 LIVE → Give v120 on
+> `dev`).** **Give v119** is LIVE on Production (`https://give.vn`, `PR #1607`,
+> `4f762c36ba9f34a895ec4ae6b77ec4b43453df57`, `dev`
+> `f7e1746512551cbdeaed6846ba0f1e2bc1598936`, merged `2026-12-31T11:29:08Z`,
+> Vercel `dpl_EV8wa9f5rpxLU8yRBj2rykqJeUjG` /
+> `https://give-r0d1bswhy-metados.vercel.app`, `● Ready`, build `1m31s`,
+> `11/11` live checks PASS with `0 Set-Cookie`; closed `#1595`, `#1589`,
+> `#1588`, `#1591`, `#1590`, `#1592` `Done`, `0` DB migrations, `0 đồng` AI
+> Gateway spend).
 
+- Give v120A: Post-v119 hardening, guard registration & Give v119 LIVE docs
+  sync (`global-error.tsx` Light-default fallback CSS matching `globals.css`
+  and re-applying stored `dark`/`system` theme on mount via `useLayoutEffect`;
+  `(?!\s*TNDN)` negative lookahead on `ACCENTED_RENT_TERM_RE` across
+  `category-cause-card.ts`, `csr-certificate-card-canvas.ts`,
+  `CategoryShareKit.tsx`, `campaign-dossier-card-canvas.ts`, and
+  `campaign-updates-card-canvas.ts`; multi-space collapse in
+  `csr-certificate-card-canvas.ts` and `category-cause-card.ts`;
+  `ACCENTED_FACE_TERM_RE` neutralization in `CategoryShareKit.tsx` and
+  `category-cause-card.ts`; export `cleanDanglingPunctuation` from
+  `organizer-share-caption.ts` and reuse it in both
+  `campaign-dossier-card-canvas.ts` and `campaign-updates-card-canvas.ts`
+  plus simplify `foldAsciiForGuard` to `NFKD`; full `#1208`/jargon guard parity,
+  ambiguous `mien-thue`/`hoan-thue` slug disambiguation via accented title,
+  `displayOptions` support (`progress_bar`/`backers_count`) wired from
+  `cap-nhat/page.tsx`, `back` headline pledge wording, and 2-line caveat
+  spacing polish in `campaign-updates-card-canvas.ts`; add
+  `"src/app/.well-known/**/*.ts"` to `apps/web/tsconfig.json`; register
+  v119/v119C/v119D/v119E modules in `client-boundary.test.ts` and
+  `plain-language-guard.test.ts`) (`#1600`).
+
+### Give v119 (2026-12-31)
+
+Promoted to Production via `PR #1607` (`main`
+`4f762c36ba9f34a895ec4ae6b77ec4b43453df57`, `dev`
+`f7e1746512551cbdeaed6846ba0f1e2bc1598936`, merged `2026-12-31T11:29:08Z`,
+Vercel `dpl_EV8wa9f5rpxLU8yRBj2rykqJeUjG` /
+`https://give-r0d1bswhy-metados.vercel.app`, `● Ready`, build `1m31s`, aliased
+to `https://give.vn`). Verified `11/11` endpoints on `https://give.vn`
+(`0 Set-Cookie`): `/`, `/.well-known/security.txt`, `/opensearch.xml`,
+`/chien-dich`, `/embed/to-chuc?theme=light|dark|auto`, `/manifest.webmanifest`,
+`/icon-512`, `/chien-dich/chien-dich-1` `404`, and `/chien-dich/*` `404`. Closed
+`#1595`, `#1589`, `#1588`, `#1591`, `#1590`, `#1592` `Done` (`0` DB migrations,
+`0 đồng` AI Gateway spend). Rollback baseline: Give v118 (`PR #1594`,
+`2cc35bbc57cbc29165ce2dff5d1a564f2fae7e8b`, Vercel
+`dpl_81bf6tLib4sz5voNHYPrcF55UMAs`).
+
+- Give v119: Default Light theme (`color-scheme: light`) + header
+  `Sáng / Tối / Theo máy` switcher (`theme.ts`, `ThemeSwitcher.tsx`) (`#1595` /
+  `#1596`, `41711bc4`).
 - Give v119A: Post-v118 hardening & docs sync (register `lib/rpc-retry.ts` and
   `lib/campaign-dossier-card-canvas.ts` in `client-boundary.test.ts` and
   register those plus `app/chien-dich/[slug]/bao-cao/CampaignDossierCardExportButton.tsx`
@@ -31,7 +71,18 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   patterns with `csr-certificate-card-canvas.ts`, run ASCII tax/jargon guards
   on unfolded text regardless of diacritics to block mixed-diacritic evasions,
   and reuse `SPOOFED_VERIFIED_CLAIM_RE` from `organizer-share-caption.ts`) &
-  Give v118 LIVE docs sync (`#1588`).
+  Give v118 LIVE docs sync (`#1588` / `#1599`, `9ee12db2`).
+- Give v119B: Migrate remaining 9 STABLE RPC call sites to `callReadonlyRpc`
+  & add elapsed-time retry budget (`#1589` / `#1597`, `48b3d176`).
+- Give v119C: Add RFC 9116 `/.well-known/security.txt` & OpenSearch 1.1
+  `/opensearch.xml` discovery (`well-known.ts`) (`#1590` / `#1605`,
+  `6c1d71f7`).
+- Give v119D: `/chien-dich/[slug]/sao-ke` 1-click 1080×1080 PNG statement card
+  (`statement-card-canvas.ts`, `StatementCardExportButton.tsx`, Claude SWAT)
+  (`#1591` / `#1598`, `4da5976f`).
+- Give v119E: `/chien-dich/[slug]/cap-nhat` 1-click 1080×1080 PNG progress card
+  (`campaign-updates-card-canvas.ts`, `CampaignUpdatesCardExportButton.tsx`)
+  (`#1592` / `#1606`, `f7e17465`).
 
 ### Give v118 (2026-12-31)
 

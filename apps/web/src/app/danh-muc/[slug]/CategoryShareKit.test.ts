@@ -391,8 +391,14 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
     })
     expect(container.querySelector("summary")?.textContent ?? "").toContain("Hoàn thuê rạp cộng đồng")
 
-    // Accented "thuế" (NFC & NFD) and unaccented/mixed "thue" evasions stay blocked
-    for (const badName of ["Hỗ trợ miễn thuế", "Hỗ trợ miễn thuế".normalize("NFD"), "Hỗ trợ miễn thue", "Hoan thue"]) {
+    // Accented "thuế" (NFC & NFD), "miễn thuê TNDN", and unaccented/mixed "thue" evasions stay blocked
+    for (const badName of [
+      "Hỗ trợ miễn thuế",
+      "Hỗ trợ miễn thuế".normalize("NFD"),
+      "Hỗ trợ miễn thue",
+      "Hoan thue",
+      "Hỗ trợ miễn thuê TNDN",
+    ]) {
       renderKit({
         slug: "giao-duc",
         categoryName: badName,
@@ -402,6 +408,29 @@ describe("CategoryShareKit (/danh-muc/[slug], Give v117E, DOS/Give#1571)", () =>
         origin: "https://give.vn",
       })
       expect(container.querySelector("summary")?.textContent ?? "", badName).toContain("Danh mục gây quỹ")
+    }
+
+    // Benign accented "bốn mặt" is preserved while "bốn mắt" and "bốn mat" stay blocked
+    renderKit({
+      slug: "giao-duc",
+      categoryName: "Lớp học bốn mặt đón nắng",
+      benchmark: null,
+      isTruncated: false,
+      ledgerLimit: null,
+      origin: "https://give.vn",
+    })
+    expect(container.querySelector("summary")?.textContent ?? "").toContain("Lớp học bốn mặt đón nắng")
+
+    for (const badJargon of ["Duyệt bốn mắt", "Duyệt bốn mat"]) {
+      renderKit({
+        slug: "giao-duc",
+        categoryName: badJargon,
+        benchmark: null,
+        isTruncated: false,
+        ledgerLimit: null,
+        origin: "https://give.vn",
+      })
+      expect(container.querySelector("summary")?.textContent ?? "", badJargon).toContain("Danh mục gây quỹ")
     }
 
     // Guarded export forwards forceGuard and preserves canonical https://give.vn even on beta.give.vn
