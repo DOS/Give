@@ -3,8 +3,10 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import * as canvasCards from "@/lib/canvas-cards"
 import * as clientDownload from "@/lib/client-download"
 import { parseCsrFunnelSearchParams } from "@/lib/csr-funnel"
+import { containsGvCode } from "@/lib/give-share-origin"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -824,6 +826,106 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
       title: "Quỹ viện phí bệnh nhi 2026",
       days: 30,
     })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storageSetSpy).not.toHaveBeenCalled()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("mounts secondary print:hidden CsrCardExportButton and exports a 1080x1080 PNG brief card without leaking contact PII or GV codes (Give v114C, DOS/Give#1537)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+    const drawnTexts: string[] = []
+    const ctx = {
+      font: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      textAlign: "left",
+      textBaseline: "top",
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn((text: string) => {
+        drawnTexts.push(text)
+      }),
+      measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+    } as unknown as CanvasRenderingContext2D
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx)
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockResolvedValue(undefined)
+    const shareOrDownloadSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    renderTool({ origin: "https://give.vn" })
+
+    // Single .btn-primary preserved (`In / Lưu PDF A4`)
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+
+    const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-csr-card]")!
+    expect(exportBtn).not.toBeNull()
+    expect(exportBtn.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["btn-secondary", "min-h-11", "print:hidden"])
+    )
+    expect(exportBtn.closest(".print\\:hidden")).not.toBeNull()
+
+    // Populate all free-text fields with accidental PII / GV… codes AND fill in-memory contact PII
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sector-preset="nuoc-sach-moi-truong"]')!.click()
+      container.querySelector<HTMLInputElement>("#csr-ratio-2-1")!.click()
+      setInputValue(
+        container.querySelector<HTMLInputElement>("#csr-campaign-title")!,
+        "Nước sạch vùng hạn mặn 2026 - gọi 0912345678 mã GVA7K3M9P"
+      )
+      setInputValue(
+        container.querySelector<HTMLInputElement>("#csr-sponsor-company")!,
+        "Công ty Xanh Việt - ceo@xanhviet.vn"
+      )
+      setInputValue(
+        container.querySelector<HTMLInputElement>("#csr-organizer-name")!,
+        "Quỹ Môi Trường - STK 19034567890123"
+      )
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-name")!, "Nguyễn Minh Anh Bí Mật")
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-email")!, "secret@xanhviet.vn")
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-phone")!, "0909888777")
+    })
+
+    await act(async () => {
+      exportBtn.click()
+    })
+
+    expect(shareOrDownloadSpy).toHaveBeenCalledTimes(1)
+    const [canvasArg, optionsArg] = shareOrDownloadSpy.mock.calls[0]!
+    expect(canvasArg.width).toBe(1080)
+    expect(canvasArg.height).toBe(1080)
+    expect(optionsArg.filename).toMatch(/^give-csr-.*\.png$/)
+    expect(detectTextPiiKinds(optionsArg.filename)).toEqual([])
+    expect(containsGvCode(optionsArg.filename)).toBe(false)
+
+    const drawnAll = drawnTexts.join(" ")
+    expect(drawnAll).toContain("Đối ứng 2:1")
+    expect(drawnAll).toContain("150.000.000 ₫")
+    expect(drawnAll).toContain("300.000.000 ₫")
+    expect(drawnAll).toContain("give.vn/de-xuat-csr")
+    expect(drawnAll).toContain("Số liệu minh họa dự kiến · Không phải cam kết tài trợ ràng buộc")
+    expect(drawnAll).not.toMatch(/20\s*%|TT\s*96\/2015|Thông tư 96|thuế|TNDN|\bCIT\b|khấu trừ/i)
+    expect(detectTextPiiKinds(drawnAll)).toEqual([])
+    expect(containsGvCode(drawnAll)).toBe(false)
+    for (const secret of [
+      "0912345678",
+      "GVA7K3M9P",
+      "ceo@xanhviet.vn",
+      "19034567890123",
+      "Nguyễn Minh Anh Bí Mật",
+      "secret@xanhviet.vn",
+      "0909888777",
+    ]) {
+      expect(drawnAll).not.toContain(secret)
+    }
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(storageSetSpy).not.toHaveBeenCalled()

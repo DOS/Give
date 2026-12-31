@@ -26,6 +26,7 @@ import { Separator } from "@/components/ui/Separator"
 import { Textarea } from "@/components/ui/Textarea"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { triggerBlobDownload } from "@/lib/client-download"
+import type { CsrBriefCardInput } from "@/lib/csr-card-canvas"
 import {
   buildCsrPilotHref,
   buildCsrProposalHref,
@@ -67,6 +68,8 @@ import {
 } from "@/lib/csr-proposal"
 import { detectTextPiiKinds, formatPiiKindLabels, type PiiKind } from "@/lib/pii-guard"
 import { cn } from "@/lib/utils"
+
+import { CsrCardExportButton } from "./CsrCardExportButton"
 
 interface CsrFormState {
   sectorId: CsrSectorPresetId
@@ -215,6 +218,34 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
   const publicAnnouncementPost = useMemo(
     () => buildCsrPublicAnnouncementPost(executivePitchInput),
     [executivePitchInput]
+  )
+  const csrCardInput: CsrBriefCardInput = useMemo(
+    () => ({
+      sectorId: form.sectorId,
+      campaignTitle: form.campaignTitle,
+      organizerName: form.organizerName,
+      sponsorCompanyName: form.sponsorCompanyName,
+      targetLocality: form.targetLocality,
+      impactSummary: form.impactSummary,
+      communityTargetVnd: form.communityTargetVnd,
+      maxSponsorMatchVnd: form.maxSponsorMatchVnd,
+      ratioId: form.ratioId,
+      avgDonorGiftVnd: form.avgDonorGiftVnd,
+      durationDays: form.durationDays,
+    }),
+    [
+      form.sectorId,
+      form.campaignTitle,
+      form.organizerName,
+      form.sponsorCompanyName,
+      form.targetLocality,
+      form.impactSummary,
+      form.communityTargetVnd,
+      form.maxSponsorMatchVnd,
+      form.ratioId,
+      form.avgDonorGiftVnd,
+      form.durationDays,
+    ]
   )
   // Browser-local Decree 13 PII scan across free-text proposal inputs only.
   // Explicitly excludes numeric VND/duration fields and the dedicated in-memory
@@ -788,6 +819,7 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                 </div>
                 <CopyButton value={outreachPitch} label="Sao chép Zalo / Email" name="tin nhắn ngỏ lời Zalo và Email" />
                 <CopyButton value={a4ProposalText} label="Sao chép đề xuất A4" name="toàn bộ đề xuất CSR 1 trang A4" />
+                <CsrCardExportButton input={csrCardInput} />
                 <Button variant="primary" onClick={handlePrint} data-print-proposal>
                   <PrinterIcon width={20} height={20} />
                   In / Lưu PDF A4
