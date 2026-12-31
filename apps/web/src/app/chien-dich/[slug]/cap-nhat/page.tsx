@@ -42,6 +42,7 @@ import { dbAs } from "@/lib/supabase"
 import { getCampaignTransparencySummary } from "@/lib/transparency"
 import { isSessionRejected } from "@/server/contributions"
 
+import { CampaignUpdatesCardExportButton } from "./CampaignUpdatesCardExportButton"
 import { CampaignUpdatesTimeline } from "./CampaignUpdatesTimeline"
 import { MilestoneExecutionTracker } from "./MilestoneExecutionTracker"
 
@@ -384,13 +385,45 @@ export default async function CampaignUpdatesHubPage({
           </div>
         )}
 
-        <div data-updates-hub-share className="pt-1 print:hidden">
+        <div data-updates-hub-share className="space-y-2 pt-1 print:hidden">
           <ShareButtons
             path={links.updatesPath}
             title={`Hành trình & Cập nhật: ${model.title}`}
             origin={origin}
             campaignId={model.campaignId}
             shareText={`Theo dõi hành trình, lộ trình mốc và cập nhật tiến độ của chiến dịch "${model.title}" trên Give.`}
+          />
+          <CampaignUpdatesCardExportButton
+            input={{
+              campaignTitle: model.title,
+              slug: model.slug,
+              campaignType: model.type,
+              statusLabel: model.statusLabel,
+              isPrelaunch: model.isPrelaunch,
+              organizerName: model.organizer?.displayName ?? null,
+              organizerVerified: model.organizer?.isVerified ?? false,
+              organizerKindLabel: model.organizer?.kindLabel ?? null,
+              moneyStatus: money.status,
+              asset: money.asset,
+              goalAmount: money.goalAmount,
+              raisedVnd: money.raisedVnd,
+              goalProgressPercent: money.goalProgressPercent,
+              disbursedVnd: money.disbursedVnd,
+              supportersCount: money.supportersCount,
+              evidenceCount: money.evidenceCount,
+              unexplainedOutCount: money.unexplainedOutCount,
+              lastStatementAtText: money.lastStatementAtText,
+              startsAtText: model.startsAtText,
+              endsAtText: model.endsAtText,
+              milestoneTotalCount: model.roadmapSummary.totalCount,
+              milestoneReachedCount: model.roadmapSummary.reachedCount,
+              milestoneDisbursedCount: model.roadmapSummary.disbursedMilestonesCount,
+              nextMilestoneTitle: model.roadmapSummary.nextMilestone?.title ?? null,
+              nextMilestoneFundingPercent: model.roadmapSummary.nextMilestone?.fundingPercent ?? null,
+              publishedUpdatesCount: counts.totalAll,
+              latestPublishedAtText: counts.latestPublishedAtText,
+              origin,
+            }}
           />
         </div>
       </header>

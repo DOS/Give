@@ -1,0 +1,353 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  buildCampaignUpdatesCardFilename,
+  buildCampaignUpdatesCardModel,
+  CAMPAIGN_UPDATES_CARD_DEFAULT_TITLE,
+  CAMPAIGN_UPDATES_CARD_FILENAME_FALLBACK,
+  CAMPAIGN_UPDATES_CARD_QR_CAPTION,
+  CAMPAIGN_UPDATES_CARD_QR_EYEBROW,
+  CAMPAIGN_UPDATES_CARD_SIZE,
+  renderCampaignUpdatesCardCanvas,
+  type CampaignUpdatesCardInput,
+  type CampaignUpdatesCardModel,
+} from "./campaign-updates-card-canvas"
+import { containsGvCode } from "./give-share-origin"
+import { detectTextPiiKinds } from "./pii-guard"
+
+function baseInput(overrides: Partial<CampaignUpdatesCardInput> = {}): CampaignUpdatesCardInput {
+  return {
+    campaignTitle: "Xây trường Bản Mây",
+    slug: "xay-truong-ban-may",
+    campaignType: "give",
+    statusLabel: "Đang gây quỹ",
+    isPrelaunch: false,
+    organizerName: "Quỹ Ánh Sáng Vùng Cao",
+    organizerVerified: true,
+    organizerKindLabel: "Tổ chức gây quỹ",
+    moneyStatus: "available",
+    asset: "VND",
+    goalAmount: 100_000_000,
+    raisedVnd: 60_000_000,
+    goalProgressPercent: 60,
+    disbursedVnd: 30_000_000,
+    supportersCount: 118,
+    evidenceCount: 6,
+    unexplainedOutCount: 0,
+    lastStatementAtText: "16/11/2026",
+    startsAtText: "01/10/2026",
+    endsAtText: "31/01/2027",
+    milestoneTotalCount: 3,
+    milestoneReachedCount: 1,
+    milestoneDisbursedCount: 1,
+    nextMilestoneTitle: "Lợp mái và bàn ghế",
+    nextMilestoneFundingPercent: 60,
+    publishedUpdatesCount: 8,
+    latestPublishedAtText: "15/11/2026",
+    origin: "https://give.vn",
+    ...overrides,
+  }
+}
+
+function collectModelStrings(model: CampaignUpdatesCardModel): string[] {
+  return [
+    model.campaignTitle,
+    ...(model.organizerLabel ? [model.organizerLabel] : []),
+    model.eyebrow,
+    model.statusBadgeText,
+    model.metaLine,
+    model.headlineLabel,
+    model.headlineValueText,
+    ...(model.headlinePercentText ? [model.headlinePercentText] : []),
+    model.headlineSubText,
+    ...model.metrics.flatMap((m) => [m.label, m.valueText, m.subText]),
+    ...(model.nextMilestoneLine ? [model.nextMilestoneLine] : []),
+    ...(model.nextMilestonePercentText ? [model.nextMilestonePercentText] : []),
+    ...model.caveatLines,
+    model.qrEyebrow,
+    model.qrCaption,
+    model.privacyNote,
+    model.disclaimerLine,
+    model.footerLine,
+    model.footerSubline,
+    model.filename,
+  ]
+}
+
+function makeMockCanvas() {
+  const fillTexts: string[] = []
+  const ctx = {
+    font: "",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 0,
+    textAlign: "left",
+    textBaseline: "top",
+    measureText: (text: string) => ({ width: text.length * 8 }),
+    fillRect: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    closePath: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    fillText: vi.fn((text: string) => {
+      fillTexts.push(text)
+    }),
+  }
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: vi.fn(() => ctx),
+  } as unknown as HTMLCanvasElement
+  return { canvas, ctx, fillTexts }
+}
+
+describe("campaign-updates-card-canvas (Give v119E, DOS/Give#1592)", () => {
+  it("stays purely client-safe with zero server-only, Node, Supabase, React, or AI imports", () => {
+    const src = readFileSync(resolve(__dirname, "./campaign-updates-card-canvas.ts"), "utf8")
+    expect(src).not.toMatch(/from\s+["'](?:server-only|node:|@supabase\/|react|ai|@ai-sdk)/)
+    expect(src).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(|\b(?:localStorage|sessionStorage)\s*\./)
+    expect(src).toContain("SPOOFED_VERIFIED_CLAIM_RE")
+    expect(src).not.toContain("\u2014")
+  })
+
+  it("builds a live VND campaign progress & milestone model with explicit non-VietQR verification QR", () => {
+    const model = buildCampaignUpdatesCardModel(baseInput())
+    expect(model).not.toBeNull()
+    expect(model!.width).toBe(CAMPAIGN_UPDATES_CARD_SIZE)
+    expect(model!.height).toBe(CAMPAIGN_UPDATES_CARD_SIZE)
+    expect(model!.moneyStatus).toBe("available")
+    expect(model!.isPrelaunch).toBe(false)
+    expect(model!.isNonVnd).toBe(false)
+    expect(model!.progressPercent).toBe(60)
+    expect(model!.headlinePercentText).toBe("60%")
+    expect(model!.headlineValueText).toContain("60.000.000")
+    expect(model!.headlineSubText).toContain("100.000.000")
+    expect(model!.statusBadgeText).toBe("Đang gây quỹ")
+    expect(model!.metrics[0].valueText).toBe("118")
+    expect(model!.metrics[1].valueText).toContain("30.000.000")
+    expect(model!.metrics[1].subText).toContain("6 chứng từ công khai")
+    expect(model!.metrics[2].valueText).toBe("1 / 3")
+    expect(model!.metrics[2].subText).toContain("1 mốc đã giải ngân")
+    expect(model!.metrics[3].valueText).toBe("8")
+    expect(model!.nextMilestoneLine).toBe("Mốc kế tiếp: Lợp mái và bàn ghế")
+    expect(model!.nextMilestonePercentText).toBe("60%")
+    expect(model!.canonicalUpdatesUrl).toBe("https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat")
+    expect(model!.qrEyebrow).toBe(CAMPAIGN_UPDATES_CARD_QR_EYEBROW)
+    expect(model!.qrEyebrow).toContain("KHÔNG PHẢI VIETQR")
+    expect(model!.qrCaption).toBe(CAMPAIGN_UPDATES_CARD_QR_CAPTION)
+    expect(model!.filename).toBe("give-tien-do-xay-truong-ban-may.png")
+
+    for (const s of collectModelStrings(model!)) {
+      expect(s).not.toContain("\u2014")
+      expect(detectTextPiiKinds(s)).toEqual([])
+      expect(containsGvCode(s)).toBe(false)
+    }
+  })
+
+  it("handles back (creative project) terminology and settling status cleanly", () => {
+    const model = buildCampaignUpdatesCardModel(
+      baseInput({
+        campaignType: "back",
+        statusLabel: "Đang tất toán",
+        milestoneTotalCount: 0,
+        milestoneReachedCount: null,
+        nextMilestoneTitle: null,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.eyebrow).toBe("HÀNH TRÌNH & CẬP NHẬT DỰ ÁN")
+    expect(model!.statusBadgeText).toBe("Đang tất toán")
+    expect(model!.headlineLabel).toContain("CAM KẾT")
+    expect(model!.metrics[0].label).toBe("NGƯỜI ĐỒNG HÀNH")
+    expect(model!.metrics[2].valueText).toBe("Không đặt mốc")
+    expect(model!.nextMilestoneLine).toBeNull()
+  })
+
+  it("does not trigger false-positive #1208 block when legitimate computed progress is 20%", () => {
+    const model = buildCampaignUpdatesCardModel(
+      baseInput({
+        goalAmount: 100_000_000,
+        raisedVnd: 20_000_000,
+        goalProgressPercent: 20,
+        nextMilestoneFundingPercent: 20,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.progressPercent).toBe(20)
+    expect(model!.headlinePercentText).toBe("20%")
+    expect(model!.nextMilestonePercentText).toBe("20%")
+  })
+
+  it("caps progressPercent against exact BigInt raised/goal so caller cannot spoof 100%", () => {
+    const model = buildCampaignUpdatesCardModel(
+      baseInput({
+        goalAmount: 100_000_000,
+        raisedVnd: 45_000_000,
+        goalProgressPercent: 100,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.progressPercent).toBe(45)
+    expect(model!.headlinePercentText).toBe("45%")
+  })
+
+  it("strictly masks raised/disbursed/supporters/milestone progress on pre-launch campaigns", () => {
+    const model = buildCampaignUpdatesCardModel(
+      baseInput({
+        isPrelaunch: true,
+        moneyStatus: "prelaunch",
+        statusLabel: "Đã duyệt, chờ mở",
+        raisedVnd: 99_000_000,
+        disbursedVnd: 50_000_000,
+        supportersCount: 999,
+        goalProgressPercent: 99,
+        milestoneReachedCount: 2,
+        milestoneDisbursedCount: 1,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.isPrelaunch).toBe(true)
+    expect(model!.moneyStatus).toBe("prelaunch")
+    expect(model!.statusBadgeText).toBe("Sắp ra mắt")
+    expect(model!.progressPercent).toBeNull()
+    expect(model!.headlinePercentText).toBeNull()
+    expect(model!.headlineLabel).toContain("SẮP RA MẮT")
+    expect(model!.headlineValueText).toContain("100.000.000")
+    expect(model!.headlineSubText).toContain("Dự kiến mở 01/10/2026")
+    expect(model!.metrics[0].valueText).toBe("Chưa mở")
+    expect(model!.metrics[1].valueText).toBe("Chưa mở")
+    expect(model!.metrics[2].valueText).toBe("3 mốc")
+    expect(model!.nextMilestoneLine).toBeNull()
+
+    const joined = collectModelStrings(model!).join(" ")
+    expect(joined).not.toContain("99.000.000")
+    expect(joined).not.toContain("50.000.000")
+    expect(joined).not.toContain("999")
+    expect(joined).not.toContain("99%")
+  })
+
+  it("handles non-VND campaigns honestly without labeling targets as VND or fabricating %", () => {
+    const model = buildCampaignUpdatesCardModel(
+      baseInput({
+        moneyStatus: "non_vnd",
+        asset: "USD",
+        goalAmount: 10_000,
+        raisedVnd: 5_000,
+        goalProgressPercent: 50,
+        disbursedVnd: 2_000,
+        milestoneReachedCount: 1,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.isNonVnd).toBe(true)
+    expect(model!.statusBadgeText).toBe("Ngoài VND")
+    expect(model!.progressPercent).toBeNull()
+    expect(model!.headlinePercentText).toBeNull()
+    expect(model!.headlineValueText).toBe("10.000 USD")
+    expect(model!.headlineValueText).not.toContain("₫")
+    expect(model!.metrics[0].valueText).toBe("Xem gốc")
+    expect(model!.metrics[1].valueText).toBe("Xem gốc")
+    expect(model!.metrics[2].valueText).toBe("3 mốc")
+    expect(model!.nextMilestoneLine).toBeNull()
+    expect(model!.caveatLines[0]).toContain("USD")
+  })
+
+  it("handles unavailable money totals without fabricating 0 VND or 0%", () => {
+    const model = buildCampaignUpdatesCardModel(
+      baseInput({
+        moneyStatus: "unavailable",
+        raisedVnd: null,
+        disbursedVnd: null,
+        supportersCount: null,
+        milestoneReachedCount: null,
+      })
+    )
+    expect(model).not.toBeNull()
+    expect(model!.moneyStatus).toBe("unavailable")
+    expect(model!.statusBadgeText).toBe("Đang cập nhật")
+    expect(model!.progressPercent).toBeNull()
+    expect(model!.headlinePercentText).toBeNull()
+    expect(model!.metrics[0].valueText).toBe("Chưa có")
+    expect(model!.metrics[1].valueText).toBe("Chưa có")
+    expect(model!.caveatLines[0]).toContain("tạm ẩn thanh tiến độ")
+  })
+
+  it("surfaces unexplained outflows warning caveat when unexplainedOutCount > 0", () => {
+    const model = buildCampaignUpdatesCardModel(baseInput({ unexplainedOutCount: 2 }))
+    expect(model).not.toBeNull()
+    expect(model!.statusBadgeText).toBe("Cần đối chiếu")
+    expect(model!.statusBadgeTone).toBe("warning")
+    expect(model!.caveatLines[0]).toContain("2 khoản chi chưa giải trình")
+  })
+
+  it("strips spoofed verification claims via SPOOFED_VERIFIED_CLAIM_RE, blocks #1208 claims, and rejects PII/GV slugs", () => {
+    // Malformed / PII / GV slugs fail closed
+    expect(buildCampaignUpdatesCardModel(baseInput({ slug: "INVALID_SLUG" }))).toBeNull()
+    expect(buildCampaignUpdatesCardModel(baseInput({ slug: "quy-0912345678" }))).toBeNull()
+    expect(buildCampaignUpdatesCardModel(baseInput({ slug: "gv2abcdef-test" }))).toBeNull()
+    expect(buildCampaignUpdatesCardFilename("INVALID")).toBe(CAMPAIGN_UPDATES_CARD_FILENAME_FALLBACK)
+
+    // Spoofed verified claims stripped from title, organizer, and next milestone
+    const spoofed = buildCampaignUpdatesCardModel(
+      baseInput({
+        campaignTitle: "Áo ấm vùng cao (Đã xác minh) — đợt 1",
+        organizerName: "Nhóm Tình Nguyện (Ðã xác-minh)",
+        organizerVerified: false,
+        nextMilestoneTitle: "Mua áo (Đã được xác thực)",
+      })
+    )
+    expect(spoofed).not.toBeNull()
+    expect(spoofed!.campaignTitle).toBe("Áo ấm vùng cao - đợt 1")
+    expect(spoofed!.organizerLabel).toBe("Nhóm Tình Nguyện")
+    expect(spoofed!.nextMilestoneLine).toBe("Mốc kế tiếp: Mua áo")
+
+    // #1208 tax/legal claims replaced with safe default title and dropped from organizer/milestone
+    const legal = buildCampaignUpdatesCardModel(
+      baseInput({
+        campaignTitle: "Ủng hộ miễn thuế TT 96/2015",
+        organizerName: "Quỹ khấu trừ thuế chắc chắn",
+        nextMilestoneTitle: "Hoàn thuế 20%",
+      })
+    )
+    expect(legal).not.toBeNull()
+    expect(legal!.campaignTitle).toBe(CAMPAIGN_UPDATES_CARD_DEFAULT_TITLE)
+    expect(legal!.organizerLabel).toBeNull()
+    expect(legal!.nextMilestoneLine).toBeNull()
+
+    // Non-allowlisted origin canonicalizes to https://give.vn
+    const badOrigin = buildCampaignUpdatesCardModel(baseInput({ origin: "https://evil.example.com" }))
+    expect(badOrigin!.canonicalUpdatesUrl).toBe("https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat")
+  })
+
+  it("renders onto a 1080x1080 HTMLCanvasElement with zero U+2014 and returns false when context is missing", () => {
+    const model = buildCampaignUpdatesCardModel(
+      baseInput({
+        campaignTitle: "Tiêu đề dài hai dòng để kiểm tra bố cục không chồng lấn giữa mốc kế tiếp và cảnh báo",
+        unexplainedOutCount: 1,
+      })
+    )!
+    const { canvas, ctx, fillTexts } = makeMockCanvas()
+    expect(renderCampaignUpdatesCardCanvas(canvas, model)).toBe(true)
+    expect(canvas.width).toBe(1080)
+    expect(canvas.height).toBe(1080)
+    expect(ctx.fillRect).toHaveBeenCalled()
+    expect(fillTexts.some((t) => t.includes("KHÔNG PHẢI VIETQR"))).toBe(true)
+    expect(fillTexts.some((t) => t.includes("Mốc kế tiếp"))).toBe(true)
+    expect(fillTexts.some((t) => t.includes("chưa giải trình"))).toBe(true)
+    for (const t of fillTexts) {
+      expect(t).not.toContain("\u2014")
+    }
+
+    const noCtxCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => null,
+    } as unknown as HTMLCanvasElement
+    expect(renderCampaignUpdatesCardCanvas(noCtxCanvas, model)).toBe(false)
+  })
+})
