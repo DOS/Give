@@ -77,7 +77,7 @@ const SPOOFED_TAX_CLAIM_RE =
 // Lookbehind-free detection of money-like tokens in creator-typed reward tier titles
 // so `hideAmount: true` never leaks an implied pledge price (Safari < 16.4 safe).
 const REWARD_TIER_MONEY_RE =
-  /(?:₫|(?:^|[^\p{L}0-9])VN[DĐ](?![\p{L}0-9])|đồng|\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tỷ|ty|tr)(?![\p{L}0-9])|\d+\s*đ(?![\p{L}0-9]))/iu
+  /(?:₫|(?:^|[^\p{L}0-9])VN[DĐ](?![\p{L}0-9])|\d+\s*đồng(?![\p{L}0-9])|\d{1,3}(?:[., ]\d{3})+(?!\d)|\d{5,}|\d+(?:[.,]\d+)?\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tỷ|ty|tr)(?![\p{L}0-9])|\d+\s*đ(?![\p{L}0-9]))/iu
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {

@@ -212,12 +212,22 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
     expect(overpayHidden.breakdownLine).toBeNull()
 
     // Money-like tokens in creator-typed reward tier titles fall back cleanly when hideAmount is true
-    for (const pricedTier of ["Gói 350.000đ", "Gói 350k", "Ủng hộ 1 triệu", "Gói 500 VND", "Gói 500₫"]) {
+    for (const pricedTier of [
+      "Gói 350.000đ",
+      "Gói 350000",
+      "Gói 350 000",
+      "Gói 350k",
+      "Ủng hộ 1 triệu",
+      "Gói 500 VND",
+      "Gói 500₫",
+    ]) {
       const m = buildPledgeReceiptCardModel(makeInput({ rewardTierLabel: pricedTier }), { hideAmount: true })!
       expect(m.rewardTierLabel).toBe(DEFAULT_REWARD_RECEIPT_LABEL)
     }
-    const safe3dTier = buildPledgeReceiptCardModel(makeInput({ rewardTierLabel: "Đèn gỗ 3D" }), { hideAmount: true })!
-    expect(safe3dTier.rewardTierLabel).toBe("Đèn gỗ 3D")
+    for (const safeTier of ["Đèn gỗ 3D", "Gói Đồng hành", "Sổ tay 2026"]) {
+      const m = buildPledgeReceiptCardModel(makeInput({ rewardTierLabel: safeTier }), { hideAmount: true })!
+      expect(m.rewardTierLabel).toBe(safeTier)
+    }
   })
 
   it("flags inconsistent overpayment and over-refunded balance inputs without overstating net contribution", () => {
