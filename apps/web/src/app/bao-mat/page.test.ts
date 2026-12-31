@@ -339,6 +339,9 @@ describe("PrivacyPage structured data (Give v114E, DOS/Give#1539)", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.give.vn")
     const { items } = readJsonLd()
     expect(items.map((item) => item["@type"])).toEqual(["WebPage", "BreadcrumbList"])
+    expect(items[0].url).toBe("https://give.vn/bao-mat")
+    expect(items[0].isPartOf.url).toBe("https://give.vn")
+    expect(items[0].publisher.url).toBe("https://give.vn")
     expect(items.at(-1)).toStrictEqual({
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
@@ -350,10 +353,12 @@ describe("PrivacyPage structured data (Give v114E, DOS/Give#1539)", () => {
 
     for (const badOrigin of ["", "not a url", "javascript:alert(1)"]) {
       vi.stubEnv("NEXT_PUBLIC_SITE_URL", badOrigin)
+      const parsed = readJsonLd().items
       expect(
-        readJsonLd().items.map((item) => item["@type"]),
+        parsed.map((item) => item["@type"]),
         badOrigin
       ).toEqual(["WebPage"])
+      expect(parsed[0].url, badOrigin).toBe("https://give.vn/bao-mat")
     }
   })
 })

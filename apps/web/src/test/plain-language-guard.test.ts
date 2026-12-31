@@ -161,6 +161,16 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/kiem-tra-sao-ke/StatementAuditShareKit.tsx",
   "app/du-toan/BudgetCardExportButton.tsx",
   "components/ShareButtons.tsx",
+  "lib/decree-93-card-canvas.ts",
+  "lib/csr-card-canvas.ts",
+  "lib/category-embed.ts",
+  "app/nghi-dinh-93/Decree93CardExportButton.tsx",
+  "app/de-xuat-csr/CsrCardExportButton.tsx",
+  "app/danh-muc/[slug]/CategoryEmbedDisclosure.tsx",
+  "app/embed/danh-muc/[slug]/page.tsx",
+  "app/embed/danh-muc/[slug]/error.tsx",
+  "app/embed/danh-muc/[slug]/loading.tsx",
+  "app/embed/danh-muc/not-found.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

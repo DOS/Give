@@ -146,8 +146,8 @@ const TOC_ITEMS = [
  * - `WebPage` JSON-LD serialized via `safeJsonLd`.
  */
 export default function PrivacyPage() {
-  const origin = siteOrigin() ?? "https://give.vn"
   const canonicalOrigin = canonicalJsonLdOrigin(siteOrigin())
+  const origin = canonicalOrigin ?? "https://give.vn"
   const breadcrumbJsonLd = canonicalOrigin
     ? buildBreadcrumbListJsonLd(canonicalOrigin, [
         { name: "Trang chủ", path: "/" },

@@ -128,35 +128,76 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
   const campaignLimit = isCompact ? CATEGORY_EMBED_MAX_CAMPAIGNS_COMPACT : CATEGORY_EMBED_MAX_CAMPAIGNS_STANDARD
 
   const db = dbAs()
-  const [rawPage, ledger] = await Promise.all([
-    listPublicCampaigns(
-      db,
-      {
-        type: null,
-        category: category.slug,
-        q: null,
-        status: "live",
-        sort: "featured",
-      },
-      categories,
-      campaignLimit + EXPIRED_FILTER_BUFFER
-    ),
+  const discovery = {
+    type: null,
+    category: category.slug,
+    q: null,
+    status: "live" as const,
+    sort: "featured" as const,
+  }
+  const initialLimit = campaignLimit + EXPIRED_FILTER_BUFFER
+  const [firstPage, ledger] = await Promise.all([
+    listPublicCampaigns(db, discovery, categories, initialLimit),
     loadOpenTransparencyLedger(),
   ])
 
+  const loadTotalsFailClosed = async (
+    ids: readonly string[]
+  ): Promise<{ map: Map<string, MoneyTotals>; failed: boolean }> => {
+    if (ids.length === 0) return { map: new Map<string, MoneyTotals>(), failed: false }
+    try {
+      return { map: await listMoneyTotals(db, ids), failed: false }
+    } catch {
+      return { map: new Map<string, MoneyTotals>(), failed: true }
+    }
+  }
+
+  let rawPage = firstPage
   const activeLiveCandidates = filterActiveLiveCampaigns(rawPage.campaigns, "live").campaigns.filter(
     (campaign) => isPublicStatus(campaign.status) && campaign.status === "live"
   )
 
-  const candidateIds = activeLiveCandidates.map((campaign) => campaign.id)
-  const totalsMap =
-    candidateIds.length > 0
-      ? await listMoneyTotals(db, candidateIds).catch(() => new Map<string, MoneyTotals>())
-      : new Map<string, MoneyTotals>()
+  const filterVerifiedLive = (
+    candidates: readonly (typeof activeLiveCandidates)[number][],
+    map: ReadonlyMap<string, MoneyTotals>
+  ) =>
+    candidates.filter((campaign) => {
+      const totals = map.get(campaign.id)
+      return totals !== undefined && totals.payments_stopped_at === null
+    })
 
-  const activeLiveCampaigns = activeLiveCandidates
-    .filter((campaign) => totalsMap.get(campaign.id)?.payments_stopped_at == null)
-    .slice(0, campaignLimit)
+  const firstTotals = await loadTotalsFailClosed(activeLiveCandidates.map((campaign) => campaign.id))
+  const totalsFailed = firstTotals.failed
+  let totalsMap = firstTotals.map
+  // Fail closed when totals cannot be loaded: only render campaigns whose
+  // totals row exists with `payments_stopped_at === null`.
+  let filteredLiveCampaigns = totalsFailed ? [] : filterVerifiedLive(activeLiveCandidates, totalsMap)
+
+  // Match /danh-muc/[slug]/page.tsx: when filtering expired/stopped rows drops
+  // us below `campaignLimit` and more rows exist, top up once by the dropped count.
+  // Keep already-verified first-page results if the optional top-up fails.
+  if (!totalsFailed && filteredLiveCampaigns.length < campaignLimit && rawPage.total > rawPage.campaigns.length) {
+    const droppedCount = rawPage.campaigns.length - filteredLiveCampaigns.length
+    const topUpLimit = Math.min(rawPage.total, initialLimit + droppedCount)
+    if (topUpLimit > rawPage.campaigns.length) {
+      try {
+        const refetchedPage = await listPublicCampaigns(db, discovery, categories, topUpLimit)
+        const refetchedCandidates = filterActiveLiveCampaigns(refetchedPage.campaigns, "live").campaigns.filter(
+          (campaign) => isPublicStatus(campaign.status) && campaign.status === "live"
+        )
+        const refreshed = await loadTotalsFailClosed(refetchedCandidates.map((campaign) => campaign.id))
+        if (!refreshed.failed) {
+          rawPage = refetchedPage
+          totalsMap = refreshed.map
+          filteredLiveCampaigns = filterVerifiedLive(refetchedCandidates, refreshed.map)
+        }
+      } catch {
+        // Optional top-up failed; preserve verified first-page results.
+      }
+    }
+  }
+
+  const activeLiveCampaigns = filteredLiveCampaigns.slice(0, campaignLimit)
 
   const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
   const categoryUrl =
@@ -505,6 +546,12 @@ export default async function EmbedCategoryPage({ params, searchParams }: EmbedC
               ))}
             </ul>
           </section>
+        ) : totalsFailed ? (
+          <p className="border-t border-border pt-2 text-sm text-muted" data-embed-category-campaigns-unavailable="">
+            {isCompact
+              ? "Danh sách chiến dịch tạm thời chưa tải được."
+              : "Danh sách chiến dịch đang gây quỹ tạm thời chưa tải được. Vui lòng xem trực tiếp trên Give.vn."}
+          </p>
         ) : (
           !isCompact && (
             <p className="border-t border-border pt-2 text-sm text-muted" data-embed-category-empty-campaigns="">

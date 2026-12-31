@@ -190,9 +190,10 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
   const bio = profile.bio?.trim() || null
   const loginHref = `/auth/login?return_path=${encodeURIComponent(organizerProfileHref(profile.handle))}`
   const origin = siteOrigin()
-  const profileJsonLd = origin
+  const canonicalOrigin = canonicalJsonLdOrigin(origin)
+  const profileJsonLd = canonicalOrigin
     ? buildProfilePageJsonLd({
-        origin,
+        origin: canonicalOrigin,
         handle: profile.handle,
         displayName: profile.display_name,
         kind: profile.kind,
@@ -201,7 +202,6 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
         dateCreated: profile.created_at,
       })
     : null
-  const canonicalOrigin = canonicalJsonLdOrigin(origin)
   const breadcrumbJsonLd = canonicalOrigin
     ? buildBreadcrumbListJsonLd(canonicalOrigin, [
         { name: "Trang chủ", path: "/" },

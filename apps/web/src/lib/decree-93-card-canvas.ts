@@ -29,8 +29,8 @@ import { maskStatementDescription } from "./statement-checker/privacy-masker"
  *   `detectTextPiiKinds === [] && !containsGvCode` on BOTH the drawn title and
  *   the exported `.png` filename (`give-nghi-dinh-93-<slug>.png`).
  * - Strict `#1208` & Decree 93/2021 legal neutrality: prints the explicit
- *   factual disclaimer ("Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP
- *   — không thay thế xác nhận pháp lý") with zero certification, government
+ *   factual disclaimer ("Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP,
+ *   không thay thế xác nhận pháp lý") with zero certification, government
  *   approval, or tax deductibility claims, and zero banned internal/vendor jargon.
  * - Follows `DESIGN.md` semantic light palette, low corner radii, and Be
  *   Vietnam Pro typography via `resolveCanvasSansFont()`.
@@ -44,7 +44,7 @@ export const DECREE_93_PROOF_CARD_FOOTER_URL = "give.vn/nghi-dinh-93"
 export const DECREE_93_PROOF_CARD_FOOTER_LINE = "give.vn/nghi-dinh-93 · Tự rà soát miễn phí · 0% phí nền tảng"
 export const DECREE_93_PROOF_CARD_FOOTER_SUBLINE = "100% tạo cục bộ trên trình duyệt · Give không giữ tiền"
 export const DECREE_93_PROOF_CARD_DISCLAIMER =
-  "Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP — không thay thế xác nhận pháp lý hay tư vấn luật chính thức. Ban tổ chức tự chịu trách nhiệm về tính trung thực của hồ sơ và chứng từ."
+  "Bảng tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP, không thay thế xác nhận pháp lý hay tư vấn luật chính thức. Ban tổ chức tự chịu trách nhiệm về tính trung thực của hồ sơ và chứng từ."
 
 const MAX_RAW_TITLE_CHARS = 2000
 const MAX_CHECKLIST_ITEMS = 100

@@ -64,7 +64,11 @@ const state = vi.hoisted(() => ({
   campaigns: [] as ListedCampaign[],
   totals: new Map<string, MoneyTotals>(),
   totalsThrow: false,
+  totalsThrowOnCall: null as number | null,
+  totalsCallCount: 0,
   totalsRequestedIds: [] as string[],
+  listLimits: [] as number[],
+  listThrowOnCall: null as number | null,
   ledger: null as OpenTransparencyLedger | null,
 }))
 
@@ -100,10 +104,14 @@ vi.mock("@/lib/campaigns", async (importOriginal) => {
       if (state.categoriesThrow) throw new Error("DB_UNAVAILABLE")
       return state.categories
     },
-    listPublicCampaigns: async (_db: unknown, _filters: unknown, _cats: unknown, limit: number) => ({
-      campaigns: state.campaigns.slice(0, limit),
-      total: state.campaigns.length,
-    }),
+    listPublicCampaigns: async (_db: unknown, _filters: unknown, _cats: unknown, limit: number) => {
+      state.listLimits.push(limit)
+      if (state.listThrowOnCall === state.listLimits.length) throw new Error("LIST_TOP_UP_UNAVAILABLE")
+      return {
+        campaigns: state.campaigns.slice(0, limit),
+        total: state.campaigns.length,
+      }
+    },
   }
 })
 
@@ -112,8 +120,11 @@ vi.mock("@/lib/statement", async (importOriginal) => {
   return {
     ...actual,
     listMoneyTotals: async (_db: unknown, ids: readonly string[]) => {
+      state.totalsCallCount += 1
       state.totalsRequestedIds = [...ids]
-      if (state.totalsThrow) throw new Error("TOTALS_UNAVAILABLE")
+      if (state.totalsThrow || state.totalsThrowOnCall === state.totalsCallCount) {
+        throw new Error("TOTALS_UNAVAILABLE")
+      }
       return state.totals
     },
   }
@@ -277,6 +288,10 @@ beforeEach(() => {
   ])
   state.totalsRequestedIds = []
   state.totalsThrow = false
+  state.totalsThrowOnCall = null
+  state.totalsCallCount = 0
+  state.listLimits = []
+  state.listThrowOnCall = null
   state.ledger = makeLedger()
   getSessionSpy.mockClear()
 })
@@ -565,14 +580,98 @@ describe("/embed/danh-muc/[slug] page rendering, Decree 13 safety & honesty inva
     expect(links[2]?.textContent).toContain("Điểm trường bổ sung")
     expect(links[2]?.textContent).toContain("25.000.000 ₫ đã nhận · 50%")
 
-    // Graceful degradation when listMoneyTotals throws
+    // Fail closed when listMoneyTotals throws: never show stopped/unverified rows as active
     state.totalsThrow = true
     const degraded = await renderPage("giao-duc")
     const degradedLinks = [...degraded.doc.querySelectorAll<HTMLAnchorElement>("a[data-embed-category-campaign-link]")]
-    expect(degradedLinks).toHaveLength(3)
-    for (const link of degradedLinks) {
-      expect(link.textContent).toContain("Đang gây quỹ")
-    }
+    expect(degradedLinks).toHaveLength(0)
+    expect(degraded.html).not.toContain("tam-dung-nhan-tien")
+    expect(degraded.html).not.toContain("du-an-sach-sang-tao")
+    expect(degraded.doc.querySelector("[data-embed-category-campaigns-unavailable]")?.textContent).toContain(
+      "tạm thời chưa tải được"
+    )
+    const degradedCompact = await renderPage("giao-duc", { variant: "compact" })
+    expect(degradedCompact.doc.querySelectorAll("a[data-embed-category-campaign-link]")).toHaveLength(0)
+    expect(degradedCompact.doc.querySelector("[data-embed-category-campaigns-unavailable]")?.textContent).toContain(
+      "tạm thời chưa tải được"
+    )
+  })
+
+  it("tops up once when expired/stopped filtering drops below campaignLimit and rawPage.total > rawPage.campaigns.length", async () => {
+    const expiredOrStopped = Array.from({ length: 7 }, (_, i) =>
+      makeCampaign({
+        id: `camp-drop-${i + 1}`,
+        slug: `da-dung-${i + 1}`,
+        title: `Đã dừng ${i + 1}`,
+        ends_at: i < 4 ? "2020-01-01T00:00:00Z" : "2999-01-01T00:00:00Z",
+      })
+    )
+    const activeRows = Array.from({ length: 3 }, (_, i) =>
+      makeCampaign({
+        id: `camp-active-${i + 1}`,
+        slug: `dang-chay-${i + 1}`,
+        title: `Đang chạy ${i + 1}`,
+      })
+    )
+    // Total = 10 > initialLimit (3 + 6 = 9): first fetch sees 7 dropped + 2 active; top-up pulls the 10th row.
+    state.campaigns = [...expiredOrStopped, ...activeRows]
+    state.totals = new Map([
+      ...expiredOrStopped.slice(4).map(
+        (c) =>
+          [
+            c.id,
+            makeTotals({
+              campaign_id: c.id,
+              payments_stopped_at: "2026-12-01T00:00:00Z",
+            }),
+          ] as const
+      ),
+      ...activeRows.map((c) => [c.id, makeTotals({ campaign_id: c.id, paid_amount: 10_000_000 })] as const),
+    ])
+
+    const { doc, html } = await renderPage("giao-duc")
+    expect(state.listLimits).toEqual([9, 10])
+    const links = [...doc.querySelectorAll<HTMLAnchorElement>("a[data-embed-category-campaign-link]")]
+    expect(links).toHaveLength(3)
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://give.vn/chien-dich/dang-chay-1",
+      "https://give.vn/chien-dich/dang-chay-2",
+      "https://give.vn/chien-dich/dang-chay-3",
+    ])
+    expect(html).not.toContain("da-dung-")
+
+    // If only the second listMoneyTotals call fails during top-up, keep verified first-page rows
+    state.listLimits = []
+    state.totalsCallCount = 0
+    state.totalsThrowOnCall = 2
+    const secondTotalsFail = await renderPage("giao-duc")
+    expect(state.listLimits).toEqual([9, 10])
+    const keptAfterTotalsFail = [
+      ...secondTotalsFail.doc.querySelectorAll<HTMLAnchorElement>("a[data-embed-category-campaign-link]"),
+    ]
+    expect(keptAfterTotalsFail).toHaveLength(2)
+    expect(keptAfterTotalsFail.map((a) => a.getAttribute("href"))).toEqual([
+      "https://give.vn/chien-dich/dang-chay-1",
+      "https://give.vn/chien-dich/dang-chay-2",
+    ])
+    expect(secondTotalsFail.doc.querySelector("[data-embed-category-campaigns-unavailable]")).toBeNull()
+
+    // If the top-up listPublicCampaigns call fails, preserve verified first-page rows instead of throwing
+    state.listLimits = []
+    state.totalsCallCount = 0
+    state.totalsThrowOnCall = null
+    state.listThrowOnCall = 2
+    const secondListFail = await renderPage("giao-duc")
+    expect(state.listLimits).toEqual([9, 10])
+    const keptAfterListFail = [
+      ...secondListFail.doc.querySelectorAll<HTMLAnchorElement>("a[data-embed-category-campaign-link]"),
+    ]
+    expect(keptAfterListFail).toHaveLength(2)
+    expect(keptAfterListFail.map((a) => a.getAttribute("href"))).toEqual([
+      "https://give.vn/chien-dich/dang-chay-1",
+      "https://give.vn/chien-dich/dang-chay-2",
+    ])
+    expect(secondListFail.doc.querySelector("[data-embed-category-campaigns-unavailable]")).toBeNull()
   })
 
   it("caps explained % at <= 99%, surfaces combined caveats in both variants, clamps malformed numbers, and never fabricates 0 ₫ when unavailable, empty, or all non-VND", async () => {

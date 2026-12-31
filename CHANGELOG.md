@@ -12,16 +12,51 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v113 LIVE → Give v114 on
-> `dev`).** **Give v113** is LIVE on Production (`https://give.vn`, `PR #1534`,
-> `656cc724e2c53ada58264a42074857abea48108b`, Vercel
-> `dpl_7j1dZRtTMQqQ9vou6BoxE1kyXEPr`, `● Ready`, `/manifest.webmanifest`
-> (`200`, `4` shortcuts, `0 Set-Cookie`), `/icon` (`2,231B` PNG) &
-> `/apple-icon` (`1,121B` PNG) (`200 nosniff 0 Set-Cookie 0 Speculation-Rules`),
-> `/embed/minh-bach` & `?theme=dark&compact=1` (`200 noindex frame-ancestors *
-0 Set-Cookie`), `/minh-bach`, `/kiem-tra-sao-ke`, `/du-toan`,
-> `/chien-dich/feed.xml`, `/huong-dan/feed.xml`, `/llms.txt` (`200 0
-Set-Cookie`)).
+> **Status (2026-12-31): Active Development (Give v114 LIVE → Give v115 on
+> `dev`).** **Give v114** is LIVE on Production (`https://give.vn`, `PR #1545`,
+> `98b79d0e7468b81f544c0798a65e21febc3e2ded`, Vercel
+> `dpl_2rbYoNo2SfczznxHAypiqMHjDKtu`, `● Ready`, `13/13` endpoints verified with
+> `0 Set-Cookie`: `/embed/danh-muc/disaster-relief` &
+> `?variant=compact&theme=dark` (`200 noindex frame-ancestors *`),
+> `/embed/danh-muc/khong-ton-tai` (`noindex not-found`),
+> `/danh-muc/disaster-relief`, `/nghi-dinh-93`, `/de-xuat-csr`, `/`, and 6
+> Schema.org pages (`/gioi-thieu` `AboutPage`+`BreadcrumbList`,
+> `/don-vi-to-chuc` `WebPage`+`BreadcrumbList`, `/to-chuc`
+> `CollectionPage`+`BreadcrumbList`, `/lien-he` `ContactPage`+`BreadcrumbList`,
+> `/bao-mat` `WebPage`+`BreadcrumbList`, `/dieu-khoan`
+> `WebPage`+`BreadcrumbList`)).
+
+- Give v115A: Post-v114 P2 hardening (fail-closed payment-stop filter,
+  neutral degraded-state notice `"tạm thời chưa tải được"`, and single top-up
+  refetch in `/embed/danh-muc/[slug]/page.tsx`; U+2014 em-dash removal in
+  `DECREE_93_PROOF_CARD_DISCLAIMER` in `decree-93-card-canvas.ts`; unified
+  `DECREE_13_MASKED_TAIL_RE` separator & 2–6-digit tail parity across
+  `decree-93-card-canvas.ts`, `csr-card-canvas.ts`,
+  `csr-certificate-caption.ts`, `statement-checker/share-kit.ts`, and
+  `decree-93-share-caption.ts`; `> 15%` contingency boundary display in
+  `BudgetPlannerClient.tsx`; `canonicalJsonLdOrigin` + Decree 13 masking in
+  `buildProfilePageJsonLd` and inline JSON-LD origin alignment on `/bao-mat`,
+  `/dieu-khoan`, `/to-chuc`, and `/u/[handle]`; batch guard registration of the
+  3 Give v114 shared libs and 7 UI surfaces in `client-boundary.test.ts` &
+  `plain-language-guard.test.ts`) & Give v114 LIVE docs sync (`#1546`).
+
+### Give v114 (2026-12-31)
+
+Promoted to Production via `PR #1545` (`main`
+`98b79d0e7468b81f544c0798a65e21febc3e2ded`, `dev`
+`590ee8b60b04358a840529894ddf22eb3f0b56bc`, Vercel
+`dpl_2rbYoNo2SfczznxHAypiqMHjDKtu` / `https://give-5c22j97z6-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`, merged `2026-12-31T10:19+07:00`).
+Verified `13/13` endpoints on `https://give.vn` (`0 Set-Cookie`):
+`/embed/danh-muc/disaster-relief` & `?variant=compact&theme=dark` (`200 noindex frame-ancestors *`),
+`/embed/danh-muc/khong-ton-tai` (`noindex not-found`),
+`/danh-muc/disaster-relief`, `/nghi-dinh-93`, `/de-xuat-csr`, `/`, and 6
+Schema.org pages (`/gioi-thieu` `AboutPage`+`BreadcrumbList`, `/don-vi-to-chuc`
+`WebPage`+`BreadcrumbList`, `/to-chuc` `CollectionPage`+`BreadcrumbList`,
+`/lien-he` `ContactPage`+`BreadcrumbList`, `/bao-mat`
+`WebPage`+`BreadcrumbList`, `/dieu-khoan` `WebPage`+`BreadcrumbList`).
+Rollback baseline: Give v113 (`656cc724e2c53ada58264a42074857abea48108b`,
+Vercel `dpl_7j1dZRtTMQqQ9vou6BoxE1kyXEPr`).
 
 - Give v114A: Post-v113 P2 hardening (exact `BigInt` `15%` contingency boundary
   `contingencyTotalVnd * 10000n > grandTotalVnd * 1500n` and non-contradictory
@@ -32,7 +67,20 @@ Set-Cookie`)).
   `totalVerifiedInflowVnd` & `totalContributorsCount` in
   `/embed/minh-bach/page.tsx`; batch guard registration of the 4 Give v113
   shared libs and 6 public surfaces in `client-boundary.test.ts` &
-  `plain-language-guard.test.ts`) & Give v113 LIVE docs sync (`#1535`).
+  `plain-language-guard.test.ts`) & Give v113 LIVE docs sync (`#1535` /
+  `#1540`, `d9853e67`)
+- Give v114B: `/nghi-dinh-93` 1-click 1080×1080 PNG Decree 93 Readiness Proof
+  Card (`decree-93-card-canvas.ts`, `Decree93CardExportButton.tsx`) (`#1536` /
+  `#1543`, `c491be8f`)
+- Give v114C: `/de-xuat-csr` 1-click 1080×1080 PNG Corporate CSR 1:1 Impact
+  Brief Card (`csr-card-canvas.ts`, `CsrCardExportButton.tsx`) (`#1537` /
+  `#1541`, `2f74be93`)
+- Give v114D: Live Embeddable Category Cause Widget
+  (`/embed/danh-muc/[slug]`) & 1-click Embed Kit (`category-embed.ts`,
+  `CategoryEmbedDisclosure.tsx`) (`#1538` / `#1544`, `590ee8b6`)
+- Give v114E: Schema.org JSON-LD parity on 7 remaining public pages
+  (`/gioi-thieu`, `/don-vi-to-chuc`, `/to-chuc`, `/u/[handle]`, `/lien-he`,
+  `/bao-mat`, `/dieu-khoan`) (`#1539` / `#1542`, `2f4f2528`)
 
 ### Give v113 (2026-12-31)
 
