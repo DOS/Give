@@ -91,6 +91,15 @@ const DOTTED_VND_AMOUNT_RE = /^[1-9]\d{0,2}(?:\.\d{3})+$/
 const CALENDAR_DATE_DMY_RE = /^(?:0?[1-9]|[12]\d|3[01])[-.](?:0?[1-9]|1[0-2])[-.](?:19|20)\d{2}$/
 const CALENDAR_DATE_YMD_RE = /^(?:19|20)\d{2}[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])$/
 const UNFORMATTED_CURRENCY_SUFFIX_RE = /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/iu
+// Lookbehind-free benign range & PII-prefix guards (keeps school years and VND ranges intact).
+const BENIGN_YEAR_RANGE_RE = /(^|[^\p{L}0-9/.,])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?![\p{L}0-9]|-\d|\.\d)/gu
+const BENIGN_DOTTED_VND_RANGE_RE =
+  /(^|[^\p{L}0-9/.,])([1-9]\d{0,2}(?:\.\d{3})+\s*-\s*[1-9]\d{0,2}(?:\.\d{3})+)(?![\p{L}0-9]|[.,/-]\d)/gu
+const BENIGN_RANGE_PII_PREFIX_RE =
+  /(?:^|[^\p{L}0-9])(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|tk|acc|cccd|cmnd|số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo|liên\s+hệ|lh|vcb|vietcombank|tcb|techcombank|bidv|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)(?:\s*[:#.\-=])?\s*$/iu
+const SLUG_BENIGN_YEAR_RANGE_RE = /(^|-)((?:19|20)\d{2})-((?:19|20)\d{2})(?=$|-[a-z]|-\d{1,3}(?:[a-z]|-[a-z]|$))/gi
+const SLUG_PII_PREFIX_RE =
+  /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|tk|acc|dt|tel|phone|hotline|zalo|lien-he|lh|stk|sotk|sdt|dtdd|cccd|cmnd|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/i
 const FALLBACK_EMAIL_FRAGMENT_RE = /(^|\s)\S*@\S*/g
 const FALLBACK_LONG_DIGITS_RE = /\+?\d(?:[\s.-]{0,3}\d){6,}/g
 const EMPTY_BRACKETS_RE = /[([\uFF08]\s*[:.,\-\u2013·|/]*\s*[)\]\uFF09]/g
@@ -209,31 +218,91 @@ function isExemptNumericRun(candidate: string, afterText: string, contextBefore:
   return false
 }
 
+function shieldBenignRanges(text: string): { text: string; restore: (value: string) => string } {
+  const tokens: { placeholder: string; original: string }[] = []
+  let output = text
+
+  // Shield dotted VND ranges (e.g. "10.000.000 - 50.000.000") unless preceded by a PII/bank label.
+  output = output.replace(
+    new RegExp(BENIGN_DOTTED_VND_RANGE_RE.source, BENIGN_DOTTED_VND_RANGE_RE.flags),
+    (full, prefix: string, range: string, offset: number) => {
+      const before = output.slice(Math.max(0, offset + prefix.length - 48), offset + prefix.length)
+      if (BENIGN_RANGE_PII_PREFIX_RE.test(before)) return full
+      const placeholder = `GIVEBNGR${tokens.length}X`
+      tokens.push({ placeholder, original: range })
+      return `${prefix}${placeholder}`
+    }
+  )
+
+  // Shield chronological year ranges (e.g. "2026-2027") unless preceded by a PII/bank label
+  // or immediately continued as a longer grouped number (e.g. "2026-2027-8901").
+  output = output.replace(
+    new RegExp(BENIGN_YEAR_RANGE_RE.source, BENIGN_YEAR_RANGE_RE.flags),
+    (full, prefix: string, y1: string, y2: string, offset: number) => {
+      if (Number(y1) > Number(y2)) return full
+      const rangeStart = offset + prefix.length
+      const before = output.slice(Math.max(0, rangeStart - 48), rangeStart)
+      if (BENIGN_RANGE_PII_PREFIX_RE.test(before)) return full
+      const range = full.slice(prefix.length)
+      const placeholder = `GIVEBNGR${tokens.length}X`
+      tokens.push({ placeholder, original: range })
+      return `${prefix}${placeholder}`
+    }
+  )
+
+  if (tokens.length === 0) return { text, restore: (value) => value }
+  return {
+    text: output,
+    restore: (value) => {
+      let restored = value
+      for (const token of tokens) {
+        restored = restored.replace(token.placeholder, token.original)
+      }
+      return restored
+    },
+  }
+}
+
+function stripBenignSlugYearRanges(slug: string): string {
+  return slug.replace(
+    new RegExp(SLUG_BENIGN_YEAR_RANGE_RE.source, SLUG_BENIGN_YEAR_RANGE_RE.flags),
+    (full, prefix: string, y1: string, y2: string, offset: number) => {
+      if (Number(y1) > Number(y2)) return full
+      const before = slug.slice(Math.max(0, offset + prefix.length - 24), offset + prefix.length)
+      if (SLUG_PII_PREFIX_RE.test(before)) return full
+      return `${prefix}x`
+    }
+  )
+}
+
 function stripGroupedAccounts(input: string): { text: string; changed: boolean } {
+  const shielded = shieldBenignRanges(input)
+  const target = shielded.text
   const re = new RegExp(GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.source, GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.flags)
   let changed = false
-  const text = input.replace(re, (full, prefix: string, candidate: string, offset: number) => {
+  const scrubbed = target.replace(re, (full, prefix: string, candidate: string, offset: number) => {
     const digits = candidate.replace(/\D/g, "")
     if (digits.length < 8) return full
     const startOfCandidate = offset + prefix.length
-    const afterText = input.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
-    const contextBefore = input.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
+    const afterText = target.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
+    const contextBefore = target.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
     if (isExemptNumericRun(candidate, afterText, contextBefore)) return full
     changed = true
     return `${prefix} `
   })
-  return { text, changed }
+  return { text: shielded.restore(scrubbed), changed }
 }
 
 function hasUnsafeGroupedAccount(text: string): boolean {
+  const target = shieldBenignRanges(text).text
   const re = new RegExp(GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.source, GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.flags)
-  for (const match of text.matchAll(re)) {
+  for (const match of target.matchAll(re)) {
     const candidate = match[2] ?? ""
     if (candidate.replace(/\D/g, "").length < 8) continue
     const prefix = match[1] ?? ""
     const startOfCandidate = (match.index ?? 0) + prefix.length
-    const afterText = text.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
-    const contextBefore = text.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
+    const afterText = target.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
+    const contextBefore = target.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
     if (!isExemptNumericRun(candidate, afterText, contextBefore)) return true
   }
   return false
@@ -384,9 +453,11 @@ function resolvePublicCampaignSlug(
   const slug = input.campaignSlug.trim()
   if (!slug || slug.length > MAX_SLUG_LENGTH) return null
   if (!SLUG_PATTERN.test(slug)) return null
-  // Count digits across the whole slug so hyphen-grouped accounts like "ho-tro-1903-4567-8901-23" fail closed.
-  if (slug.replace(/\D/g, "").length >= 9) return null
-  if (hasUnsafeText(slug)) return null
+  // Strip benign chronological year ranges before digit count and PII check so slugs like
+  // "hoc-bong-2026-2027" and "hoc-bong-2025-2026-7k3mz" stay intact while grouped accounts fail closed.
+  const slugForChecks = stripBenignSlugYearRanges(slug)
+  if (slugForChecks.replace(/\D/g, "").length >= 9) return null
+  if (hasUnsafeText(slugForChecks)) return null
   return slug
 }
 

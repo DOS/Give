@@ -234,6 +234,51 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       expect(detectTextPiiKinds(model.caption)).toEqual([])
     })
 
+    it("preserves school-year ranges, trailing counts, dotted VND ranges, and year-range slugs while still rejecting PII-prefixed ranges", () => {
+      const scholarship = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Học bổng năm học 2026-2027",
+        campaignSlug: "hoc-bong-2026-2027",
+      })
+      expect(scholarship.campaignTitle).toBe("Học bổng năm học 2026-2027")
+      expect(scholarship.shareUrl).toBe("https://give.vn/chien-dich/hoc-bong-2026-2027")
+      expect(scholarship.filename).toBe("give-cam-on-hoc-bong-2026-2027.png")
+      expect(scholarship.caption).toContain("Học bổng năm học 2026-2027")
+      expect(scholarship.caption).toContain("https://give.vn/chien-dich/hoc-bong-2026-2027")
+
+      const coats = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Áo ấm 2026-2027 500 suất",
+        campaignSlug: "hoc-bong-2025-2026-7k3mz",
+      })
+      expect(coats.campaignTitle).toBe("Áo ấm 2026-2027 500 suất")
+      expect(coats.shareUrl).toBe("https://give.vn/chien-dich/hoc-bong-2025-2026-7k3mz")
+
+      const vndRange = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "10.000.000 - 50.000.000 đồng",
+      })
+      expect(vndRange.campaignTitle).toBe("10.000.000 - 50.000.000 đồng")
+      expect(vndRange.caption).toContain("10.000.000 - 50.000.000 đồng")
+
+      const labeledYear = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Chiến dịch STK 2026-2027",
+        campaignSlug: "ho-tro-stk-2026-2027",
+      })
+      expect(labeledYear.campaignTitle).not.toContain("2026-2027")
+      expect(labeledYear.shareUrl).toBe("https://give.vn")
+
+      const groupedAfterYear = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Học bổng 2026-2027 8901 2345",
+        campaignSlug: "hoc-bong-2026-2027-8901-2345",
+      })
+      expect(groupedAfterYear.campaignTitle).toContain("2026-2027")
+      expect(groupedAfterYear.campaignTitle).not.toContain("8901")
+      expect(groupedAfterYear.shareUrl).toBe("https://give.vn")
+    })
+
     it("preserves unformatted >=100M VND currency amounts in titles and keeps privacy note accurate", () => {
       const model = buildOrganizerThankDonorModel({
         ...BASE_INPUT,
