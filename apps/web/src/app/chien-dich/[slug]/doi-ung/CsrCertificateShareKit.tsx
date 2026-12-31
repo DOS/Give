@@ -18,6 +18,8 @@ import {
 import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
 import { cn } from "@/lib/utils"
 
+import { CsrCertificateCardExportButton } from "./CsrCertificateCardExportButton"
+
 const noSubscribe = () => () => {}
 
 export interface CsrCertificateShareKitProps {
@@ -96,8 +98,8 @@ export function CsrCertificateShareKit({
     [serverOrigin, browserOrigin, fallbackOrigin]
   )
 
-  const { socialCaption, linkedinCaption } = useMemo(() => {
-    const shared = {
+  const cardInput = useMemo(
+    () => ({
       campaignTitle,
       slug,
       sponsorNames,
@@ -113,28 +115,33 @@ export function CsrCertificateShareKit({
       pendingCommitmentVnd,
       totalCapVnd,
       origin: resolvedOrigin,
-    }
-    return {
-      socialCaption: buildCsrCertificateCaption({ ...shared, variant: "social" }),
-      linkedinCaption: buildCsrCertificateCaption({ ...shared, variant: "linkedin" }),
-    }
-  }, [
-    campaignTitle,
-    slug,
-    sponsorNames,
-    organizerName,
-    organizerVerified,
-    sharedRatioLabel,
-    roundCount,
-    settledCount,
-    openAccruingCount,
-    scheduledCount,
-    awaitingTransferCount,
-    verifiedSettledVnd,
-    pendingCommitmentVnd,
-    totalCapVnd,
-    resolvedOrigin,
-  ])
+    }),
+    [
+      campaignTitle,
+      slug,
+      sponsorNames,
+      organizerName,
+      organizerVerified,
+      sharedRatioLabel,
+      roundCount,
+      settledCount,
+      openAccruingCount,
+      scheduledCount,
+      awaitingTransferCount,
+      verifiedSettledVnd,
+      pendingCommitmentVnd,
+      totalCapVnd,
+      resolvedOrigin,
+    ]
+  )
+
+  const { socialCaption, linkedinCaption } = useMemo(
+    () => ({
+      socialCaption: buildCsrCertificateCaption({ ...cardInput, variant: "social" }),
+      linkedinCaption: buildCsrCertificateCaption({ ...cardInput, variant: "linkedin" }),
+    }),
+    [cardInput]
+  )
 
   if (!socialCaption && !linkedinCaption) {
     return null
@@ -163,14 +170,15 @@ export function CsrCertificateShareKit({
                 variant="info"
                 label="Giải thích bộ mẫu công bố Chứng nhận Tác động Tài trợ Đối ứng cho Facebook, Zalo và LinkedIn"
               >
-                Hai mẫu công bố được tạo sẵn từ số liệu thực của chứng nhận này: tách bạch rõ tiền thực chuyển đã đối
-                soát sao kê với cam kết tạm tính, đính kèm liên kết chứng nhận và sao kê công khai, ẩn hoàn toàn dữ liệu
-                cá nhân (Nghị định 13) và không thay thế hóa đơn tài chính hay chứng từ thuế.
+                Hai mẫu công bố và thẻ ảnh PNG 1080×1080 được tạo sẵn ngay trên trình duyệt từ số liệu thực của chứng
+                nhận này: tách bạch rõ tiền thực chuyển đã đối soát sao kê với cam kết tạm tính, đính kèm liên kết chứng
+                nhận và sao kê công khai, ẩn hoàn toàn dữ liệu cá nhân (Nghị định 13) và không thay thế hóa đơn tài
+                chính hay chứng từ thuế.
               </InfoTip>
             </div>
             <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Sao chép sẵn nội dung để đăng Facebook, gửi Zalo hoặc chèn vào bản tin LinkedIn / ESG nội bộ của doanh
-              nghiệp.
+              Tải thẻ chứng nhận PNG 1080×1080 hoặc sao chép sẵn nội dung để đăng Facebook, gửi Zalo, LinkedIn / bản tin
+              ESG nội bộ.
             </p>
           </div>
         </div>
@@ -179,6 +187,7 @@ export function CsrCertificateShareKit({
           data-csr-share-kit-actions=""
           className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end"
         >
+          <CsrCertificateCardExportButton input={cardInput} className="sm:w-auto" />
           {socialCaption && (
             <CopyButton
               value={socialCaption}
