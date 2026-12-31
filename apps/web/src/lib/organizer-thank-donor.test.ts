@@ -234,6 +234,47 @@ describe("organizer-thank-donor (Give v123D, DOS/Give#1638)", () => {
       expect(detectTextPiiKinds(model.caption)).toEqual([])
     })
 
+    it("strips phones and accounts glued to letters, slashes, or commas in both donorName and campaignTitle", () => {
+      const gluedInputs = [
+        ["Minh0912345678", "0912345678"],
+        ["VCB19034567890123", "19034567890123"],
+        ["STK/19034567890123", "19034567890123"],
+        ["VCB,19034567890123", "19034567890123"],
+      ] as const
+
+      for (const [dirty, secret] of gluedInputs) {
+        const fromName = buildOrganizerThankDonorModel({ ...BASE_INPUT, donorName: dirty })
+        expect(fromName.donorName).not.toContain(secret)
+        expect(fromName.caption).not.toContain(secret)
+        expect(detectTextPiiKinds(fromName.caption)).toEqual([])
+
+        const fromTitle = buildOrganizerThankDonorModel({ ...BASE_INPUT, campaignTitle: dirty })
+        expect(fromTitle.campaignTitle).not.toContain(secret)
+        expect(fromTitle.caption).not.toContain(secret)
+        expect(detectTextPiiKinds(fromTitle.caption)).toEqual([])
+      }
+    })
+
+    it("preserves year + dotted counts/amounts and dotted date ranges in campaign titles", () => {
+      const tet = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Tết 2026 1.000 phần quà",
+      })
+      expect(tet.campaignTitle).toBe("Tết 2026 1.000 phần quà")
+
+      const scholarship = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Học bổng 2026 - 50.000.000 ₫",
+      })
+      expect(scholarship.campaignTitle).toBe("Học bổng 2026 - 50.000.000 ₫")
+
+      const camp = buildOrganizerThankDonorModel({
+        ...BASE_INPUT,
+        campaignTitle: "Trại hè 01.06.2026 - 30.06.2026",
+      })
+      expect(camp.campaignTitle).toBe("Trại hè 01.06.2026 - 30.06.2026")
+    })
+
     it("preserves school-year ranges, trailing counts, dotted VND ranges, and year-range slugs while still rejecting PII-prefixed ranges", () => {
       const scholarship = buildOrganizerThankDonorModel({
         ...BASE_INPUT,

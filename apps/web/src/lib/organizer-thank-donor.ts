@@ -78,20 +78,29 @@ const CROCKFORD_BODY_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}$/
 // Lookbehind-free PII scrubbing patterns (email, phones, landlines, CCCD/CMND, bank accounts).
 const EMAIL_SCRUB_RE = /(^|[^A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const LABELED_ACCOUNT_OR_ID_RE =
-  /(^|[^\p{L}0-9])(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|cccd|cmnd|tk|acc)(?:\s*[:#.\-=])?\s*\d(?:[\s.-]{0,3}\d){6,19}(?![A-Za-z0-9])/giu
+  /(^|[^\p{L}0-9])(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|sotk|stk|cccd|cmnd|tk|acc)(?:\s*[:#.\-=/,])?\s*\d(?:[\s.-]{0,3}\d){6,19}(?![A-Za-z0-9])/giu
 const LABELED_PHONE_RE =
-  /(^|[^\p{L}0-9])(?:số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo)(?:\s*[:#.\-=])?\s*(?:\+?84[\s.-]{0,3}|0)?\d(?:[\s.-]{0,3}\d){6,14}(?![A-Za-z0-9])/giu
+  /(^|[^\p{L}0-9])(?:số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|đtdđ|dtdd|sđt|sdt|đt|dt|tel|phone|hotline|zalo)(?:\s*[:#.\-=/,])?\s*(?:\+?84[\s.-]{0,3}|0)?\d(?:[\s.-]{0,3}\d){6,14}(?![A-Za-z0-9])/giu
 const BRACKETED_PHONE_RE =
   /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[235789]\d{1,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*[(\[]?\s*0?[235789]\d{1,2}\s*[)\]]?)[\s.-]{0,3}\d(?:[\s.-]{0,3}\d){5,8}(?![A-Za-z0-9])/g
 // Allows multi-char separators (" - ") and 10- or 11-digit mobile numbers starting with 0[35789].
 const VN_MOBILE_OR_LANDLINE_RE =
   /(^|[^A-Za-z0-9.,/])(?:\+?84[\s.-]{0,3}|0)(?:[35789]\d(?:[\s.-]{0,3}\d){7,8}|2\d(?:[\s.-]{0,3}\d){8})(?![A-Za-z0-9]|[\s.-]\d)/g
+// Glued-digit variants: catches phones/accounts immediately after a letter, "/", or ","
+// (e.g. "Minh0912345678", "VCB19034567890123", "STK/19034567890123", "VCB,19034567890123").
+const GLUED_VN_PHONE_RE =
+  /(^|[^\d])((?:\+?84[\s.-]{0,3}|0)(?:[35789]\d(?:[\s.-]{0,3}\d){7,8}|2\d(?:[\s.-]{0,3}\d){8}))(?!\d)/g
+const GLUED_LONG_ACCOUNT_RE = /(^|[^\d])(\d(?:[\s.-]{0,3}\d){8,19})(?!\d)/g
 const GROUPED_OR_CONTIGUOUS_ACCOUNT_RE = /(^|[^A-Za-z0-9.,/])(\d(?:[\s.-]{0,3}\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/g
 const DOTTED_VND_AMOUNT_RE = /^[1-9]\d{0,2}(?:\.\d{3})+$/
 const CALENDAR_DATE_DMY_RE = /^(?:0?[1-9]|[12]\d|3[01])[-.](?:0?[1-9]|1[0-2])[-.](?:19|20)\d{2}$/
 const CALENDAR_DATE_YMD_RE = /^(?:19|20)\d{2}[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])$/
 const UNFORMATTED_CURRENCY_SUFFIX_RE = /^[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/iu
-// Lookbehind-free benign range & PII-prefix guards (keeps school years and VND ranges intact).
+// Lookbehind-free benign range & PII-prefix guards (keeps school years, dates, and VND ranges intact).
+const BENIGN_DATE_RANGE_RE =
+  /(^|[^\p{L}0-9/.,])((?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01]))\s*-\s*(?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01])))(?![\p{L}0-9]|[./-]\d)/gu
+const BENIGN_YEAR_WITH_DOTTED_NUM_RE =
+  /(^|[^\p{L}0-9/.,])((?:19|20)\d{2}(?:\s+-\s+|\s+)[1-9]\d{0,2}(?:\.\d{3})+)(?![\p{L}0-9]|[.,/-]\d)/gu
 const BENIGN_YEAR_RANGE_RE = /(^|[^\p{L}0-9/.,])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?![\p{L}0-9]|-\d|\.\d)/gu
 const BENIGN_DOTTED_VND_RANGE_RE =
   /(^|[^\p{L}0-9/.,])([1-9]\d{0,2}(?:\.\d{3})+\s*-\s*[1-9]\d{0,2}(?:\.\d{3})+)(?![\p{L}0-9]|[.,/-]\d)/gu
@@ -222,17 +231,25 @@ function shieldBenignRanges(text: string): { text: string; restore: (value: stri
   const tokens: { placeholder: string; original: string }[] = []
   let output = text
 
+  const shieldByRegex = (regex: RegExp) => {
+    output = output.replace(
+      new RegExp(regex.source, regex.flags),
+      (full, prefix: string, range: string, offset: number) => {
+        const before = output.slice(Math.max(0, offset + prefix.length - 48), offset + prefix.length)
+        if (BENIGN_RANGE_PII_PREFIX_RE.test(before)) return full
+        const placeholder = `GIVEBNGR${tokens.length}X`
+        tokens.push({ placeholder, original: range })
+        return `${prefix}${placeholder}`
+      }
+    )
+  }
+
+  // Shield calendar date ranges (e.g. "01.06.2026 - 30.06.2026") unless preceded by a PII/bank label.
+  shieldByRegex(BENIGN_DATE_RANGE_RE)
   // Shield dotted VND ranges (e.g. "10.000.000 - 50.000.000") unless preceded by a PII/bank label.
-  output = output.replace(
-    new RegExp(BENIGN_DOTTED_VND_RANGE_RE.source, BENIGN_DOTTED_VND_RANGE_RE.flags),
-    (full, prefix: string, range: string, offset: number) => {
-      const before = output.slice(Math.max(0, offset + prefix.length - 48), offset + prefix.length)
-      if (BENIGN_RANGE_PII_PREFIX_RE.test(before)) return full
-      const placeholder = `GIVEBNGR${tokens.length}X`
-      tokens.push({ placeholder, original: range })
-      return `${prefix}${placeholder}`
-    }
-  )
+  shieldByRegex(BENIGN_DOTTED_VND_RANGE_RE)
+  // Shield year + dotted count/amount (e.g. "2026 1.000 phần quà", "2026 - 50.000.000 ₫").
+  shieldByRegex(BENIGN_YEAR_WITH_DOTTED_NUM_RE)
 
   // Shield chronological year ranges (e.g. "2026-2027") unless preceded by a PII/bank label
   // or immediately continued as a longer grouped number (e.g. "2026-2027-8901").
@@ -293,6 +310,56 @@ function stripGroupedAccounts(input: string): { text: string; changed: boolean }
   return { text: shielded.restore(scrubbed), changed }
 }
 
+function stripGluedPhonesAndAccounts(input: string): { text: string; changed: boolean } {
+  const shielded = shieldBenignRanges(input)
+  let target = shielded.text
+  let changed = false
+
+  // 1. Strip VN phones even when glued to a letter, "/", or "," (e.g. "Minh0912345678").
+  target = target.replace(
+    new RegExp(GLUED_VN_PHONE_RE.source, GLUED_VN_PHONE_RE.flags),
+    (full, prefix: string, candidate: string) => {
+      if (CALENDAR_DATE_DMY_RE.test(candidate) || CALENDAR_DATE_YMD_RE.test(candidate)) return full
+      changed = true
+      return `${prefix} `
+    }
+  )
+
+  // 2. Strip 9+ digit runs even when glued to a letter, "/", or "," (e.g. "VCB19034567890123", "STK/19034567890123").
+  target = target.replace(
+    new RegExp(GLUED_LONG_ACCOUNT_RE.source, GLUED_LONG_ACCOUNT_RE.flags),
+    (full, prefix: string, candidate: string, offset: number) => {
+      if (candidate.replace(/\D/g, "").length < 9) return full
+      const startOfCandidate = offset + prefix.length
+      const afterText = target.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
+      const contextBefore = target.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
+      if (isExemptNumericRun(candidate, afterText, contextBefore)) return full
+      changed = true
+      return `${prefix} `
+    }
+  )
+
+  return { text: shielded.restore(target), changed }
+}
+
+function hasGluedPhoneOrAccount(text: string): boolean {
+  const target = shieldBenignRanges(text).text
+  for (const match of target.matchAll(new RegExp(GLUED_VN_PHONE_RE.source, GLUED_VN_PHONE_RE.flags))) {
+    const candidate = match[2] ?? ""
+    if (!CALENDAR_DATE_DMY_RE.test(candidate) && !CALENDAR_DATE_YMD_RE.test(candidate)) return true
+  }
+  for (const match of target.matchAll(new RegExp(GLUED_LONG_ACCOUNT_RE.source, GLUED_LONG_ACCOUNT_RE.flags))) {
+    const candidate = match[2] ?? ""
+    if (candidate.replace(/\D/g, "").length < 9) continue
+    const prefix = match[1] ?? ""
+    const startOfCandidate = (match.index ?? 0) + prefix.length
+    const afterText = target.slice(startOfCandidate + candidate.length, startOfCandidate + candidate.length + 16)
+    const contextBefore = target.slice(Math.max(0, startOfCandidate - 64), startOfCandidate)
+    if (!isExemptNumericRun(candidate, afterText, contextBefore)) return true
+  }
+  return false
+}
+
 function hasUnsafeGroupedAccount(text: string): boolean {
   const target = shieldBenignRanges(text).text
   const re = new RegExp(GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.source, GROUPED_OR_CONTIGUOUS_ACCOUNT_RE.flags)
@@ -328,6 +395,7 @@ function hasUnsafeText(text: string): boolean {
   if (new RegExp(BRACKETED_PHONE_RE.source, "i").test(text)) return true
   if (new RegExp(VN_MOBILE_OR_LANDLINE_RE.source, "i").test(text)) return true
   if (hasUnsafeGroupedAccount(text)) return true
+  if (hasGluedPhoneOrAccount(text)) return true
   return false
 }
 
@@ -376,6 +444,7 @@ function cleanTextForShare(raw: string | null | undefined, maxChars: number): st
 
   apply(stripRegexWithPrefix(text, VN_MOBILE_OR_LANDLINE_RE))
   apply(stripGroupedAccounts(text))
+  apply(stripGluedPhonesAndAccounts(text))
 
   text = text.replace(/\s+/g, " ").trim()
   if (redacted) {
