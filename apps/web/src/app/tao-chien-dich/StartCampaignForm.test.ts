@@ -177,7 +177,7 @@ describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
     expect(goalInput().value).toBe("80.000.000")
     expect(titleInput().value).toBe("Dự án thư viện cho em")
     expect(titleInput().placeholder).toBe(getCampaignTemplate("creative_product")!.titlePlaceholder)
-    expect(titleInput().getAttribute("aria-describedby")).toBe("title_hint")
+    expect(titleInput().getAttribute("aria-describedby")).toBe("title_length_hint title_hint")
     expect(container.querySelector("#title_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(container.querySelector("#title_hint")?.textContent).toContain("Sản phẩm & Dự án sáng tạo")
     expect(goalInput().getAttribute("aria-describedby")).toBe("goal_amount_hint")
@@ -1421,7 +1421,7 @@ describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
     expect(liveRegion).not.toBeNull()
     expect(liveRegion?.textContent).toBe("")
     expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
-    expect(titleInput().getAttribute("aria-describedby")).toBeNull()
+    expect(titleInput().getAttribute("aria-describedby")).toBe("title_length_hint")
 
     for (const cleanTitle of [
       "Quỹ học bổng 50.000.000 ₫ cho 100 em nhỏ vùng cao",
@@ -1430,7 +1430,7 @@ describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
     ]) {
       setInputValue(titleInput(), cleanTitle)
       expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
-      expect(titleInput().getAttribute("aria-describedby")).toBeNull()
+      expect(titleInput().getAttribute("aria-describedby")).toBe("title_length_hint")
       expect(titleInput().getAttribute("aria-invalid")).toBeNull()
     }
   })
@@ -1458,20 +1458,21 @@ describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
         expect(warning?.parentElement?.classList.contains("empty:mt-0")).toBe(true)
         expect(warning?.textContent).toContain(expectedLabel)
         expect(warning?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
-        expect(titleInput().getAttribute("aria-describedby")).toBe("title_pii_warning")
+        expect(titleInput().getAttribute("aria-describedby")).toBe("title_length_hint title_pii_warning")
         expect(titleInput().getAttribute("aria-invalid")).toBeNull()
       }
 
-      // Selecting a template merges #title_hint into aria-describedby alongside #title_pii_warning without clobbering
+      // Selecting a template merges #title_hint into aria-describedby alongside #title_length_hint and #title_pii_warning without clobbering
       act(() => templateRadio("medical_emergency").click())
       const describedByTokens = (titleInput().getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)
+      expect(describedByTokens).toContain("title_length_hint")
       expect(describedByTokens).toContain("title_pii_warning")
       expect(describedByTokens).toContain("title_hint")
 
-      // Clearing PII removes the warning while keeping #title_hint intact
+      // Clearing PII removes the warning while keeping #title_length_hint and #title_hint intact
       setInputValue(titleInput(), "Hỗ trợ viện phí cho bệnh nhi vùng cao")
       expect(container.querySelector("#title_pii_warning")).toBeNull()
-      expect(titleInput().getAttribute("aria-describedby")).toBe("title_hint")
+      expect(titleInput().getAttribute("aria-describedby")).toBe("title_length_hint title_hint")
 
       // Native form.reset() clears a typed PII warning cleanly
       setInputValue(titleInput(), "Liên hệ nhanh 0987654321")
@@ -1483,7 +1484,7 @@ describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
       })
       expect(titleInput().value).toBe("")
       expect(container.querySelector("#title_pii_warning")).toBeNull()
-      expect(titleInput().getAttribute("aria-describedby")).toBe("title_hint")
+      expect(titleInput().getAttribute("aria-describedby")).toBe("title_length_hint title_hint")
     } finally {
       vi.useRealTimers()
     }
@@ -1533,7 +1534,7 @@ describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
       expect(errorSpy).not.toHaveBeenCalled()
       expect(ssrContainer.querySelector("#title_pii_warning")).not.toBeNull()
       expect(ssrContainer.querySelector<HTMLInputElement>("#title")?.getAttribute("aria-describedby")).toBe(
-        "title_pii_warning"
+        "title_length_hint title_pii_warning"
       )
       expect(ssrContainer.innerHTML).not.toMatch(
         /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|amber|yellow|orange|red|emerald|green)-/
@@ -1543,5 +1544,368 @@ describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
       ssrContainer.remove()
       root = createRoot(container)
     }
+  })
+})
+
+describe("StartCampaignForm unsaved-draft beforeunload guard & live title counter (Give v126E, DOS/Give#1670)", () => {
+  function countBeforeUnloadCalls(spy: ReturnType<typeof vi.spyOn>) {
+    return spy.mock.calls.filter((call) => call[0] === "beforeunload").length
+  }
+
+  function dispatchBeforeUnload() {
+    const event = new Event("beforeunload", { cancelable: true }) as BeforeUnloadEvent
+    Object.defineProperty(event, "returnValue", {
+      writable: true,
+      value: undefined,
+    })
+    window.dispatchEvent(event)
+    return event
+  }
+
+  it("attaches beforeunload only when dirty, deduplicates registration, and detaches on revert, reset, or unmount", () => {
+    vi.useFakeTimers()
+    const addSpy = vi.spyOn(window, "addEventListener")
+    const removeSpy = vi.spyOn(window, "removeEventListener")
+    const localSetSpy = vi.spyOn(window.localStorage, "setItem")
+    const sessionSetSpy = vi.spyOn(window.sessionStorage, "setItem")
+    try {
+      // 1. Pristine empty form -> no beforeunload listener attached
+      renderForm()
+      expect(countBeforeUnloadCalls(addSpy)).toBe(0)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      // 2. Typing title makes form dirty -> attaches once across repeated keystrokes
+      setInputValue(titleInput(), "A")
+      expect(countBeforeUnloadCalls(addSpy)).toBe(1)
+      const dirtyEvent = dispatchBeforeUnload()
+      expect(dirtyEvent.defaultPrevented).toBe(true)
+      expect(dirtyEvent.returnValue).toBe("")
+
+      setInputValue(titleInput(), "Áo ấm cho em nhỏ vùng cao")
+      expect(countBeforeUnloadCalls(addSpy)).toBe(1)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+
+      // 3. Clearing title back to pristine detaches listener cleanly
+      setInputValue(titleInput(), "")
+      expect(countBeforeUnloadCalls(removeSpy)).toBe(1)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      // 4. Dirtying via type, goal, or template attaches; reverting detaches
+      act(() => typeRadio("back").click())
+      expect(countBeforeUnloadCalls(addSpy)).toBe(2)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+      act(() => typeRadio("give").click())
+      expect(countBeforeUnloadCalls(removeSpy)).toBe(2)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      setInputValue(goalInput(), "50.000.000")
+      expect(countBeforeUnloadCalls(addSpy)).toBe(3)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+      setInputValue(goalInput(), "")
+      expect(countBeforeUnloadCalls(removeSpy)).toBe(3)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      act(() => templateRadio("medical_emergency").click())
+      expect(countBeforeUnloadCalls(addSpy)).toBe(4)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+      act(() => templateRadio("blank").click())
+      expect(countBeforeUnloadCalls(removeSpy)).toBe(4)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      // 5. form.reset() clears dirty state and detaches listener
+      setInputValue(titleInput(), "Bản nháp tạm thời")
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+      const form = container.querySelector<HTMLFormElement>("form")!
+      act(() => {
+        form.reset()
+        vi.runAllTimers()
+      })
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      // 6. Unmounting while dirty removes listener cleanly
+      setInputValue(titleInput(), "Còn dở dang")
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+      const removesBeforeUnmount = countBeforeUnloadCalls(removeSpy)
+      act(() => root.unmount())
+      expect(countBeforeUnloadCalls(removeSpy)).toBe(removesBeforeUnmount + 1)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      // Zero new localStorage/sessionStorage persistence during form edits
+      expect(localSetSpy).not.toHaveBeenCalled()
+      expect(sessionSetSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      root = createRoot(container)
+    }
+  })
+
+  it("treats pre-filled initialDraft, initialTemplateId, and sessionStorage drafts as pristine until edited", () => {
+    const addSpy = vi.spyOn(window, "addEventListener")
+
+    // 1. Pre-filled initialDraft
+    renderForm({
+      campaignType: "back",
+      title: "Kỳ Sử Đại Việt mùa 2",
+      formattedGoal: "80.000.000",
+    })
+    expect(countBeforeUnloadCalls(addSpy)).toBe(0)
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+    setInputValue(titleInput(), "Kỳ Sử Đại Việt mùa 3")
+    expect(countBeforeUnloadCalls(addSpy)).toBe(1)
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+
+    setInputValue(titleInput(), "Kỳ Sử Đại Việt mùa 2")
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+    // 2. Pre-filled initialTemplateId
+    act(() => root.unmount())
+    addSpy.mockClear()
+    root = createRoot(container)
+    act(() => {
+      root.render(
+        createElement(StartCampaignForm, {
+          action: async () => null,
+          initialTemplateId: "creative_community_project",
+        })
+      )
+    })
+    expect(countBeforeUnloadCalls(addSpy)).toBe(0)
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+    // 3. Hydrated sessionStorage draft (even across SSR + hydrateRoot)
+    act(() => root.unmount())
+    addSpy.mockClear()
+    writeLaunchDraftSession({
+      kind: "creative",
+      title: "Thư viện cộng đồng bản Mây",
+      goalVnd: 120_000_000,
+    })
+    const ssrDiv = document.createElement("div")
+    ssrDiv.innerHTML = renderToString(createElement(StartCampaignForm, { action: async () => null }))
+    document.body.append(ssrDiv)
+    let hydratedRoot!: Root
+    try {
+      act(() => {
+        hydratedRoot = hydrateRoot(ssrDiv, createElement(StartCampaignForm, { action: async () => null }))
+      })
+      expect(countBeforeUnloadCalls(addSpy)).toBe(0)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+      const hydratedTitle = ssrDiv.querySelector<HTMLInputElement>("#title")!
+      expect(hydratedTitle.value).toBe("Thư viện cộng đồng bản Mây")
+      setInputValue(hydratedTitle, "Thư viện cộng đồng bản Mây 2027")
+      expect(countBeforeUnloadCalls(addSpy)).toBe(1)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+    } finally {
+      act(() => hydratedRoot.unmount())
+      ssrDiv.remove()
+      root = createRoot(container)
+    }
+  })
+
+  it("clears beforeunload before valid submit or NEXT_REDIRECT and restores it on failed submit", async () => {
+    let beforeUnloadPreventedDuringAction: boolean | null = null
+    let mode: "fail" | "throw" | "ok" | "redirect" = "fail"
+
+    const action = vi.fn(async (): Promise<ActionResult> => {
+      beforeUnloadPreventedDuringAction = dispatchBeforeUnload().defaultPrevented
+      if (mode === "fail") {
+        return { ok: false, message: "Vui lòng kiểm tra lại tiêu đề." }
+      }
+      if (mode === "throw") {
+        throw new Error("Network error")
+      }
+      if (mode === "redirect") {
+        throw Object.assign(new Error("NEXT_REDIRECT /quan-ly/chien-dich/456"), {
+          digest: "NEXT_REDIRECT;replace;/quan-ly/chien-dich/456;303;",
+        })
+      }
+      return { ok: true, message: "Đã tạo bản nháp." }
+    })
+
+    // Seed sessionStorage draft so clearing it on submit also tests re-render behavior
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Hỗ trợ học bổng vùng cao 2027",
+      goalVnd: 50_000_000,
+    })
+
+    act(() => {
+      root.render(createElement(StartCampaignForm, { action }))
+    })
+    setInputValue(titleInput(), "Hỗ trợ học bổng vùng cao 2027 mới")
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+
+    // 1. Failed ActionResult clears guard during submit and restores it after failure
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(beforeUnloadPreventedDuringAction).toBe(false)
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+
+    // 2. Non-redirect unexpected error caught by an error boundary unmounts cleanly without leaking beforeunload
+    mode = "throw"
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    let caughtErr: unknown = null
+    act(() => root.unmount())
+    const errDiv = document.createElement("div")
+    document.body.append(errDiv)
+    const errRoot = createRoot(errDiv, {
+      onUncaughtError(err) {
+        caughtErr = err
+      },
+    })
+    try {
+      act(() => {
+        errRoot.render(
+          createElement(
+            RedirectBoundary,
+            {
+              onError: (err) => {
+                caughtErr = err
+              },
+            },
+            createElement(StartCampaignForm, { action })
+          )
+        )
+      })
+      const errTitle = errDiv.querySelector<HTMLInputElement>("#title")!
+      setInputValue(errTitle, "Bản nháp khi lỗi mạng")
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+      const errForm = errDiv.querySelector<HTMLFormElement>("form")!
+      await act(async () => {
+        errForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      })
+      expect(beforeUnloadPreventedDuringAction).toBe(false)
+      expect((caughtErr as Error | null)?.message).toContain("Network error")
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+    } finally {
+      errorSpy.mockRestore()
+      act(() => errRoot.unmount())
+      errDiv.remove()
+      root = createRoot(container)
+    }
+
+    // 3. Successful ActionResult clears beforeunload before action resolves and stays detached even after sessionStorage clears
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Hỗ trợ nước sạch bản Mây",
+      goalVnd: 50_000_000,
+    })
+    mode = "ok"
+    act(() => {
+      root.render(createElement(StartCampaignForm, { action }))
+    })
+    setInputValue(titleInput(), "Hỗ trợ nước sạch bản Mây 2027")
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+    const okForm = container.querySelector<HTMLFormElement>("form")!
+    await act(async () => {
+      okForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(beforeUnloadPreventedDuringAction).toBe(false)
+    expect(readLaunchDraftSession()).toBeNull()
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+
+    // Editing again after a non-redirecting ok response re-enables the guard
+    setInputValue(titleInput(), "Bản nháp mới sau khi lưu")
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+
+    // 4. NEXT_REDIRECT clears beforeunload before redirect propagates and stays detached
+    mode = "redirect"
+    act(() => root.unmount())
+    const redirectSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const redirectDiv = document.createElement("div")
+    document.body.append(redirectDiv)
+    const redirectRoot = createRoot(redirectDiv, {
+      onUncaughtError() {},
+    })
+    try {
+      act(() => {
+        redirectRoot.render(
+          createElement(RedirectBoundary, { onError: () => {} }, createElement(StartCampaignForm, { action }))
+        )
+      })
+      const redirectTitle = redirectDiv.querySelector<HTMLInputElement>("#title")!
+      setInputValue(redirectTitle, "Chiến dịch sắp chuyển hướng")
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+      const redirectForm = redirectDiv.querySelector<HTMLFormElement>("form")!
+      await act(async () => {
+        redirectForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      })
+      expect(beforeUnloadPreventedDuringAction).toBe(false)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
+    } finally {
+      redirectSpy.mockRestore()
+      act(() => redirectRoot.unmount())
+      redirectDiv.remove()
+      root = createRoot(container)
+    }
+  })
+
+  it("renders a tabular-nums title counter (0..120) and inline min-length hint with aria-describedby and no aria-live chatter", () => {
+    renderForm()
+
+    const hintContainer = container.querySelector<HTMLElement>("#title_length_hint")!
+    const minHint = container.querySelector<HTMLElement>("[data-title-min-hint]")!
+    const counter = container.querySelector<HTMLElement>("[data-title-counter]")!
+
+    expect(hintContainer).not.toBeNull()
+    expect(hintContainer.hasAttribute("aria-live")).toBe(false)
+    expect(hintContainer.hasAttribute("role")).toBe(false)
+    expect(minHint.hasAttribute("aria-live")).toBe(false)
+    expect(counter.hasAttribute("aria-live")).toBe(false)
+    expect(counter.className).toContain("tabular-nums")
+    expect(titleInput().getAttribute("aria-describedby")).toBe("title_length_hint")
+    expect(titleInput().minLength).toBe(5)
+    expect(titleInput().maxLength).toBe(120)
+
+    // 0 chars
+    expect(counter.textContent).toBe("0 / 120")
+    expect(minHint.textContent).toBe("Tối thiểu 5 ký tự")
+    expect(minHint.className).not.toContain("text-warning")
+
+    // Whitespace-only (matches newCampaignSchema trim().min(5))
+    setInputValue(titleInput(), "     ")
+    expect(counter.textContent).toBe("5 / 120")
+    expect(minHint.textContent).toBe("Tối thiểu 5 ký tự")
+
+    // 2 trimmed chars with padding spaces
+    setInputValue(titleInput(), "  ab ")
+    expect(counter.textContent).toBe("5 / 120")
+    expect(minHint.textContent).toBe("Cần thêm 3 ký tự (tối thiểu 5 ký tự)")
+    expect(minHint.className).toContain("text-warning")
+
+    // 1..4 chars
+    setInputValue(titleInput(), "ABCD")
+    expect(counter.textContent).toBe("4 / 120")
+    expect(minHint.textContent).toBe("Cần thêm 1 ký tự (tối thiểu 5 ký tự)")
+    expect(minHint.className).toContain("text-warning")
+
+    // Exact lower valid bound (5 chars)
+    setInputValue(titleInput(), "ABCDE")
+    expect(counter.textContent).toBe("5 / 120")
+    expect(minHint.textContent).toBe("Đạt tối thiểu 5 ký tự")
+    expect(minHint.className).not.toContain("text-warning")
+
+    // Exact upper valid bound (120 chars)
+    const maxTitle = "A".repeat(120)
+    setInputValue(titleInput(), maxTitle)
+    expect(counter.textContent).toBe("120 / 120")
+    expect(minHint.textContent).toBe("Đạt tối thiểu 5 ký tự")
+    expect(counter.className).toContain("text-fg")
+
+    // Over max bound (programmatic input bypass) highlights honestly
+    setInputValue(titleInput(), "A".repeat(125))
+    expect(counter.textContent).toBe("125 / 120")
+    expect(counter.className).toContain("text-danger")
+
+    // Zero U+2014 em-dashes and zero raw Tailwind palette classes in hint/counter markup
+    expect(hintContainer.textContent).not.toContain("\u2014")
+    expect(hintContainer.outerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|amber|yellow|orange|red|emerald|green)-/
+    )
   })
 })

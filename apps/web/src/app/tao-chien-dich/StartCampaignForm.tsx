@@ -32,6 +32,7 @@ import {
   getServerHydratedSnapshot,
   getServerLaunchDraftSnapshot,
   getServerSearchSnapshot,
+  MAX_LAUNCH_DRAFT_TITLE_LENGTH,
   mergeLaunchDraftSnapshot,
   noOpSubscribe,
   parseLaunchDraftGoal,
@@ -47,7 +48,10 @@ import {
 const TYPE_CHOICE =
   "flex cursor-pointer gap-3 rounded-md border border-border bg-raised p-4 transition-colors duration-150 hover:bg-surface has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:ring-1 has-[:checked]:ring-primary"
 
+const TITLE_MIN_LENGTH = 5
+const TITLE_MAX_LENGTH = MAX_LAUNCH_DRAFT_TITLE_LENGTH
 const TITLE_PII_WARNING_ID = "title_pii_warning"
+const TITLE_LENGTH_HINT_ID = "title_length_hint"
 
 export interface StartCampaignInitialDraft {
   campaignType?: CampaignType
@@ -138,6 +142,10 @@ export function StartCampaignForm({
   const hydratedStarter = hydratedDraft.starterTemplateId
     ? getCampaignStarterTemplate(hydratedDraft.starterTemplateId)
     : null
+  const initialTemplateIdForDraft: CampaignTemplateId =
+    hydratedStarter && hydratedStarter.type === hydratedDraft.campaignType
+      ? hydratedStarter.campaignTemplateId
+      : "blank"
   const hydratedTemplateId: CampaignTemplateId =
     hydratedStarter && hydratedStarter.type === hydratedDraft.campaignType && hydratedStarter.type === previewType
       ? hydratedStarter.campaignTemplateId
@@ -157,11 +165,53 @@ export function StartCampaignForm({
   const effectiveGoalVnd: number | null = goalOverride ? goalOverride.amount : hydratedDraft.goalVnd
   const goalSyncKey: number = goalOverride?.syncKey ?? 0
 
+  const isDirty =
+    selectedId !== initialTemplateIdForDraft ||
+    previewType !== hydratedDraft.campaignType ||
+    previewTitle !== hydratedDraft.title ||
+    effectiveGoalVnd !== hydratedDraft.goalVnd
+
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([])
   const giveRadioRef = useRef<HTMLInputElement>(null)
   const backRadioRef = useRef<HTMLInputElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const appliedHydrationRef = useRef(false)
+  const justSyncedHydrationRef = useRef(false)
+  const beforeUnloadHandlerRef = useRef<((event: BeforeUnloadEvent) => void) | null>(null)
+  const suppressBeforeUnloadRef = useRef(false)
+  const [submitSuppressed, setSubmitSuppressed] = useState(false)
+  const isDirtyRef = useRef(isDirty)
+  const isMountedRef = useRef(false)
+
+  useEffect(() => {
+    isDirtyRef.current = isDirty
+  }, [isDirty])
+
+  const clearSubmitSuppression = useCallback(() => {
+    if (!suppressBeforeUnloadRef.current) return
+    suppressBeforeUnloadRef.current = false
+    setSubmitSuppressed(false)
+  }, [])
+
+  const detachBeforeUnload = useCallback(() => {
+    const handler = beforeUnloadHandlerRef.current
+    if (!handler) return
+    if (typeof window !== "undefined") {
+      window.removeEventListener("beforeunload", handler)
+    }
+    beforeUnloadHandlerRef.current = null
+  }, [])
+
+  const attachBeforeUnload = useCallback(() => {
+    if (beforeUnloadHandlerRef.current || typeof window === "undefined") return
+    const handler = (event: BeforeUnloadEvent) => {
+      if (suppressBeforeUnloadRef.current) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    beforeUnloadHandlerRef.current = handler
+    window.addEventListener("beforeunload", handler)
+  }, [])
 
   useEffect(() => {
     if (!isHydrated) return
@@ -184,12 +234,14 @@ export function StartCampaignForm({
     const hasDiff = hydratedDraft.title !== ssrTitle || hydratedDraft.campaignType !== ssrType
     if (!hasDiff) return
     appliedHydrationRef.current = true
+    let queuedHydrationState = false
 
     const titleEl = titleInputRef.current
     if (titleEl && titleEl.value === ssrTitle && hydratedDraft.title !== ssrTitle) {
       titleEl.value = hydratedDraft.title
       titleEl.dispatchEvent(new Event("input", { bubbles: true }))
       setPreviewTitle(hydratedDraft.title)
+      queuedHydrationState = true
     }
 
     const giveEl = giveRadioRef.current
@@ -202,9 +254,35 @@ export function StartCampaignForm({
         const activeRadio = hydratedDraft.campaignType === "back" ? backEl : giveEl
         activeRadio.dispatchEvent(new Event("change", { bubbles: true }))
         setPreviewType(hydratedDraft.campaignType)
+        queuedHydrationState = true
       }
     }
+
+    if (queuedHydrationState) {
+      justSyncedHydrationRef.current = true
+    }
   }, [hydratedDraft, ssrTitle, ssrType, isHydrated])
+
+  useEffect(() => {
+    if (!isHydrated) return
+    if (justSyncedHydrationRef.current) {
+      justSyncedHydrationRef.current = false
+      return
+    }
+    if (isDirty && !submitSuppressed && !suppressBeforeUnloadRef.current) {
+      attachBeforeUnload()
+    } else {
+      detachBeforeUnload()
+    }
+  }, [attachBeforeUnload, detachBeforeUnload, isDirty, isHydrated, submitSuppressed])
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      detachBeforeUnload()
+    }
+  }, [detachBeforeUnload])
 
   useEffect(() => {
     if (!isHydrated) return
@@ -225,7 +303,11 @@ export function StartCampaignForm({
       if (resetTimer !== undefined) clearTimeout(resetTimer)
       resetTimer = setTimeout(() => {
         if (!cancelled) {
+          clearSubmitSuppression()
           setPreviewTitle(titleEl.value)
+          if (backRadioRef.current) {
+            setPreviewType(backRadioRef.current.checked ? "back" : "give")
+          }
         }
       }, 0)
     }
@@ -236,16 +318,36 @@ export function StartCampaignForm({
       if (resetTimer !== undefined) clearTimeout(resetTimer)
       formEl.removeEventListener("reset", handleReset)
     }
-  }, [isHydrated])
+  }, [clearSubmitSuppression, isHydrated])
 
   const titlePiiKinds = useMemo(() => detectTextPiiKinds(previewTitle), [previewTitle])
   const hasTitlePii = titlePiiKinds.length > 0
+  const titleCharCount = previewTitle.length
+  const trimmedTitleLength = previewTitle.trim().length
+  const titleCharsRemaining = Math.max(0, TITLE_MIN_LENGTH - trimmedTitleLength)
+  const isTitleBelowMin = trimmedTitleLength > 0 && trimmedTitleLength < TITLE_MIN_LENGTH
+  const isTitleOverMax = titleCharCount > TITLE_MAX_LENGTH
+  const titleMinHintText =
+    trimmedTitleLength === 0
+      ? `Tối thiểu ${TITLE_MIN_LENGTH} ký tự`
+      : isTitleBelowMin
+        ? `Cần thêm ${titleCharsRemaining} ký tự (tối thiểu ${TITLE_MIN_LENGTH} ký tự)`
+        : `Đạt tối thiểu ${TITLE_MIN_LENGTH} ký tự`
+  const titleDescribedBy = [TITLE_LENGTH_HINT_ID, hasTitlePii ? TITLE_PII_WARNING_ID : null].filter(Boolean).join(" ")
 
   const handleCreateAction = useCallback(
     async (prevState: ActionResult, formData: FormData): Promise<ActionResult> => {
+      suppressBeforeUnloadRef.current = true
+      setSubmitSuppressed(true)
+      detachBeforeUnload()
       try {
         const result = await action(prevState, formData)
         if (result && !result.ok) {
+          if (isMountedRef.current) {
+            suppressBeforeUnloadRef.current = false
+            setSubmitSuppressed(false)
+            if (isDirtyRef.current) attachBeforeUnload()
+          }
           return result
         }
         clearLaunchDraftSession()
@@ -253,11 +355,15 @@ export function StartCampaignForm({
       } catch (error) {
         if (isNextRedirectError(error)) {
           clearLaunchDraftSession()
+        } else if (isMountedRef.current) {
+          suppressBeforeUnloadRef.current = false
+          setSubmitSuppressed(false)
+          if (isDirtyRef.current) attachBeforeUnload()
         }
         throw error
       }
     },
-    [action]
+    [action, attachBeforeUnload, detachBeforeUnload]
   )
 
   const selectedTemplate = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId) ?? CAMPAIGN_TEMPLATES[0]
@@ -266,6 +372,7 @@ export function StartCampaignForm({
 
   function selectTemplate(template: CampaignTemplate) {
     if (template.id === selectedId) return
+    clearSubmitSuppression()
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
     setSelectedIdOverride(template.id)
     setPreviewType(template.type)
@@ -291,6 +398,7 @@ export function StartCampaignForm({
   }
 
   function handleTypeChange(nextType: CampaignType) {
+    clearSubmitSuppression()
     setPreviewType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedIdOverride("blank")
@@ -479,14 +587,36 @@ export function StartCampaignForm({
               name="title"
               className="field"
               defaultValue={ssrTitle}
-              onChange={(event) => setPreviewTitle(event.target.value)}
-              aria-describedby={hasTitlePii ? TITLE_PII_WARNING_ID : undefined}
+              onChange={(event) => {
+                clearSubmitSuppression()
+                setPreviewTitle(event.target.value)
+              }}
+              aria-describedby={titleDescribedBy}
               required
-              minLength={5}
-              maxLength={120}
+              minLength={TITLE_MIN_LENGTH}
+              maxLength={TITLE_MAX_LENGTH}
               placeholder={activeTemplate ? activeTemplate.titlePlaceholder : undefined}
             />
           </Field>
+          <div
+            id={TITLE_LENGTH_HINT_ID}
+            className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted"
+          >
+            <span data-title-min-hint className={clsx(isTitleBelowMin && "text-warning")}>
+              {titleMinHintText}
+            </span>
+            <span
+              data-title-counter
+              className={clsx(
+                "ml-auto shrink-0 tabular-nums",
+                isTitleOverMax
+                  ? "font-medium text-danger"
+                  : titleCharCount === TITLE_MAX_LENGTH && "font-medium text-fg"
+              )}
+            >
+              {titleCharCount} / {TITLE_MAX_LENGTH}
+            </span>
+          </div>
           <div role="status" aria-live="polite" className="empty:mt-0">
             {hasTitlePii && (
               <Callout
@@ -517,9 +647,10 @@ export function StartCampaignForm({
           placeholder={suggestedGoal !== null ? formatTemplateGoal(suggestedGoal) : "50.000.000"}
           value={effectiveGoalVnd}
           syncKey={goalSyncKey}
-          onAmountChange={(nextAmount) =>
+          onAmountChange={(nextAmount) => {
+            clearSubmitSuppression()
             setGoalOverride((prev) => ({ amount: nextAmount, syncKey: prev?.syncKey ?? 0 }))
-          }
+          }}
           info={
             suggestedGoal !== null
               ? `Mục tiêu gợi ý cho mẫu này (${formatVnd(suggestedGoal)}). Bạn có thể sửa lại bất kỳ mức nào từ 10.000 ₫.`
