@@ -18,6 +18,12 @@ import { requireSession } from "@/lib/auth/session"
 import { donationStatusLabel } from "@/lib/contributions"
 import { formatDate, formatVnd } from "@/lib/format"
 import {
+  filterActiveIcsPlans,
+  scrubIcsFreeText,
+  stablePlanUidDigest,
+  type MonthlyPlanIcsInput,
+} from "@/lib/monthly-plan-ics"
+import {
   buildUpcomingReminderSchedule,
   effectiveNextPlanPeriod,
   filterAndOrderPlans,
@@ -57,6 +63,7 @@ import { isSessionRejected } from "@/server/contributions"
 import { MePage } from "../_components/MePage"
 import { DONATION_TONES, toneOf } from "../_components/tones"
 import { cancelPlan, updatePlan } from "../dong-gop/actions"
+import { MonthlyPlanIcsButton, MonthlyPlansPrintButton } from "./MonthlyPlanIcsButton"
 
 export const metadata: Metadata = {
   title: "Ủng hộ hằng tháng",
@@ -181,6 +188,23 @@ export default async function MyMonthlyPlansPage({
     ended: summary.endedPlansCount,
   }
 
+  // Strictly minimal, zero-PII, zero-raw-UUID DTO for client-side RFC 5545 `.ics` generation (DOS/Give#1667).
+  const activeIcsPlans: MonthlyPlanIcsInput[] = filterActiveIcsPlans(
+    plans
+      .filter((plan) => plan.campaign?.status === "live")
+      .map((plan) => ({
+        uidDigest: stablePlanUidDigest(plan.id),
+        amount: plan.amount,
+        dayOfMonth: plan.day_of_month,
+        status: plan.status,
+        campaignTitle: scrubIcsFreeText(plan.campaign!.title),
+        campaignStatus: plan.campaign!.status,
+        campaignEndsAt: plan.campaign!.ends_at,
+        nextPeriod: plan.next_period,
+      })),
+    now
+  )
+
   return (
     <MePage section="contributions">
       <div data-monthly-plans-root className="space-y-12 print:space-y-6">
@@ -189,14 +213,18 @@ export default async function MyMonthlyPlansPage({
           back={{ href: "/quan-ly/dong-gop", label: "Ủng hộ của tôi" }}
           title="Ủng hộ hằng tháng"
           actions={
-            <a
-              href={exportHref}
-              download={exportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-            >
-              <DownloadIcon aria-hidden />
-              <span>{isFiltered ? "Tải bảng đang lọc (CSV)" : "Tải bảng tổng hợp (CSV)"}</span>
-            </a>
+            <>
+              {activeIcsPlans.length > 0 && <MonthlyPlanIcsButton plans={activeIcsPlans} />}
+              {plans.length > 0 && <MonthlyPlansPrintButton />}
+              <a
+                href={exportHref}
+                download={exportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>{isFiltered ? "Tải bảng đang lọc (CSV)" : "Tải bảng tổng hợp (CSV)"}</span>
+              </a>
+            </>
           }
         >
           <p>Theo dõi kế hoạch nhắc ủng hộ hằng tháng tự nguyện và lịch nhắc 30 ngày tới theo giờ Việt Nam.</p>
