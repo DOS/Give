@@ -223,6 +223,14 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(containsAmbassadorCardPii("Tết2026 20/12/2026 - 25/12/2026")).toBe(false)
     expect(containsAmbassadorCardPii("Tết2026 - 50.000 suất quà")).toBe(false)
     expect(containsAmbassadorCardPii("Học bổng K65 2025-2026 50.000.000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Học bổng K65 2025-2026 - 50.000.000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Quỹ T12/2026 50.000.000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Quỹ T12/2026 - 50.000.000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Tết2026 500.000.000 - 1.000.000.000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("VCB19 345.678.901 0912345678")).toBe(true)
+    const strippedMix = buildAmbassadorShareCardModel(baseInput({ campaign_title: "VCB19 345.678.901 0912345678" }))!
+    expect(strippedMix.campaignTitle).not.toContain("345.678.901")
+    expect(strippedMix.campaignTitle).not.toContain("0912345678")
     expect(containsAmbassadorCardPii("Tết2026 - 50.000.000đ")).toBe(false)
     expect(containsAmbassadorCardPii("Covid19 50.000.000 - 100.000.000đ")).toBe(false)
     const tetDateModel = buildAmbassadorShareCardModel(baseInput({ campaign_title: "Tết2026 20/12/2026" }))!

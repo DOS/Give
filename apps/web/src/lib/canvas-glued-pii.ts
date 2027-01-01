@@ -31,7 +31,10 @@ const GLUED_GROUP_SPLIT_RE = new RegExp(GLUED_SEP_CLASS, "u")
 const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})[ \t]+([1-9]\d{3,7})$/
 const GLUED_LABEL_SPLIT_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
 const GLUED_DATE_OR_YEAR_THEN_AMOUNT_RE =
-  /^((?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})(?:[ \t]*-[ \t]*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))?|(?:19|20)\d{2}[ \t]*-[ \t]*(?:19|20)\d{2}))[ \t]+([\s\S]+)$/
+  /^((?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})(?:[ \t]*-[ \t]*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))?|(?:19|20)\d{2}[ \t]*-[ \t]*(?:19|20)\d{2}))(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
+const DOTTED_VND_RANGE_TAIL_RE = /^[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+/
+const COHORT_MONTH_YEAR_AMOUNT_RE =
+  /^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}(?:[.,]\d{3})+(?:[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+)?)$/
 const VND_PREFIX_BEFORE_RE = /(?:^|[^\p{L}\d])VN[DĐ]$/iu
 const DOTTED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
 const DOTTED_VND_RANGE_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+$/
@@ -417,16 +420,25 @@ function isSafeOrderedFullDateRange(raw: string): boolean {
   return ms1 !== null && ms2 !== null && ms1 <= ms2
 }
 
-function isSafeGluedLabelRemainder(text: string, digitEnd: number, candidate: string): boolean {
+function hasCurrencyOrRangeCurrencySuffix(text: string, digitEnd: number): boolean {
+  const after = text.slice(digitEnd)
+  if (CURRENCY_SUFFIX_AFTER_RE.test(after)) return true
+  const rangeTail = DOTTED_VND_RANGE_TAIL_RE.exec(after)
+  return rangeTail !== null && CURRENCY_SUFFIX_AFTER_RE.test(after.slice(rangeTail[0].length))
+}
+
+function isSafeGluedLabelRemainder(text: string, digitStart: number, digitEnd: number, candidate: string): boolean {
   const match = GLUED_LABEL_SPLIT_RE.exec(candidate)
   if (!match) return false
   const label = match[1]!
   const rest = match[2]!.trim()
   if (isSafeDateOrRangeCluster(rest) || isSafeOrderedFullDateRange(rest)) return true
   const hasCurrencySuffix = CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitEnd))
+  const isCohort = hasCohortWordBefore(text, digitStart)
   const isSafeAmountRest = (value: string) => {
     if (DOTTED_VND_EXACT_RE.test(value)) {
-      if (hasCurrencySuffix || label.length <= 2) return true
+      if (hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) return true
+      if (label.length <= 2 && isCohort) return true
       return countDigits(value) <= 6 && COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))
     }
     if (DOTTED_VND_RANGE_EXACT_RE.test(value) || SPACE_GROUPED_VND_EXACT_RE.test(value)) {
@@ -453,11 +465,20 @@ function isSafeVndPrefixedDottedAmount(text: string, digitStart: number, digitEn
   return DOTTED_VND_RANGE_EXACT_RE.test(candidate) && CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitEnd))
 }
 
-function isSafeCohortFollowedByAmountOrDate(text: string, digitStart: number, candidate: string): boolean {
+function isSafeCohortFollowedByAmountOrDate(
+  text: string,
+  digitStart: number,
+  digitEnd: number,
+  candidate: string
+): boolean {
   if (isLetterGluedCohortGroupedPattern(text, digitStart, candidate)) return true
   if (!hasCohortWordBefore(text, digitStart)) return false
   const cohortDottedAmount = /^(\d{1,2})[ \t]+([1-9]\d{0,2}(?:[.,]\d{3})+)$/.exec(candidate)
-  if (cohortDottedAmount && CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitStart + candidate.length))) {
+  if (cohortDottedAmount && hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) {
+    return true
+  }
+  const cohortMonthYearAmount = COHORT_MONTH_YEAR_AMOUNT_RE.exec(candidate)
+  if (cohortMonthYearAmount && hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) {
     return true
   }
   return false
@@ -475,8 +496,8 @@ function isSafeGluedMultiGroupCandidate(
   }
   return (
     isSafeDateOrRangeCluster(candidate) ||
-    isSafeCohortFollowedByAmountOrDate(text, digitStart, candidate) ||
-    isSafeGluedLabelRemainder(text, digitEnd, candidate) ||
+    isSafeCohortFollowedByAmountOrDate(text, digitStart, digitEnd, candidate) ||
+    isSafeGluedLabelRemainder(text, digitStart, digitEnd, candidate) ||
     isSafeVndPrefixedDottedAmount(text, digitStart, digitEnd, candidate)
   )
 }

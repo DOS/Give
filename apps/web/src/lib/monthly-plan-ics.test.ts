@@ -192,6 +192,8 @@ describe("monthly-plan-ics RFC 5545 helpers (DOS/Give#1667)", () => {
     expect(scrubIcsFreeText("abcGV-1234-5678")).not.toContain("1234")
     expect(scrubIcsFreeText("donorGV 7K2M9Q5")).not.toContain("7K2M9Q5")
     expect(scrubIcsFreeText("donorGV 7K2M 9Q5")).not.toContain("9Q5")
+    expect(scrubIcsFreeText("donorGV KMNP-234")).not.toContain("234")
+    expect(scrubIcsFreeText("donorGV-KMN-P234")).not.toContain("234")
     // Linear-time guard against repeated GV prefix ReDoS input
     const startedAt = performance.now()
     scrubIcsFreeText("GV".repeat(5000))
