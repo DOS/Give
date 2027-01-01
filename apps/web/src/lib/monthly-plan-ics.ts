@@ -7,10 +7,11 @@ import { formatVnd } from "./format"
  * Security, privacy, and compliance invariants:
  * - Zero database calls, zero network calls, zero AI Gateway spend.
  * - Links strictly to `https://give.vn/quan-ly/dinh-ky`.
- * - Decree 13 zero-PII: never accepts or emits donor name, email, phone, bank
- *   account, transfer memo, or `GV...` reference code in SUMMARY, DESCRIPTION,
- *   UID, or filename. Free-text campaign titles are aggressively scrubbed as
- *   defense-in-depth before RFC 5545 escaping and line folding.
+ * - Decree 13 zero-PII: never accepts or emits donor name, email, phone, CCCD,
+ *   bank account, transfer memo, raw plan UUID (when `uidDigest` is passed from
+ *   the server), or `GV...` reference code in SUMMARY, DESCRIPTION, UID, or
+ *   filename. Free-text campaign titles are scrubbed as defense-in-depth before
+ *   RFC 5545 escaping and line folding.
  * - `#1208` / Decree 93 Art. 4.3 neutrality: frames every event strictly as a
  *   voluntary personal reminder with zero auto-debit or debt language.
  * - No Safari `< 16.4` regex lookbehind assertions.
@@ -27,27 +28,37 @@ export const MONTHLY_PLAN_ICS_DURATION_MINUTES = 15
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
 const ICS_MAX_LINE_OCTETS = 75
 const ICS_MAX_TITLE_CHARS = 120
+const ICS_REVOKE_DELAY_MS = 10_000
 const DEFAULT_CAMPAIGN_TITLE = "Chiến dịch trên Give"
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
-const GV_CODE_RE = /\bGV[-_]?[A-Z0-9]{4,20}\b/gi
-const VN_INTL_PHONE_RE = /\+?84[\s.-]?\d(?:[\s.-]?\d){7,10}\b/g
-const VN_LOCAL_PHONE_RE = /\b0\d(?:[\s.-]?\d){8,10}\b/g
-const LONG_DIGITS_RE = /\b\d{8,20}\b/g
-const GROUPED_ACCOUNT_RE = /\b\d{3,6}[\s.-]\d{3,6}[\s.-]\d{2,6}(?:[\s.-]\d{1,6})?\b/g
-const TWO_GROUP_ACCOUNT_RE = /\b(?:\d{4}[\s.-]\d{5,12}|\d{5,12}[\s.-]\d{4,12})\b/g
-const CONTROL_CHARS_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g
+const GV_CONTIGUOUS_RE = /(^|[^A-Za-z0-9])GV[-_]?[A-Z0-9]{4,20}(?:[-_][A-Z0-9]{2,12})*(?=$|[^A-Za-z0-9])/gi
+const GV_SPACED_WITH_DIGIT_RE =
+  /(^|[^A-Za-z0-9])GV[\s_-]+(?=[A-Za-z0-9_-]*\d)[A-Z0-9]{3,12}(?:[\s_-]+(?!GV(?=$|[^A-Za-z0-9]))[A-Z0-9]{2,12})?(?=$|[^A-Za-z0-9])/gi
+const VN_PHONE_RE =
+  /(?:\(\+84\)|\+84(?:\s*\(0\))?|\(0\d{1,3}\))[\s.-]*\d{2,4}(?:[\s.-]\d{2,4}){1,3}(?=$|[^\d])|(?:\+84|0)\d{8,10}(?=$|[^\d])/g
+const DIGIT_RUN_WITH_OPTIONAL_UNIT_RE = /\d(?:[\s./-]{0,3}\d){7,}(\s*(?:đồng|VND|₫|đ)(?![\p{L}]))?/giu
+const YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*-\s*(?:19|20)\d{2}$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const VN_DATE_RE = /^\d{1,2}\/\d{1,2}\/\d{4}$/
+const DOT_THOUSANDS_RE = /^\d{1,3}(?:\.\d{3})+$/
+const INVISIBLE_AND_CONTROL_RE =
+  /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g
 const LINE_BREAK_OR_TAB_RE = /[\r\n\t]+/g
+const DASH_VARIANTS_RE = /[\u2013\u2014\u2212]/g
 const WHITESPACE_RE = /\s{2,}/g
 const UTF8_ENCODER = new TextEncoder()
 
 export interface MonthlyPlanIcsInput {
-  id: string
+  /** Pre-computed non-PII hex digest (preferred for RSC-to-client DTOs so raw UUIDs never ship). */
+  uidDigest?: string
+  /** Optional fallback identifier when calling `buildMonthlyPlansIcs` directly in tests/helpers. */
+  id?: string
   amount: number
   dayOfMonth: number
   status: string
   campaignTitle: string | null
-  campaignStatus?: string | null
+  campaignStatus: string | null
   campaignEndsAt?: string | null
   nextPeriod?: string | null
 }
@@ -135,7 +146,7 @@ function formatPortableVnd(amount: number): string {
 }
 
 /** Deterministic non-PII hex digest (dual 32-bit FNV-1a) so UIDs stay stable without exposing raw IDs. */
-function stablePlanUidDigest(planId: string): string {
+export function stablePlanUidDigest(planId: string): string {
   let h1 = 0x811c9dc5
   let h2 = 0x01000193
   const input = `give-monthly-plan:${planId}`
@@ -149,6 +160,13 @@ function stablePlanUidDigest(planId: string): string {
   return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`
 }
 
+function resolveUidDigest(plan: Pick<MonthlyPlanIcsInput, "uidDigest" | "id">): string {
+  if (typeof plan.uidDigest === "string" && /^[0-9a-f]{16}$/.test(plan.uidDigest)) {
+    return plan.uidDigest
+  }
+  return stablePlanUidDigest(plan.id ?? "fallback")
+}
+
 /** Truncates text safely on Unicode code-point boundaries. */
 function truncateCodePoints(text: string, maxChars: number): string {
   const points = Array.from(text)
@@ -157,22 +175,33 @@ function truncateCodePoints(text: string, maxChars: number): string {
 }
 
 /**
- * Scrubs potential PII, Give `GV...` transfer codes, control characters, and
- * U+2014 em-dashes from free-text strings destined for `.ics` properties.
+ * Scrubs potential PII, Give `GV...` transfer codes, control/bidi/zero-width
+ * characters, and en/em-dashes from free-text strings destined for `.ics`
+ * properties, while preserving legitimate year ranges, calendar dates, and
+ * explicit VND currency amounts (e.g. `500.000.000 đồng`).
  */
 export function scrubIcsFreeText(raw: string | null | undefined, fallback = DEFAULT_CAMPAIGN_TITLE): string {
   if (typeof raw !== "string") return fallback
   const cleaned = raw
     .replace(LINE_BREAK_OR_TAB_RE, " ")
-    .replace(CONTROL_CHARS_RE, "")
-    .replace(/\u2014/g, "-")
-    .replace(EMAIL_RE, " ")
-    .replace(GV_CODE_RE, " ")
-    .replace(VN_INTL_PHONE_RE, " ")
-    .replace(VN_LOCAL_PHONE_RE, " ")
-    .replace(GROUPED_ACCOUNT_RE, " ")
-    .replace(TWO_GROUP_ACCOUNT_RE, " ")
-    .replace(LONG_DIGITS_RE, " ")
+    .replace(INVISIBLE_AND_CONTROL_RE, "")
+    .replace(DASH_VARIANTS_RE, "-")
+    // Use \x00 (already stripped above) so scrubbed tokens cannot bridge adjacent digits or words.
+    .replace(EMAIL_RE, "\x00")
+    .replace(GV_CONTIGUOUS_RE, "$1\x00")
+    .replace(GV_SPACED_WITH_DIGIT_RE, "$1\x00")
+    .replace(VN_PHONE_RE, "\x00")
+    .replace(DIGIT_RUN_WITH_OPTIONAL_UNIT_RE, (full, unit: string | undefined) => {
+      const digitsPart = unit ? full.slice(0, full.length - unit.length) : full
+      if (YEAR_RANGE_RE.test(digitsPart) || ISO_DATE_RE.test(digitsPart) || VN_DATE_RE.test(digitsPart)) {
+        return full
+      }
+      if (unit && DOT_THOUSANDS_RE.test(digitsPart)) {
+        return full
+      }
+      return unit ? `\x00${unit}` : "\x00"
+    })
+    .replace(/\x00+/g, " ")
     .replace(WHITESPACE_RE, " ")
     .trim()
   const truncated = truncateCodePoints(cleaned, ICS_MAX_TITLE_CHARS)
@@ -285,8 +314,9 @@ export function resolveFirstReminderDate(
   }
 
   const targetDay = clampReminderDay(targetYear, targetMonth, day)
-  const endsAt = parseValidDate(plan.campaignEndsAt)
-  if (endsAt) {
+  if (plan.campaignEndsAt != null) {
+    const endsAt = parseValidDate(plan.campaignEndsAt)
+    if (!endsAt) return null
     const candidateUtcMs =
       Date.UTC(targetYear, targetMonth - 1, targetDay, MONTHLY_PLAN_ICS_REMINDER_HOUR, 0, 0) - VIETNAM_OFFSET_MS
     if (candidateUtcMs >= endsAt.getTime()) return null
@@ -295,15 +325,17 @@ export function resolveFirstReminderDate(
   return { year: targetYear, month: targetMonth, day: targetDay }
 }
 
-/** Filters strictly active plans on live, non-expired campaigns with positive amounts. */
+/** Filters strictly active plans on live, non-expired campaigns with positive rounded VND amounts. */
 export function filterActiveIcsPlans(plans: readonly MonthlyPlanIcsInput[], now = new Date()): MonthlyPlanIcsInput[] {
   const out: MonthlyPlanIcsInput[] = []
   for (const plan of plans) {
     if (plan.status !== "active") continue
-    if (!Number.isFinite(plan.amount) || plan.amount <= 0) continue
-    if (plan.campaignStatus !== undefined && plan.campaignStatus !== null && plan.campaignStatus !== "live") continue
-    const endsAt = parseValidDate(plan.campaignEndsAt)
-    if (endsAt && endsAt.getTime() <= now.getTime()) continue
+    if (!Number.isFinite(plan.amount) || Math.round(plan.amount) <= 0) continue
+    if (plan.campaignStatus !== "live") continue
+    if (plan.campaignEndsAt != null) {
+      const endsAt = parseValidDate(plan.campaignEndsAt)
+      if (!endsAt || endsAt.getTime() <= now.getTime()) continue
+    }
     if (!resolveFirstReminderDate(plan, now)) continue
     out.push(plan)
   }
@@ -344,15 +376,20 @@ export function buildMonthlyPlansIcs(plans: readonly MonthlyPlanIcsInput[], now 
     const start = resolveFirstReminderDate(plan, now)
     if (!start) continue
     const endsAt = parseValidDate(plan.campaignEndsAt)
+    // RFC 5545 UNTIL is inclusive; subtract 1s so an occurrence at the exact end instant is excluded.
+    const inclusiveUntil = endsAt ? new Date(endsAt.getTime() - 1000) : null
     const safeTitle = scrubIcsFreeText(plan.campaignTitle, DEFAULT_CAMPAIGN_TITLE)
     const amountLabel = formatPortableVnd(plan.amount)
-    const summary = `Nhắc ủng hộ hằng tháng: ${safeTitle}`
+    const summary = `Nhắc ủng hộ hằng tháng: ${safeTitle}`.normalize("NFC")
     const description = [
       `Lời nhắc cá nhân tự nguyện ủng hộ hằng tháng (${amountLabel}/tháng).`,
       "Đây là lời nhắc cá nhân hoàn toàn tự nguyện, không có giao dịch tự động.",
       "Nếu không chuyển khoản trong một tháng, không phát sinh bất kỳ nghĩa vụ nào.",
-      `Quản lý hoặc dừng lịch nhắc tại: ${MONTHLY_PLAN_ICS_URL}`,
-    ].join("\n")
+      `Quản lý hoặc dừng kế hoạch trên Give tại: ${MONTHLY_PLAN_ICS_URL}`,
+      "Lưu ý: Give chỉ quản lý kế hoạch trên hệ thống; sau khi dừng hoặc sửa kế hoạch, bạn hãy xóa hoặc cập nhật sự kiện tương ứng trong ứng dụng lịch của mình.",
+    ]
+      .join("\n")
+      .normalize("NFC")
 
     const dtStart = formatIcsLocalDateTime(start.year, start.month, start.day, MONTHLY_PLAN_ICS_REMINDER_HOUR, 0)
     const dtEnd = formatIcsLocalDateTime(
@@ -362,8 +399,8 @@ export function buildMonthlyPlansIcs(plans: readonly MonthlyPlanIcsInput[], now 
       MONTHLY_PLAN_ICS_REMINDER_HOUR,
       MONTHLY_PLAN_ICS_DURATION_MINUTES
     )
-    const uid = `give-plan-${stablePlanUidDigest(plan.id)}@give.vn`
-    const rrule = buildMonthlyRecurrenceRule(plan.dayOfMonth, endsAt)
+    const uid = `give-plan-${resolveUidDigest(plan)}@give.vn`
+    const rrule = buildMonthlyRecurrenceRule(plan.dayOfMonth, inclusiveUntil)
 
     rawLines.push(
       "BEGIN:VEVENT",
@@ -420,7 +457,7 @@ export function downloadMonthlyPlansIcs(
       if (typeof URL.revokeObjectURL === "function") {
         URL.revokeObjectURL(url)
       }
-    }, 1000)
+    }, ICS_REVOKE_DELAY_MS)
   }
   return true
 }

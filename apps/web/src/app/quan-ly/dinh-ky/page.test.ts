@@ -867,4 +867,20 @@ describe("MyMonthlyPlansPage Give v126B — .ics reminder & In / Lưu PDF button
     expect(emptyButtons.find((b) => b.textContent?.includes("Thêm lịch nhắc (.ics)"))).toBeUndefined()
     expect(emptyButtons.find((b) => b.textContent?.includes("In / Lưu PDF"))).toBeUndefined()
   })
+
+  it("hides 'Thêm lịch nhắc (.ics)' when an active plan's campaign is null (hidden/deleted)", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") {
+        return {
+          data: [makePlan({ campaign: null })],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc } = await render()
+    const buttons = [...doc.querySelectorAll("header button[type='button']")]
+    expect(buttons.find((b) => b.textContent?.includes("Thêm lịch nhắc (.ics)"))).toBeUndefined()
+    expect(buttons.find((b) => b.textContent?.includes("In / Lưu PDF"))).toBeDefined()
+  })
 })

@@ -21,14 +21,21 @@ export function MonthlyPlanIcsButton({
   label?: string
 }) {
   const [statusMessage, setStatusMessage] = useState("")
+  const [downloadCount, setDownloadCount] = useState(0)
 
   function handleDownload() {
     const ok = downloadMonthlyPlansIcs(plans, new Date())
-    setStatusMessage(
-      ok
-        ? "Đã tải tệp lịch nhắc (.ics). Mở tệp để thêm lời nhắc cá nhân vào ứng dụng lịch."
-        : "Không thể tạo lịch nhắc lúc này vì chưa có kế hoạch đang bật phù hợp."
-    )
+    if (ok) {
+      const next = downloadCount + 1
+      setDownloadCount(next)
+      setStatusMessage(
+        next === 1
+          ? "Đã tải tệp lịch nhắc (.ics). Mở tệp để thêm lời nhắc cá nhân vào ứng dụng lịch."
+          : `Đã tải lại tệp lịch nhắc (.ics) (lần ${next}). Mở tệp để cập nhật lời nhắc cá nhân.`
+      )
+    } else {
+      setStatusMessage("Không thể tạo lịch nhắc lúc này vì chưa có kế hoạch đang bật phù hợp.")
+    }
   }
 
   return (

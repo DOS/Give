@@ -30,6 +30,7 @@ afterEach(async () => {
 describe("MonthlyPlanIcsButton & MonthlyPlansPrintButton (DOS/Give#1667)", () => {
   it("renders a min-h-11 print:hidden button that downloads an RFC 5545 .ics Blob and announces status", async () => {
     vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-11-20T03:00:00.000Z"))
     const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:give-ics/1")
     const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
     let downloadedName = ""
@@ -44,7 +45,7 @@ describe("MonthlyPlanIcsButton & MonthlyPlansPrintButton (DOS/Give#1667)", () =>
         createElement(MonthlyPlanIcsButton, {
           plans: [
             {
-              id: "44444444-4444-4444-8444-444444444441",
+              uidDigest: "0123456789abcdef",
               amount: 200_000,
               dayOfMonth: 5,
               status: "active",
@@ -76,7 +77,12 @@ describe("MonthlyPlanIcsButton & MonthlyPlansPrintButton (DOS/Give#1667)", () =>
       "Đã tải tệp lịch nhắc (.ics)"
     )
 
-    vi.advanceTimersByTime(1000)
+    await act(async () => {
+      button!.click()
+    })
+    expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain("lần 2")
+
+    vi.advanceTimersByTime(10_000)
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:give-ics/1")
   })
 
@@ -88,11 +94,12 @@ describe("MonthlyPlanIcsButton & MonthlyPlansPrintButton (DOS/Give#1667)", () =>
         createElement(MonthlyPlanIcsButton, {
           plans: [
             {
-              id: "ended-1",
+              uidDigest: "fedcba9876543210",
               amount: 200_000,
               dayOfMonth: 5,
               status: "ended",
               campaignTitle: "Đã dừng",
+              campaignStatus: "live",
             },
           ],
         })

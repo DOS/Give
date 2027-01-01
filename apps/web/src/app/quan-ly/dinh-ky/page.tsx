@@ -17,7 +17,12 @@ import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
 import { donationStatusLabel } from "@/lib/contributions"
 import { formatDate, formatVnd } from "@/lib/format"
-import { filterActiveIcsPlans, type MonthlyPlanIcsInput } from "@/lib/monthly-plan-ics"
+import {
+  filterActiveIcsPlans,
+  scrubIcsFreeText,
+  stablePlanUidDigest,
+  type MonthlyPlanIcsInput,
+} from "@/lib/monthly-plan-ics"
 import {
   buildUpcomingReminderSchedule,
   effectiveNextPlanPeriod,
@@ -183,18 +188,20 @@ export default async function MyMonthlyPlansPage({
     ended: summary.endedPlansCount,
   }
 
-  // Strictly minimal, zero-PII DTO for client-side RFC 5545 `.ics` generation (DOS/Give#1667).
+  // Strictly minimal, zero-PII, zero-raw-UUID DTO for client-side RFC 5545 `.ics` generation (DOS/Give#1667).
   const activeIcsPlans: MonthlyPlanIcsInput[] = filterActiveIcsPlans(
-    plans.map((plan) => ({
-      id: plan.id,
-      amount: plan.amount,
-      dayOfMonth: plan.day_of_month,
-      status: plan.status,
-      campaignTitle: plan.campaign?.title ?? null,
-      campaignStatus: plan.campaign?.status ?? null,
-      campaignEndsAt: plan.campaign?.ends_at ?? null,
-      nextPeriod: plan.next_period,
-    })),
+    plans
+      .filter((plan) => plan.campaign?.status === "live")
+      .map((plan) => ({
+        uidDigest: stablePlanUidDigest(plan.id),
+        amount: plan.amount,
+        dayOfMonth: plan.day_of_month,
+        status: plan.status,
+        campaignTitle: scrubIcsFreeText(plan.campaign!.title),
+        campaignStatus: plan.campaign!.status,
+        campaignEndsAt: plan.campaign!.ends_at,
+        nextPeriod: plan.next_period,
+      })),
     now
   )
 
