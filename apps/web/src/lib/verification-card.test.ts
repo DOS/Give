@@ -1066,9 +1066,11 @@ describe("Give v102E verification-card enrichment: platform pill, completeness %
 
   it("keeps verification-card.ts free of static canvas-cards and verification-card-canvas imports (DOS/Give#1795)", () => {
     const src = readFileSync(resolve(__dirname, "verification-card.ts"), "utf8")
-    const staticSpecifiers = [
+    const staticFrom = [
       ...src.matchAll(/^\s*(?:import|export)\s+(?!type\b)[\w$*{},\s]*?from\s+["']([^"']+)["']/gm),
     ].map((m) => m[1])
+    const sideEffectImports = [...src.matchAll(/^\s*import\s+["']([^"']+)["']/gm)].map((m) => m[1])
+    const staticSpecifiers = [...staticFrom, ...sideEffectImports]
     expect(staticSpecifiers).not.toContain("./canvas-cards")
     expect(staticSpecifiers).not.toContain("@/lib/canvas-cards")
     expect(staticSpecifiers).not.toContain("./verification-card-canvas")

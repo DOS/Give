@@ -155,7 +155,7 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
   }
 
   async function handleExportPng(preferShare: boolean) {
-    if (!model || !svgMarkup) return
+    if (!model || !svgMarkup || downloading) return
     setDownloading(true)
     const suffix = format === "story_9x16" ? "9x16" : "1x1"
     try {
@@ -174,7 +174,7 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
     } catch {
       const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" })
       triggerBlobDownload(svgBlob, `give-kiem-tra-an-toan-${suffix}.svg`)
-      announceStatus("Trình duyệt không hỗ trợ xuất PNG; đã tải xuống bản vector SVG sắc nét.")
+      announceStatus("Chưa xuất được ảnh PNG; đã tải xuống bản vector SVG sắc nét. Bạn có thể thử lại.")
     } finally {
       setDownloading(false)
     }
