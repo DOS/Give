@@ -30,6 +30,7 @@ import { MePage } from "../_components/MePage"
 import { CampaignFilterBar } from "./CampaignFilterBar"
 import { CampaignPortfolioList } from "./CampaignPortfolioList"
 import { PortfolioKpiStrip } from "./PortfolioKpiStrip"
+import { PrintMyCampaignsButton } from "./PrintMyCampaignsButton"
 
 export const dynamic = "force-dynamic"
 
@@ -129,9 +130,12 @@ export default async function MyCampaignsPage({
         <PageHeader
           title="Chiến dịch của tôi"
           actions={
-            <ButtonLink href="/tao-chien-dich" className="print:hidden">
-              Tạo chiến dịch
-            </ButtonLink>
+            <>
+              <PrintMyCampaignsButton />
+              <ButtonLink href="/tao-chien-dich" className="print:hidden">
+                Tạo chiến dịch
+              </ButtonLink>
+            </>
           }
         >
           Sửa nội dung, gắn tài khoản nhận tiền, giải trình khoản chi, mời đồng tổ chức và giao quà cho từng chiến dịch.
