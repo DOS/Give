@@ -45,6 +45,7 @@ import { isSessionRejected } from "@/server/contributions"
 import { CampaignUpdatesCardExportButton } from "./CampaignUpdatesCardExportButton"
 import { CampaignUpdatesTimeline } from "./CampaignUpdatesTimeline"
 import { MilestoneExecutionTracker } from "./MilestoneExecutionTracker"
+import { PrintUpdatesButton } from "./PrintUpdatesButton"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
@@ -332,6 +333,7 @@ export default async function CampaignUpdatesHubPage({
                 <span>Hồ sơ Nghị định 93</span>
               </Link>
             )}
+            <PrintUpdatesButton />
           </div>
         </div>
 
