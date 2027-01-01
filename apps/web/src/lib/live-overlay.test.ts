@@ -123,6 +123,12 @@ describe("live-overlay pure helpers (DOS/Give#1777)", () => {
     expect(sanitizePublicDonorName("GV_DEMO_AB12", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("Minh GV1234", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
 
+    // Full-width digits, full-width GV codes, and full-width emails fall back to anonymous via NFKC.
+    expect(sanitizePublicDonorName("Minh ０９１２３４５６７８", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("ＧＶ２Ｋ９Ｍ４ＸＰ", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("ＧＶ-ＤＥＭＯ-１２３", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("ｍｉｎｈ＠ｅｘａｍｐｌｅ．ｃｏｍ", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+
     // Normal Vietnamese teacher names starting with GV are kept intact.
     expect(sanitizePublicDonorName("GV Hương Lan", false)).toBe("GV Hương Lan")
     expect(sanitizePublicDonorName("GV-Hoa", false)).toBe("GV-Hoa")
@@ -224,6 +230,8 @@ describe("live-overlay pure helpers (DOS/Give#1777)", () => {
     expect(isValidLiveOverlayPayload({ ...payload, totalRaisedVnd: -1 })).toBe(false)
     expect(isValidLiveOverlayPayload({ ...payload, progressPercent: 101 })).toBe(false)
     expect(isValidLiveOverlayPayload({ ...payload, slug: "BAD" })).toBe(false)
+    expect(isValidLiveOverlayPayload({ ...payload, asset: "USD" })).toBe(false)
+    expect(isValidLiveOverlayPayload({ ...payload, asset: "vnd" })).toBe(false)
     expect(isValidLiveOverlayPayload(null)).toBe(false)
   })
 

@@ -1,6 +1,7 @@
 import type { Db } from "./campaigns"
 import { buildCsv, csvFilenameSlug, type CsvCell } from "./csv"
 import { formatDate, formatDateTime } from "./format"
+import { INVISIBLE_CHARS_RE } from "./pii-guard"
 import { normalizePersonName } from "./receiving-accounts"
 import { transactionSourceLabel, type MatchCandidate, type PaidBreakdown, type UnmatchedRow } from "./reconciliation"
 import { inboundExplanationLabel } from "./statement"
@@ -182,13 +183,17 @@ function isUnmatchedSort(value: string): value is UnmatchedSort {
 // URL-driven Filters, Search & Sort
 // ---------------------------------------------------------------------------
 
+function normalizeUnmatchedQuery(raw: string): string {
+  return raw.replace(INVISIBLE_CHARS_RE, "").trim().slice(0, UNMATCHED_QUERY_MAX_LENGTH)
+}
+
 /** Validates and normalizes workbench query params strictly against allowlists. */
 export function parseUnmatchedWorkbenchFilters(
   params: Record<string, string | string[] | undefined>
 ): UnmatchedWorkbenchFilters {
   const rawFilter = firstParam(params.filter)
   const rawSort = firstParam(params.sort)
-  const rawQ = firstParam(params.q).slice(0, UNMATCHED_QUERY_MAX_LENGTH)
+  const rawQ = normalizeUnmatchedQuery(firstParam(params.q))
 
   return {
     filter: isUnmatchedFilter(rawFilter) ? rawFilter : "all",
@@ -200,7 +205,7 @@ export function parseUnmatchedWorkbenchFilters(
 export function countActiveUnmatchedFilters(filters: UnmatchedWorkbenchFilters): number {
   let count = 0
   if (filters.filter !== "all") count += 1
-  if (filters.q !== "") count += 1
+  if (normalizeUnmatchedQuery(filters.q) !== "") count += 1
   if (filters.sort !== "newest") count += 1
   return count
 }
@@ -218,7 +223,7 @@ function buildWorkbenchQuery(
     params.set("filter", filters.filter)
   }
   if (includeQuery && typeof filters.q === "string") {
-    const trimmed = filters.q.trim().slice(0, UNMATCHED_QUERY_MAX_LENGTH)
+    const trimmed = normalizeUnmatchedQuery(filters.q)
     if (trimmed) params.set("q", trimmed)
   }
   if (filters.sort && isUnmatchedSort(filters.sort) && filters.sort !== "newest") {
@@ -411,7 +416,7 @@ export function buildUnmatchedWorkbenchItems({
 // ---------------------------------------------------------------------------
 
 function matchesSearchQuery(item: UnmatchedWorkbenchItem, rawQuery: string): boolean {
-  const q = rawQuery.trim()
+  const q = normalizeUnmatchedQuery(rawQuery)
   if (!q) return true
 
   const qLower = q.toLowerCase()

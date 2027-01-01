@@ -1043,6 +1043,40 @@ describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#10
     const invisibleDoc = new Window().document
     invisibleDoc.body.innerHTML = invisibleHtml
     expect(invisibleDoc.querySelector("h2")?.textContent?.trim() ?? "").not.toContain("“”")
+    expect(invisibleHtml).not.toContain("Không có thông báo chưa đọc.")
+
+    // Invisible-only query with unread notices still shows those unread notices (never empty state).
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) {
+          return {
+            count:
+              inKindsLength(call) === undefined || inKindsLength(call) === NOTICE_TOPIC_KINDS.following.length ? 1 : 0,
+          }
+        }
+        if (isUrgentCandidatesCall(call)) return { data: [] }
+        return {
+          count: 1,
+          data: [
+            {
+              id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              kind: "campaign_update_posted",
+              campaign_id: ACTIVE_CAMPAIGN,
+              payload: { campaign_slug: "xay-truong", campaign_title: "Xây trường Bản Mây" },
+              created_at: "2026-12-07T02:00:00Z",
+              read_at: null,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+    const unreadInvisibleHtml = await renderAsync(
+      await MyNoticesPage({ searchParams: Promise.resolve({ q: "\u200b\u200c\uFEFF" }) })
+    )
+    expect(unreadInvisibleHtml).toContain("Xây trường Bản Mây")
+    expect(unreadInvisibleHtml).toContain("Bạn có 1 thông báo chưa đọc.")
+    expect(unreadInvisibleHtml).not.toContain("Không tìm thấy thông báo")
     expect(state.serviceUsed).toBe(false)
   })
 })

@@ -126,15 +126,19 @@ async function NoticeCommandCenter({
   const maskedQuery = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
   const emptyTitle = maskedQuery
     ? `Không tìm thấy thông báo khớp “${maskedQuery}”.`
-    : filters.window !== "all"
-      ? filters.topic !== "all"
-        ? `Không có thông báo trong mục ${topicLabel} (${windowLabel.toLowerCase()}).`
-        : `Không có thông báo trong ${windowLabel.toLowerCase()}.`
-      : filters.topic !== "all"
-        ? filters.status === "unread"
-          ? `Không có thông báo chưa đọc trong mục ${topicLabel}.`
-          : `Chưa có thông báo nào trong mục ${topicLabel}.`
-        : "Không có thông báo chưa đọc."
+    : filters.q
+      ? "Không tìm thấy thông báo khớp từ khóa tìm kiếm."
+      : filters.window !== "all"
+        ? filters.topic !== "all"
+          ? `Không có thông báo trong mục ${topicLabel} (${windowLabel.toLowerCase()}).`
+          : `Không có thông báo trong ${windowLabel.toLowerCase()}.`
+        : filters.topic !== "all"
+          ? filters.status === "unread"
+            ? `Không có thông báo chưa đọc trong mục ${topicLabel}.`
+            : `Chưa có thông báo nào trong mục ${topicLabel}.`
+          : filters.status === "unread"
+            ? "Không có thông báo chưa đọc."
+            : "Chưa có thông báo nào."
 
   return (
     <>

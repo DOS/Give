@@ -547,6 +547,7 @@ export default async function EditCampaignPage({
     title: campaign.title,
     type: campaign.type,
     status: campaign.status,
+    asset: campaign.asset,
     goal_amount: campaign.goal_amount,
     starts_at: campaign.starts_at,
     ends_at: campaign.ends_at,
@@ -572,6 +573,7 @@ export default async function EditCampaignPage({
   const launchKitTotals: OrganizerLaunchKitTotalsInput | null =
     isOwner && totals
       ? {
+          asset: totals.asset,
           raisedVnd: honestRaisedVnd(campaign, totals),
           supportersCount:
             campaign.display_options.backers_count !== false

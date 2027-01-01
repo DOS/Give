@@ -494,6 +494,57 @@ describe("LiveOverlayClient polling, visibility, errors, and reduced motion", ()
     expect(container.textContent).toContain("Lan")
   })
 
+  it("reschedules polling when the 10s timeout aborts strictly after fetch() resolves", async () => {
+    vi.useFakeTimers()
+    let jsonResolve!: (value: unknown) => void
+    const secondPayload = { ...initialPayload, totalRaisedVnd: 30_000_000 }
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async (_input, init) => {
+        const signal = init?.signal
+        return {
+          status: 200,
+          ok: true,
+          json: () =>
+            new Promise((resolveFn) => {
+              jsonResolve = resolveFn
+              signal?.addEventListener("abort", () => resolveFn(secondPayload), { once: true })
+            }),
+        } as unknown as Response
+      })
+      .mockResolvedValueOnce(new Response(JSON.stringify(secondPayload), { status: 200 }))
+
+    await act(async () => {
+      root.render(
+        createElement(LiveOverlayClient, {
+          initialPayload,
+          options: { theme: "transparent", layout: "bar", poll: 15, showGoal: true },
+        })
+      )
+    })
+
+    // Fire the first poll at 15s; fetch() resolves immediately while json() waits until the 10s abort.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // At +10s, timeout aborts after fetch() resolved and json() resolves cleanly without throwing.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+      jsonResolve(secondPayload)
+    })
+    // Aborted timed-out response must NOT overwrite state yet.
+    expect(container.textContent).toContain("10.000.000")
+
+    // Polling MUST still reschedule and fire again 15s later (recovery without visibilitychange).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(container.textContent).toContain("30.000.000")
+  })
+
   it("renders transparent auto-retrying error.tsx without leaking error details", async () => {
     vi.useFakeTimers()
     const retry = vi.fn()

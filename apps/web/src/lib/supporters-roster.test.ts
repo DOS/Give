@@ -123,6 +123,18 @@ describe("supporters-roster search sanitization & PostgREST injection safety", (
   it("strips control characters, collapses whitespace, and bounds length without splitting surrogate pairs", () => {
     expect(normalizeSupportersSearch("  \u0000\tNguyễn\r\n  Minh  ")).toBe("Nguyễn Minh")
     expect(normalizeSupportersSearch("  \u0000\n\t ")).toBeNull()
+    expect(normalizeSupportersSearch("\u200b\u200c\uFEFF")).toBeNull()
+    expect(normalizeSupportersSearch("0912\u200b345678")).toBe("0912345678")
+    expect(parseSupportersRosterFilters({ q: "\u200b\u200c\uFEFF" }, "give").q).toBeNull()
+    expect(countActiveSupportersFilters({ status: null, tier: null, q: "\u200b\u200c\uFEFF" })).toBe(0)
+    expect(hasActiveSupportersFilters({ status: null, tier: null, q: "\u200b\u200c\uFEFF" })).toBe(false)
+    expect(supportersRosterHref(CAMPAIGN, { q: "\u200b\u200c\uFEFF" })).toBe(
+      `/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`
+    )
+    expect(supportersExportHref(CAMPAIGN, { q: "\u200b\u200c\uFEFF" })).toBe(
+      `/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho/export`
+    )
+    expect(supportersSearchFilter("\u200b\u200c\uFEFF")).toBeNull()
     const longEmoji = "😀".repeat(SUPPORTERS_QUERY_MAX_LENGTH + 10)
     expect(Array.from(normalizeSupportersSearch(longEmoji) ?? "")).toHaveLength(SUPPORTERS_QUERY_MAX_LENGTH)
   })

@@ -129,11 +129,12 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
       const currentController = new AbortController()
       controller = currentController
       lastAttemptAt = Date.now()
+      let timedOut = false
       timeoutId = setTimeout(() => {
+        timedOut = true
         currentController.abort()
       }, FETCH_TIMEOUT_MS)
 
-      let timedOut = false
       try {
         const response = await fetch(apiUrl, {
           method: "GET",
@@ -156,14 +157,14 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
           setPayload(data)
         }
       } catch {
-        timedOut = currentController.signal.aborted && mountedRef.current && !document.hidden
         // Silent failure keeps the last valid snapshot visible during live streams.
       } finally {
         clearFetchTimeout()
-        if (controller === currentController) {
+        const isCurrent = controller === currentController
+        if (isCurrent) {
           controller = null
         }
-        if (mountedRef.current && !document.hidden && (!currentController.signal.aborted || timedOut)) {
+        if (isCurrent && mountedRef.current && !document.hidden && (!currentController.signal.aborted || timedOut)) {
           scheduleNext(pollIntervalMs)
         }
       }

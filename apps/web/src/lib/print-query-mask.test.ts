@@ -263,6 +263,17 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
       "chung_minh_nhan_dan_123456",
       "số chứng minh nhân dân 123456",
       "so-chung-minh-nhan-dan-123456",
+      // Bare CMT and short chứng minh / so chung minh labels (#1791)
+      "CMT 123456",
+      "cmt-123456",
+      "CMT123456",
+      "số chứng minh 123456",
+      "so chung minh 123456",
+      "số-chứng-minh 123456",
+      "so_chung_minh_123456",
+      "chứng.minh.123456",
+      "chứng🌱minh 123456",
+      "chứng minh thư 123456",
     ]
 
     for (const input of cases) {
@@ -291,6 +302,9 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
     expect(maskPrintableCampaignQuery("attack 123456")).toBe("attack 123456")
     expect(maskPrintableCampaignQuery("HĐĐT 202601")).toBe("HĐĐT 202601")
     expect(maskPrintableCampaignQuery("STK 2026")).toBe("STK 2026")
+    expect(maskPrintableCampaignQuery("CMT 2026")).toBe("CMT 2026")
+    expect(maskPrintableCampaignQuery("chứng minh 2026")).toBe("chứng minh 2026")
+    expect(maskPrintableCampaignQuery("XCMT 123456")).toBe("XCMT 123456")
   })
 
   it("scans long malformed inputs in linear time without backtracking stalls", () => {
@@ -301,6 +315,8 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
     expect(maskPrintableCampaignQuery(`SỐ${".".repeat(50_000)}123456`)).toBe("SỐ" + ".".repeat(50_000) + "123456")
     expect(maskPrintableCampaignQuery(`${"SỐ.".repeat(15_000)}123456`)).toBe(`${"SỐ.".repeat(15_000)}123456`)
     expect(maskPrintableCampaignQuery(`chứng${"-".repeat(50_000)}123456`)).toBe(`chứng${"-".repeat(50_000)}123456`)
+    expect(maskPrintableCampaignQuery(`so${"-".repeat(50_000)}123456`)).toBe(`so${"-".repeat(50_000)}123456`)
+    expect(maskPrintableCampaignQuery(`CMT${".".repeat(50_000)}12345`)).toBe(`CMT${".".repeat(50_000)}12345`)
     expect(Date.now() - start).toBeLessThan(200)
   })
 
