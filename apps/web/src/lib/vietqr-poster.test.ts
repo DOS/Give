@@ -37,12 +37,12 @@ import {
   POSTER_FORMATS,
   POSTER_THEME_LIST,
   POSTER_THEMES,
-  renderPosterToCanvas,
   VIETQR_POSTER_PRESETS,
   type PosterFormatId,
   type PosterThemeId,
   type VietQrPosterInput,
 } from "./vietqr-poster"
+import { renderPosterToCanvas } from "./vietqr-poster-canvas"
 
 const REAL_VALID_INPUT: VietQrPosterInput = {
   bankBin: "970436",
@@ -624,17 +624,20 @@ describe("vietqr-poster browser-local engine (DOS/Give#585)", () => {
   })
 
   describe("browser-local privacy & isolation invariants", () => {
-    it("contains ZERO server-only, storage, network fetch, or Node imports in vietqr-poster.ts", () => {
-      const sourcePath = fileURLToPath(new URL("./vietqr-poster.ts", import.meta.url))
-      const source = readFileSync(sourcePath, "utf8")
+    it.each(["vietqr-poster.ts", "vietqr-poster-canvas.ts"])(
+      "contains ZERO server-only, storage, network fetch, or Node imports in %s",
+      (fileName) => {
+        const sourcePath = fileURLToPath(new URL(`./${fileName}`, import.meta.url))
+        const source = readFileSync(sourcePath, "utf8")
 
-      expect(source).not.toMatch(/server-only/)
-      expect(source).not.toMatch(/@\/server\//)
-      expect(source).not.toMatch(/\blocalStorage\b/)
-      expect(source).not.toMatch(/\bsessionStorage\b/)
-      expect(source).not.toMatch(/\bfetch\s*\(/)
-      expect(source).not.toMatch(/\bXMLHttpRequest\b/)
-      expect(source).not.toMatch(/from\s+["']node:/)
-    })
+        expect(source).not.toMatch(/server-only/)
+        expect(source).not.toMatch(/@\/server\//)
+        expect(source).not.toMatch(/\blocalStorage\b/)
+        expect(source).not.toMatch(/\bsessionStorage\b/)
+        expect(source).not.toMatch(/\bfetch\s*\(/)
+        expect(source).not.toMatch(/\bXMLHttpRequest\b/)
+        expect(source).not.toMatch(/from\s+["']node:/)
+      }
+    )
   })
 })
