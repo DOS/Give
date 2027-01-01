@@ -7,6 +7,8 @@ import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { buildBreadcrumbListJsonLd, canonicalJsonLdOrigin, safeJsonLd } from "@/lib/jsonld"
 
+import { PrintTermsButton } from "./PrintTermsButton"
+
 const PAGE_TITLE = "Điều khoản sử dụng"
 const PAGE_DESCRIPTION =
   "Điều khoản sử dụng nền tảng gây quỹ minh bạch Give.vn: vai trò nền tảng công nghệ không giữ tiền, nghĩa vụ của đơn vị tổ chức theo Nghị định 93/2021/NĐ-CP, quyền lợi người ủng hộ, kiểm duyệt gian lận và giải quyết tranh chấp theo pháp luật Việt Nam."
@@ -183,6 +185,9 @@ export default function TermsPage() {
               Cập nhật lần cuối: <time dateTime={LAST_UPDATED_ISO}>{LAST_UPDATED_LABEL}</time> · Phiên bản{" "}
               {TERMS_VERSION} · Áp dụng theo pháp luật Việt Nam
             </p>
+            <div className="mt-4 print:hidden" data-terms-print-action="">
+              <PrintTermsButton />
+            </div>
 
             <section
               aria-labelledby="tom-tat-dieu-khoan-heading"

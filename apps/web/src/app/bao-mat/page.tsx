@@ -8,6 +8,8 @@ import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { buildBreadcrumbListJsonLd, canonicalJsonLdOrigin, safeJsonLd } from "@/lib/jsonld"
 
+import { PrintPrivacyButton } from "./PrintPrivacyButton"
+
 const PAGE_TITLE = "Chính sách bảo mật & Bảo vệ dữ liệu cá nhân"
 const PAGE_DESCRIPTION =
   "Chính sách bảo mật và bảo vệ dữ liệu cá nhân của Give.vn tuân thủ Nghị định 13/2023/NĐ-CP: chỉ thu thập thông tin tối thiểu, tự động che dữ liệu nhạy cảm trên sao kê (****XXXX), công cụ kiểm tra chạy cục bộ trên trình duyệt, trợ lý AI không lưu dữ liệu cá nhân, đăng nhập an toàn và quyền chủ thể dữ liệu."
@@ -204,6 +206,9 @@ export default function PrivacyPage() {
               Cập nhật lần cuối: <time dateTime={LAST_UPDATED_ISO}>{LAST_UPDATED_LABEL}</time> · Phiên bản{" "}
               {POLICY_VERSION} · Tuân thủ Nghị định 13/2023/NĐ-CP
             </p>
+            <div className="mt-4 print:hidden" data-privacy-print-action="">
+              <PrintPrivacyButton />
+            </div>
 
             <section
               aria-labelledby="tom-tat-bao-mat-heading"
