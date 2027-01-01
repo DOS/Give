@@ -25,6 +25,7 @@ import { getCampaignById, isPublicStatus } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { OWN_CONTRIBUTION_SCOPE } from "@/lib/own-contribution"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { listManualMatches, paidBreakdown } from "@/lib/reconciliation"
 import { dbAs } from "@/lib/supabase"
 import {
@@ -560,7 +561,7 @@ export default async function UnmatchedPage({
                   Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
                   {[
                     filters.filter !== "all" ? `Nhóm: ${UNMATCHED_FILTER_LABELS[filters.filter]}` : null,
-                    filters.q !== "" ? `Từ khóa: ${redactUnmatchedMemo(filters.q).maskedDescription}` : null,
+                    filters.q !== "" ? `Từ khóa: ${maskPrintableCampaignQuery(filters.q).trim()}` : null,
                     filters.sort !== "newest" ? `Sắp xếp: ${UNMATCHED_SORT_LABELS[filters.sort]}` : null,
                   ]
                     .filter(Boolean)
