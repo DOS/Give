@@ -173,6 +173,40 @@ describe("OrganizerLiveSearch (/to-chuc, Give v121D, DOS/Give#1615)", () => {
       expect(document.activeElement).not.toBe(input)
       openDialog.remove()
 
+      // Ignored while a details[data-dropdown] menu is open (DOS/Give#1692 regression guard)
+      const dropdown = document.createElement("details")
+      dropdown.setAttribute("data-dropdown", "")
+      dropdown.setAttribute("open", "")
+      document.body.append(dropdown)
+      try {
+        const dropdownSlash = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true })
+        act(() => {
+          window.dispatchEvent(dropdownSlash)
+        })
+        expect(dropdownSlash.defaultPrevented).toBe(false)
+        expect(document.activeElement).not.toBe(input)
+      } finally {
+        dropdown.remove()
+      }
+
+      // Not blocked when details[data-dropdown] is closed
+      const closedDropdown = document.createElement("details")
+      closedDropdown.setAttribute("data-dropdown", "")
+      document.body.append(closedDropdown)
+      try {
+        const closedDropdownSlash = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true })
+        act(() => {
+          window.dispatchEvent(closedDropdownSlash)
+        })
+        expect(closedDropdownSlash.defaultPrevented).toBe(true)
+        expect(document.activeElement).toBe(input)
+        act(() => {
+          input.blur()
+        })
+      } finally {
+        closedDropdown.remove()
+      }
+
       // Ignored while typing inside another input or contenteditable
       unrelatedInput.focus()
       act(() => {

@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, CloseIcon, SearchIcon } from "@/components/ui/icons"
 import { Input } from "@/components/ui/Input"
+import { hasOpenModal, isEditableElement, isImeEvent } from "@/lib/keyboard-shortcuts"
 import { organizerProfileHref } from "@/lib/organizer-handle"
 import {
   formatOrganizerLiveMatchSummary,
@@ -28,23 +29,6 @@ export interface OrganizerLiveSearchProps {
   items: readonly OrganizerSearchItem[]
   directoryAvailable: boolean
   hasMorePages: boolean
-}
-
-function isImeEvent(event: { isComposing?: boolean; keyCode?: number }): boolean {
-  return Boolean(event.isComposing) || event.keyCode === 229
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest("input, textarea, select")) return true
-  const editableAncestor = target.closest("[contenteditable]")
-  if (!editableAncestor) return false
-  const attr = editableAncestor.getAttribute("contenteditable")
-  return attr !== "false"
-}
-
-function hasOpenModal(): boolean {
-  return Boolean(document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'))
 }
 
 /**
