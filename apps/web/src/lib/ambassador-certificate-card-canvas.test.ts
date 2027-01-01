@@ -182,15 +182,28 @@ describe("ambassador-certificate-card-canvas (Give v125D, DOS/Give#1660)", () =>
       "Lan0912 345 678",
       "VCB1903 4567 8901 23",
       "Tel+84912345678",
+      "Lan 12.12.2024.1234",
+      "Lan 2024-12-05-1234",
+      "TK 01/02/2025/0345",
+      "0912-01/05/2026",
     ]) {
       const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: unsafeName }))!
       expect(model.holderDisplayName).toBe(AMBASSADOR_CERT_CARD_FALLBACK_NAME)
     }
 
-    // Safe cohort date/year patterns remain intact
-    for (const safeCohort of ["CLB K65 2025-2026", "Nhóm T01 01/05/2026"]) {
-      const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: safeCohort }))!
-      expect(model.holderDisplayName).toBe(safeCohort)
+    // Safe cohort date/year patterns, >=100M VND amounts, and date/month ranges remain intact
+    for (const safeTitle of [
+      "CLB K65 2025-2026",
+      "Nhóm T01 01/05/2026",
+      "Xây cầu 150.000.000 đ",
+      "Xây cầu 150000000 đ",
+      "Gây quỹ 05/10/2026 - 31/12/2026",
+      "01/05/2026 - 30/06/2026",
+      "T01 01/05/2026 02/05/2026",
+      "Học bổng 09/2026 - 05/2027",
+    ]) {
+      const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: safeTitle }))!
+      expect(model.holderDisplayName).toBe(safeTitle)
     }
 
     const withUnsafeCampaign = buildAmbassadorCertificateCardModel(

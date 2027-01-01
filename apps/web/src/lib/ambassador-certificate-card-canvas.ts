@@ -1,7 +1,7 @@
 import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 import { formatVnd } from "./format"
 import { containsGvCode, replaceGvCodes, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE, stripUnlabeledCurrencyAmounts } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
 
@@ -72,8 +72,13 @@ const GLUED_GENERIC_INTL_PHONE_TOKEN_RE =
 const GLUED_GROUPED_DIGITS_RE =
   /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
+const DOTTED_VND_AMOUNT_RE = /[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
+const FULL_DATE_RANGE_RE =
+  /(^|[^\p{L}\d])(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})\s*-\s*(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
+const MONTH_YEAR_RANGE_RE =
+  /(^|[^\p{L}\d])((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})\s*-\s*((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const DATE_TOKEN_RE =
-  /(^|[^\p{L}\d])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?=$|[^\p{L}\d])/gu
+  /(^|[^\p{L}\d])(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})|(?:19|20)\d{2}[/.-]\d{1,2}[/.-]\d{1,2})(?![\p{L}\d]|[/.-]\d)/gu
 
 /** Strict DESIGN.md light semantic palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -245,21 +250,91 @@ function isLetterGluedCohortGroupedPattern(text: string, digitStartOffset: numbe
   return false
 }
 
+function parseCalendarDateMs(raw: string): number | null {
+  const compact = raw.replace(/\s+/g, "")
+  const dmy = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
+  if (dmy) {
+    const day = Number(dmy[1])
+    const month = Number(dmy[3])
+    const yearRaw = dmy[4]
+    const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw)
+    return isValidCalendarDate(year, month, day) ? Date.UTC(year, month - 1, day) : null
+  }
+  const ymd = /^((?:19|20)\d{2})([/.-])(\d{1,2})\2(\d{1,2})$/.exec(compact)
+  if (ymd) {
+    const year = Number(ymd[1])
+    const month = Number(ymd[3])
+    const day = Number(ymd[4])
+    return isValidCalendarDate(year, month, day) ? Date.UTC(year, month - 1, day) : null
+  }
+  return null
+}
+
+function parseMonthYearIndex(raw: string): number | null {
+  const match = /^(0?[1-9]|1[0-2])[/.-]((?:19|20)\d{2})$/.exec(raw.trim())
+  if (!match) return null
+  return Number(match[2]) * 12 + Number(match[1])
+}
+
+function hasDigitSepBefore(text: string, tokenStart: number): boolean {
+  return tokenStart >= 2 && /\d[/.-]$/.test(text.slice(tokenStart - 2, tokenStart))
+}
+
+function stripSafeNonPiiForGluedScan(text: string): string {
+  // 1. Reuse pii-guard's >=100M unlabeled currency stripper (keeps 0.../84... phones & 13+ digit accounts).
+  let out = stripUnlabeledCurrencyAmounts(text)
+  // 2. Strip standalone formatted VND amounts (e.g. `150.000.000 đ`) unless glued to letters/digits/separators.
+  const vndSource = out
+  out = vndSource.replace(new RegExp(DOTTED_VND_AMOUNT_RE.source, "g"), (full, offset: number) =>
+    offset === 0 || !/[\p{L}\d/.-]/u.test(vndSource[offset - 1]!) ? " " : full
+  )
+  // 3. Strip strictly-bounded valid full date ranges (`05/10/2026 - 31/12/2026`).
+  const fullRangeSource = out
+  out = fullRangeSource.replace(
+    new RegExp(FULL_DATE_RANGE_RE.source, "gu"),
+    (full, lead: string, d1: string, d2: string, offset: number) => {
+      if (hasDigitSepBefore(fullRangeSource, offset + lead.length)) return full
+      const ms1 = parseCalendarDateMs(d1)
+      const ms2 = parseCalendarDateMs(d2)
+      return ms1 !== null && ms2 !== null && ms1 <= ms2 ? `${lead} ` : full
+    }
+  )
+  // 4. Strip strictly-bounded valid month-year ranges (`09/2026 - 05/2027`).
+  const monthRangeSource = out
+  out = monthRangeSource.replace(
+    new RegExp(MONTH_YEAR_RANGE_RE.source, "gu"),
+    (full, lead: string, m1: string, m2: string, offset: number) => {
+      if (hasDigitSepBefore(monthRangeSource, offset + lead.length)) return full
+      const idx1 = parseMonthYearIndex(m1)
+      const idx2 = parseMonthYearIndex(m2)
+      return idx1 !== null && idx2 !== null && idx1 <= idx2 ? `${lead} ` : full
+    }
+  )
+  // 5. Strip strictly-bounded single valid calendar dates (`25/11/2026`, `2026-12-31`).
+  const dateSource = out
+  out = dateSource.replace(
+    new RegExp(DATE_TOKEN_RE.source, "gu"),
+    (full, lead: string, body: string, offset: number) => {
+      if (hasDigitSepBefore(dateSource, offset + lead.length)) return full
+      return parseCalendarDateMs(body) !== null ? `${lead} ` : full
+    }
+  )
+  return out
+}
+
 function containsGluedPhoneOrAccount(raw: string): boolean {
-  const text = raw.replace(DIGIT_COMBINING_RE, "$1")
-  if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  const normalized = raw.replace(DIGIT_COMBINING_RE, "$1")
+  if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(normalized)) return true
+  const text = stripSafeNonPiiForGluedScan(normalized)
   for (const match of text.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
     const digitStart = (match.index ?? 0) + (match[1] ?? "").length
     if (!isLetterGluedCohortDateOrYearRange(text, digitStart, match[2] ?? "")) return true
   }
   if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
-  const withoutValidDates = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) =>
-    isSafeDateOrRangeCluster(full.slice(lead.length)) ? `${lead} ` : full
-  )
-  for (const match of withoutValidDates.matchAll(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"))) {
+  for (const match of text.matchAll(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"))) {
     const digitStart = (match.index ?? 0) + (match[1] ?? "").length
     const candidate = match[2] ?? ""
-    if (!candidate || isLetterGluedCohortGroupedPattern(withoutValidDates, digitStart, candidate)) continue
+    if (!candidate || isLetterGluedCohortGroupedPattern(text, digitStart, candidate)) continue
     if (countDigits(candidate) >= 9) return true
   }
   return false

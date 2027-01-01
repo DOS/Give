@@ -229,7 +229,7 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
       const m = buildPledgeReceiptCardModel(makeInput({ rewardTierLabel: pricedTier }), { hideAmount: true })!
       expect(m.rewardTierLabel).toBe(DEFAULT_REWARD_RECEIPT_LABEL)
     }
-    for (const safeTier of ["Đèn gỗ 3D", "Gói Đồng hành", "Sổ tay 2026"]) {
+    for (const safeTier of ["Đèn gỗ 3D", "Gói Đồng hành", "Sổ tay 2026", "Áo lớp 12 K65"]) {
       const m = buildPledgeReceiptCardModel(makeInput({ rewardTierLabel: safeTier }), { hideAmount: true })!
       expect(m.rewardTierLabel).toBe(safeTier)
     }
@@ -302,13 +302,17 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
       expect(m.campaignTitle).toBe(PLEDGE_RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE)
     }
 
-    // Glued letter-adjacent phone & bank account numbers must be scrubbed (Give v126A parity)
+    // Glued letter-adjacent phone & bank account numbers and date-prefixed digit runs must be scrubbed (Give v126A parity)
     for (const glued of [
       "Lan0912345678",
       "VCB19034567890123",
       "Lan0912 345 678",
       "VCB1903 4567 8901 23",
       "Tel+84912345678",
+      "Lan 12.12.2024.1234",
+      "Lan 2024-12-05-1234",
+      "TK 01/02/2025/0345",
+      "0912-01/05/2026",
     ]) {
       const m = buildPledgeReceiptCardModel(
         makeInput({ campaignTitle: glued, rewardTierLabel: glued, organizerName: glued })
@@ -318,10 +322,19 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
       expect(m.organizerLabel).toBeNull()
     }
 
-    // Safe cohort date/year patterns remain intact
-    for (const safeCohort of ["Dự án K65 2025-2026", "Xưởng T01 01/05/2026"]) {
-      const m = buildPledgeReceiptCardModel(makeInput({ campaignTitle: safeCohort }))!
-      expect(m.campaignTitle).toBe(safeCohort)
+    // Safe cohort date/year patterns, >=100M VND amounts, and date/month ranges remain intact
+    for (const safeTitle of [
+      "Dự án K65 2025-2026",
+      "Xưởng T01 01/05/2026",
+      "Xây cầu 150.000.000 đ",
+      "Xây cầu 150000000 đ",
+      "Gây quỹ 05/10/2026 - 31/12/2026",
+      "01/05/2026 - 30/06/2026",
+      "T01 01/05/2026 02/05/2026",
+      "Học bổng 09/2026 - 05/2027",
+    ]) {
+      const m = buildPledgeReceiptCardModel(makeInput({ campaignTitle: safeTitle }))!
+      expect(m.campaignTitle).toBe(safeTitle)
     }
   })
 
