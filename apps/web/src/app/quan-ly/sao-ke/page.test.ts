@@ -337,6 +337,13 @@ describe("StatementsPage Give v95E route-scoped A4 @page print CSS & print:hidde
     // Table container preserves print:overflow-visible
     expect(doc.querySelector('[data-slot="table-container"]')?.className).toContain("print:overflow-visible")
 
+    // Active filter summary is printed via hidden print:block (DOS/Give#1680)
+    const printFilterNote = doc.querySelector("[data-statement-hub-print-filters]")
+    expect(printFilterNote).not.toBeNull()
+    expect(printFilterNote?.className).toContain("hidden")
+    expect(printFilterNote?.className).toContain("print:block")
+    expect(printFilterNote?.textContent).toContain("Trạng thái: Đã nhập")
+
     // Collapsed filter <details> (<= 3 batches, no filters) also carries print:hidden
     state.batches = state.batches.slice(0, 2)
     const collapsedHtml = renderToStaticMarkup(await StatementsPage())
@@ -355,6 +362,42 @@ describe("StatementsPage Give v95E route-scoped A4 @page print CSS & print:hidde
 
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
     expect(emptyHtml).not.toMatch(RAW_PALETTE_CLASS)
+  })
+
+  it("mounts the 1-tap 'In / Lưu PDF' PrintStatementsButton in PageHeader for populated and empty states (DOS/Give#1680)", async () => {
+    state.accounts = [account(VIEWER, "970407")]
+    state.batches = [
+      {
+        id: "cccccccc-0000-4000-8000-000000000001",
+        receiving_account_id: "bbbbbbbb-0000-4000-8000-000000000001",
+        batch_no: 1,
+        parser: "tcb-business",
+        period_from: "2026-11-01",
+        period_to: "2026-11-30",
+        row_count: 10,
+        staged_at: "2026-12-01T08:00:00.000Z",
+        imported_at: "2026-12-01T08:01:00.000Z",
+      },
+    ]
+
+    for (const empty of [false, true]) {
+      if (empty) {
+        state.accounts = []
+        state.batches = []
+      }
+      const html = renderToStaticMarkup(await StatementsPage())
+      const doc = new DOMParser().parseFromString(html, "text/html")
+      const header = doc.querySelector("[data-statement-hub-root] > header")
+      const printBtn = [...(header?.querySelectorAll('button[type="button"]') ?? [])].find((btn) =>
+        btn.textContent?.includes("In / Lưu PDF")
+      )
+      expect(printBtn).toBeDefined()
+      expect(printBtn?.className).toContain("btn-secondary")
+      expect(printBtn?.className).toContain("min-h-11")
+      expect(printBtn?.className).toContain("print:hidden")
+      expect(printBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+      expect(printBtn?.textContent).not.toContain("\u2014")
+    }
   })
 
   it("wraps multi-word statement status, freshness, and optional badges inside min-w-0 rows while keeping numeric count badge crisp (DOS/Give#1359)", async () => {
