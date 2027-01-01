@@ -48,6 +48,7 @@ import { Panel } from "../_components/Panel"
 
 import { uploadStatement } from "./actions"
 import { BankStatementExportGuide } from "./BankStatementExportGuide"
+import { PrintStatementsButton } from "./PrintStatementsButton"
 import { ReceiptForgeryVerifier } from "./ReceiptForgeryVerifier"
 import { UploadForm, type UploadChoice } from "./UploadForm"
 
@@ -353,7 +354,11 @@ export default async function StatementsPage({
     <MeDetail>
       <div data-statement-hub-root="" className="min-w-0 space-y-12 print:space-y-6">
         <style data-statement-hub-print-css="">{STATEMENT_HUB_A4_PRINT_CSS}</style>
-        <PageHeader back={{ href: "/quan-ly/tai-khoan", label: "Tài khoản nhận tiền" }} title="Tải sao kê ngân hàng">
+        <PageHeader
+          back={{ href: "/quan-ly/tai-khoan", label: "Tài khoản nhận tiền" }}
+          title="Tải sao kê ngân hàng"
+          actions={<PrintStatementsButton />}
+        >
           <div className="flex flex-wrap items-center gap-1.5">
             <span>Tự động nhận diện sao kê ngân hàng Việt Nam, ghi giao dịch và khớp mã ủng hộ.</span>
             <InfoTip label="Cách Give đối soát dòng sao kê và xử lý dòng chưa khớp" variant="info">

@@ -49,6 +49,7 @@ import { statementParsers } from "@/server/statement-parsers"
 
 import { MeDetail } from "../../_components/MePage"
 import { ROW_TONES } from "../../_components/tones"
+import { PrintStatementsButton } from "../PrintStatementsButton"
 
 export const metadata: Metadata = { title: "Sao kê đã tải", robots: { index: false, follow: false } }
 
@@ -202,14 +203,17 @@ export default async function BatchPage({
           back={{ href: "/quan-ly/sao-ke", label: "Tải sao kê" }}
           title={`Sao kê lần #${batch.batch_no}`}
           actions={
-            <a
-              href={fullExportHref}
-              download={fullExportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-            >
-              <DownloadIcon aria-hidden />
-              <span>Tải CSV kiểm toán</span>
-            </a>
+            <>
+              <PrintStatementsButton />
+              <a
+                href={fullExportHref}
+                download={fullExportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV kiểm toán</span>
+              </a>
+            </>
           }
         />
 

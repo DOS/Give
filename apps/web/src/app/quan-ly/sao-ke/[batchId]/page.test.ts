@@ -618,6 +618,53 @@ describe("Statement BatchPage Give v94E route-scoped A4 @page print CSS & print:
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
   })
 
+  it("mounts the 1-tap 'In / Lưu PDF' PrintStatementsButton beside CSV export in PageHeader for populated and empty states (DOS/Give#1680)", async () => {
+    for (const empty of [false, true]) {
+      if (empty) {
+        loadBatchKpiSummaryMock.mockResolvedValue({
+          totalRows: 0,
+          inCount: 0,
+          inAmountVnd: 0,
+          outCount: 0,
+          outAmountVnd: 0,
+          netAmountVnd: 0,
+          importedCount: 0,
+          importedInVnd: 0,
+          importedOutVnd: 0,
+          ambiguousCount: 0,
+          ambiguousAmountVnd: 0,
+          duplicateCount: 0,
+          notATransactionCount: 0,
+          readyCount: 0,
+          statusCounts: { imported: 0, ambiguous: 0, duplicate: 0, not_a_transaction: 0, ready: 0 },
+          isTruncated: false,
+        })
+        listBatchRowsPageMock.mockResolvedValue({
+          rows: [],
+          total: 0,
+          page: 1,
+          pageSize: 50,
+          totalPages: 1,
+          isOutOfRange: false,
+        })
+      }
+
+      const html = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+      const doc = new DOMParser().parseFromString(html, "text/html")
+      const header = doc.querySelector("[data-statement-batch-root] > header")
+      const printBtn = [...(header?.querySelectorAll('button[type="button"]') ?? [])].find((btn) =>
+        btn.textContent?.includes("In / Lưu PDF")
+      )
+      expect(printBtn).toBeDefined()
+      expect(printBtn?.className).toContain("btn-secondary")
+      expect(printBtn?.className).toContain("min-h-11")
+      expect(printBtn?.className).toContain("print:hidden")
+      expect(printBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+      expect(printBtn?.textContent).not.toContain("\u2014")
+      expect(header?.querySelector(`a[href="/quan-ly/sao-ke/${BATCH_ID}/export"]`)).not.toBeNull()
+    }
+  })
+
   it("wraps row status badges while keeping numeric rows count badge crisp inside a min-w-0 heading (DOS/Give#1359)", async () => {
     listBatchRowsPageMock.mockResolvedValue({
       rows: [
