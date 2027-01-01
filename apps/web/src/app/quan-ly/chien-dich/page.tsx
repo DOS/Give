@@ -27,13 +27,14 @@ import {
   type MyCampaignsPortfolioSummary,
   type MyCampaignsWorkbenchData,
 } from "@/lib/my-campaigns-workbench"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "../_components/MePage"
 
 import { CampaignFilterBar } from "./CampaignFilterBar"
-import { CampaignPortfolioList, maskPrintableCampaignQuery } from "./CampaignPortfolioList"
+import { CampaignPortfolioList } from "./CampaignPortfolioList"
 import { PortfolioKpiStrip } from "./PortfolioKpiStrip"
 import { PrintMyCampaignsButton } from "./PrintMyCampaignsButton"
 

@@ -941,6 +941,29 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(piiSummary?.textContent).not.toContain("0912345678")
       expect(piiSummary?.textContent).not.toContain("079095001234")
 
+      // Shared maskPrintableCampaignQuery redacts emails (including numeric local-parts) and glued phones.
+      for (const query of [
+        "0912345678@example.vn",
+        "lan.nguyen@example.vn",
+        "lan0912345678",
+        "0912345678lan",
+        "lan0912 345 678",
+        "lan84912345678",
+        "GV0912345678",
+      ]) {
+        const maskedHtml = await renderPage(CAMPAIGN, { q: query })
+        const maskedDoc = new DOMParser().parseFromString(maskedHtml, "text/html")
+        const maskedSummary = maskedDoc.querySelector("p[data-print-active-filters]")
+        expect(maskedSummary, query).not.toBeNull()
+        expect(maskedSummary?.textContent, query).not.toContain(query)
+        expect(maskedSummary?.textContent, query).not.toContain("912345678")
+        if (query.includes("@")) {
+          expect(maskedSummary?.textContent, query).toContain("[email đã ẩn]")
+        } else {
+          expect(maskedSummary?.textContent, query).toContain("09****678")
+        }
+      }
+
       const unfilteredHtml = await renderPage()
       const unfilteredDoc = new DOMParser().parseFromString(unfilteredHtml, "text/html")
       expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()

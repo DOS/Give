@@ -83,6 +83,7 @@ import {
   type ScreeningReport,
   type SignalSeverity,
 } from "@/lib/ai-screening/types"
+import { isImeEvent } from "@/lib/keyboard-shortcuts"
 import { cn } from "@/lib/utils"
 import {
   maskBankAccountForCard,
@@ -1811,7 +1812,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   }
 
   function handleSmartTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.nativeEvent.isComposing) return
+    if (isImeEvent(event.nativeEvent)) return
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault()
       formRef.current?.requestSubmit()
