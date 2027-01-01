@@ -120,6 +120,7 @@ const CLIENT_SAFE_SHARED_MODULES = [
   "lib/ambassador-certificate-card-canvas.ts",
   "lib/pledge-receipt-card-canvas.ts",
   "lib/canvas-glued-pii.ts",
+  "lib/verification-card-canvas.ts",
   "lib/monthly-plan-ics.ts",
   "lib/campaign-calendar-ics.ts",
   "lib/keyboard-shortcuts.ts",
