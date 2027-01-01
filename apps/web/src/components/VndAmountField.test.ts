@@ -277,6 +277,23 @@ describe("VndAmountField (DOS/Give#357)", () => {
     expect(composingEvent.defaultPrevented).toBe(false)
     expect(input.value).toBe("200.000")
 
+    // Safari WebKit bug 165004: the keydown that ends a composition has isComposing=false and keyCode=229
+    for (const { key, caret } of [
+      { key: "Backspace", caret: 4 },
+      { key: "Delete", caret: 3 },
+    ]) {
+      input.setSelectionRange(caret, caret)
+      const safariImeEvent = new KeyboardEvent("keydown", { key, keyCode: 229, bubbles: true, cancelable: true })
+      expect(safariImeEvent.isComposing).toBe(false)
+      expect(safariImeEvent.keyCode).toBe(229)
+      act(() => {
+        input.dispatchEvent(safariImeEvent)
+      })
+      expect(safariImeEvent.defaultPrevented).toBe(false)
+      expect(input.value).toBe("200.000")
+      expect(input.selectionStart).toBe(caret)
+    }
+
     // Desktop Backspace right after the dot: "200.|000" -> "20|.000"
     input.setSelectionRange(4, 4)
     act(() => {
@@ -463,6 +480,22 @@ describe("VndAmountField (DOS/Give#357)", () => {
     })
     expect(input.value).toBe("200.000")
     expect(new FormData(form).get("amount")).toBe("200000")
+
+    // An input event flagged only by keyCode 229 is left to the IME until compositionend
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+    const imeInputEvent = new Event("input", { bubbles: true })
+    Object.defineProperty(imeInputEvent, "keyCode", { value: 229 })
+    act(() => {
+      setter.call(input, "2000000")
+      input.dispatchEvent(imeInputEvent)
+    })
+    expect(input.value).toBe("2000000")
+
+    act(() => {
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "2000000" }))
+    })
+    expect(input.value).toBe("2.000.000")
+    expect(new FormData(form).get("amount")).toBe("2000000")
   })
 
   it("ignores negative defaultAmount even if minAmount <= 0, and handles pre-hydration clearing of defaultAmount", () => {
