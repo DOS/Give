@@ -854,10 +854,10 @@ export default async function StatementPage({
                 {q && (
                   <TagLink
                     href={statementHref(campaign.slug, filter, 1, { ...activeFilters, q: null })}
-                    aria-label={`Bỏ tìm “${q}”`}
+                    aria-label={maskedQ ? `Bỏ tìm “${maskedQ}”` : "Bỏ tìm kiếm"}
                     className="max-w-full"
                   >
-                    <span className="min-w-0 truncate">“{q}”</span>
+                    <span className="min-w-0 truncate">{maskedQ ? `“${maskedQ}”` : "Tìm kiếm"}</span>
                     <CloseIcon width={16} height={16} className="shrink-0" />
                   </TagLink>
                 )}

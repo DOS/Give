@@ -99,6 +99,22 @@ describe("unmatched workbench URL filters & href helpers", () => {
       sort: "amount_desc",
       q: "GVA7K3M9P",
     })
+
+    // Invisible-only query normalizes to empty search without affecting PII search strings.
+    const invisible = parseUnmatchedWorkbenchFilters({ q: "\u200b\u200c\uFEFF" })
+    expect(invisible).toEqual({ filter: "all", q: "", sort: "newest" })
+    expect(countActiveUnmatchedFilters(invisible)).toBe(0)
+    expect(countActiveUnmatchedFilters({ filter: "all", q: "\u200b\u200c\uFEFF", sort: "newest" })).toBe(0)
+    expect(parseUnmatchedWorkbenchFilters({ q: "0912\u200b345678" }).q).toBe("0912345678")
+    const items = buildUnmatchedWorkbenchItems({
+      transactions: [makeTx({ id: "tx-inv" })],
+      candidates: [],
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    expect(filterAndSortUnmatchedItems(items, { filter: "all", q: "\u200b\u200c\uFEFF", sort: "newest" })).toHaveLength(
+      1
+    )
   })
 
   it("counts active filters and builds canonical workbench & zero-PII export URLs", () => {

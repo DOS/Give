@@ -4,6 +4,7 @@ import { buildCsv, csvFilenameSlug, type CsvCell } from "./csv"
 import { formatDateTime } from "./format"
 import { fulfillmentLabel, isFulfillmentStatus, type FulfillmentStatus } from "./fulfillment"
 import { isUuid } from "./ids"
+import { INVISIBLE_CHARS_RE } from "./pii-guard"
 import { awaitsPayment, overpaid, pledgeStatusLabel, type PledgeStatus } from "./pledges"
 import { escapeRegexPattern } from "./statement"
 
@@ -169,6 +170,7 @@ export function normalizeSupportersSearch(value: string | null | undefined): str
   if (!value) return null
   const cleaned = value
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(INVISIBLE_CHARS_RE, "")
     .trim()
     .replace(/\s+/g, " ")
   if (!cleaned) return null
@@ -201,7 +203,7 @@ export function countActiveSupportersFilters(filters: Pick<SupportersRosterFilte
   let count = 0
   if (filters.status) count += 1
   if (filters.tier) count += 1
-  if (filters.q) count += 1
+  if (normalizeSupportersSearch(filters.q)) count += 1
   return count
 }
 
@@ -214,7 +216,8 @@ export function supportersRosterHref(campaignId: string, filters: Partial<Suppor
   const params = new URLSearchParams()
   if (filters.status) params.set("status", filters.status)
   if (filters.tier) params.set("tier", filters.tier)
-  if (filters.q) params.set("q", filters.q)
+  const cleanQ = normalizeSupportersSearch(filters.q)
+  if (cleanQ) params.set("q", cleanQ)
   if (filters.page && filters.page > 1) params.set("page", String(filters.page))
   const query = params.toString()
   const base = `/quan-ly/chien-dich/${campaignId}/nguoi-ung-ho`
@@ -229,7 +232,8 @@ export function supportersExportHref(
   const params = new URLSearchParams()
   if (filters.status) params.set("status", filters.status)
   if (filters.tier) params.set("tier", filters.tier)
-  if (filters.q) params.set("q", filters.q)
+  const cleanQ = normalizeSupportersSearch(filters.q)
+  if (cleanQ) params.set("q", cleanQ)
   const query = params.toString()
   const base = `/quan-ly/chien-dich/${campaignId}/nguoi-ung-ho/export`
   return query ? `${base}?${query}` : base

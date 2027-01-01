@@ -189,6 +189,8 @@ export function CampaignLaunchKitPanel({
   if (!model) return null
 
   const stageBadge = STAGE_BADGES[model.stage]
+  const isVndCampaign =
+    (campaign.asset ?? "VND").trim().toUpperCase() === "VND" && (totals?.asset ?? "VND").trim().toUpperCase() === "VND"
 
   return (
     <Panel
@@ -397,7 +399,7 @@ export function CampaignLaunchKitPanel({
         </div>
 
         {/* OBS / livestream donation ticker overlay generator (DOS/Give#1777) */}
-        {model.statementPath && (
+        {model.statementPath && isVndCampaign && (
           <div data-launch-kit-obs className="min-w-0 rounded-md bg-surface p-4 sm:p-6">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
