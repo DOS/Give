@@ -119,6 +119,24 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(heroDemoLink?.className).toContain("min-h-11")
     expect(heroDemoLink?.className).not.toContain("btn-primary")
     expect(hero.querySelector('a[href="#dang-ky"]')?.textContent?.trim()).toBe("Đăng ký gói đồng hành xác minh")
+    const printButtons = doc.querySelectorAll("button[data-print-organizers-button]")
+    expect(printButtons).toHaveLength(1)
+    const heroPrintButton = hero.querySelector<HTMLButtonElement>(
+      "[data-organizers-hero-actions] button[data-print-organizers-button]"
+    )
+    expect(heroPrintButton).not.toBeNull()
+    expect(heroPrintButton?.getAttribute("type")).toBe("button")
+    expect(heroPrintButton?.getAttribute("aria-label")).toBe("In / Lưu PDF trang dành cho tổ chức")
+    expect(heroPrintButton?.textContent?.trim()).toBe("In / Lưu PDF")
+    expect(heroPrintButton?.className).toContain("btn-secondary")
+    expect(heroPrintButton?.className).toContain("min-h-11")
+    expect(heroPrintButton?.className).toContain("print:hidden")
+    expect(heroPrintButton?.className).toContain("[&_svg]:shrink-0")
+    expect(heroPrintButton?.className).toContain("max-sm:w-full")
+    expect(heroPrintButton?.className).not.toContain("btn-primary")
+    expect(heroPrintButton?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+    expect(heroPrintButton?.querySelector("svg")?.getAttribute("width")).toBe("16")
+    expect(heroPrintButton?.querySelector("svg")?.getAttribute("height")).toBe("16")
 
     // Compact 1-click Organizer Committee Pitch mounted in Hero (Give v108D, DOS/Give#1471).
     const pitchPanel = hero.querySelector("[data-organizer-committee-pitch]")
@@ -515,8 +533,13 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(css).toContain("grid-row: auto !important;")
     expect(css).toContain('[data-organizers-page-root] [data-organizer-fee-comparison] [role="group"]')
 
-    // Interactive hero CTAs, committee pitch strip, pillar links, roadmap step links, toolkit links, and inquiry form carry print:hidden
+    // Interactive hero CTAs, print button, committee pitch strip, pillar links, roadmap step links, toolkit links, and inquiry form carry print:hidden
     expect(doc.querySelector("[data-organizers-hero-actions]")?.getAttribute("class")).toContain("print:hidden")
+    const printBtns = doc.querySelectorAll("[data-organizers-hero-actions] button[data-print-organizers-button]")
+    expect(printBtns).toHaveLength(1)
+    expect(printBtns[0].className).toContain("min-h-11")
+    expect(printBtns[0].className).toContain("print:hidden")
+    expect(html).not.toContain("window.print")
     expect(doc.querySelector("[data-organizer-committee-pitch]")?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector("[data-organizers-pillar-links]")?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector("section#dang-ky")?.getAttribute("class")).toContain("print:hidden")
