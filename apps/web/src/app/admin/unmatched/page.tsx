@@ -25,7 +25,6 @@ import {
   adminUnmatchedExportHref,
   adminUnmatchedHref,
   computeAdminUnmatchedSummary,
-  countActiveAdminUnmatchedFilters,
   fetchAdminRecentClearingActivity,
   fetchAdminUnmatchedWorkbench,
   fetchCampaignOrganizersStrict,
@@ -260,7 +259,6 @@ export default async function AdminUnmatchedPage({
   const titles = new Map([...allCampaignsById].map(([id, ref]) => [id, ref.title]))
 
   const hasFilters = hasActiveAdminUnmatchedFilters(filters)
-  const activeFilterCount = countActiveAdminUnmatchedFilters(filters)
   const selectedAccountMeta = filters.account !== "all" ? workbench.accountsById.get(filters.account) : undefined
   const printFilterParts = [
     filters.status !== "all" ? `Trạng thái: ${ADMIN_UNMATCHED_STATUS_LABELS[filters.status]}` : null,
@@ -273,8 +271,8 @@ export default async function AdminUnmatchedPage({
   ].filter((part): part is string => part !== null)
   const printSortPart = filters.sort !== "newest" ? `Sắp xếp: ${ADMIN_UNMATCHED_SORT_LABELS[filters.sort]}` : null
   const printSummaryText = [
-    activeFilterCount > 0
-      ? `Đang lọc (${activeFilterCount.toLocaleString("vi-VN")}): ${printFilterParts.join(" · ")}`
+    printFilterParts.length > 0
+      ? `Đang lọc (${printFilterParts.length.toLocaleString("vi-VN")}): ${printFilterParts.join(" · ")}`
       : null,
     printSortPart,
   ]
@@ -294,13 +292,13 @@ export default async function AdminUnmatchedPage({
             <a
               href={exportHref}
               download={exportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
             >
               <DownloadIcon aria-hidden />
               <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV đối soát"}</span>
             </a>
             {isAdmin && (
-              <ButtonLink href="/admin/audit" variant="secondary" size="sm" className="print:hidden">
+              <ButtonLink href="/admin/audit" variant="secondary" size="sm" className="min-h-11 print:hidden">
                 Nhật ký kiểm toán
               </ButtonLink>
             )}

@@ -774,6 +774,27 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(intlText).not.toContain("912.345.678")
       expect(intlText).toContain("09****678")
 
+      // 7b. Screen filter chip and aria-label mask PII while keeping search input raw (DOS/Give#1762).
+      const rawPhone = "0912345678"
+      const rawEmail = "donor@example.com"
+      const rawQuery = `${rawPhone} ${rawEmail}`
+      const chipDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: rawQuery }), "text/html")
+      const chipGroup = chipDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')
+      expect(chipGroup).not.toBeNull()
+      const qChip = chipGroup!.querySelector("a")
+      expect(qChip).not.toBeNull()
+      const chipAria = qChip!.getAttribute("aria-label") ?? ""
+      const chipText = qChip!.textContent ?? ""
+      expect(chipAria).toContain("Bỏ tìm kiếm ")
+      expect(chipAria).not.toContain(rawPhone)
+      expect(chipAria).not.toContain(rawEmail)
+      expect(chipAria).not.toContain("donor")
+      expect(chipText).toContain("Tìm: “")
+      expect(chipText).not.toContain(rawPhone)
+      expect(chipText).not.toContain(rawEmail)
+      expect(chipText).not.toContain("donor")
+      expect(chipDoc.querySelector("#filter_q")?.getAttribute("value")).toBe(rawQuery)
+
       // 8. Locked campaign state never renders the print filter summary.
       state.handler = (call) => {
         if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "live" }) }
