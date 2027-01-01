@@ -128,9 +128,12 @@ describe("live-overlay pure helpers (DOS/Give#1777)", () => {
     expect(sanitizePublicDonorName("ＧＶ２Ｋ９Ｍ４ＸＰ", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("ＧＶ-ＤＥＭＯ-１２３", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("ｍｉｎｈ＠ｅｘａｍｐｌｅ．ｃｏｍ", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
-    // Symbols that NFKC expands into ASCII letters (™ -> TM, º -> o) must still be caught via the raw cleaned form.
+    // Symbols that NFKC expands into ASCII letters (™ -> TM, º -> o) must still be caught via raw/width-folded forms.
     expect(sanitizePublicDonorName("Minh 0912345678™", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("Minh 0912345678º", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("Minh ０９１２３４５６７８™", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("Minh ０９１２３４５６７８º", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("ＧＶ２Ｋ９Ｍ４ＸＰ™", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
 
     // Normal Vietnamese teacher names starting with GV are kept intact.
     expect(sanitizePublicDonorName("GV Hương Lan", false)).toBe("GV Hương Lan")
