@@ -17,6 +17,7 @@ import {
   normalizeGuideSearchQuery,
   type GuideAudienceRole,
 } from "@/lib/guides-search"
+import { hasOpenModal, isEditableElement, isImeEvent } from "@/lib/keyboard-shortcuts"
 import { PUBLIC_GUIDES, type PublicGuideId } from "@/lib/public-guides"
 import { cn } from "@/lib/utils"
 
@@ -33,27 +34,6 @@ export const GUIDE_TOPIC_CHIPS: readonly GuideTopicChip[] = [
 ] as const
 
 const GUIDE_ID_SET = new Set<string>(PUBLIC_GUIDES.map((guide) => guide.id))
-
-function isImeEvent(event: { isComposing?: boolean; keyCode?: number }): boolean {
-  return Boolean(event.isComposing) || event.keyCode === 229
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest("input, textarea, select")) return true
-  const editableAncestor = target.closest("[contenteditable]")
-  if (!editableAncestor) return false
-  const attr = editableAncestor.getAttribute("contenteditable")
-  return attr !== "false"
-}
-
-function hasOpenModal(): boolean {
-  return Boolean(
-    document.querySelector(
-      'dialog[open], details[data-dropdown][open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'
-    )
-  )
-}
 
 /**
  * Progressive-enhancement client filter for `/huong-dan` (Give v120D, DOS/Give#1603;

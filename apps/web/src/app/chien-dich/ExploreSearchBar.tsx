@@ -8,6 +8,7 @@ import { buttonClass } from "@/components/ui/Button"
 import { CloseIcon, SearchIcon } from "@/components/ui/icons"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { TagLink } from "@/components/ui/Tag"
+import { hasOpenModal, isEditableElement, isImeEvent } from "@/lib/keyboard-shortcuts"
 
 export interface ExploreTopicChip {
   readonly query: string
@@ -35,27 +36,6 @@ export interface ExploreSearchBarProps {
 }
 
 const noSubscribe = () => () => {}
-
-function isImeEvent(event: { isComposing?: boolean; keyCode?: number }): boolean {
-  return Boolean(event.isComposing) || event.keyCode === 229
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest("input, textarea, select")) return true
-  const editableAncestor = target.closest("[contenteditable]")
-  if (!editableAncestor) return false
-  const attr = editableAncestor.getAttribute("contenteditable")
-  return attr !== "false"
-}
-
-function hasOpenModal(): boolean {
-  return Boolean(
-    document.querySelector(
-      'dialog[open], details[data-dropdown][open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'
-    )
-  )
-}
 
 function normalizeTopicQuery(value: string): string {
   return value
