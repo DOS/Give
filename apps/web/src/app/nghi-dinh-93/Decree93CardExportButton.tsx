@@ -1,19 +1,36 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { ImageIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { recordGaPublicEvent } from "@/lib/analytics/ga4"
-import { shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
-import {
-  buildDecree93ProofCardFilename,
-  buildDecree93ProofCardModel,
-  renderDecree93ProofCardCanvas,
-} from "@/lib/decree-93-card-canvas"
 import type { Decree93DateRangeEvaluation, Decree93Evaluation, Decree93OrganizerType } from "@/lib/decree-93-checklist"
 import { cn } from "@/lib/utils"
+
+type Decree93CardModules = readonly [typeof import("@/lib/canvas-cards"), typeof import("@/lib/decree-93-card-canvas")]
+
+let cachedDecree93CardModulesPromise: Promise<Decree93CardModules> | null = null
+
+function loadDecree93CardModules(): Promise<Decree93CardModules> {
+  if (!cachedDecree93CardModulesPromise) {
+    cachedDecree93CardModulesPromise = Promise.all([
+      import("@/lib/canvas-cards"),
+      import("@/lib/decree-93-card-canvas"),
+    ]).catch((error: unknown) => {
+      cachedDecree93CardModulesPromise = null
+      throw error
+    })
+  }
+  return cachedDecree93CardModulesPromise
+}
+
+function preloadDecree93CardChunks(): void {
+  if (typeof window !== "undefined") {
+    void loadDecree93CardModules().catch(() => {})
+  }
+}
 
 export const DECREE_93_CARD_EXPORT_BUTTON_LABEL = "Tải thẻ ảnh PNG (Zalo / FB)"
 
@@ -52,6 +69,14 @@ export function Decree93CardExportButton({
   const [isExporting, setIsExporting] = useState(false)
   const [statusMessage, setStatusMessage] = useState("")
   const busyRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   async function handleExportCard() {
     if (busyRef.current) return
@@ -65,7 +90,20 @@ export function Decree93CardExportButton({
     setStatusMessage("")
 
     try {
+      const [
+        { shareOrDownloadCanvasPng, waitForCanvasFonts },
+        { buildDecree93ProofCardFilename, buildDecree93ProofCardModel, renderDecree93ProofCardCanvas },
+      ] = await loadDecree93CardModules()
+      if (!mountedRef.current) return
+
       await waitForCanvasFonts()
+      if (!mountedRef.current) return
+
+      if (typeof document === "undefined") {
+        setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+        return
+      }
+
       const model = buildDecree93ProofCardModel({
         evaluation,
         organizerType,
@@ -88,6 +126,7 @@ export function Decree93CardExportButton({
         title: model.campaignTitle,
         preferShare: true,
       })
+      if (!mountedRef.current) return
 
       if (outcome === "shared") {
         recordGaPublicEvent("share_click", { channel: "native", surface: "other" })
@@ -104,12 +143,15 @@ export function Decree93CardExportButton({
         toast({ title: "Không xuất được tệp ảnh PNG lúc này", tone: "danger" })
       }
     } catch {
+      if (!mountedRef.current) return
       const msg = "Không tạo được thẻ ảnh PNG lúc này. Bạn có thể thử lại hoặc dùng nút Chép cam kết văn bản."
       setStatusMessage(msg)
       toast({ title: "Không tạo được thẻ ảnh PNG lúc này", tone: "danger" })
     } finally {
       busyRef.current = false
-      setIsExporting(false)
+      if (mountedRef.current) {
+        setIsExporting(false)
+      }
     }
   }
 
@@ -117,6 +159,9 @@ export function Decree93CardExportButton({
     <span className={cn("inline-flex items-center print:hidden", className)}>
       <Button
         variant="secondary"
+        onPointerEnter={preloadDecree93CardChunks}
+        onFocus={preloadDecree93CardChunks}
+        onTouchStart={preloadDecree93CardChunks}
         onClick={() => void handleExportCard()}
         disabled={isExporting}
         aria-busy={isExporting}

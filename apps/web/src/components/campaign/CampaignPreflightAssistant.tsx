@@ -28,6 +28,7 @@ import {
   type SuggestedFaq,
   type SuggestedMilestone,
 } from "@/lib/campaign-preflight"
+import { isImeEvent } from "@/lib/keyboard-shortcuts"
 
 export const CAMPAIGN_PREFLIGHT_SECTION_ID = "campaign-preflight-assistant"
 
@@ -710,7 +711,7 @@ export function CampaignPreflightAssistant({
   ])
 
   const handleDosafeInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter" && !isImeEvent(event.nativeEvent)) {
       event.preventDefault()
       if (!isLoading) {
         void handleDeepCheck()

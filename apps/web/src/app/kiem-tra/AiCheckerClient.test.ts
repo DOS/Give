@@ -2421,4 +2421,58 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector("[data-open-verification-card]")).not.toBeNull()
     expect(container.querySelector("[data-community-reply-action]")).toBeNull()
   })
+
+  it("ignores Cmd/Ctrl+Enter during IME composition (isComposing or Safari keyCode 229)", async () => {
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeSampleReport(),
+      submittedAt: 1735550010000,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    const textarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    const form = container.querySelector<HTMLFormElement>("[data-checker-form]")!
+    const requestSubmitSpy = vi.spyOn(form, "requestSubmit").mockImplementation(() => undefined)
+    setControlValue(textarea, "Kiểm tra phím tắt IME 0912345678")
+
+    await act(async () => {
+      const composingEvent = new KeyboardEvent("keydown", {
+        key: "Enter",
+        ctrlKey: true,
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      textarea.dispatchEvent(composingEvent)
+      expect(composingEvent.defaultPrevented).toBe(false)
+
+      const safariImeEvent = new KeyboardEvent("keydown", {
+        key: "Enter",
+        metaKey: true,
+        isComposing: false,
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      })
+      textarea.dispatchEvent(safariImeEvent)
+      expect(safariImeEvent.defaultPrevented).toBe(false)
+    })
+    expect(requestSubmitSpy).not.toHaveBeenCalled()
+    expect(actionMock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      const submitEvent = new KeyboardEvent("keydown", {
+        key: "Enter",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      textarea.dispatchEvent(submitEvent)
+      expect(submitEvent.defaultPrevented).toBe(true)
+    })
+    expect(requestSubmitSpy).toHaveBeenCalledTimes(1)
+  })
 })

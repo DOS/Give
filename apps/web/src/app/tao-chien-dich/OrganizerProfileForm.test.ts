@@ -408,11 +408,19 @@ describe("OrganizerProfileForm (DOS/Give#1020)", () => {
     const taxInput = container.querySelector<HTMLInputElement>("#org_tax_code")!
     setInputValue(taxInput, "0101245486")
 
-    // IME composing Enter should not trigger lookup
+    // IME composing Enter (isComposing or Safari keyCode 229) should not trigger lookup
     act(() => {
       const composingEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
       Object.defineProperty(composingEvent, "isComposing", { value: true })
       taxInput.dispatchEvent(composingEvent)
+
+      const safariImeEvent = new KeyboardEvent("keydown", {
+        key: "Enter",
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      })
+      taxInput.dispatchEvent(safariImeEvent)
     })
     expect(fetchMock).not.toHaveBeenCalled()
 

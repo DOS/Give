@@ -646,6 +646,146 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(html).toContain("Trang 1 / 10+ (5000+ lượt ủng hộ)")
     })
 
+    it("renders a print-only active-filters summary before #fulfillment-list with Decree-13-masked q, and omits it when unfiltered or stale (DOS/Give#1731)", async () => {
+      let surveyPublished = true
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") {
+          return {
+            data: surveyPublished
+              ? {
+                  id: "77777777-7777-4777-8777-777777777777",
+                  campaign_id: CAMPAIGN,
+                  title: "Khảo sát kích cỡ",
+                  intro: null,
+                  questions: [],
+                  published_at: "2026-11-12T00:00:00Z",
+                  closed_at: null,
+                  created_at: "2026-11-11T00:00:00Z",
+                  updated_at: "2026-11-12T00:00:00Z",
+                }
+              : null,
+          }
+        }
+        if (call.target === "pledge_survey_responses") return { count: 0, data: [] }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) return { count: 1, data: null }
+          return { count: 1, data: [makePledge({ id: PLEDGE_1, reference_code: "GVBK1001" })] }
+        }
+        return undefined
+      }
+
+      // 1. Unfiltered omits the summary completely.
+      const unfilteredDoc = new DOMParser().parseFromString(await renderPage(), "text/html")
+      expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+      // 2. All-default / forged / whitespace params omit the summary.
+      const forgedDoc = new DOMParser().parseFromString(
+        await renderPage(CAMPAIGN, { tier: "not-a-uuid", status: "bogus", survey: "bogus", q: "   " }),
+        "text/html"
+      )
+      expect(forgedDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+      // 3. Unpublished survey ignores ?survey=missing and omits the summary.
+      surveyPublished = false
+      const unpublishedSurveyDoc = new DOMParser().parseFromString(
+        await renderPage(CAMPAIGN, { survey: "missing" }),
+        "text/html"
+      )
+      expect(unpublishedSurveyDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+      // 4. Stale UUID tier falls back to a non-empty label with no trailing colon.
+      const staleTierDoc = new DOMParser().parseFromString(
+        await renderPage(CAMPAIGN, { tier: "99999999-9999-4999-8999-999999999999" }),
+        "text/html"
+      )
+      const staleSummary = staleTierDoc.querySelector("p[data-print-active-filters]")
+      expect(staleSummary?.textContent).toBe("Đang lọc (1): Phần thưởng: Phần thưởng đã chọn")
+      expect(staleSummary?.textContent?.trim().endsWith(":")).toBe(false)
+
+      // 5. Full active filter summary sits right before #fulfillment-list with print-only classes.
+      surveyPublished = true
+      const filteredDoc = new DOMParser().parseFromString(
+        await renderPage(CAMPAIGN, {
+          q: "GVBK1001",
+          tier: TIER_EARLY,
+          status: "in_progress",
+          survey: "missing",
+        }),
+        "text/html"
+      )
+      const summary = filteredDoc.querySelector("p[data-print-active-filters]")
+      expect(summary).not.toBeNull()
+      expect(summary?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["hidden", "text-sm", "break-words", "text-muted", "tabular-nums", "print:block"])
+      )
+      expect(summary?.nextElementSibling?.id).toBe("fulfillment-list")
+      expect(summary?.textContent).toBe(
+        "Đang lọc (4): Tìm: “GVBK1001” · Phần thưởng: Bản sớm · Tình trạng: Đang chuẩn bị · Chưa trả lời khảo sát"
+      )
+      expect(summary?.textContent).not.toContain("\u2014")
+      expect(filteredDoc.querySelector("style[data-organizer-fulfillment-print-css]")?.textContent ?? "").not.toContain(
+        "data-print-active-filters"
+      )
+
+      // 6. None/answered filter variants render clear non-empty Vietnamese labels.
+      const noneDoc = new DOMParser().parseFromString(
+        await renderPage(CAMPAIGN, { tier: "none", status: "none", survey: "answered" }),
+        "text/html"
+      )
+      expect(noneDoc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+        "Đang lọc (3): Phần thưởng: Không nhận quà · Tình trạng: Chưa cập nhật · Đã trả lời khảo sát"
+      )
+
+      // 7. Free-text q is redacted for Decree 13 PII safety (phone + CCCD + email + glued/intl phones).
+      const piiDoc = new DOMParser().parseFromString(
+        await renderPage(CAMPAIGN, { q: "SDT 0912345678 CCCD 079095001234" }),
+        "text/html"
+      )
+      const piiSummary = piiDoc.querySelector("p[data-print-active-filters]")
+      expect(piiSummary).not.toBeNull()
+      expect(piiSummary?.textContent).not.toContain("0912345678")
+      expect(piiSummary?.textContent).not.toContain("079095001234")
+      expect(piiSummary?.textContent).toContain("09****678")
+      expect(piiSummary?.textContent).toContain("0790****1234")
+
+      for (const email of ["donor@example.com", "0912345678@example.vn"]) {
+        const emailDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: email }), "text/html")
+        const emailText = emailDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+        expect(emailText).toContain("[email đã ẩn]")
+        expect(emailText).not.toContain(email)
+        expect(emailText).not.toContain(email.split("@")[1])
+        expect(emailText).not.toContain("0912345678")
+      }
+
+      for (const glued of ["lan0912345678", "GV0912345678", "0912345678lan"]) {
+        const gluedDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: glued }), "text/html")
+        const gluedText = gluedDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+        expect(gluedText).not.toContain("0912345678")
+        expect(gluedText).toContain("09****678")
+      }
+
+      const intlDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: "+84.912.345.678" }), "text/html")
+      const intlText = intlDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+      expect(intlText).not.toContain("+84.912.345.678")
+      expect(intlText).not.toContain("912.345.678")
+      expect(intlText).toContain("09****678")
+
+      // 8. Locked campaign state never renders the print filter summary.
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "live" }) }
+        return undefined
+      }
+      const lockedDoc = new DOMParser().parseFromString(
+        await renderPage(CAMPAIGN, { status: "in_progress", q: "GVBK1001" }),
+        "text/html"
+      )
+      expect(lockedDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+      expect(state.serviceUsed).toBe(false)
+    })
+
     it("uses Progress primitive with zero transition-[width] or rounded-full regressions in page.tsx (DOS/Give#677)", () => {
       const dir = dirname(fileURLToPath(import.meta.url))
       const src = readFileSync(resolve(dir, "page.tsx"), "utf8")

@@ -256,6 +256,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/quan-ly/chien-dich/[id]/nguoi-ung-ho/PrintSupportersButton.tsx",
   "app/quan-ly/chien-dich/[id]/giao-qua/PrintFulfillmentButton.tsx",
   "app/lien-he/PrintContactButton.tsx",
+  "app/dieu-khoan/PrintTermsButton.tsx",
+  "app/bao-mat/PrintPrivacyButton.tsx",
+  "app/don-vi-to-chuc/PrintOrganizersButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

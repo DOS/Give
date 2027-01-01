@@ -19,10 +19,10 @@ import { formatDateTime, formatVnd } from "@/lib/format"
 import { fulfillmentLabel } from "@/lib/fulfillment"
 import { isUuid } from "@/lib/ids"
 import { awaitsPayment } from "@/lib/pledges"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { listCampaignTiers, sortTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { getMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
-import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import { dbAs } from "@/lib/supabase"
 import {
   countActiveSupportersFilters,
@@ -442,7 +442,7 @@ export default async function CampaignSupportersPage({
             <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
               Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
               {[
-                filters.q ? `Tìm: “${maskStatementDescription(filters.q).masked}”` : null,
+                filters.q ? `Tìm: “${maskPrintableCampaignQuery(filters.q)}”` : null,
                 filters.status
                   ? `Trạng thái: ${rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}`
                   : null,

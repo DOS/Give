@@ -10,6 +10,7 @@ import { AlertCircleIcon, CheckIcon, SearchIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import type { Organizer } from "@/lib/campaigns"
 import type { ActionResult } from "@/lib/errors"
+import { isImeEvent } from "@/lib/keyboard-shortcuts"
 import {
   compareOrgLegalName,
   normalizeVietnameseTaxCode,
@@ -392,7 +393,7 @@ export function OrganizerProfileForm({
   }
 
   function handleTaxInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+    if (event.key !== "Enter" || isImeEvent(event.nativeEvent)) return
     event.preventDefault()
     if (lookupState.status === "loading") return
     void handleLookup()
