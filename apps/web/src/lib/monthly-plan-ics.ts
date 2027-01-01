@@ -187,6 +187,8 @@ function isSafeLetterGluedGvNumericBody(source: string, gvPart: string, gvOffset
   const body = gvPart.replace(/^GV[\s_-]*/i, "")
   if (/^(?:19|20)\d{2}$/.test(body)) return true
   if (/^\d{1,5}$/.test(body)) return true
+  if (/^\d{1,5}\s+[a-z]{2,12}$/.test(body)) return true
+  if (/^(?:19|20)\d{2}\s*-\s*(?:19|20)\d{2}$/.test(body)) return true
   const after = source.slice(gvOffset + gvPart.length)
   return /^\d{1,3}$/.test(body) && /^\.\d{3}/.test(after)
 }

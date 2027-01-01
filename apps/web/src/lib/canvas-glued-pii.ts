@@ -31,7 +31,7 @@ const GLUED_GROUP_SPLIT_RE = new RegExp(GLUED_SEP_CLASS, "u")
 const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{3,11})$/
 const GLUED_LABEL_SPLIT_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
 const GLUED_DATE_OR_YEAR_THEN_AMOUNT_RE =
-  /^((?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})(?:[ \t]*-[ \t]*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))?|(?:19|20)\d{2}[ \t]*-[ \t]*(?:19|20)\d{2}))(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
+  /^((?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})(?:[ \t]*-[ \t]*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))?|(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}|(?:19|20)\d{2}[ \t]*-[ \t]*(?:19|20)\d{2}))(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
 const GLUED_YEAR_RANGE_THEN_AMOUNT_RE =
   /^(?:\d{1,2}(?:[ \t]*-[ \t]*|[ \t]+))?((?:19|20)\d{2})[ \t]*-[ \t]*((?:19|20)\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}(?:[.,]\d{3})+)$/
 const DOTTED_VND_RANGE_TAIL_RE = /^[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+/
@@ -464,6 +464,9 @@ function isSafeGluedLabelRemainder(text: string, digitStart: number, digitEnd: n
     if (DOTTED_VND_RANGE_EXACT_RE.test(value) || SPACE_GROUPED_VND_EXACT_RE.test(value)) {
       return hasCurrencySuffix
     }
+    if (/^[1-9]\d{0,5}$/.test(value)) {
+      return COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))
+    }
     return false
   }
   if (isSafeAmountRest(rest)) return true
@@ -471,7 +474,11 @@ function isSafeGluedLabelRemainder(text: string, digitStart: number, digitEnd: n
   if (dateThenAmount) {
     const prefix = dateThenAmount[1]!.trim()
     const tail = dateThenAmount[2]!.trim()
-    if ((isSafeDateOrRangeCluster(prefix) || isSafeOrderedFullDateRange(prefix)) && isSafeAmountRest(tail)) {
+    const validPrefix =
+      isSafeDateOrRangeCluster(prefix) ||
+      isSafeOrderedFullDateRange(prefix) ||
+      /^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}$/.test(prefix)
+    if (validPrefix && isSafeAmountRest(tail)) {
       return true
     }
   }
