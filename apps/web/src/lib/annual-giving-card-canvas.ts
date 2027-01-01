@@ -1,4 +1,5 @@
 import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
+import { containsGluedTwoGroupAccount } from "./canvas-glued-pii"
 import { formatVnd } from "./format"
 import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
 
@@ -274,6 +275,7 @@ export function containsAnnualCardPii(raw: string): boolean {
   }
   if (new RegExp(LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
   if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
+  if (containsGluedTwoGroupAccount(text)) return true
 
   const groupedRe = new RegExp(GROUPED_SENSITIVE_DIGITS_RE.source, "gu")
   for (const match of text.matchAll(groupedRe)) {
