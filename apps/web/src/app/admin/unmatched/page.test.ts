@@ -562,8 +562,7 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
     expect(summaryText).toContain("Đang lọc (7):")
     expect(summaryText).toContain("Trạng thái: Ngoài chiến dịch")
     expect(summaryText).toContain("Ngân hàng: Vietcombank")
-    expect(summaryText).toContain("Tài khoản: Vietcombank ·")
-    expect(summaryText).toContain("5678")
+    expect(summaryText).toContain("Tài khoản: Vietcombank · •••• 5678")
     expect(summaryText).toContain("Từ: 100.000")
     expect(summaryText).toContain("Đến: 500.000")
     expect(summaryText).toContain("Từ ngày: 2026-11-01")
@@ -638,6 +637,33 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
     const emptyUnfilteredDoc = parseDoc(emptyUnfilteredHtml)
     expect(emptyUnfilteredDoc.querySelector("header button[data-print-unmatched-admin-button]")).not.toBeNull()
     expect(emptyUnfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(emptyUnfilteredDoc.querySelector("p[data-admin-unmatched-print-range]")).toBeNull()
+
+    // 7. Multi-page queue emits print-only page range without leaking into data-print-active-filters when unfiltered
+    const manyOrphans = Array.from({ length: ADMIN_UNMATCHED_PAGE_SIZE + 5 }, (_, i) =>
+      unattributedRow(`aaaaaaaa-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, `FT-PRINT-${i + 1}`)
+    )
+    state.handler = handlerWith((call) => {
+      if (call.target === "bank_transactions" && call.ops.some(([n, col]) => n === "is" && col === "campaign_id")) {
+        return { data: manyOrphans }
+      }
+      return undefined
+    })
+    const multiPageHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({ searchParams: Promise.resolve({ page: "2" }) })
+    )
+    const multiPageDoc = parseDoc(multiPageHtml)
+    expect(multiPageDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    const printRangeEl = multiPageDoc.querySelector("p[data-admin-unmatched-print-range]")
+    expect(printRangeEl).not.toBeNull()
+    expect((printRangeEl?.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining(["hidden", "text-sm", "text-muted", "tabular-nums", "print:block"])
+    )
+    expect(printRangeEl?.textContent).toBe("Trang 2 / 2 · 30 giao dịch")
+
+    // Out-of-range page hides print range indicator
+    const oorHtml = renderToStaticMarkup(await AdminUnmatchedPage({ searchParams: Promise.resolve({ page: "9" }) }))
+    expect(parseDoc(oorHtml).querySelector("p[data-admin-unmatched-print-range]")).toBeNull()
 
     for (const rendered of [
       filteredHtml,
@@ -647,6 +673,8 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
       unfilteredHtml,
       emptyFilteredHtml,
       emptyUnfilteredHtml,
+      multiPageHtml,
+      oorHtml,
     ]) {
       expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
     }

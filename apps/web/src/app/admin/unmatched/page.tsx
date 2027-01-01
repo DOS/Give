@@ -354,6 +354,13 @@ export default async function AdminUnmatchedPage({
           </p>
         )}
 
+        {!pageSlice.isOutOfRange && pageSlice.totalPages > 1 && (
+          <p data-admin-unmatched-print-range="" className="hidden text-sm text-muted tabular-nums print:block">
+            Trang {pageSlice.page.toLocaleString("vi-VN")} / {pageSlice.totalPages.toLocaleString("vi-VN")} ·{" "}
+            {pageSlice.total.toLocaleString("vi-VN")} giao dịch
+          </p>
+        )}
+
         <AdminUnmatchedWorkbench
           summary={summary}
           filters={filters}
