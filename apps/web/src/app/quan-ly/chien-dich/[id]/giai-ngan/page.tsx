@@ -658,19 +658,20 @@ export default async function DisbursementsPage({
                 </div>
               )}
 
-              {activeFilterCount > 0 && (
-                <p data-print-active-filters="" className="mb-4 hidden text-sm text-muted print:block">
-                  Đang lọc ({activeFilterCount}):{" "}
-                  {[
-                    filters.kind ? `Loại: ${DISBURSEMENT_KIND_LABELS[filters.kind]}` : null,
-                    filters.category ? `Danh mục: ${DISBURSEMENT_CATEGORIES[filters.category]}` : null,
-                    filters.milestone && selectedMilestoneTitle ? `Mốc: ${selectedMilestoneTitle}` : null,
-                    filters.missing ? DISBURSEMENT_MISSING_LABELS[filters.missing] : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              )}
+              {(() => {
+                const printFilterLabels = [
+                  filters.kind ? `Loại: ${DISBURSEMENT_KIND_LABELS[filters.kind]}` : null,
+                  filters.category ? `Danh mục: ${DISBURSEMENT_CATEGORIES[filters.category]}` : null,
+                  filters.milestone && selectedMilestoneTitle ? `Mốc: ${selectedMilestoneTitle}` : null,
+                  filters.missing ? DISBURSEMENT_MISSING_LABELS[filters.missing] : null,
+                ].filter((label): label is string => label !== null)
+                if (activeFilterCount === 0 || printFilterLabels.length === 0) return null
+                return (
+                  <p data-print-active-filters="" className="mb-4 hidden text-sm text-muted print:block">
+                    Đang lọc ({printFilterLabels.length}): {printFilterLabels.join(" · ")}
+                  </p>
+                )
+              })()}
 
               {filteredDone.length > EXPLAINED_PAGE_LIMIT && (
                 <p className="mb-6 text-sm text-muted tabular-nums">

@@ -1632,6 +1632,25 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     expect(findPrintButtons((await render()).doc)).toHaveLength(0)
   })
 
+  it("renders a print-only active-filters summary with filtered/total count and closed-details print hints (DOS/Give#1698)", async () => {
+    const filtered = await render({ status: "verified", binding: "bound", bank: "970436" })
+    const summaryEl = filtered.doc.querySelector("p[data-print-active-filters]")
+    expect(summaryEl).not.toBeNull()
+    expect(summaryEl?.className).toContain("hidden")
+    expect(summaryEl?.className).toContain("print:block")
+    expect(summaryEl?.textContent).toBe(
+      "Đang lọc (3): Xác minh: Đã xác minh · Gắn kết: Đang gắn chiến dịch · Ngân hàng: Vietcombank (1/3 tài khoản)"
+    )
+    expect(summaryEl?.textContent).not.toContain("\u2014")
+
+    const unfiltered = await render()
+    expect(unfiltered.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(unfiltered.doc.querySelector("[data-closed-details-print-note]")).not.toBeNull()
+    expect(unfiltered.doc.querySelector("style[data-receiving-accounts-print-css]")?.textContent ?? "").toContain(
+      "details[open] > summary [data-closed-details-print-note]"
+    )
+  })
+
   it("wraps multi-word account lifecycle, swap, readiness, and first-time badges inside min-w-0 containers (DOS/Give#1359)", async () => {
     const assertWrappedSmBadge = (
       badge: { className: string; parentElement?: { className: string } | null } | undefined | null,

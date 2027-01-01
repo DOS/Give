@@ -665,7 +665,12 @@ export function AccountReadinessChecklist({
         <details open={hasDecreeDanger || undefined} className="group border-t border-border pt-3">
           <summary className="flex min-h-11 min-w-0 cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <span className="flex min-w-0 items-center gap-2">
-              <span>Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)</span>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span>Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)</span>
+                <span data-closed-details-print-note="" className="hidden text-xs font-normal text-muted print:inline">
+                  (mở mục này trước khi in để xem đầy đủ)
+                </span>
+              </span>
               <ChevronDownIcon
                 width={16}
                 height={16}

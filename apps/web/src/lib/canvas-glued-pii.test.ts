@@ -51,6 +51,8 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
 
     expect(containsGluedTwoGroupAccount("Tết2026 25/12/2026 - 20/12/2026")).toBe(true)
     expect(stripGluedTwoGroupAccounts("Tết2026 25/12/2026 - 20/12/2026")).toBe("Tết ")
+    expect(containsGluedTwoGroupAccount("Tết2026 20/12/2026 25h30")).toBe(true)
+    expect(containsGluedTwoGroupAccount("Tết2026 20/12/2026 18h99")).toBe(true)
 
     expect(stripGluedTwoGroupAccounts("Ủng hộ trẻ em VCB19034567 890123")).toBe("Ủng hộ trẻ em VCB ")
     expect(stripGluedTwoGroupAccounts("Ủng hộ VCB190345 678901 2345")).toBe("Ủng hộ VCB ")
@@ -104,6 +106,9 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
       "K65 1.000.000 - 2.000.000đ",
       "K65 50.000.000",
       "Tết2026 20/12/2026",
+      "Tết2026 20/12/2026 18h30",
+      "Tết2026 20/12/2026 18:30",
+      "Tết2026 20/12/2026 18 giờ",
       "Covid19 20/12/2026",
       "Quỹ2026 50.000.000 đ",
       "Mục tiêu VND500.000.000",
@@ -163,6 +168,9 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
       "K65 1.000.000 - 2.000.000đ",
       "K65 50.000.000",
       "Tết2026 20/12/2026",
+      "Tết2026 20/12/2026 18h30",
+      "Tết2026 20/12/2026 18:30",
+      "Tết2026 20/12/2026 18 giờ",
       "Covid19 20/12/2026",
       "Quỹ2026 50.000.000 đ",
       "Mục tiêu VND500.000.000",
@@ -215,6 +223,7 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
       "1903 2025-2026",
       "1903 05/2026 1234",
       "Lan09/2026 1000",
+      "Tết2026 20/12/2026 0901234567",
       "Tel+84912345678",
     ]) {
       expect(containsGluedPhoneOrAccount(unsafe), unsafe).toBe(true)

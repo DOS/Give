@@ -183,13 +183,21 @@ function truncateCodePoints(text: string, maxChars: number): string {
   return points.slice(0, maxChars).join("").trim()
 }
 
+const SAFE_GV_COUNT_NOUN_AFTER_RE =
+  /^[ \t]+(?:suất|phần|em|bé|cháu|trẻ|học[ \t]+sinh|học[ \t]+bổng|người|hộ|bộ|cuốn|quyển|chiếc|cây|áo|sách|nhà|lớp|trường|bữa|gói|túi|hộp|thùng)(?=$|[^\p{L}\d])/iu
+
 function isSafeLetterGluedGvNumericBody(source: string, gvPart: string, gvOffset: number): boolean {
   const body = gvPart.replace(/^GV[\s_-]*/i, "")
   if (/^(?:19|20)\d{2}$/.test(body)) return true
   if (/^\d{1,5}$/.test(body)) return true
-  if (/^\d{1,5}\s+[a-z]{2,12}$/.test(body)) return true
+  // Years always contain 0/1 (outside GIVE_CODE_ALPHABET), so uppercase school/org words stay safe.
+  if (/^(?:19|20)\d{2}\s+[a-z]{2,12}$/i.test(body)) return true
+  // Keep 1-3 digit prefixes strictly lowercase so real codes like `donorGV 234 KMNP` stay scrubbed.
+  if (/^\d{1,3}\s+[a-z]{2,12}$/.test(body)) return true
+  if (/^\d{4,5}\s+em$/.test(body)) return true
   if (/^(?:19|20)\d{2}\s*-\s*(?:19|20)\d{2}$/.test(body)) return true
   const after = source.slice(gvOffset + gvPart.length)
+  if (/^(?:19|20)\d{2}\s*-\s*\d{1,3}$/.test(body) && SAFE_GV_COUNT_NOUN_AFTER_RE.test(after)) return true
   return /^\d{1,3}$/.test(body) && /^\.\d{3}/.test(after)
 }
 
