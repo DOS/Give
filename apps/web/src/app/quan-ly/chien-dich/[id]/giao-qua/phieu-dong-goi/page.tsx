@@ -30,6 +30,7 @@ import {
   type FulfillmentWorkbenchFilters,
 } from "@/lib/fulfillment-workbench"
 import { isUuid } from "@/lib/ids"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { listCampaignTiers } from "@/lib/reward-tiers"
 import { dbAs } from "@/lib/supabase"
 import { getCampaignSurvey, type CampaignSurvey } from "@/lib/surveys"
@@ -211,7 +212,8 @@ export default async function PackingSlipsPage({
     )
   }
   if (effectiveFilters.q) {
-    filterSummaryParts.push(`Từ khóa: “${effectiveFilters.q}”`)
+    const maskedQ = maskPrintableCampaignQuery(effectiveFilters.q).trim()
+    if (maskedQ) filterSummaryParts.push(`Từ khóa: “${maskedQ}”`)
   }
   if (effectiveFilters.survey) {
     filterSummaryParts.push(`Khảo sát: ${SURVEY_FILTER_LABELS[effectiveFilters.survey]}`)

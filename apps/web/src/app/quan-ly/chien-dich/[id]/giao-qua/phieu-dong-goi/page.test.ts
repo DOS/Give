@@ -620,6 +620,102 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
         expect.arrayContaining(["print:border", "print:border-border", "print:bg-bg", "print:text-fg"])
       )
     })
+
+    it("masks PII in printed manifest filter summary while preserving raw q in navigation hrefs (DOS/Give#1750)", async () => {
+      const cases = [
+        {
+          q: "0912345678@example.vn",
+          expected: "Từ khóa: “[email đã ẩn]”",
+          forbidden: ["0912345678", "example.vn"],
+        },
+        {
+          q: "lan0912345678",
+          expected: "Từ khóa: “lan09****678”",
+          forbidden: ["0912345678", "912345678"],
+        },
+        {
+          q: "GV0912345678",
+          expected: "Từ khóa: “GV09****678”",
+          forbidden: ["0912345678", "912345678"],
+        },
+        {
+          q: "+84.912.345.678",
+          expected: "Từ khóa: “09****678”",
+          forbidden: ["+84.912.345.678", "912.345.678"],
+        },
+        {
+          q: "STK 079095001234",
+          expected: "Từ khóa: “STK ****1234”",
+          forbidden: ["079095001234", "0790"],
+        },
+      ] as const
+
+      for (const { q, expected, forbidden } of cases) {
+        state.calls.length = 0
+        state.handler = (call) => {
+          if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+          if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 1)] }
+          if (call.target === "campaign_surveys") return { data: null }
+          if (call.target === "contributions") {
+            return {
+              count: 1,
+              data: [
+                makePledge({
+                  id: PLEDGE_1,
+                  reference_code: "GVBK6001",
+                  public_name: q,
+                  reward_tier_id: TIER_EARLY,
+                }),
+              ],
+            }
+          }
+          return undefined
+        }
+
+        const html = await renderPage(CAMPAIGN, { q })
+        const doc = document.implementation.createHTMLDocument()
+        doc.body.innerHTML = html
+        const manifest = doc.querySelector("section[data-shipping-manifest]")
+        expect(manifest, q).not.toBeNull()
+        const filterLine = Array.from(manifest!.querySelectorAll("p")).find((el) =>
+          (el.textContent ?? "").startsWith("Bộ lọc:")
+        )
+        expect(filterLine?.textContent, q).toBe(`Bộ lọc: ${expected}`)
+        const manifestText = manifest!.textContent ?? ""
+        for (const leak of forbidden) {
+          expect(manifestText, `${q} leaked ${leak}`).not.toContain(leak)
+        }
+
+        // Raw q stays only in navigation hrefs back to /giao-qua.
+        const backLink = Array.from(doc.querySelectorAll("a[href]")).find((a) =>
+          (a.getAttribute("href") ?? "").startsWith(`/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?`)
+        )
+        expect(backLink, q).toBeDefined()
+        const backUrl = new URL(backLink!.getAttribute("href")!, "https://give.vn")
+        expect(backUrl.searchParams.get("q"), q).toBe(q)
+      }
+
+      // Whitespace-only q is omitted from the printed manifest filter summary.
+      state.calls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 1)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          return {
+            count: 1,
+            data: [makePledge({ id: PLEDGE_1, reference_code: "GVBK6002", reward_tier_id: TIER_EARLY })],
+          }
+        }
+        return undefined
+      }
+      const wsHtml = await renderPage(CAMPAIGN, { q: "   \t  " })
+      const wsDoc = document.implementation.createHTMLDocument()
+      wsDoc.body.innerHTML = wsHtml
+      const wsManifestText = wsDoc.querySelector("section[data-shipping-manifest]")?.textContent ?? ""
+      expect(wsManifestText).not.toContain("Từ khóa:")
+      expect(wsManifestText).not.toContain("Bộ lọc:")
+    })
   })
 })
 
