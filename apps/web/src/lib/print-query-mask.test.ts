@@ -228,6 +228,19 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
       "TEL 3825123",
       "ĐT 3825123",
       "CCCD 123456",
+      // Glued-left and full-word Vietnamese PII labels (CodeRabbit CWE-359 hotfix)
+      "SỐTK123456",
+      "SỐĐT3825123",
+      "lanSTK123456",
+      "lanTK123456",
+      "lanACC123456",
+      "lanCCCD123456",
+      "lanSDT3825123",
+      "VCBSTK 123456",
+      "số tài khoản 123456",
+      "tài khoản 1234567",
+      "điện thoại 3825123",
+      "căn cước 123456",
     ]
 
     for (const input of cases) {

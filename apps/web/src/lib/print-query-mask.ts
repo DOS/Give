@@ -12,8 +12,10 @@
 const INVISIBLE_FORMAT_CHARS_RE = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g
 const STANDALONE_GIVE_CODE_RE = /^GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}$/i
 const STANDALONE_GV_DEMO_CODE_RE = /^GV-DEMO-(?![A-Z0-9]*\d{6})[A-Z0-9]{2,8}$/i
-const PII_LABEL_RE =
-  /(?:^|[^\p{L}])(?:STK|SOTK|SỐ\s+TK|SO\s+TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE)(?=$|[^\p{L}])/iu
+const UNBOUNDED_LEFT_PII_LABEL_RE =
+  /(?:STK|SOTK|SỐ\s*TK|SO\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|SỐ\s*ĐT|SO\s*DT|ĐTDĐ|DTDD)(?=$|[^\p{L}])/iu
+const BOUNDED_PII_LABEL_RE =
+  /(?:^|[^\p{L}])(?:ĐT|DT|TEL|PHONE|(?:SỐ\s+)?TÀI\s+KHOẢN|(?:SO\s+)?TAI\s+KHOAN|(?:SỐ\s+)?ĐIỆN\s+THOẠI|(?:SO\s+)?DIEN\s+THOAI|CĂN\s+CƯỚC|CAN\s+CUOC)(?=$|[^\p{L}])/iu
 const UNICODE_DIGIT_RE = /\p{Nd}/gu
 
 export const PRINT_QUERY_REDACTED_LABEL = "(đã ẩn vì có thể chứa thông tin cá nhân)"
@@ -35,10 +37,11 @@ function countDigitsUpTo(value: string, limit: number): number {
  * Normalizes with NFKC and strips invisible/zero-width format characters before
  * checking: exact standalone Give reference codes (`GV...`, `GV-DEMO-...`)
  * pass through verbatim; any query containing `@`, 8+ decimal digits total, or
- * a PII label (`STK`, `TK`, `ACC`, `CCCD`, `CMND`, `SĐT`, `ĐT`, `TEL`, `PHONE`)
- * with 6+ decimal digits collapses to `(đã ẩn vì có thể chứa thông tin cá nhân)`
- * so separator, spacing, zero-width, and full-width evasions can never leak PII
- * on paper.
+ * a PII label (including glued-left `STK`/`TK`/`ACC`/`CCCD`/`CMND`/`SĐT`/`ĐTDĐ`
+ * and bounded `ĐT`/`TEL`/`PHONE`/`tài khoản`/`điện thoại`/`căn cước`) with 6+
+ * decimal digits collapses to `(đã ẩn vì có thể chứa thông tin cá nhân)` so
+ * separator, spacing, zero-width, and full-width evasions can never leak PII on
+ * paper.
  */
 export function maskPrintableCampaignQuery(raw: string): string {
   if (!raw) return ""
@@ -52,7 +55,10 @@ export function maskPrintableCampaignQuery(raw: string): string {
   if (normalized.includes("@")) return PRINT_QUERY_REDACTED_LABEL
 
   const digitCount = countDigitsUpTo(normalized, 8)
-  if (digitCount >= 8 || (digitCount >= 6 && PII_LABEL_RE.test(normalized))) {
+  if (
+    digitCount >= 8 ||
+    (digitCount >= 6 && (UNBOUNDED_LEFT_PII_LABEL_RE.test(normalized) || BOUNDED_PII_LABEL_RE.test(normalized)))
+  ) {
     return PRINT_QUERY_REDACTED_LABEL
   }
 
