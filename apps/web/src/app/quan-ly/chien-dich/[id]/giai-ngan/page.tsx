@@ -85,6 +85,7 @@ import { fileInputClass } from "../../../_components/Panel"
 import { addEvidence, explainDisbursement, linkDisbursementMilestone } from "./actions"
 import { DisbursementExplainAssist } from "./DisbursementExplainAssist"
 import { LazyEvidenceAiMasker, type DisbursementMilestoneOption } from "./LazyEvidenceAiMasker"
+import { PrintDisbursementsButton } from "./PrintDisbursementsButton"
 
 export const metadata: Metadata = { title: "Giải trình khoản chi", robots: { index: false } }
 
@@ -280,6 +281,7 @@ export default async function DisbursementsPage({
           title="Giải trình khoản chi"
           actions={
             <>
+              <PrintDisbursementsButton />
               {campaignIsPublic && (
                 <Link
                   href={campaignReportHref(campaign.slug)}
@@ -654,6 +656,20 @@ export default async function DisbursementsPage({
                     <span>Tải CSV đã lọc</span>
                   </a>
                 </div>
+              )}
+
+              {activeFilterCount > 0 && (
+                <p data-print-active-filters="" className="mb-4 hidden text-sm text-muted print:block">
+                  Đang lọc ({activeFilterCount}):{" "}
+                  {[
+                    filters.kind ? `Loại: ${DISBURSEMENT_KIND_LABELS[filters.kind]}` : null,
+                    filters.category ? `Danh mục: ${DISBURSEMENT_CATEGORIES[filters.category]}` : null,
+                    filters.milestone && selectedMilestoneTitle ? `Mốc: ${selectedMilestoneTitle}` : null,
+                    filters.missing ? DISBURSEMENT_MISSING_LABELS[filters.missing] : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
               )}
 
               {filteredDone.length > EXPLAINED_PAGE_LIMIT && (
