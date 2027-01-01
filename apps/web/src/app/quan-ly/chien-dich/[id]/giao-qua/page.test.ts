@@ -214,6 +214,8 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
         expect(html).toContain("Chỉ cập nhật giao quà được khi dự án đã gây quỹ thành công.")
         expect(html).toContain(`>${badgeLabel}<`)
         expect(html).not.toContain('aria-label="Lọc người ủng hộ"')
+        expect(html).not.toContain("data-print-fulfillment-button")
+        expect(html).not.toContain("In / Lưu PDF danh sách tiến độ giao quà")
       }
     )
   })
@@ -1053,7 +1055,55 @@ describe("FulfillmentForm bulk save reset (DOS/Give#241)", () => {
     expect(
       lockedDoc.querySelector(`a[href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua/khao-sat"]`)?.getAttribute("class")
     ).toContain("print:hidden")
+    expect(lockedDoc.querySelector("[data-print-fulfillment-button]")).toBeNull()
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
+    expect(state.serviceUsed).toBe(false)
+  })
+
+  it("renders PrintFulfillmentButton once in PageHeader only when open === true, distinct from In phiếu đóng gói (A4) (DOS/Give#1712)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+      if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+      if (call.target === "campaign_surveys") return { data: null }
+      if (call.target === "contributions") {
+        const selectArg = op(call, "select")
+        if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) return { data: null, count: 1 }
+        return { count: 1, data: [makePledge({ id: PLEDGE_1, reference_code: "GVFULPRINT" })] }
+      }
+      return undefined
+    }
+
+    const html = await renderPage()
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const printButtons = doc.querySelectorAll("button[data-print-fulfillment-button]")
+    expect(printButtons).toHaveLength(1)
+    const printBtn = printButtons[0]
+    expect(printBtn.closest("header")).not.toBeNull()
+    expect(printBtn.getAttribute("type")).toBe("button")
+    expect(printBtn.getAttribute("aria-label")).toBe("In / Lưu PDF danh sách tiến độ giao quà")
+    expect(printBtn.textContent).toBe("In / Lưu PDF")
+    expect(printBtn.className).toContain("min-h-11")
+    expect(printBtn.className).toContain("print:hidden")
+    expect(printBtn.className).toContain("[&_svg]:shrink-0")
+
+    // Existing packing slips link stays untouched with a distinct accessible name.
+    const packingLink = doc.querySelector(
+      `[data-fulfillment-survey-bar] a[href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua/phieu-dong-goi"]`
+    )
+    expect(packingLink).not.toBeNull()
+    expect(packingLink?.textContent?.trim()).toBe("In phiếu đóng gói (A4)")
+    expect(packingLink?.textContent?.trim()).not.toBe(printBtn.getAttribute("aria-label"))
+    expect(packingLink?.getAttribute("aria-label")).not.toBe(printBtn.getAttribute("aria-label"))
+
+    // Locked state keeps PrintFulfillmentButton absent.
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "live" }) }
+      return undefined
+    }
+    const lockedHtml = await renderPage()
+    const lockedDoc = new DOMParser().parseFromString(lockedHtml, "text/html")
+    expect(lockedDoc.querySelectorAll("button[data-print-fulfillment-button]")).toHaveLength(0)
     expect(state.serviceUsed).toBe(false)
   })
 
