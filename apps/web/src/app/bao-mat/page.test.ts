@@ -326,6 +326,45 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     expect(root?.textContent).toContain("Phiên bản 1.3")
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
   })
+
+  it("renders a single accessible A4 print button in a print:hidden wrapper under the version/date line (Give v130E, DOS/Give#1714)", () => {
+    const { doc } = renderPrivacyPage()
+
+    const printButtons = doc.querySelectorAll("button[data-print-privacy-button]")
+    expect(printButtons).toHaveLength(1)
+
+    const printWrapper = doc.querySelector("[data-privacy-print-action]")
+    expect(printWrapper).not.toBeNull()
+    expect(printWrapper?.getAttribute("class")).toContain("print:hidden")
+    expect(printWrapper?.contains(printButtons[0])).toBe(true)
+
+    const tocWrapper = doc.querySelector("[data-privacy-toc-wrapper]")
+    expect(tocWrapper?.contains(printButtons[0])).toBe(false)
+
+    const versionTime = doc.querySelector('time[datetime="2026-12-30"]')!
+    const summary = doc.querySelector('[data-privacy-summary="true"]')!
+    expect(versionTime.compareDocumentPosition(printWrapper!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(printWrapper!.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const button = printButtons[0]
+    expect(button.getAttribute("type")).toBe("button")
+    expect(button.getAttribute("aria-label")).toBe("In / Lưu PDF chính sách bảo mật")
+    expect(button.getAttribute("aria-label")?.startsWith(button.textContent ?? "")).toBe(true)
+    expect(button.textContent).toBe("In / Lưu PDF")
+    expect(button.textContent).not.toContain("\u2014")
+    expect(button.className).toContain("btn-secondary")
+    expect(button.className).toContain("min-h-11")
+    expect(button.className).not.toContain("min-h-9")
+    expect(button.className).toContain("print:hidden")
+    expect(button.className).toContain("[&_svg]:shrink-0")
+
+    const icon = button.querySelector("svg")
+    expect(icon?.getAttribute("aria-hidden")).toBe("true")
+    expect(icon?.getAttribute("width")).toBe("16")
+    expect(icon?.getAttribute("height")).toBe("16")
+
+    expect(doc.body.textContent ?? "").not.toMatch(FORBIDDEN_JARGON_REGEX)
+  })
 })
 
 describe("PrivacyPage structured data (Give v114E, DOS/Give#1539)", () => {
