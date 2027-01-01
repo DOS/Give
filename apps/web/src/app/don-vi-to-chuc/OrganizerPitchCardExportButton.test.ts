@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import ts from "typescript"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
@@ -151,5 +154,121 @@ describe("OrganizerPitchCardExportButton (Give v115D, DOS/Give#1549)", () => {
     expect(status.textContent).toBe("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
     expect(fonts).not.toHaveBeenCalled()
     expect(button.disabled).toBe(false)
+  })
+
+  it("lazy-loads canvas helpers with zero static value imports and guards document after waitForCanvasFonts()", () => {
+    const source = readFileSync(resolve(__dirname, "./OrganizerPitchCardExportButton.tsx"), "utf8")
+    const sf = ts.createSourceFile(
+      "OrganizerPitchCardExportButton.tsx",
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX
+    )
+    const staticValueCanvasImports: string[] = []
+    ts.forEachChild(sf, (node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const spec = node.moduleSpecifier.text
+        if (spec === "@/lib/canvas-cards" || spec.endsWith("-card-canvas")) {
+          if (ts.isExportDeclaration(node)) {
+            if (!node.isTypeOnly) staticValueCanvasImports.push(spec)
+          } else if (node.importClause) {
+            const hasValueDefaultOrNs =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.name ||
+                (node.importClause.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings))
+              )
+            const hasValueNamed =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.namedBindings &&
+                ts.isNamedImports(node.importClause.namedBindings) &&
+                node.importClause.namedBindings.elements.some((el) => !el.isTypeOnly)
+              )
+            if (
+              hasValueDefaultOrNs ||
+              hasValueNamed ||
+              (!node.importClause.isTypeOnly && !node.importClause.name && !node.importClause.namedBindings)
+            ) {
+              staticValueCanvasImports.push(spec)
+            }
+          } else {
+            staticValueCanvasImports.push(spec)
+          }
+        }
+      }
+    })
+    expect(staticValueCanvasImports).toEqual([])
+    expect(source).toContain('import("@/lib/canvas-cards")')
+    expect(source).toContain('import("@/lib/organizer-pitch-card-canvas")')
+    expect(source).toContain("onPointerEnter={preloadOrganizerPitchCardChunks}")
+    expect(source).toContain("onFocus={preloadOrganizerPitchCardChunks}")
+    expect(source).toContain("onTouchStart={preloadOrganizerPitchCardChunks}")
+    expect(source).not.toContain("\u2014")
+    const docGuardMatches = source.match(/typeof document === "undefined"/g) ?? []
+    expect(docGuardMatches.length).toBeGreaterThanOrEqual(2)
+    expect(source.lastIndexOf('typeof document === "undefined"')).toBeGreaterThan(
+      source.indexOf("await waitForCanvasFonts()")
+    )
+  })
+
+  it("preloads card renderer cleanly on pointerenter, focus, and touchstart without throwing", async () => {
+    const { button, status } = mount()
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }))
+      button.focus()
+      button.dispatchEvent(new Event("touchstart", { bubbles: true }))
+    })
+    expect(button.disabled).toBe(false)
+    expect(status.textContent).toBe("")
+  })
+
+  it("shows error status on click when dynamic import fails and resets cached promise so retry succeeds", async () => {
+    let importAttempts = 0
+
+    vi.resetModules()
+    vi.doMock("@/lib/organizer-pitch-card-canvas", () => {
+      importAttempts += 1
+      if (importAttempts === 1) {
+        throw new Error("chunk load failed")
+      }
+      return {
+        ...pitchCard,
+        renderOrganizerPitchCardCanvas: vi.fn().mockReturnValue(true),
+      }
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+      shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+    }))
+
+    try {
+      const { OrganizerPitchCardExportButton: FreshButton } = await import("./OrganizerPitchCardExportButton")
+      act(() => root.render(createElement(FreshButton, { realtimeEnabled: true })))
+      const button = container.querySelector<HTMLButtonElement>("[data-export-organizer-pitch-card]")!
+      const status = container.querySelector<HTMLElement>("[data-organizer-pitch-card-status]")!
+
+      await click(button)
+      expect(importAttempts).toBe(1)
+      expect(status.textContent).toContain("Không tạo được thẻ ảnh PNG lúc này")
+      expect(button.disabled).toBe(false)
+      expect(gtag).not.toHaveBeenCalled()
+
+      await click(button)
+      expect(importAttempts).toBe(2)
+      expect(status.textContent).toContain("Đã tải thẻ ảnh gửi Ban điều hành")
+      expect(gtag).toHaveBeenCalledExactlyOnceWith("event", "share_click", { channel: "copy", surface: "other" })
+      expect(button.disabled).toBe(false)
+    } finally {
+      vi.doUnmock("@/lib/organizer-pitch-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
+    }
   })
 })

@@ -678,9 +678,10 @@ describe("BudgetPlannerClient Decree 13 browser-local PII guard (Give v95D, DOS/
 
     await act(async () => {
       exportBtn.click()
+      await vi.waitFor(() => {
+        expect(shareOrDownloadSpy).toHaveBeenCalledTimes(1)
+      })
     })
-
-    expect(shareOrDownloadSpy).toHaveBeenCalledTimes(1)
     const [canvasArg, optionsArg] = shareOrDownloadSpy.mock.calls[0]!
     expect(canvasArg.width).toBe(1080)
     expect(canvasArg.height).toBe(1080)

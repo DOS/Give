@@ -9,6 +9,7 @@ import ts from "typescript"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
+import * as budgetCardCanvas from "@/lib/budget-card-canvas"
 import { createDraftFromPreset, evaluateBudgetPlan } from "@/lib/budget-planner"
 import * as canvasCards from "@/lib/canvas-cards"
 
@@ -336,10 +337,177 @@ describe("BudgetCardExportButton (Give v113D, DOS/Give#1527)", () => {
     const source = readFileSync(entry, "utf8")
     expect(source).not.toMatch(RAW_TAILWIND_PALETTE_RE)
 
+    const sf = ts.createSourceFile(
+      "BudgetCardExportButton.tsx",
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX
+    )
+    const staticValueCanvasImports: string[] = []
+    ts.forEachChild(sf, (node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const spec = node.moduleSpecifier.text
+        if (spec === "@/lib/canvas-cards" || spec.endsWith("-card-canvas")) {
+          if (ts.isExportDeclaration(node)) {
+            if (!node.isTypeOnly) staticValueCanvasImports.push(spec)
+          } else if (node.importClause) {
+            const hasValueDefaultOrNs =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.name ||
+                (node.importClause.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings))
+              )
+            const hasValueNamed =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.namedBindings &&
+                ts.isNamedImports(node.importClause.namedBindings) &&
+                node.importClause.namedBindings.elements.some((el) => !el.isTypeOnly)
+              )
+            if (
+              hasValueDefaultOrNs ||
+              hasValueNamed ||
+              (!node.importClause.isTypeOnly && !node.importClause.name && !node.importClause.namedBindings)
+            ) {
+              staticValueCanvasImports.push(spec)
+            }
+          } else {
+            staticValueCanvasImports.push(spec)
+          }
+        }
+      }
+    })
+    expect(staticValueCanvasImports).toEqual([])
+    expect(source).toContain('import("@/lib/canvas-cards")')
+    expect(source).toContain('import("@/lib/budget-card-canvas")')
+    expect(source).toContain("onPointerEnter={preloadBudgetCardChunks}")
+    expect(source).toContain("onFocus={preloadBudgetCardChunks}")
+    expect(source).toContain("onTouchStart={preloadBudgetCardChunks}")
+    expect(source).not.toContain("\u2014")
+    const docGuardMatches = source.match(/typeof document === "undefined"/g) ?? []
+    expect(docGuardMatches.length).toBeGreaterThanOrEqual(2)
+    expect(source.lastIndexOf('typeof document === "undefined"')).toBeGreaterThan(
+      source.indexOf("await waitForCanvasFonts()")
+    )
+
     for (const str of extractVisibleStrings(source, "BudgetCardExportButton.tsx")) {
       for (const rule of BANNED_JARGON_RULES) {
         expect(str.text, `line ${str.line} (${rule.label})`).not.toMatch(rule.pattern)
       }
+    }
+  })
+
+  it("preloads card renderer cleanly on pointerenter, focus, and touchstart without throwing", async () => {
+    const draft = createDraftFromPreset("scholarship")
+    const evaluation = evaluateBudgetPlan(draft)
+    act(() => {
+      root.render(createElement(BudgetCardExportButton, { draft, evaluation }))
+    })
+    const button = container.querySelector<HTMLButtonElement>("[data-export-budget-card]")!
+
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }))
+      button.focus()
+      button.dispatchEvent(new Event("touchstart", { bubbles: true }))
+    })
+
+    expect(button.disabled).toBe(false)
+    expect(container.querySelector("[data-budget-card-status]")?.textContent).toBe("")
+  })
+
+  it("does not emit GA4 events or throw if unmounted while async export is pending", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let resolveFonts: (() => void) | null = null
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFonts = resolve
+        })
+    )
+    const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    const draft = createDraftFromPreset("scholarship")
+    const evaluation = evaluateBudgetPlan(draft)
+    act(() => {
+      root.render(createElement(BudgetCardExportButton, { draft, evaluation }))
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("[data-export-budget-card]")!
+    await act(async () => {
+      button.click()
+    })
+
+    act(() => {
+      root.unmount()
+    })
+
+    await act(async () => {
+      resolveFonts?.()
+      await Promise.resolve()
+    })
+
+    expect(shareSpy).not.toHaveBeenCalled()
+    expect(gtagSpy).not.toHaveBeenCalled()
+    root = createRoot(container)
+  })
+
+  it("shows error status on click when dynamic import fails and resets cached promise so retry succeeds", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let importAttempts = 0
+
+    vi.resetModules()
+    vi.doMock("@/lib/budget-card-canvas", () => {
+      importAttempts += 1
+      if (importAttempts === 1) {
+        throw new Error("chunk load failed")
+      }
+      return budgetCardCanvas
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+      shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+    }))
+
+    try {
+      const { BudgetCardExportButton: FreshButton } = await import("./BudgetCardExportButton")
+      const draft = createDraftFromPreset("scholarship")
+      const evaluation = evaluateBudgetPlan(draft)
+      act(() => {
+        root.render(createElement(FreshButton, { draft, evaluation }))
+      })
+
+      const button = container.querySelector<HTMLButtonElement>("[data-export-budget-card]")!
+      const status = container.querySelector<HTMLElement>("[data-budget-card-status]")!
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(1)
+      expect(status.textContent).toContain("Không tạo được thẻ ảnh PNG lúc này")
+      expect(button.disabled).toBe(false)
+      expect(gtagSpy).not.toHaveBeenCalled()
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(2)
+      expect(status.textContent).toContain("Đã tải thẻ ảnh dự toán PNG 1080×1080")
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+      expect(button.disabled).toBe(false)
+    } finally {
+      vi.doUnmock("@/lib/budget-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
     }
   })
 })
