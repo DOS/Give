@@ -210,7 +210,7 @@ export default async function AdminAuditPage({
               <a
                 href={exportHref}
                 download={exportFilename}
-                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
               >
                 <DownloadIcon aria-hidden />
                 <span>Tải CSV</span>

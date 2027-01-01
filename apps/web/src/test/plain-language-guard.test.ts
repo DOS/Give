@@ -262,6 +262,15 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/doanh-nghiep/PrintSponsorsButton.tsx",
   "app/admin/audit/PrintAuditButton.tsx",
   "app/admin/compliance/PrintComplianceButton.tsx",
+  "app/chien-dich/[slug]/ap-phich/PrintPosterButton.tsx",
+  "app/chien-dich/[slug]/bao-cao/PrintReportButton.tsx",
+  "app/chien-dich/[slug]/sao-ke/PrintStatementButton.tsx",
+  "app/quan-ly/chien-dich/[id]/giao-qua/phieu-dong-goi/PrintPackingSlipsButton.tsx",
+  "app/quan-ly/dai-su/chung-nhan/PrintCertificateButton.tsx",
+  "app/quan-ly/dong-gop/PrintContributionsButton.tsx",
+  "app/quan-ly/dong-gop/bao-cao/PrintAnnualReportButton.tsx",
+  "app/admin/unmatched/PrintUnmatchedAdminButton.tsx",
+  "app/admin/refunds/PrintRefundsAdminButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

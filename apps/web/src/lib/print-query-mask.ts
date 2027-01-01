@@ -149,13 +149,21 @@ function formatMaskedPhone(raw: string): string {
   return `****${digits.slice(-3)}`
 }
 
-function isOverridableProtectedSpan(segment: string): boolean {
+function isInvalidOrVndOverridableSpan(segment: string): boolean {
   if (THOUSAND_VND_AMOUNT_RE.test(segment)) return true
   const match = DOT_OR_DASH_DATE_RE.exec(segment)
   if (!match) return false
   const day = Number(match[1])
   const month = Number(match[2])
   return day < 1 || day > 31 || month < 1 || month > 12
+}
+
+function isTwoDigitYearDotOrDashDate(segment: string): boolean {
+  const match = DOT_OR_DASH_DATE_RE.exec(segment)
+  if (!match || match[3].length !== 2) return false
+  const day = Number(match[1])
+  const month = Number(match[2])
+  return day >= 1 && day <= 31 && month >= 1 && month <= 12
 }
 
 function formatMaskedCccd(raw: string): string {
@@ -181,22 +189,35 @@ function isPrecededByAccountLabel(text: string, valueStart: number): boolean {
   return /(?:STK|TK|ACC)$/iu.test(text.slice(Math.max(0, end - 8), end))
 }
 
-function collectOverridePhoneAndCccdSpans(input: string, nonVndProtectedSpans: readonly Span[]): Span[] {
-  const spans: Span[] = []
+function collectOverridePhoneAndCccdSpans(
+  input: string,
+  nonVndProtectedSpans: readonly Span[],
+  twoDigitDateEndByStart: ReadonlyMap<number, number>
+): { phoneOverrides: Span[]; allOverrides: Span[] } {
+  const phoneSpans: Span[] = []
+  const cccdSpans: Span[] = []
   let cursor = 0
   const scanSegment = (segment: string, offset: number) => {
     EXPLICIT_NON_VND_PHONE_RE.lastIndex = 0
     let match: RegExpExecArray | null
     while ((match = EXPLICIT_NON_VND_PHONE_RE.exec(segment)) !== null) {
       const start = offset + match.index + match[0].length - match[1].length
-      spans.push({ start, end: start + match[1].length })
+      const dateEnd = twoDigitDateEndByStart.get(start)
+      if (dateEnd !== undefined) {
+        // Rewind to `dateEnd` (strictly past `match.index`) so a bogus match
+        // spanning a date prefix (e.g. `03-09-26 0912`) cannot swallow the
+        // start of a real phone right after it (`03-09-26 0912 345.678`).
+        EXPLICIT_NON_VND_PHONE_RE.lastIndex = dateEnd - offset
+        continue
+      }
+      phoneSpans.push({ start, end: start + match[1].length })
     }
     PRINT_CCCD_RE.lastIndex = 0
     while ((match = PRINT_CCCD_RE.exec(segment)) !== null) {
       const digits = match[2].replace(/\D/g, "")
       if (digits.length === 12 && VN_CCCD_PROVINCE_RE.test(digits)) {
         const start = offset + match.index + match[1].length
-        spans.push({ start, end: start + match[2].length })
+        cccdSpans.push({ start, end: start + match[2].length })
       }
     }
   }
@@ -209,7 +230,10 @@ function collectOverridePhoneAndCccdSpans(input: string, nonVndProtectedSpans: r
   if (cursor < input.length) {
     scanSegment(input.slice(cursor), cursor)
   }
-  return spans
+  return {
+    phoneOverrides: mergeSpans(phoneSpans),
+    allOverrides: mergeSpans([...phoneSpans, ...cccdSpans]),
+  }
 }
 
 function maskGap(gap: string): string {
@@ -237,13 +261,27 @@ function maskGap(gap: string): string {
   }
 
   if (replacements.length === 0) return gap
+  // Drop a CCCD match when a valid phone match overlaps and ends after it so
+  // `0101 0912 34 56 78` (DDMM prefix + 4-2-2-2 phone) masks as `0101 09****678`
+  // instead of `0101****3456 78`.
+  const phoneReplacements = replacements.filter((rep) => rep.kind === "phone")
+  const filteredReplacements =
+    phoneReplacements.length === 0
+      ? replacements
+      : replacements.filter(
+          (rep) =>
+            rep.kind !== "cccd" ||
+            !phoneReplacements.some((phone) => phone.start < rep.end && phone.end > rep.start && phone.end > rep.end)
+        )
   // Prefer phone over CCCD on equal start so `0912345678 50,000,000` is not
   // swallowed as a 12-digit CCCD (`0912345678 50`).
-  replacements.sort((a, b) => a.start - b.start || (a.kind === b.kind ? b.end - a.end : a.kind === "phone" ? -1 : 1))
+  filteredReplacements.sort(
+    (a, b) => a.start - b.start || (a.kind === b.kind ? b.end - a.end : a.kind === "phone" ? -1 : 1)
+  )
 
   let result = ""
   let cursor = 0
-  for (const rep of replacements) {
+  for (const rep of filteredReplacements) {
     if (rep.start < cursor) continue
     result += gap.slice(cursor, rep.start) + rep.text
     cursor = rep.end
@@ -279,28 +317,57 @@ function maskPhonesAndCccdsOutsideProtectedSpans(input: string): string {
     return true
   })
 
+  const twoDigitDateEndByStart = new Map<number, number>()
   const nonVndProtectedSpans = mergeSpans(
-    candidateSpans.filter((span) => !isOverridableProtectedSpan(input.slice(span.start, span.end)))
+    candidateSpans.filter((span) => {
+      const segment = input.slice(span.start, span.end)
+      if (isTwoDigitYearDotOrDashDate(segment)) {
+        const existingEnd = twoDigitDateEndByStart.get(span.start)
+        if (existingEnd === undefined || span.end > existingEnd) {
+          twoDigitDateEndByStart.set(span.start, span.end)
+        }
+        return false
+      }
+      return !isInvalidOrVndOverridableSpan(segment)
+    })
   )
-  const mergedOverrides = mergeSpans(collectOverridePhoneAndCccdSpans(input, nonVndProtectedSpans))
+  const { phoneOverrides, allOverrides } = collectOverridePhoneAndCccdSpans(
+    input,
+    nonVndProtectedSpans,
+    twoDigitDateEndByStart
+  )
 
   const sortedCandidates = [...candidateSpans].sort((a, b) => a.start - b.start || b.end - a.end)
   let overrideIdx = 0
+  let phoneOverrideIdx = 0
   const protectedSpans = mergeSpans(
     sortedCandidates.filter((span) => {
       // Drop ambiguous VND amount or invalid dot/dash date spans starting at
       // or after a phone or valid 12-digit CCCD override (`+84.912.345.678`,
       // `+84.912.345.678,200`, `0912 345.678`, `0912 345.678,200`,
-      // `0912 34.56.78`, `(0912) 345.678`, `079.195.001.234`), requiring a
-      // trailing `,` when the override ends before the span so longer amounts
-      // like `0912 200.000.000`, `1.050.000.000 2.000.000.000`,
-      // `1.079.095.001.234`, `84.900.000.000`, and `84.900.000.000,200` stay
-      // protected. Single-pointer sweep avoids O(N^2) scans on long inputs.
-      if (mergedOverrides.length > 0 && isOverridableProtectedSpan(input.slice(span.start, span.end))) {
-        while (overrideIdx < mergedOverrides.length && mergedOverrides[overrideIdx].end <= span.start) {
+      // `0912 34.56.78`, `(0912) 345.678`, `079.195.001.234`), and drop valid
+      // 2-digit-year `DD.MM.YY` / `DD-MM-YY` dates when a phone match starting
+      // earlier fully contains them (`0912 03.04.56`, `0987 01-02-03`,
+      // `0912 01.02.99`, `(0912) 12.05.78`), while keeping 4-digit-year dates
+      // and standalone 2-digit-year dates strictly protected. Single-pointer
+      // sweep avoids O(N^2) scans on long inputs.
+      const segment = input.slice(span.start, span.end)
+      if (phoneOverrides.length > 0 && isTwoDigitYearDotOrDashDate(segment)) {
+        while (phoneOverrideIdx < phoneOverrides.length && phoneOverrides[phoneOverrideIdx].end <= span.start) {
+          phoneOverrideIdx += 1
+        }
+        if (
+          phoneOverrideIdx < phoneOverrides.length &&
+          phoneOverrides[phoneOverrideIdx].start < span.start &&
+          shouldOverrideSpan(input, phoneOverrides[phoneOverrideIdx], span)
+        ) {
+          return false
+        }
+      } else if (allOverrides.length > 0 && isInvalidOrVndOverridableSpan(segment)) {
+        while (overrideIdx < allOverrides.length && allOverrides[overrideIdx].end <= span.start) {
           overrideIdx += 1
         }
-        if (overrideIdx < mergedOverrides.length && shouldOverrideSpan(input, mergedOverrides[overrideIdx], span)) {
+        if (overrideIdx < allOverrides.length && shouldOverrideSpan(input, allOverrides[overrideIdx], span)) {
           return false
         }
       }

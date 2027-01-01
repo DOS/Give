@@ -207,8 +207,9 @@ export default async function CampaignSupportersPage({
   const tierTitle = new Map(tiers.map((tier) => [tier.id, tier.title]))
   const statusOptions = statusesForCampaignType(campaign.type)
   const trimmedQuery = filters.q?.trim() ?? ""
-  const activeFilterCount = countActiveSupportersFilters({ ...filters, q: trimmedQuery || null })
-  const hasFilters = hasActiveSupportersFilters(filters)
+  const normalizedFilters = { ...filters, q: trimmedQuery || null }
+  const activeFilterCount = countActiveSupportersFilters(normalizedFilters)
+  const hasFilters = hasActiveSupportersFilters(normalizedFilters)
   const totalPages = Math.max(1, Math.ceil(total / SUPPORTERS_ROSTER_PAGE_SIZE))
   const hasPrev = filters.page > 1
   const hasNext = filters.page < totalPages
