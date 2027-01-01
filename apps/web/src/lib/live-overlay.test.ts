@@ -139,6 +139,9 @@ describe("live-overlay pure helpers (DOS/Give#1777)", () => {
     expect(sanitizePublicDonorName("Minh ⁰⁹¹²³⁴⁵⁶⁷⁸º", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("Minh ₀₉₁₂₃₄₅₆₇₈™", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("Minh ⓪⑨①②③④⑤⑥⑦⑧™", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    // Keeping \p{Nd}-only widthFolded prevents adjacent \p{No} digits from fusing onto grouped full-width phones.
+    expect(sanitizePublicDonorName("Minh ０９１２ ３４５ ６７８²", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("①０９１２ ３４５ ６７８", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
 
     // Normal Vietnamese teacher names starting with GV are kept intact.
     expect(sanitizePublicDonorName("GV Hương Lan", false)).toBe("GV Hương Lan")
