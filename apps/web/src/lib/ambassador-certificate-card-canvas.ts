@@ -76,12 +76,13 @@ const UNICODE_DASH_NORMALIZE_RE = /[\u2010-\u2015\u2212]/g
 const DOTTED_VND_RANGE_RE =
   /[1-9]\d{0,2}(?:[.,]\d{3})+\s*-\s*[1-9]\d{0,2}(?:[.,]\d{3})+(?=[ \t]{0,8}(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d])))/giu
 const DOTTED_VND_AMOUNT_RE = /[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
+const CURRENCY_SUFFIX_AFTER_RE = /^[ \t]{0,8}(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d]))/iu
 const SPACE_GROUPED_VND_RE =
   /[1-9]\d{0,2}(?:[ \t]+\d{3})+(?=[ \t]{0,8}(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d])))/giu
 const FULL_DATE_RANGE_RE =
-  /(^|[^\p{L}\d])(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})\s*-\s*(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
+  /(^|[^\p{L}\d])(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))\s*-\s*(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))(?![\p{L}\d]|[/.-]\d)/gu
 const EVENT_DATE_RANGE_TOKEN_RE =
-  /(^|[^\p{L}\d])(\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2}|\d{1,2}[/.]\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
+  /(^|[^\p{L}\d])(\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:\d{2}|(?:19|20)\d{2})|\d{1,2}[/.]\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:\d{2}|(?:19|20)\d{2}))(?![\p{L}\d]|[/.-]\d)/gu
 const MONTH_YEAR_RANGE_RE =
   /(^|[^\p{L}\d])((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})\s*-\s*((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const MONTH_YEAR_BEFORE_CURRENCY_RE =
@@ -217,21 +218,23 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
 
 function isSafeDateOrRangeCluster(raw: string): boolean {
   const compact = raw.replace(/\s+/g, "")
-  const sameMonthRange = /^(\d{1,2})-(\d{1,2})([/.])(\d{1,2})\3((?:19|20)\d{2})$/.exec(compact)
+  const sameMonthRange = /^(\d{1,2})-(\d{1,2})([/.])(\d{1,2})\3(\d{2}|(?:19|20)\d{2})$/.exec(compact)
   if (sameMonthRange) {
     const startDay = Number(sameMonthRange[1])
     const endDay = Number(sameMonthRange[2])
     const month = Number(sameMonthRange[4])
-    const year = Number(sameMonthRange[5])
+    const yearRaw = sameMonthRange[5]!
+    const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw)
     return startDay <= endDay && isValidCalendarDate(year, month, startDay) && isValidCalendarDate(year, month, endDay)
   }
-  const crossMonthRange = /^(\d{1,2})([/.])(\d{1,2})-(\d{1,2})\2(\d{1,2})\2((?:19|20)\d{2})$/.exec(compact)
+  const crossMonthRange = /^(\d{1,2})([/.])(\d{1,2})-(\d{1,2})\2(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
   if (crossMonthRange) {
     const startDay = Number(crossMonthRange[1])
     const startMonth = Number(crossMonthRange[3])
     const endDay = Number(crossMonthRange[4])
     const endMonth = Number(crossMonthRange[5])
-    const endYear = Number(crossMonthRange[6])
+    const yearRaw = crossMonthRange[6]!
+    const endYear = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw)
     if (startMonth < endMonth || (startMonth === endMonth && startDay <= endDay)) {
       return isValidCalendarDate(endYear, startMonth, startDay) && isValidCalendarDate(endYear, endMonth, endDay)
     }
@@ -389,11 +392,18 @@ function stripSafeAmountsForGluedScan(text: string): string {
   out = vndRangeSource.replace(new RegExp(DOTTED_VND_RANGE_RE.source, "giu"), (full, offset: number) =>
     hasSafeAmountBefore(vndRangeSource, offset) ? " " : full
   )
-  // 3. Strip standalone formatted VND amounts (e.g. `150.000.000 đ`, `100.000.000đ-200.000.000đ`).
+  // 3. Strip standalone formatted VND amounts (e.g. `150.000.000 đ`, `100.000.000đ-200.000.000đ`),
+  //    keeping mixed-separator accounts like `VCB1903 456.789.012` intact when no currency suffix follows.
   const vndSource = out
-  out = vndSource.replace(new RegExp(DOTTED_VND_AMOUNT_RE.source, "g"), (full, offset: number) =>
-    hasSafeAmountBefore(vndSource, offset) ? " " : full
-  )
+  out = vndSource.replace(new RegExp(DOTTED_VND_AMOUNT_RE.source, "g"), (full, offset: number) => {
+    if (!hasSafeAmountBefore(vndSource, offset)) return full
+    const hasCurrencySuffix = CURRENCY_SUFFIX_AFTER_RE.test(vndSource.slice(offset + full.length))
+    if (!hasCurrencySuffix) {
+      const before = vndSource.slice(Math.max(0, offset - 8), offset)
+      if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before)) return full
+    }
+    return " "
+  })
   // 4. Strip space-grouped VND amounts with an explicit currency suffix (e.g. `150 000 000 đ`).
   const spaceVndSource = out
   out = spaceVndSource.replace(new RegExp(SPACE_GROUPED_VND_RE.source, "giu"), (full, offset: number) =>
@@ -430,6 +440,13 @@ function stripStandaloneYearRanges(text: string): string {
   return out
 }
 
+function isSafeMonthYearCountPhoneCandidate(text: string, digitStart: number, body: string): boolean {
+  const validBoundary =
+    digitStart === 0 || !/[\p{L}\d]/u.test(text[digitStart - 1]!) || hasCohortWordBefore(text, digitStart)
+  if (!validBoundary) return false
+  return /^(?:0[1-9]|1[0-2])\/(?:19|20)\d{2}(?:\s*-\s*|\s+)[1-9](?:\d{3}|\.\d{3})$/.test(body)
+}
+
 function containsGluedPhoneOrAccount(raw: string): boolean {
   const normalized = raw.replace(DIGIT_COMBINING_RE, "$1").replace(UNICODE_DASH_NORMALIZE_RE, "-")
   if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(normalized)) return true
@@ -437,7 +454,13 @@ function containsGluedPhoneOrAccount(raw: string): boolean {
   // Run phone scan BEFORE stripping dotted VND amounts so `Lan0912 345.678` is caught.
   for (const match of dateStripped.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
     const digitStart = (match.index ?? 0) + (match[1] ?? "").length
-    if (!isLetterGluedCohortDateOrYearRange(dateStripped, digitStart, match[2] ?? "")) return true
+    const body = match[2] ?? ""
+    if (
+      !isLetterGluedCohortDateOrYearRange(dateStripped, digitStart, body) &&
+      !isSafeMonthYearCountPhoneCandidate(dateStripped, digitStart, body)
+    ) {
+      return true
+    }
   }
   const safeText = stripSafeAmountsForGluedScan(dateStripped)
   if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(safeText)) return true
