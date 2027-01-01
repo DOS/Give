@@ -28,13 +28,17 @@ const GLUED_SEP_CLASS = "[\\s._\\-/\\u2022\\u00b7\\p{Extended_Pictographic}\\p{E
 /** Consumes all 2+ contiguous digit groups (up to 16 digits per group) so multi-group tails (`2345`, `7890123`, `901234567`) cannot leak. */
 const GLUED_MULTI_GROUP_STRIP_RE = new RegExp(`(\\p{L})(\\d{2,16}(?:${GLUED_SEP_CLASS}\\d{2,16})+)(?!\\d)`, "gu")
 const GLUED_GROUP_SPLIT_RE = new RegExp(GLUED_SEP_CLASS, "u")
-const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})[ \t]+([1-9]\d{3,7})$/
+const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{3,11})$/
 const GLUED_LABEL_SPLIT_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
 const GLUED_DATE_OR_YEAR_THEN_AMOUNT_RE =
   /^((?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})(?:[ \t]*-[ \t]*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))?|(?:19|20)\d{2}[ \t]*-[ \t]*(?:19|20)\d{2}))(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
+const GLUED_YEAR_RANGE_THEN_AMOUNT_RE =
+  /^(?:\d{1,2}(?:[ \t]*-[ \t]*|[ \t]+))?((?:19|20)\d{2})[ \t]*-[ \t]*((?:19|20)\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}(?:[.,]\d{3})+)$/
 const DOTTED_VND_RANGE_TAIL_RE = /^[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+/
 const COHORT_MONTH_YEAR_AMOUNT_RE =
   /^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}(?:[.,]\d{3})+(?:[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+)?)$/
+const COHORT_MONTH_YEAR_COUNT_RE =
+  /^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}[.,]\d{3})$/
 const VND_PREFIX_BEFORE_RE = /(?:^|[^\p{L}\d])VN[DĐ]$/iu
 const DOTTED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
 const DOTTED_VND_RANGE_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+$/
@@ -220,6 +224,12 @@ function isStandaloneYearRangePrefix(source: string, offset: number): boolean {
   return !/\d[\s._\-/\u2022\u00b7]+20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)
 }
 
+function isStandaloneMonthYearPrefix(source: string, offset: number): boolean {
+  const window = source.slice(Math.max(0, offset - 20), offset)
+  if (!/(?:^|[^\d/.-])(?:0?[1-9]|1[0-2])[/.-]20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)) return false
+  return !/\d[\s._\-/\u2022\u00b7]+(?:0?[1-9]|1[0-2])[/.-]20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)
+}
+
 function mergeDashJoinedSpans(source: string, spans: readonly TextSpan[]): TextSpan[] {
   if (spans.length <= 1) return [...spans]
   const sorted = [...spans].sort((a, b) => a.start - b.start || a.end - b.end)
@@ -264,7 +274,11 @@ function findSafeDottedAmountSpans(source: string): TextSpan[] {
       const before = source.slice(Math.max(0, start - 8), start)
       if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before)) {
         const afterSafeDotted = lastSafeDottedEnd >= 0 && /^[ \t]*-[ \t]*$/.test(source.slice(lastSafeDottedEnd, start))
-        if (!afterSafeDotted && !isStandaloneYearDashPrefix(source, start)) continue
+        const afterYearWithCountNoun =
+          (isStandaloneYearRangePrefix(source, start) || isStandaloneMonthYearPrefix(source, start)) &&
+          countDigits(match[0]) <= 6 &&
+          COUNT_NOUN_AFTER_RE.test(source.slice(end))
+        if (!afterSafeDotted && !isStandaloneYearDashPrefix(source, start) && !afterYearWithCountNoun) continue
       }
     }
     rawSpans.push({ start, end })
@@ -428,6 +442,12 @@ function hasCurrencyOrRangeCurrencySuffix(text: string, digitEnd: number): boole
 }
 
 function isSafeGluedLabelRemainder(text: string, digitStart: number, digitEnd: number, candidate: string): boolean {
+  const yearRangeThenAmount = GLUED_YEAR_RANGE_THEN_AMOUNT_RE.exec(candidate)
+  if (yearRangeThenAmount) {
+    const y1 = Number(yearRangeThenAmount[1])
+    const y2 = Number(yearRangeThenAmount[2])
+    if (y1 <= y2 && hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) return true
+  }
   const match = GLUED_LABEL_SPLIT_RE.exec(candidate)
   if (!match) return false
   const label = match[1]!
@@ -479,6 +499,10 @@ function isSafeCohortFollowedByAmountOrDate(
   }
   const cohortMonthYearAmount = COHORT_MONTH_YEAR_AMOUNT_RE.exec(candidate)
   if (cohortMonthYearAmount && hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) {
+    return true
+  }
+  const cohortMonthYearCount = COHORT_MONTH_YEAR_COUNT_RE.exec(candidate)
+  if (cohortMonthYearCount && COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))) {
     return true
   }
   return false
