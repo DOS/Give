@@ -1591,6 +1591,47 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     expect(state.dbServiceCalls).toBe(0)
   })
 
+  it("mounts the 1-tap 'In / Lưu PDF' PrintAccountsButton in PageHeader for full and simple modes only (DOS/Give#1690)", async () => {
+    const mockAccounts = (accounts: typeof accountsFixture) => {
+      state.handler = (call) => {
+        if (call.target === "organizers") return { data: organizer }
+        if (call.target === "receiving_accounts") return { data: accounts }
+        if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+        return { data: [] }
+      }
+    }
+    const findPrintButtons = (doc: Awaited<ReturnType<typeof render>>["doc"]) =>
+      Array.from(doc.querySelectorAll("button")).filter((btn) => btn.textContent?.includes("In / Lưu PDF"))
+
+    for (const [accounts, hasHeaderExport] of [
+      [accountsFixture, true],
+      [[accountsFixture[0]], false],
+    ] as const) {
+      mockAccounts([...accounts])
+      const { doc } = await render()
+      const header = doc.querySelector("[data-receiving-accounts-root] > header")
+      expect(header?.querySelector('a[href^="/quan-ly/tai-khoan/export"]') !== null).toBe(hasHeaderExport)
+      expect(header?.querySelector('a[href="/quan-ly/sao-ke"]')).not.toBeNull()
+
+      const buttons = findPrintButtons(doc)
+      expect(buttons).toHaveLength(1)
+      const printBtn = buttons[0]
+      expect(header?.contains(printBtn)).toBe(true)
+      expect(printBtn.getAttribute("type")).toBe("button")
+      expect(printBtn.className).toContain("btn-secondary")
+      expect(printBtn.className).toContain("min-h-11")
+      expect(printBtn.className).toContain("print:hidden")
+      expect(printBtn.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+    }
+
+    // Nothing to print yet: no accounts (with or without a filter in the URL), and no organizer profile
+    mockAccounts([])
+    expect(findPrintButtons((await render()).doc)).toHaveLength(0)
+    expect(findPrintButtons((await render({ status: "verified" })).doc)).toHaveLength(0)
+    state.handler = (call) => (call.target === "organizers" ? { data: null } : { data: [] })
+    expect(findPrintButtons((await render()).doc)).toHaveLength(0)
+  })
+
   it("wraps multi-word account lifecycle, swap, readiness, and first-time badges inside min-w-0 containers (DOS/Give#1359)", async () => {
     const assertWrappedSmBadge = (
       badge: { className: string; parentElement?: { className: string } | null } | undefined | null,
