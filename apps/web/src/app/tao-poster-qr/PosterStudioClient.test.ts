@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import ts from "typescript"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { BANKS } from "@/lib/banks"
@@ -78,7 +79,116 @@ function decodeSvgPreview(img: HTMLImageElement | null): string {
   return decodeURIComponent(src.slice("data:image/svg+xml;charset=utf-8,".length))
 }
 
+/** The export modules load through `import()`, so a click settles over several ticks. */
+async function waitForExportIdle(button: HTMLButtonElement) {
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(button.disabled).toBe(false)
+  })
+}
+
+const SRC = resolve(__dirname, "..", "..")
+
+/** Every project file `entry` pulls into its initial bundle: static imports only, `import()` and types excluded. */
+function staticallyReachable(entry: string): Set<string> {
+  const seen = new Set([entry])
+  for (const file of seen) {
+    const sourceFile = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest)
+    for (const node of sourceFile.statements) {
+      if (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) continue
+      if (ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly : node.isTypeOnly) continue
+      if (!node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue
+      const specifier = node.moduleSpecifier.text
+      if (!specifier.startsWith("@/") && !specifier.startsWith(".")) continue
+      const base = specifier.startsWith("@/") ? resolve(SRC, specifier.slice(2)) : resolve(dirname(file), specifier)
+      const target = [".ts", ".tsx", "/index.ts", "/index.tsx"]
+        .map((ext) => base + ext)
+        .find((path) => existsSync(path))
+      if (!target) throw new Error(`${file}: cannot resolve ${specifier}`)
+      seen.add(target)
+    }
+  }
+  return seen
+}
+
 describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
+  it("keeps the canvas export modules out of the initial bundle, including through transitive imports (DOS/Give#1766)", () => {
+    const reachable = staticallyReachable(resolve(__dirname, "PosterStudioClient.tsx"))
+
+    expect(reachable).toContain(resolve(SRC, "lib/vietqr-poster.ts"))
+    expect(reachable).not.toContain(resolve(SRC, "lib/canvas-cards.ts"))
+    expect(reachable).not.toContain(resolve(SRC, "lib/vietqr-poster-canvas.ts"))
+  })
+
+  it.each(["focusin", "pointerover", "touchstart"])(
+    "starts loading the export modules on %s, before any tap (DOS/Give#1766)",
+    async (eventName) => {
+      const moduleFactory = vi.fn(() => ({ renderPosterToCanvas: vi.fn() }))
+      vi.resetModules()
+      vi.doMock("@/lib/vietqr-poster-canvas", moduleFactory)
+
+      try {
+        const { PosterStudioClient: FreshStudio } = await import("./PosterStudioClient")
+        act(() => {
+          root.render(createElement(FreshStudio, { initialTodayIso: FIXED_TODAY_ISO }))
+        })
+        expect(moduleFactory).not.toHaveBeenCalled()
+
+        act(() => {
+          container
+            .querySelector<HTMLButtonElement>("[data-download-png]")!
+            .dispatchEvent(new Event(eventName, { bubbles: true }))
+        })
+        await vi.waitFor(() => expect(moduleFactory).toHaveBeenCalledTimes(1))
+      } finally {
+        vi.doUnmock("@/lib/vietqr-poster-canvas")
+        vi.resetModules()
+      }
+    }
+  )
+
+  it("resets the button, points to the SVG fallback, and can retry when the export chunk fails to load (DOS/Give#1766)", async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:give-test-png")
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) =>
+      cb(new Blob(["png"], { type: "image/png" }))
+    )
+    vi.resetModules()
+    vi.doMock("@/lib/vietqr-poster-canvas", () => {
+      throw new Error("ChunkLoadError")
+    })
+
+    try {
+      const { PosterStudioClient: FreshStudio } = await import("./PosterStudioClient")
+      act(() => {
+        root.render(createElement(FreshStudio, { initialTodayIso: FIXED_TODAY_ISO }))
+      })
+      const pngBtn = container.querySelector<HTMLButtonElement>("[data-download-png]")!
+      const liveRegion = container.querySelector("[data-poster-live-region]")!
+
+      await act(async () => {
+        pngBtn.click()
+      })
+      await waitForExportIdle(pngBtn)
+      expect(liveRegion.textContent).toContain("Tải file SVG")
+      expect(createObjectUrlSpy).not.toHaveBeenCalled()
+      expect(container.querySelector<HTMLButtonElement>("[data-download-svg]")!.disabled).toBe(false)
+
+      vi.doMock("@/lib/vietqr-poster-canvas", () => ({ renderPosterToCanvas: vi.fn() }))
+      await act(async () => {
+        pngBtn.click()
+      })
+      await waitForExportIdle(pngBtn)
+      expect(liveRegion.textContent).toContain("Đã tải ảnh Poster PNG")
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.doUnmock("@/lib/vietqr-poster-canvas")
+      vi.resetModules()
+    }
+  })
+
   it("enforces strict source-level Decree 13 RAM-only, XSS-safe, and semantic token invariants", () => {
     const source = readFileSync(resolve(__dirname, "PosterStudioClient.tsx"), "utf8")
 
@@ -402,8 +512,8 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
       expect(pngBtn.disabled).toBe(false)
       await act(async () => {
         pngBtn.click()
-        await Promise.resolve()
       })
+      await waitForExportIdle(pngBtn)
       expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
       expect(container.querySelector("[data-poster-live-region]")?.textContent).toContain("PNG")
 
@@ -522,6 +632,7 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
       await act(async () => {
         shareBtn.click()
       })
+      await waitForExportIdle(shareBtn)
       expect(shareSpy).toHaveBeenCalledTimes(1)
       expect(shareSpy.mock.calls[0]?.[0]?.files?.[0]?.name).toBe("give-poster-vietqr-feed-4x5-emerald.png")
       expect(clickedDownloads).toHaveLength(0)
@@ -531,6 +642,7 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
       await act(async () => {
         shareBtn.click()
       })
+      await waitForExportIdle(shareBtn)
       expect(clickedDownloads).toHaveLength(0)
 
       // Automatic fallback to Firefox-safe PNG download on non-abort rejection
@@ -538,6 +650,7 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
       await act(async () => {
         shareBtn.click()
       })
+      await waitForExportIdle(shareBtn)
       expect(clickedDownloads).toEqual(["give-poster-vietqr-feed-4x5-emerald.png"])
     } finally {
       HTMLCanvasElement.prototype.getContext = origGetContext

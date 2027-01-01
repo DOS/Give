@@ -625,28 +625,28 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       const cases = [
         {
           q: "0912345678@example.vn",
-          expected: "Từ khóa: “[email đã ẩn]”",
+          expected: "Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”",
           forbidden: ["0912345678", "example.vn"],
         },
         {
           q: "lan0912345678",
-          expected: "Từ khóa: “lan09****678”",
-          forbidden: ["0912345678", "912345678"],
+          expected: "Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”",
+          forbidden: ["0912345678", "912345678", "678"],
         },
         {
           q: "GV0912345678",
-          expected: "Từ khóa: “GV09****678”",
-          forbidden: ["0912345678", "912345678"],
+          expected: "Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”",
+          forbidden: ["0912345678", "912345678", "678"],
         },
         {
           q: "+84.912.345.678",
-          expected: "Từ khóa: “09****678”",
-          forbidden: ["+84.912.345.678", "912.345.678"],
+          expected: "Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”",
+          forbidden: ["+84.912.345.678", "912.345.678", "678"],
         },
         {
           q: "STK 079095001234",
-          expected: "Từ khóa: “STK ****1234”",
-          forbidden: ["079095001234", "0790"],
+          expected: "Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”",
+          forbidden: ["079095001234", "0790", "1234"],
         },
       ] as const
 

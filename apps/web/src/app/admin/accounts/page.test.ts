@@ -588,4 +588,105 @@ describe("AdminAccountsPage (/admin/accounts, DOS/Give#466)", () => {
       expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
     }
   })
+
+  it("mounts PrintAccountsButton beside Tải CSV, aligns sibling action links to min-h-11, and renders PII-masked data-print-active-filters across filtered, sort-only, unfiltered, and empty states (Give v134B, DOS/Give#1763)", async () => {
+    const { ADMIN_ACCOUNTS_KIND_FILTER_LABELS, ADMIN_ACCOUNTS_SORT_LABELS, ADMIN_ACCOUNTS_STATUS_FILTER_LABELS } =
+      await import("@/lib/admin-accounts-workbench")
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    // 1. Filtered populated view (status + kind + q + sort)
+    const filtered = await renderPage({
+      status: "ready",
+      kind: "transparent_charity",
+      q: "Vietcombank",
+      sort: "newest",
+    })
+    const printBtn = filtered.doc.querySelector("button[data-print-accounts-button]")
+    expect(printBtn).not.toBeNull()
+    expect(printBtn?.getAttribute("type")).toBe("button")
+    expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF bảng xác minh tài khoản nhận")
+    expect(printBtn?.className).toContain("min-h-11")
+    expect(printBtn?.className).toContain("print:hidden")
+    expect(printBtn?.textContent).toBe("In / Lưu PDF")
+    expect(printBtn?.nextElementSibling?.getAttribute("href")?.startsWith("/admin/accounts/export")).toBe(true)
+
+    const swapsLink = filtered.doc.querySelector('a[href="/admin/account-swaps"]')
+    expect(swapsLink?.className).toContain("min-h-11")
+    expect(swapsLink?.className).toContain("print:hidden")
+    const exportLink = filtered.doc.querySelector('a[href^="/admin/accounts/export"]')
+    expect(exportLink?.className).toContain("min-h-11")
+    expect(exportLink?.className).toContain("print:hidden")
+
+    const filteredSummary = filtered.doc.querySelector("p[data-print-active-filters]")
+    expect(filteredSummary).not.toBeNull()
+    expect(filteredSummary?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["hidden", "text-sm", "break-words", "text-muted", "tabular-nums", "print:block"])
+    )
+    expect(filteredSummary?.closest(".print\\:hidden")).toBeNull()
+    expect(filteredSummary?.closest('search[aria-label="Bộ lọc và tìm kiếm tài khoản nhận"]')).toBeNull()
+    expect(filteredSummary?.textContent).toBe(
+      `Đang lọc (3): Trạng thái: ${ADMIN_ACCOUNTS_STATUS_FILTER_LABELS.ready} · Loại: ${ADMIN_ACCOUNTS_KIND_FILTER_LABELS.transparent_charity} · Tìm: “Vietcombank” · Sắp xếp: ${ADMIN_ACCOUNTS_SORT_LABELS.newest}`
+    )
+    const filteredCss = filtered.doc.querySelector("style[data-admin-accounts-print-css]")?.textContent ?? ""
+    expect(filteredCss).not.toContain("data-print-active-filters")
+    expect(filtered.html).not.toContain("\u2014")
+    expect(filtered.html).not.toMatch(RAW_PALETTE_CLASS)
+
+    // 2. PII in query string (phone, email, CCCD, STK) fails closed inside data-print-active-filters
+    const pii = await renderPage({
+      q: "0912345678 nguyen.van.a@example.com 079095001234 STK 1234567890",
+    })
+    const piiSummaryText = pii.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(piiSummaryText).toBe("Đang lọc (1): Tìm: “(đã ẩn vì có thể chứa thông tin cá nhân)”")
+    expect(piiSummaryText).not.toContain("0912345678")
+    expect(piiSummaryText).not.toContain("nguyen.van.a@example.com")
+    expect(piiSummaryText).not.toContain("example.com")
+    expect(piiSummaryText).not.toContain("079095001234")
+    expect(piiSummaryText).not.toContain("1234567890")
+
+    // 2b. Overlapping CCCD + phone query string fails closed without leaking any raw digits
+    const overlapPii = await renderPage({
+      q: "CCCD 001 203 0456 09 12 345 678",
+    })
+    const overlapPiiSummary = overlapPii.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(overlapPiiSummary).toBe("Đang lọc (1): Tìm: “(đã ẩn vì có thể chứa thông tin cá nhân)”")
+    expect(overlapPiiSummary).not.toContain("001 203 0456")
+    expect(overlapPiiSummary).not.toContain("09 12 345 678")
+
+    // 3. Sort-only view prints non-default sort order without fabricating Đang lọc (0)
+    const sortOnly = await renderPage({ sort: "newest" })
+    const sortSummaryText = sortOnly.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(sortSummaryText).toBe(`Sắp xếp: ${ADMIN_ACCOUNTS_SORT_LABELS.newest}`)
+    expect(sortSummaryText).not.toContain("Đang lọc (0)")
+
+    // 4. Unfiltered view mounts PrintAccountsButton and omits data-print-active-filters
+    const unfiltered = await renderPage()
+    expect(unfiltered.doc.querySelector("button[data-print-accounts-button]")).not.toBeNull()
+    expect(unfiltered.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // 5. Whitespace-only q / invalid enum query params fall back cleanly and omit summary
+    const invalid = await renderPage({
+      status: "bogus",
+      kind: "inject",
+      sort: "bogus",
+      q: "   \t\n  ",
+    })
+    expect(invalid.doc.querySelector("button[data-print-accounts-button]")).not.toBeNull()
+    expect(invalid.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // 6. Filtered empty result still shows print summary and PrintAccountsButton
+    const filteredEmpty = await renderPage({ status: "disabled" })
+    expect(filteredEmpty.doc.querySelector("button[data-print-accounts-button]")).not.toBeNull()
+    expect(filteredEmpty.doc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+      `Đang lọc (1): Trạng thái: ${ADMIN_ACCOUNTS_STATUS_FILTER_LABELS.disabled}`
+    )
+
+    // 7. Completely empty state mounts PrintAccountsButton and omits data-print-active-filters
+    state.handler = (call) => (call.target === "rpc:is_admin" ? { data: true } : { data: [] })
+    const empty = await renderPage()
+    expect(empty.doc.querySelector("button[data-print-accounts-button]")).not.toBeNull()
+    expect(empty.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })

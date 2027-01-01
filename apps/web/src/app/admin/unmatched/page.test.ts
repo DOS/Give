@@ -540,6 +540,7 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
     expect(csvLink).not.toBeNull()
     expect(printBtn?.parentElement).toBe(csvLink?.parentElement)
     expect(printBtn?.nextElementSibling).toBe(csvLink)
+    expect(csvLink?.getAttribute("class")).toContain("min-h-11")
     expect(printBtn?.getAttribute("type")).toBe("button")
     expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF hàng chờ giao dịch chưa khớp")
     expect(printBtn?.textContent).toBe("In / Lưu PDF")
@@ -617,6 +618,7 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
     const unfilteredDoc = parseDoc(unfilteredHtml)
     expect(unfilteredDoc.querySelector("header button[data-print-unmatched-admin-button]")).not.toBeNull()
     expect(unfilteredDoc.querySelector('header a[href="/admin/audit"]')).not.toBeNull()
+    expect(unfilteredDoc.querySelector('header a[href="/admin/audit"]')?.getAttribute("class")).toContain("min-h-11")
     expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
 
     // 6. Empty queue: filtered keeps summary; unfiltered omits summary

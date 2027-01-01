@@ -271,6 +271,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/quan-ly/dong-gop/bao-cao/PrintAnnualReportButton.tsx",
   "app/admin/unmatched/PrintUnmatchedAdminButton.tsx",
   "app/admin/refunds/PrintRefundsAdminButton.tsx",
+  "app/admin/accounts/PrintAccountsButton.tsx",
+  "app/admin/reports/PrintReportsButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

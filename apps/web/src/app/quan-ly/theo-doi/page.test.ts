@@ -1104,4 +1104,110 @@ describe("MyFollowingPage — UX Wave 5D mobile-first watchlist declutter (DOS/G
       )
     }
   })
+
+  it("masks phone, email, CCCD, and STK in both empty-state headings while keeping search input value and Vietnamese keywords intact (DOS/Give#1765)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN_LIVE,
+              slug: "bep-am-vung-cao",
+              type: "give",
+              title: "Bếp ấm vùng cao",
+              summary: null,
+              status: "live",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2099-12-31T00:00:00Z",
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 45_000_000,
+              followed_at: "2026-11-20T00:00:00Z",
+              has_supported: false,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_my_followed_organizers") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              followed_at: "2026-11-18T00:00:00Z",
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const piiCases = [
+      {
+        query: "0912345678",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["0912345678", "678"],
+      },
+      {
+        query: "donor@example.vn",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["donor@example.vn", "example.vn"],
+      },
+      {
+        query: "0912345678@example.vn",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["0912345678", "example.vn"],
+      },
+      {
+        query: "CCCD 079095001234",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["079095001234", "0790", "1234"],
+      },
+      {
+        query: "STK 19034567890123",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["19034567890123", "0123"],
+      },
+    ]
+
+    for (const c of piiCases) {
+      const { doc } = await render({ q: c.query })
+      const campaignEmpty = doc.querySelector('section[aria-labelledby="followed-campaigns-heading"] h3')
+      const organizerEmpty = doc.querySelector('section[aria-labelledby="followed-organizers-heading"] h3')
+      const campaignText = campaignEmpty?.textContent?.trim() ?? ""
+      const organizerText = organizerEmpty?.textContent?.trim() ?? ""
+
+      expect(campaignText, c.query).toBe(`Không tìm thấy chiến dịch khớp “${c.expected}”.`)
+      expect(organizerText, c.query).toBe(`Không tìm thấy người tổ chức khớp “${c.expected}”.`)
+      expect(campaignText, c.query).not.toContain("\u2014")
+      expect(organizerText, c.query).not.toContain("\u2014")
+      for (const secret of c.forbidden) {
+        expect(campaignText, `${c.query} campaign`).not.toContain(secret)
+        expect(organizerText, `${c.query} organizer`).not.toContain(secret)
+      }
+
+      const input = doc.querySelector('input#following-search-q[name="q"][type="search"]')
+      expect(input?.getAttribute("value"), c.query).toBe(c.query)
+    }
+
+    const { doc: viDoc } = await render({ q: "học bổng vùng cao" })
+    expect(viDoc.querySelector('section[aria-labelledby="followed-campaigns-heading"] h3')?.textContent?.trim()).toBe(
+      "Không tìm thấy chiến dịch khớp “học bổng vùng cao”."
+    )
+    expect(viDoc.querySelector('section[aria-labelledby="followed-organizers-heading"] h3')?.textContent?.trim()).toBe(
+      "Không tìm thấy người tổ chức khớp “học bổng vùng cao”."
+    )
+    expect(viDoc.querySelector('input#following-search-q[name="q"][type="search"]')?.getAttribute("value")).toBe(
+      "học bổng vùng cao"
+    )
+    expect(state.serviceUsed).toBe(false)
+  })
 })

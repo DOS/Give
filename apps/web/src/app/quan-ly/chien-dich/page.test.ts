@@ -1443,14 +1443,14 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(summary?.textContent).toContain("Sắp xếp: Gây quỹ nhiều nhất")
     expect(summary?.textContent).toContain("chỉ số tổng quan phía trên tính trên toàn bộ danh mục")
     expect(summary?.textContent).not.toContain("0912345678")
-    expect(summary?.textContent).toContain("09****678")
+    expect(summary?.textContent).toContain("(đã ẩn vì có thể chứa thông tin cá nhân)")
 
-    // No-match empty state must also mask phone PII so it never leaks below the masked disclosure.
+    // No-match empty state must also fail closed on phone PII so it never leaks below the masked disclosure.
     const filteredHeadings = Array.from(filteredDoc.querySelectorAll("h2")).map((el) => el.textContent ?? "")
-    expect(filteredHeadings.some((text) => text.includes("09****678"))).toBe(true)
+    expect(filteredHeadings.some((text) => text.includes("(đã ẩn vì có thể chứa thông tin cá nhân)"))).toBe(true)
     expect(filteredDoc.body.textContent).not.toContain("0912345678")
 
-    // Letter-glued phone queries are masked in both data-print-active-filters and the empty state heading.
+    // Letter-glued phone queries fail closed in both data-print-active-filters and the empty state heading.
     const gluedPhoneHtml = await renderAsync(
       await MyCampaignsPage({
         searchParams: Promise.resolve({ q: "lan0912345678" }),
@@ -1458,12 +1458,14 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     )
     const gluedDoc = new Window().document
     gluedDoc.body.innerHTML = gluedPhoneHtml
-    expect(gluedDoc.querySelector("p[data-print-active-filters]")?.textContent).toContain("lan09****678")
+    expect(gluedDoc.querySelector("p[data-print-active-filters]")?.textContent).toContain(
+      "(đã ẩn vì có thể chứa thông tin cá nhân)"
+    )
     expect(gluedDoc.body.textContent).not.toContain("0912345678")
     const gluedHeadings = Array.from(gluedDoc.querySelectorAll("h2")).map((el) => el.textContent ?? "")
-    expect(gluedHeadings.some((text) => text.includes("lan09****678"))).toBe(true)
+    expect(gluedHeadings.some((text) => text.includes("(đã ẩn vì có thể chứa thông tin cá nhân)"))).toBe(true)
 
-    // Email queries are masked in both data-print-active-filters and the empty state heading.
+    // Email queries fail closed in both data-print-active-filters and the empty state heading.
     const emailFilteredHtml = await renderAsync(
       await MyCampaignsPage({
         searchParams: Promise.resolve({ q: "lan.nguyen@example.vn" }),
@@ -1472,10 +1474,10 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     const emailDoc = new Window().document
     emailDoc.body.innerHTML = emailFilteredHtml
     const emailSummary = emailDoc.querySelector("p[data-print-active-filters]")
-    expect(emailSummary?.textContent).toContain("Từ khóa: [email đã ẩn]")
+    expect(emailSummary?.textContent).toContain("Từ khóa: (đã ẩn vì có thể chứa thông tin cá nhân)")
     expect(emailDoc.body.textContent).not.toContain("lan.nguyen@example.vn")
     const emailHeadings = Array.from(emailDoc.querySelectorAll("h2")).map((el) => el.textContent ?? "")
-    expect(emailHeadings.some((text) => text.includes("[email đã ẩn]"))).toBe(true)
+    expect(emailHeadings.some((text) => text.includes("(đã ẩn vì có thể chứa thông tin cá nhân)"))).toBe(true)
 
     const sortOnlyHtml = await renderAsync(
       await MyCampaignsPage({

@@ -973,4 +973,68 @@ describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#10
       )
     }
   })
+
+  it("masks phone, email, CCCD, and STK in empty-state heading while keeping search input value and Vietnamese keywords intact (DOS/Give#1765)", async () => {
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) return { count: 0 }
+        return { data: [], count: 0 }
+      }
+      return undefined
+    }
+
+    const piiCases = [
+      {
+        query: "0912345678",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["0912345678", "678"],
+      },
+      {
+        query: "donor@example.vn",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["donor@example.vn", "example.vn"],
+      },
+      {
+        query: "0912345678@example.vn",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["0912345678", "example.vn"],
+      },
+      {
+        query: "CCCD 079095001234",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["079095001234", "0790", "1234"],
+      },
+      {
+        query: "STK 19034567890123",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["19034567890123", "0123"],
+      },
+    ]
+
+    for (const c of piiCases) {
+      const html = await renderAsync(await MyNoticesPage({ searchParams: Promise.resolve({ q: c.query }) }))
+      const doc = new Window().document
+      doc.body.innerHTML = html
+
+      const heading = doc.querySelector("h2")
+      const headingText = heading?.textContent?.trim() ?? ""
+      expect(headingText, c.query).toBe(`Không tìm thấy thông báo khớp “${c.expected}”.`)
+      expect(headingText, c.query).not.toContain("\u2014")
+      for (const secret of c.forbidden) {
+        expect(headingText, c.query).not.toContain(secret)
+      }
+
+      const input = doc.querySelector('input[name="q"][type="search"]')
+      expect(input?.getAttribute("value"), c.query).toBe(c.query)
+    }
+
+    const viHtml = await renderAsync(
+      await MyNoticesPage({ searchParams: Promise.resolve({ q: "cứu trợ miền Trung" }) })
+    )
+    const viDoc = new Window().document
+    viDoc.body.innerHTML = viHtml
+    expect(viDoc.querySelector("h2")?.textContent?.trim()).toBe("Không tìm thấy thông báo khớp “cứu trợ miền Trung”.")
+    expect(viDoc.querySelector('input[name="q"][type="search"]')?.getAttribute("value")).toBe("cứu trợ miền Trung")
+    expect(state.serviceUsed).toBe(false)
+  })
 })

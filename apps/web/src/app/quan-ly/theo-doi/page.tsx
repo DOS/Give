@@ -36,6 +36,7 @@ import {
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -137,8 +138,9 @@ async function FollowingCommandCenter({
   const filteredCampaigns = filterAndSortFollowedCampaigns(campaigns, filters, now)
   const filteredOrganizers = filterFollowedOrganizers(visibleOrganizers, filters.q)
 
+  const maskedQuery = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
   const emptyCampaignTitle = filters.q
-    ? `Không tìm thấy chiến dịch khớp “${filters.q}”.`
+    ? `Không tìm thấy chiến dịch khớp “${maskedQuery}”.`
     : filters.status !== "all"
       ? `Không có chiến dịch nào ở mục “${FOLLOWING_WORKBENCH_STATUS_LABELS[filters.status]}”.`
       : "Không có chiến dịch nào khớp bộ lọc hiện tại."
@@ -367,7 +369,7 @@ async function FollowingCommandCenter({
             {filteredOrganizers.length === 0 ? (
               <EmptyState
                 level={3}
-                title={`Không tìm thấy người tổ chức khớp “${filters.q}”.`}
+                title={`Không tìm thấy người tổ chức khớp “${maskedQuery}”.`}
                 action={
                   <ButtonLink
                     href={followingWorkbenchHref({
