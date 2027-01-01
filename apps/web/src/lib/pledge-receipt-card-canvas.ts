@@ -105,6 +105,9 @@ const EVENT_DATE_RANGE_TOKEN_RE =
   /(^|[^\p{L}\d])(\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2}|\d{1,2}[/.]\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const MONTH_YEAR_RANGE_RE =
   /(^|[^\p{L}\d])((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})\s*-\s*((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
+const MONTH_YEAR_BEFORE_CURRENCY_RE =
+  /(^|[^\p{L}\d])((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})(?=(?:\s*-\s*|\s+)[1-9]\d{0,2}(?:[., ]\d{3})*[ \t]{0,8}(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d])))/giu
+const STANDALONE_MONTH_YEAR_RE = /(^|[^\p{L}\d])((?:0?[1-9]|1[0-2])\/(?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const STANDALONE_YEAR_RANGE_RE = /(^|[^\p{L}\d])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const DATE_TOKEN_RE =
   /(^|[^\p{L}\d])(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})|(?:19|20)\d{2}[/.-]\d{1,2}[/.-]\d{1,2})(?![\p{L}\d]|[/.-]\d)/gu
@@ -387,6 +390,13 @@ function stripSafeDatesForGluedScan(text: string): string {
       return parseCalendarDateMs(body) !== null ? `${lead} ` : full
     }
   )
+  // 5. Strip `MM/YYYY` only when directly followed by a currency-suffixed VND amount (`05/2026 5.000.000đ`).
+  const monthCurrencySource = out
+  out = monthCurrencySource.replace(
+    new RegExp(MONTH_YEAR_BEFORE_CURRENCY_RE.source, "giu"),
+    (full, lead: string, _body: string, offset: number) =>
+      hasDigitSepBefore(monthCurrencySource, offset + lead.length) ? full : `${lead} `
+  )
   return out
 }
 
@@ -412,8 +422,9 @@ function stripSafeAmountsForGluedScan(text: string): string {
 }
 
 function stripStandaloneYearRanges(text: string): string {
-  // Preserve `Khối 12 2025-2026` / `Khóa 65 2025-2026` while keeping split account runs like `1903 2025-2026` caught.
-  return text.replace(
+  // Preserve `Khối 12 2025-2026` / `Khóa 65 2025-2026` and `Trung thu 09/2026 - 500 suất quà`
+  // while keeping split account runs like `1903 2025-2026` and `1903 05/2026 1234` caught.
+  let out = text.replace(
     new RegExp(STANDALONE_YEAR_RANGE_RE.source, "gu"),
     (full, lead: string, y1: string, y2: string, offset: number) => {
       if (Number(y1) > Number(y2)) return full
@@ -424,6 +435,18 @@ function stripStandaloneYearRanges(text: string): string {
       return `${lead} `
     }
   )
+  const monthSource = out
+  out = monthSource.replace(
+    new RegExp(STANDALONE_MONTH_YEAR_RE.source, "gu"),
+    (full, lead: string, _body: string, offset: number) => {
+      const tokenStart = offset + lead.length
+      if (hasDigitSepBefore(monthSource, tokenStart)) return full
+      const before = monthSource.slice(Math.max(0, tokenStart - 8), tokenStart)
+      if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before)) return full
+      return `${lead} `
+    }
+  )
+  return out
 }
 
 function containsGluedPhoneOrAccount(raw: string): boolean {

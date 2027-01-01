@@ -319,6 +319,7 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
       "TK 01/02/2025/0345",
       "0912-01/05/2026",
       "1903 2025-2026",
+      "1903 05/2026 1234",
     ]) {
       const m = buildPledgeReceiptCardModel(
         makeInput({ campaignTitle: glued, rewardTierLabel: glued, organizerName: glued })
@@ -339,6 +340,9 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
       "Mức 100.000.000-200.000.000đ",
       "Khối 12 2025-2026",
       "Khóa 65 2025-2026",
+      "Trung thu 09/2026 - 500 suất quà",
+      "Học bổng 12/2026 100 suất",
+      "Quỹ tháng 05/2026 5.000.000đ",
       "Hội chợ 15-20/11/2026",
       "Gây quỹ 01/05-30/06/2026",
       "Gây quỹ 05/10/2026 - 31/12/2026",
