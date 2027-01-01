@@ -207,6 +207,7 @@ export default async function CampaignSupportersPage({
   const tierTitle = new Map(tiers.map((tier) => [tier.id, tier.title]))
   const statusOptions = statusesForCampaignType(campaign.type)
   const trimmedQuery = filters.q?.trim() ?? ""
+  const maskedQuery = trimmedQuery ? maskPrintableCampaignQuery(trimmedQuery) : ""
   const normalizedFilters = { ...filters, q: trimmedQuery || null }
   const activeFilterCount = countActiveSupportersFilters(normalizedFilters)
   const hasFilters = hasActiveSupportersFilters(normalizedFilters)
@@ -406,10 +407,10 @@ export default async function CampaignSupportersPage({
               {trimmedQuery && (
                 <TagLink
                   href={supportersRosterHref(campaign.id, { ...filters, q: null, page: 1 })}
-                  aria-label={`Bỏ tìm kiếm ${trimmedQuery}`}
+                  aria-label={`Bỏ tìm kiếm ${maskedQuery}`}
                   className="max-w-full"
                 >
-                  <span className="min-w-0 truncate">Tìm: “{trimmedQuery}”</span>
+                  <span className="min-w-0 truncate">Tìm: “{maskedQuery}”</span>
                   <CloseIcon width={16} height={16} className="shrink-0" />
                 </TagLink>
               )}
@@ -444,7 +445,7 @@ export default async function CampaignSupportersPage({
             <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
               Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
               {[
-                trimmedQuery ? `Tìm: “${maskPrintableCampaignQuery(trimmedQuery)}”` : null,
+                trimmedQuery ? `Tìm: “${maskedQuery}”` : null,
                 filters.status
                   ? `Trạng thái: ${rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}`
                   : null,

@@ -278,6 +278,7 @@ export default async function UnmatchedPage({
   const filteredItems = filterAndSortUnmatchedItems(items, filters)
   const visibleItems = filteredItems.slice(0, UNMATCHED_UI_PAGE_LIMIT)
   const hasFilters = hasActiveUnmatchedFilters(filters)
+  const maskedQuery = filters.q !== "" ? maskPrintableCampaignQuery(filters.q).trim() : ""
   const activeFilterCount = countActiveUnmatchedFilters(filters)
   const filterDisclosureOpen = hasFilters || items.length > UNMATCHED_FILTER_AUTO_OPEN_THRESHOLD
 
@@ -523,10 +524,10 @@ export default async function UnmatchedPage({
                   {filters.q !== "" && (
                     <TagLink
                       href={unmatchedWorkbenchHref(campaign.id, { ...filters, q: "" })}
-                      aria-label={`Bỏ tìm kiếm ${filters.q}`}
+                      aria-label={`Bỏ tìm kiếm ${maskedQuery}`}
                       className="max-w-full"
                     >
-                      <span className="min-w-0 truncate">Từ khóa: {filters.q}</span>
+                      <span className="min-w-0 truncate">Từ khóa: {maskedQuery}</span>
                       <CloseIcon width={16} height={16} className="shrink-0" />
                     </TagLink>
                   )}
@@ -561,7 +562,7 @@ export default async function UnmatchedPage({
                   Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
                   {[
                     filters.filter !== "all" ? `Nhóm: ${UNMATCHED_FILTER_LABELS[filters.filter]}` : null,
-                    filters.q !== "" ? `Từ khóa: ${maskPrintableCampaignQuery(filters.q).trim()}` : null,
+                    filters.q !== "" ? `Từ khóa: ${maskedQuery}` : null,
                     filters.sort !== "newest" ? `Sắp xếp: ${UNMATCHED_SORT_LABELS[filters.sort]}` : null,
                   ]
                     .filter(Boolean)
