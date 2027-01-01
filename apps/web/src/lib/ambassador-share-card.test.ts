@@ -222,6 +222,7 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(containsAmbassadorCardPii("Tết2026 20/12/2026")).toBe(false)
     expect(containsAmbassadorCardPii("Tết2026 20/12/2026 - 25/12/2026")).toBe(false)
     expect(containsAmbassadorCardPii("Tết2026 - 50.000 suất quà")).toBe(false)
+    expect(containsAmbassadorCardPii("Tết2026 - 50.000 học sinh")).toBe(false)
     expect(containsAmbassadorCardPii("Học bổng K65 2025-2026 50.000.000đ")).toBe(false)
     expect(containsAmbassadorCardPii("Học bổng K65 2025-2026 - 50.000.000đ")).toBe(false)
     expect(containsAmbassadorCardPii("Học bổng K65 100000000đ")).toBe(false)

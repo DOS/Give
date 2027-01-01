@@ -44,7 +44,7 @@ const DOTTED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
 const DOTTED_VND_RANGE_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+$/
 const SPACE_GROUPED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[ \t]+\d{3})+$/
 const COUNT_NOUN_AFTER_RE =
-  /^[ \t]+(?:suất|phần|cây|quyển|cuốn|bộ|chiếc|cặp|áo|sách|hộp|gói|túi|bình|bếp|lớp|ngôi|nhà|giường|em|bé|học[ \t]+bổng|hộ|gia[ \t]+đình|người|bữa)(?=$|[^\p{L}\d])/iu
+  /^[ \t]+(?:suất|phần|cây|quyển|cuốn|bộ|chiếc|cặp|áo|sách|hộp|gói|túi|bình|bếp|lớp|ngôi|nhà|giường|em|bé|cháu|trẻ|học[ \t]+bổng|học[ \t]+sinh|bệnh[ \t]+nhân|thùng|bát|hộ|gia[ \t]+đình|người|bữa)(?=$|[^\p{L}\d])/iu
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
 
 const DOTTED_VND_RANGE_RE =

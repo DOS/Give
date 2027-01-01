@@ -38,7 +38,7 @@ const GV_GLUED_CANDIDATE_RE = /GV[-_]?[A-Z0-9]{4,20}(?:[-_][A-Z0-9]{2,12})*(?=$|
 const GV_SPACED_WITH_DIGIT_RE =
   /(^|[^A-Za-z0-9])GV[\s_-]+(?=[A-Za-z0-9_-]*\d)[A-Z0-9]{3,12}(?:[\s_-]+(?!GV(?=$|[^A-Za-z0-9]))[A-Z0-9]{2,12})?(?=$|[^A-Za-z0-9])/gi
 const GV_GLUED_SPACED_CANDIDATE_RE =
-  /([A-Za-z0-9])GV[\s_-]+[A-Z0-9]{3,12}(?:[\s_-]+(?!GV(?=$|[^A-Za-z0-9]))[A-Z0-9]{2,12})?(?=$|[^A-Za-z0-9])/gi
+  /([A-Za-z0-9])GV[\s_-]+[A-Z0-9]{3,12}(?:[\s_-]+(?!GV(?=$|[^A-Za-z0-9]))[A-Z0-9]{2,12})?(?=$|[^\p{L}\d])/giu
 const VN_PHONE_RE =
   /(?:\(\+84\)|\+84(?:\s*\(0\))?|\(0\d{1,3}\))[\s.-]*\d{2,4}(?:[\s.-]\d{2,4}){1,3}(?=$|[^\d])|(?:\+84|0)\d{8,10}(?=$|[^\d])/g
 const DIGIT_RUN_WITH_OPTIONAL_UNIT_RE = /\d(?:[\s./-]{0,3}\d){7,}(\s*(?:đồng|VND|₫|đ)(?![\p{L}]))?/giu
@@ -183,6 +183,14 @@ function truncateCodePoints(text: string, maxChars: number): string {
   return points.slice(0, maxChars).join("").trim()
 }
 
+function isSafeLetterGluedGvNumericBody(source: string, gvPart: string, gvOffset: number): boolean {
+  const body = gvPart.replace(/^GV[\s_-]*/i, "")
+  if (/^(?:19|20)\d{2}$/.test(body)) return true
+  if (/^\d{1,5}$/.test(body)) return true
+  const after = source.slice(gvOffset + gvPart.length)
+  return /^\d{1,3}$/.test(body) && /^\.\d{3}/.test(after)
+}
+
 /**
  * Scrubs potential PII, Give `GV...` transfer codes, control/bidi/zero-width
  * characters, and en/em-dashes from free-text strings destined for `.ics`
@@ -191,18 +199,28 @@ function truncateCodePoints(text: string, maxChars: number): string {
  */
 export function scrubIcsFreeText(raw: string | null | undefined, fallback = DEFAULT_CAMPAIGN_TITLE): string {
   if (typeof raw !== "string") return fallback
-  const cleaned = raw
+  let cleaned = raw
     .replace(LINE_BREAK_OR_TAB_RE, " ")
     .replace(INVISIBLE_AND_CONTROL_RE, "")
     .replace(DASH_VARIANTS_RE, "-")
     // Use \x00 (already stripped above) so scrubbed tokens cannot bridge adjacent digits or words.
     .replace(EMAIL_RE, "\x00")
     .replace(GV_CONTIGUOUS_RE, "$1\x00")
-    .replace(GV_GLUED_CANDIDATE_RE, (full) => (/\d/.test(full) ? "\x00" : full))
-    .replace(GV_SPACED_WITH_DIGIT_RE, "$1\x00")
-    .replace(GV_GLUED_SPACED_CANDIDATE_RE, (full, lead: string) =>
-      /^GV[\s_-]+[A-Za-z0-9_-]*\d/i.test(full.slice(lead.length)) ? `${lead}\x00` : full
-    )
+  const gvGluedSource = cleaned
+  cleaned = gvGluedSource.replace(GV_GLUED_CANDIDATE_RE, (full, offset: number) =>
+    /\d/.test(full) && !isSafeLetterGluedGvNumericBody(gvGluedSource, full, offset) ? "\x00" : full
+  )
+  cleaned = cleaned.replace(GV_SPACED_WITH_DIGIT_RE, "$1\x00")
+  const gvGluedSpacedSource = cleaned
+  cleaned = gvGluedSpacedSource.replace(GV_GLUED_SPACED_CANDIDATE_RE, (full, lead: string, offset: number) => {
+    const gvPart = full.slice(lead.length)
+    const gvOffset = offset + lead.length
+    return /^GV[\s_-]+[A-Za-z0-9_-]*\d/i.test(gvPart) &&
+      !isSafeLetterGluedGvNumericBody(gvGluedSpacedSource, gvPart, gvOffset)
+      ? `${lead}\x00`
+      : full
+  })
+  cleaned = cleaned
     .replace(VN_PHONE_RE, "\x00")
     .replace(DIGIT_RUN_WITH_OPTIONAL_UNIT_RE, (full, unit: string | undefined) => {
       const digitsPart = unit ? full.slice(0, full.length - unit.length) : full
