@@ -589,7 +589,39 @@ describe("Statement BatchPage Give v94E route-scoped A4 @page print CSS & print:
     expect(printNotes?.textContent).toContain("Trạng thái: Đã nhập")
     expect(printNotes?.textContent).toContain("Chiều: Tiền vào")
     expect(printNotes?.textContent).toContain("Bản in chỉ gồm trang 1 / 2")
-    expect(printNotes?.textContent).toContain("tải CSV kiểm toán")
+    expect(printNotes?.textContent).toContain("tải CSV kiểm toán để có đầy đủ các dòng.")
+
+    // Truncated multi-page batch (> 5,000 rows) must never claim the CSV export is complete (DOS/Give#1680)
+    loadBatchKpiSummaryMock.mockResolvedValue({
+      totalRows: 5000,
+      inCount: 5000,
+      inAmountVnd: 250_000_000,
+      outCount: 0,
+      outAmountVnd: 0,
+      netAmountVnd: 250_000_000,
+      importedCount: 5000,
+      importedInVnd: 250_000_000,
+      importedOutVnd: 0,
+      ambiguousCount: 0,
+      ambiguousAmountVnd: 0,
+      duplicateCount: 0,
+      notATransactionCount: 0,
+      readyCount: 0,
+      statusCounts: { imported: 5000, ambiguous: 0, duplicate: 0, not_a_transaction: 0, ready: 0 },
+      isTruncated: true,
+    })
+    const truncatedHtml = renderToStaticMarkup(
+      await BatchPage({
+        params: Promise.resolve({ batchId: BATCH_ID }),
+        searchParams: Promise.resolve({ status: "imported" }),
+      })
+    )
+    const truncatedDoc = new DOMParser().parseFromString(truncatedHtml, "text/html")
+    const truncatedNotes = truncatedDoc.querySelector("[data-statement-batch-print-notes]")
+    expect(truncatedNotes?.textContent).toContain("5.000+ dòng đầu")
+    expect(truncatedNotes?.textContent).not.toContain("toàn bộ file sao kê")
+    expect(truncatedNotes?.textContent).toContain("CSV kiểm toán chỉ gồm 5.000 dòng đầu")
+    expect(truncatedNotes?.textContent).not.toContain("đầy đủ các dòng")
 
     // Empty state also emits static A4 print CSS cleanly
     loadBatchKpiSummaryMock.mockResolvedValue({

@@ -392,7 +392,10 @@ export default async function BatchPage({
               {!pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.totalPages > 1 && (
                 <p className="tabular-nums">
                   Bản in chỉ gồm trang {COUNT.format(pageResult.page)} / {COUNT.format(pageResult.totalPages)} (
-                  {COUNT.format(pageResult.total)} dòng); tải CSV kiểm toán để có đầy đủ các dòng.
+                  {COUNT.format(pageResult.total)} dòng);{" "}
+                  {kpis.isTruncated
+                    ? `CSV kiểm toán chỉ gồm ${COUNT.format(kpis.totalRows)} dòng đầu của file; in từng trang để có các dòng còn lại.`
+                    : "tải CSV kiểm toán để có đầy đủ các dòng."}
                 </p>
               )}
             </div>
