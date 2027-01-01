@@ -5,6 +5,9 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
+  ADMIN_ACCOUNTS_KIND_FILTER_LABELS,
+  ADMIN_ACCOUNTS_SORT_LABELS,
+  ADMIN_ACCOUNTS_STATUS_FILTER_LABELS,
   adminAccountsExportFilename,
   adminAccountsExportHref,
   adminAccountsHref,
@@ -18,12 +21,16 @@ import {
 import { requireSession } from "@/lib/auth/session"
 import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { formatVnd } from "@/lib/format"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { VERIFICATION_TRANSFER_AMOUNT } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
 import { AdminPage } from "../_components/ui"
 import { AdminAccountsWorkbench } from "./AdminAccountsWorkbench"
+import { PrintAccountsButton } from "./PrintAccountsButton"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
 
 export const metadata: Metadata = {
   title: "Xác minh tài khoản nhận",
@@ -169,6 +176,21 @@ export default async function AdminAccountsPage({
   const hasFilters = hasActiveAdminAccountsFilters(filters)
   const exportHref = adminAccountsExportHref(filters)
   const exportFilename = adminAccountsExportFilename(filters)
+  const maskedQ = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
+  const printFilterParts = [
+    filters.status !== "all" ? `Trạng thái: ${ADMIN_ACCOUNTS_STATUS_FILTER_LABELS[filters.status]}` : null,
+    filters.kind !== "all" ? `Loại: ${ADMIN_ACCOUNTS_KIND_FILTER_LABELS[filters.kind]}` : null,
+    maskedQ ? `Tìm: “${maskedQ}”` : null,
+  ].filter((part): part is string => part !== null)
+  const printSortPart = filters.sort !== "oldest" ? `Sắp xếp: ${ADMIN_ACCOUNTS_SORT_LABELS[filters.sort]}` : null
+  const printSummaryText = [
+    printFilterParts.length > 0
+      ? `Đang lọc (${COUNT.format(printFilterParts.length)}): ${printFilterParts.join(" · ")}`
+      : null,
+    printSortPart,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ")
 
   return (
     <div data-admin-accounts-root="" className="min-w-0">
@@ -177,13 +199,14 @@ export default async function AdminAccountsPage({
         title="Xác minh tài khoản nhận"
         action={
           <>
-            <ButtonLink href="/admin/account-swaps" variant="secondary" size="sm" className="print:hidden">
+            <ButtonLink href="/admin/account-swaps" variant="secondary" size="sm" className="min-h-11 print:hidden">
               Đổi tài khoản nhận
             </ButtonLink>
+            <PrintAccountsButton />
             <a
               href={exportHref}
               download={exportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
             >
               <DownloadIcon aria-hidden />
               <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV quản trị"}</span>
@@ -211,6 +234,11 @@ export default async function AdminAccountsPage({
           </div>
         }
       >
+        {printSummaryText !== "" && (
+          <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+            {printSummaryText}
+          </p>
+        )}
         <AdminAccountsWorkbench
           workbench={workbench}
           filteredItems={filteredItems}
