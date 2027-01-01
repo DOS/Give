@@ -1431,5 +1431,13 @@ describe("disbursements page: Give v128D 'In / Lưu PDF' print button (DOS/Give#
     const unfilteredDoc = new Window().document
     unfilteredDoc.body.innerHTML = unfilteredHtml
     expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // Stale/unknown milestone filter falls back to the same visible chip label with no trailing colon
+    const staleMilestoneHtml = await render({ milestone: "99999999-9999-4999-8999-999999999999" })
+    const staleMilestoneDoc = new Window().document
+    staleMilestoneDoc.body.innerHTML = staleMilestoneHtml
+    const staleSummary = staleMilestoneDoc.querySelector("p[data-print-active-filters]")
+    expect(staleSummary?.textContent).toBe("Đang lọc (1): Mốc: Mốc đã chọn")
+    expect(staleSummary?.textContent?.endsWith(":")).toBe(false)
   })
 })

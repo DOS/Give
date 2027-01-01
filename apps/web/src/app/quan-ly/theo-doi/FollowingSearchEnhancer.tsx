@@ -2,28 +2,11 @@
 
 import { useEffect, useId, useRef } from "react"
 
+import { hasOpenModal, isEditableElement, isImeEvent } from "@/lib/keyboard-shortcuts"
+
 export interface FollowingSearchEnhancerProps {
   initialQuery: string
   maxLength: number
-}
-
-function isImeEvent(event: { isComposing?: boolean; keyCode?: number }): boolean {
-  return Boolean(event.isComposing) || event.keyCode === 229
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest("input, textarea, select")) return true
-  const editableAncestor = target.closest("[contenteditable]")
-  return editableAncestor !== null && editableAncestor.getAttribute("contenteditable") !== "false"
-}
-
-function hasOpenModal(): boolean {
-  return Boolean(
-    document.querySelector(
-      'dialog[open], details[data-dropdown][open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'
-    )
-  )
 }
 
 /**

@@ -130,6 +130,9 @@ const RECEIVING_ACCOUNTS_A4_PRINT_CSS = [
   "    break-inside: avoid;",
   "    page-break-inside: avoid;",
   "  }",
+  "  [data-receiving-accounts-root] details[open] > summary [data-closed-details-print-note] {",
+  "    display: none !important;",
+  "  }",
   "}",
 ].join("\n")
 
@@ -619,7 +622,15 @@ export default async function MyAccountsPage({
             {!showFullWorkbench && summary.totalAccounts > 0 && (
               <details className="group border-t border-border pt-6">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                  <span>Quản lý nâng cao</span>
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <span>Quản lý nâng cao</span>
+                    <span
+                      data-closed-details-print-note=""
+                      className="hidden text-xs font-normal text-muted print:inline"
+                    >
+                      (mở mục này trước khi in để xem đầy đủ)
+                    </span>
+                  </span>
                   <ChevronDownIcon
                     width={16}
                     height={16}
