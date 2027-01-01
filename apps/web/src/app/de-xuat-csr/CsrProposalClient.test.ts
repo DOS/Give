@@ -3,6 +3,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
 import * as canvasCards from "@/lib/canvas-cards"
 import * as clientDownload from "@/lib/client-download"
 import { parseCsrFunnelSearchParams } from "@/lib/csr-funnel"
@@ -25,6 +26,7 @@ beforeEach(() => {
   restorePolyfills = installRadixDomPolyfills()
   window.localStorage.clear()
   window.sessionStorage.clear()
+  clearToasts()
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -36,6 +38,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/")
   window.localStorage.clear()
   window.sessionStorage.clear()
+  clearToasts()
   vi.restoreAllMocks()
   restorePolyfills()
 })
@@ -932,5 +935,63 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
     expect(storageSetSpy).not.toHaveBeenCalled()
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("exposes unique accessible names for every CopyButton and keeps Vietnamese toast wording clean (DOS/Give#1753)", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    try {
+      renderTool({ origin: "https://give.vn" })
+
+      const copyButtons = [...container.querySelectorAll<HTMLButtonElement>("button")].filter((btn) =>
+        btn.querySelector('span[aria-live="polite"] > span.sr-only')
+      )
+      expect(copyButtons).toHaveLength(8)
+
+      const srOnlyNames = copyButtons.map((btn) => normalizeText(btn.querySelector("span.sr-only")?.textContent))
+      const accessibleNames = copyButtons.map((btn) => normalizeText(btn.textContent))
+
+      expect(new Set(srOnlyNames).size).toBe(srOnlyNames.length)
+      expect(new Set(accessibleNames).size).toBe(accessibleNames.length)
+      expect(srOnlyNames).toContain("bản tóm tắt 6 dòng gửi Sếp và Ban CSR (thanh công cụ)")
+      expect(srOnlyNames).toContain("bản tóm tắt 6 dòng gửi Sếp và Ban CSR (bản xem trước)")
+
+      const execToolbarBtn = copyButtons.find((btn) =>
+        normalizeText(btn.querySelector("span.sr-only")?.textContent).includes("(thanh công cụ)")
+      )!
+      const execPreviewBtn = copyButtons.find((btn) =>
+        normalizeText(btn.querySelector("span.sr-only")?.textContent).includes("(bản xem trước)")
+      )!
+
+      await act(async () => {
+        execToolbarBtn.click()
+        await Promise.resolve()
+      })
+      expect(writeText).toHaveBeenCalledTimes(1)
+      expect(getToastsSnapshot()).toHaveLength(1)
+      expect(getToastsSnapshot().at(-1)?.title).toBe("Đã sao chép tin nhắn gửi Sếp / Ban CSR")
+
+      act(() => {
+        clearToasts()
+      })
+      await act(async () => {
+        execPreviewBtn.click()
+        await Promise.resolve()
+      })
+      expect(writeText).toHaveBeenCalledTimes(2)
+      expect(getToastsSnapshot()).toHaveLength(1)
+      expect(getToastsSnapshot().at(-1)?.title).toBe("Đã sao chép tin nhắn gửi Sếp / Ban CSR")
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard)
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard")
+      }
+    }
   })
 })
