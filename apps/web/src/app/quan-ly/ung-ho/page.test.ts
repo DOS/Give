@@ -777,4 +777,39 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
       }
     }
   })
+
+  it("mounts PrintBackerPledgesButton in PageHeader actions beside CSV export across empty and populated states (DOS/Give#1701)", async () => {
+    // 1. Empty state still exposes the 1-tap print button beside the CSV download link
+    const empty = await render()
+    const emptyBtn = empty.doc.querySelector("header button[data-print-backer-pledges-button]")
+    expect(emptyBtn).not.toBeNull()
+    expect(emptyBtn?.getAttribute("type")).toBe("button")
+    expect(emptyBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF danh sách cam kết và phần quà")
+    expect(emptyBtn?.textContent).toBe("In / Lưu PDF")
+    expect(emptyBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(emptyBtn?.getAttribute("class")).toContain("print:hidden")
+    expect(emptyBtn?.getAttribute("class")).toContain("[&_svg]:shrink-0")
+    expect(emptyBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+    expect(emptyBtn?.nextElementSibling?.getAttribute("href")).toBe("/quan-ly/ung-ho/export")
+    expect(empty.doc.querySelector("[data-print-active-filters]")).toBeNull()
+
+    // 2. Populated unfiltered state keeps button mounted and omits active-filters print summary
+    state.handler = (call) => (call.target === "contributions" ? { data: [makeDbPledge()] } : { data: [] })
+    const unfiltered = await render()
+    const popBtn = unfiltered.doc.querySelector("header button[data-print-backer-pledges-button]")
+    expect(popBtn).not.toBeNull()
+    expect(popBtn?.nextElementSibling?.getAttribute("href")).toBe("/quan-ly/ung-ho/export")
+    expect(unfiltered.doc.querySelector("[data-print-active-filters]")).toBeNull()
+
+    // 3. Populated filtered state renders hidden print:block active-filters summary with exact labels
+    const filtered = await render({ status: "paid", fulfillment: "shipped", survey: "pending" })
+    expect(filtered.doc.querySelector("header button[data-print-backer-pledges-button]")).not.toBeNull()
+    const summary = filtered.doc.querySelector("[data-print-active-filters]")
+    expect(summary).not.toBeNull()
+    expect(summary?.className.split(/\s+/)).toEqual(expect.arrayContaining(["hidden", "print:block"]))
+    expect(summary?.textContent).toBe(
+      "Đang lọc (3): Trạng thái: Đã thanh toán · Giao quà: Đã gửi đi · Khảo sát: Cần trả lời khảo sát"
+    )
+    expect(summary?.textContent).not.toContain("\u2014")
+  })
 })

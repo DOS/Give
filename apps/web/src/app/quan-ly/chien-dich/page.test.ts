@@ -1300,4 +1300,67 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
       )
     }
   })
+
+  it("mounts PrintMyCampaignsButton beside 'Tạo chiến dịch' in PageHeader actions across full, simple, and empty states (Give v129C, DOS/Give#1700)", async () => {
+    const cases: Array<{ label: string; count: number }> = [
+      { label: "full workbench (3 campaigns)", count: 3 },
+      { label: "simple workbench (1 campaign)", count: 1 },
+      { label: "empty state (0 campaigns)", count: 0 },
+    ]
+
+    for (const c of cases) {
+      const ids = [CAMPAIGN_A, CAMPAIGN_B, CAMPAIGN_C].slice(0, c.count)
+      state.handler = (call) => {
+        if (call.target === "rpc:my_campaign_roles") {
+          return { data: ids.map((campaign_id) => ({ campaign_id, role: "owner" })) }
+        }
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: ids.map((id, i) =>
+              makeCampaign({
+                id,
+                slug: `print-btn-${i}`,
+                title: `Chiến dịch ${i + 1}`,
+                type: "give",
+                status: i === 0 ? "live" : "draft",
+                created_at: `2026-11-${String(16 - i).padStart(2, "0")}T00:00:00Z`,
+              })
+            ),
+          }
+        }
+        if (call.target === "public_campaigns") return { data: [] }
+        if (call.target === "campaign_impact_reports") return { data: [] }
+        if (call.target === "bank_transactions") return { data: [], count: 0 }
+        return undefined
+      }
+
+      const html = await renderAsync(await MyCampaignsPage())
+      const doc = new Window().document
+      doc.body.innerHTML = html
+
+      const header = doc.querySelector("[data-organizer-campaigns-root] > header")
+      expect(header, c.label).not.toBeNull()
+
+      const printBtn = header?.querySelector("button[data-print-my-campaigns-button]")
+      expect(printBtn, c.label).not.toBeNull()
+      expect(printBtn?.getAttribute("type")).toBe("button")
+      expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF danh sách chiến dịch của tôi")
+      expect(printBtn?.getAttribute("aria-label")?.startsWith(printBtn.textContent ?? "")).toBe(true)
+      expect(printBtn?.className).toContain("btn-secondary")
+      expect(printBtn?.className).toContain("min-h-11")
+      expect(printBtn?.className).not.toContain("min-h-9")
+      expect(printBtn?.className).toContain("print:hidden")
+      expect(printBtn?.className).toContain("[&_svg]:shrink-0")
+      expect(printBtn?.textContent).toBe("In / Lưu PDF")
+      expect(printBtn?.textContent).not.toContain("\u2014")
+      expect(printBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+
+      const actionsContainer = printBtn?.parentElement
+      expect(actionsContainer, c.label).not.toBeNull()
+      const createLink = actionsContainer?.querySelector('a[href="/tao-chien-dich"]')
+      expect(createLink, c.label).not.toBeNull()
+      expect(createLink?.className).toContain("print:hidden")
+      expect(state.serviceUsed).toBe(false)
+    }
+  })
 })

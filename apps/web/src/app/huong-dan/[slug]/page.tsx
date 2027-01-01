@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 
 import { ShareButtons } from "@/components/ShareButtons"
 import { GuideChecklistCardExportButton } from "./GuideChecklistCardExportButton"
+import { PrintGuideButton } from "./PrintGuideButton"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import {
@@ -287,8 +288,9 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
                 surface="other"
                 shareText={shareText}
               />
-              <div className="mt-2">
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
                 <GuideChecklistCardExportButton
+                  className="sm:min-w-0 sm:flex-1"
                   guide={{
                     id: guide.id,
                     audienceLabel: guide.audienceLabel,
@@ -298,6 +300,7 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
                     checklistItems: guide.checklistItems,
                   }}
                 />
+                <PrintGuideButton className="shrink-0 whitespace-nowrap max-sm:w-full" />
               </div>
             </div>
           </div>

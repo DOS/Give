@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
 import * as canvasCards from "@/lib/canvas-cards"
+import * as guideCardCanvas from "@/lib/guide-card-canvas"
 import type { GuideChecklistCardInput } from "@/lib/guide-card-canvas"
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
@@ -395,12 +396,136 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     expect(source).not.toMatch(RAW_TAILWIND_PALETTE_RE)
     expect(source).not.toContain("rounded-full")
 
+    const sf = ts.createSourceFile(
+      "GuideChecklistCardExportButton.tsx",
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX
+    )
+    const staticValueCanvasImports: string[] = []
+    ts.forEachChild(sf, (node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const spec = node.moduleSpecifier.text
+        if (spec === "@/lib/canvas-cards" || spec.endsWith("-card-canvas")) {
+          if (ts.isExportDeclaration(node)) {
+            if (!node.isTypeOnly) staticValueCanvasImports.push(spec)
+          } else if (node.importClause) {
+            const hasValueDefaultOrNs =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.name ||
+                (node.importClause.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings))
+              )
+            const hasValueNamed =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.namedBindings &&
+                ts.isNamedImports(node.importClause.namedBindings) &&
+                node.importClause.namedBindings.elements.some((el) => !el.isTypeOnly)
+              )
+            if (
+              hasValueDefaultOrNs ||
+              hasValueNamed ||
+              (!node.importClause.isTypeOnly && !node.importClause.name && !node.importClause.namedBindings)
+            ) {
+              staticValueCanvasImports.push(spec)
+            }
+          } else {
+            staticValueCanvasImports.push(spec)
+          }
+        }
+      }
+    })
+    expect(staticValueCanvasImports).toEqual([])
+    expect(source).toContain('import("@/lib/canvas-cards")')
+    expect(source).toContain('import("@/lib/guide-card-canvas")')
+    expect(source).toContain("onPointerEnter={preloadGuideChecklistCardChunks}")
+    expect(source).toContain("onFocus={preloadGuideChecklistCardChunks}")
+    expect(source).toContain("onTouchStart={preloadGuideChecklistCardChunks}")
+    expect(source).not.toContain("\u2014")
+    const docGuardMatches = source.match(/typeof document === "undefined"/g) ?? []
+    expect(docGuardMatches.length).toBeGreaterThanOrEqual(2)
+    expect(source.lastIndexOf('typeof document === "undefined"')).toBeGreaterThan(
+      source.indexOf("await waitForCanvasFonts()")
+    )
+
     for (const str of extractVisibleStrings(source, "GuideChecklistCardExportButton.tsx")) {
       expect(str.text, `line ${str.line}`).not.toContain("\u2014")
       expect(str.text, `line ${str.line}`).not.toMatch(FORBIDDEN_1208_CLAIMS)
       for (const rule of BANNED_JARGON_RULES) {
         expect(str.text, `line ${str.line} (${rule.label})`).not.toMatch(rule.pattern)
       }
+    }
+  })
+
+  it("preloads card renderer cleanly on pointerenter, focus, and touchstart without throwing", async () => {
+    act(() => {
+      root.render(createElement(GuideChecklistCardExportButton, { guide: pickGuideCardInput("kiem-tra-tu-thien") }))
+    })
+    const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
+
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }))
+      button.focus()
+      button.dispatchEvent(new Event("touchstart", { bubbles: true }))
+    })
+
+    expect(button.disabled).toBe(false)
+    expect(container.querySelector("[data-guide-card-status]")?.textContent).toBe("")
+  })
+
+  it("shows error status on click when dynamic import fails and resets cached promise so retry succeeds", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let importAttempts = 0
+
+    vi.resetModules()
+    vi.doMock("@/lib/guide-card-canvas", () => {
+      importAttempts += 1
+      if (importAttempts === 1) {
+        throw new Error("chunk load failed")
+      }
+      return guideCardCanvas
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+      shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+    }))
+
+    try {
+      const { GuideChecklistCardExportButton: FreshButton } = await import("./GuideChecklistCardExportButton")
+      act(() => {
+        root.render(createElement(FreshButton, { guide: pickGuideCardInput("kiem-tra-tu-thien") }))
+      })
+      const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
+      const status = container.querySelector<HTMLElement>("[data-guide-card-status]")!
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(1)
+      expect(status.textContent).toContain("Không tạo được thẻ ảnh PNG lúc này")
+      expect(button.disabled).toBe(false)
+      expect(gtagSpy).not.toHaveBeenCalled()
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(2)
+      expect(status.textContent).toContain("Đã tải thẻ ảnh tóm tắt hướng dẫn PNG 1080×1080")
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+      expect(button.disabled).toBe(false)
+    } finally {
+      vi.doUnmock("@/lib/guide-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
     }
   })
 })

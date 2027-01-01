@@ -25,7 +25,7 @@ export function PrintAccountsButton({ className }: { className?: string }) {
       className={cn("min-h-11 print:hidden [&_svg]:shrink-0", className)}
       onClick={handlePrint}
     >
-      <PrinterIcon aria-hidden />
+      <PrinterIcon width={16} height={16} aria-hidden />
       <span>In / Lưu PDF</span>
     </Button>
   )

@@ -58,6 +58,8 @@ describe("PrintAccountsButton (DOS/Give#1690)", () => {
 
     const icon = button.querySelector("svg")
     expect(icon).not.toBeNull()
+    expect(icon?.getAttribute("width")).toBe("16")
+    expect(icon?.getAttribute("height")).toBe("16")
     expect(icon?.getAttribute("aria-hidden")).toBe("true")
 
     await act(async () => {

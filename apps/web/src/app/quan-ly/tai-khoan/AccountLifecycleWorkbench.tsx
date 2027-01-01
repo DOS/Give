@@ -129,6 +129,12 @@ export function AccountLifecycleWorkbench({
 
   const showBankFilter = summary.bankOptions.length > 1 || filters.bank !== "all"
 
+  const activeFilterLabels = [
+    filters.status !== "all" ? `Xác minh: ${ACCOUNT_STATUS_FILTER_LABELS[filters.status]}` : null,
+    filters.binding !== "all" ? `Gắn kết: ${ACCOUNT_BINDING_FILTER_LABELS[filters.binding]}` : null,
+    filters.bank !== "all" ? `Ngân hàng: ${bankLabel(filters.bank)}` : null,
+  ].filter((label): label is string => label !== null)
+
   return (
     <div className="min-w-0 space-y-10">
       <section aria-labelledby="accounts-heading" className="min-w-0 space-y-5">
@@ -142,6 +148,13 @@ export function AccountLifecycleWorkbench({
             </Link>
           )}
         </div>
+
+        {isFiltered && activeFilterLabels.length > 0 && (
+          <p data-print-active-filters="" className="hidden text-sm text-muted tabular-nums print:block">
+            Đang lọc ({activeFilterLabels.length}): {activeFilterLabels.join(" · ")} (
+            {COUNT.format(filteredItems.length)}/{COUNT.format(items.length)} tài khoản)
+          </p>
+        )}
 
         {showFullWorkbench && items.length > 0 && (
           <div className="space-y-3 rounded border border-border bg-surface/50 p-4">

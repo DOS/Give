@@ -896,9 +896,10 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
 
     await act(async () => {
       exportBtn.click()
+      await vi.waitFor(() => {
+        expect(shareOrDownloadSpy).toHaveBeenCalledTimes(1)
+      })
     })
-
-    expect(shareOrDownloadSpy).toHaveBeenCalledTimes(1)
     const [canvasArg, optionsArg] = shareOrDownloadSpy.mock.calls[0]!
     expect(canvasArg.width).toBe(1080)
     expect(canvasArg.height).toBe(1080)
