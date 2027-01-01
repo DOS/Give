@@ -206,7 +206,8 @@ export default async function CampaignSupportersPage({
 
   const tierTitle = new Map(tiers.map((tier) => [tier.id, tier.title]))
   const statusOptions = statusesForCampaignType(campaign.type)
-  const activeFilterCount = countActiveSupportersFilters(filters)
+  const trimmedQuery = filters.q?.trim() ?? ""
+  const activeFilterCount = countActiveSupportersFilters({ ...filters, q: trimmedQuery || null })
   const hasFilters = hasActiveSupportersFilters(filters)
   const totalPages = Math.max(1, Math.ceil(total / SUPPORTERS_ROSTER_PAGE_SIZE))
   const hasPrev = filters.page > 1
@@ -401,13 +402,13 @@ export default async function CampaignSupportersPage({
               className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm print:hidden"
             >
               <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
-              {filters.q && (
+              {trimmedQuery && (
                 <TagLink
                   href={supportersRosterHref(campaign.id, { ...filters, q: null, page: 1 })}
-                  aria-label={`Bỏ tìm kiếm ${filters.q}`}
+                  aria-label={`Bỏ tìm kiếm ${trimmedQuery}`}
                   className="max-w-full"
                 >
-                  <span className="min-w-0 truncate">Tìm: “{filters.q}”</span>
+                  <span className="min-w-0 truncate">Tìm: “{trimmedQuery}”</span>
                   <CloseIcon width={16} height={16} className="shrink-0" />
                 </TagLink>
               )}
@@ -442,7 +443,7 @@ export default async function CampaignSupportersPage({
             <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
               Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
               {[
-                filters.q ? `Tìm: “${maskPrintableCampaignQuery(filters.q)}”` : null,
+                trimmedQuery ? `Tìm: “${maskPrintableCampaignQuery(trimmedQuery)}”` : null,
                 filters.status
                   ? `Trạng thái: ${rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}`
                   : null,

@@ -133,6 +133,7 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(printButton?.textContent).toBe("In / Lưu PDF")
     expect(printButton?.className).toContain("btn-secondary")
     expect(printButton?.className).toContain("min-h-11")
+    expect(printButton?.className).toContain("max-sm:w-full")
     expect(printButton?.className).not.toContain("min-h-9")
     expect(printButton?.className).toContain("print:hidden")
     expect(printButton?.className).toContain("[&_svg]:shrink-0")

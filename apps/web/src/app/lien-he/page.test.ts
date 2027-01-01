@@ -257,16 +257,23 @@ describe("ContactPage (/lien-he, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =>
     expect(abuseCopyButtons).toHaveLength(1)
     expect(findCopyButtons(doc.body)).toHaveLength(2)
 
-    for (const copyBtn of [heroCopyButtons[0], abuseCopyButtons[0]]) {
+    const copyExpectations = [
+      { btn: heroCopyButtons[0], name: "email liên hệ chính thức" },
+      { btn: abuseCopyButtons[0], name: "email báo cáo vi phạm" },
+    ]
+    for (const { btn: copyBtn, name } of copyExpectations) {
       expect(copyBtn.getAttribute("type")).toBe("button")
       expect(copyBtn.className).toContain("btn-secondary")
       expect(copyBtn.className).toContain("min-h-11")
       expect(copyBtn.className).toContain("print:hidden")
       expect(copyBtn.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
       const live = copyBtn.querySelector('[aria-live="polite"]')
-      expect(live?.textContent).toBe("Sao chép email chính thức")
-      expect(live?.querySelector(".sr-only")?.textContent).toBe(" email chính thức")
+      expect(live?.textContent).toBe(`Sao chép ${name}`)
+      expect(live?.querySelector(".sr-only")?.textContent).toBe(` ${name}`)
     }
+    expect(heroCopyButtons[0].querySelector('[aria-live="polite"]')?.textContent).not.toBe(
+      abuseCopyButtons[0].querySelector('[aria-live="polite"]')?.textContent
+    )
 
     // PrintContactButton mounts in hero actions with WCAG Label-in-Name and 16px PrinterIcon.
     const printButtons = Array.from(doc.querySelectorAll("button")).filter((btn) =>

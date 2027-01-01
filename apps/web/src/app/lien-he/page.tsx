@@ -238,7 +238,11 @@ export default function ContactPage() {
               <a href={GIVE_CONTACT_HREF} className="btn-primary min-h-13 px-6 max-sm:w-full">
                 Gửi email tới {GIVE_CONTACT_EMAIL}
               </a>
-              <CopyButton value={GIVE_CONTACT_EMAIL} name="email chính thức" className="min-h-11 print:hidden" />
+              <CopyButton
+                value={GIVE_CONTACT_EMAIL}
+                name="email liên hệ chính thức"
+                className="min-h-11 print:hidden"
+              />
               <PrintContactButton />
               <a href="#bao-cao-vi-pham" className="inline-flex min-h-11 items-center justify-center link">
                 Báo cáo dấu hiệu gian lận khẩn cấp
@@ -392,7 +396,7 @@ export default function ContactPage() {
             <a href={ABUSE_REPORT_HREF} className="inline-flex min-h-11 items-center link">
               Soạn email [BÁO CÁO VI PHẠM] tới {GIVE_CONTACT_EMAIL} →
             </a>
-            <CopyButton value={GIVE_CONTACT_EMAIL} name="email chính thức" className="min-h-11 print:hidden" />
+            <CopyButton value={GIVE_CONTACT_EMAIL} name="email báo cáo vi phạm" className="min-h-11 print:hidden" />
           </div>
         </Callout>
       </section>
