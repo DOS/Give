@@ -509,4 +509,146 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
       expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
     }
   })
+
+  it("mounts PrintUnmatchedAdminButton beside Tải CSV and renders zero-PII data-print-active-filters across filtered, sort-only, forged, unfiltered, and empty states (Give v133C, DOS/Give#1751)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+    const UNKNOWN_ACCOUNT = "bbbbbbbb-9999-4999-8999-999999999999"
+
+    state.handler = handlerWith(() => undefined, { isAdmin: false })
+
+    // 1. Filtered populated view (all 7 filter fields + non-default sort)
+    const filteredHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({
+        searchParams: Promise.resolve({
+          status: "orphan",
+          bank: "970436",
+          account: ACCOUNT,
+          min_amount: "100000",
+          max_amount: "500000",
+          date_from: "2026-11-01",
+          date_to: "2026-11-30",
+          sort: "amount_desc",
+        }),
+      })
+    )
+    const filteredDoc = parseDoc(filteredHtml)
+
+    const printBtn = filteredDoc.querySelector("header button[data-print-unmatched-admin-button]")
+    const csvLink = filteredDoc.querySelector('header a[href^="/admin/unmatched/export"]')
+    expect(printBtn).not.toBeNull()
+    expect(csvLink).not.toBeNull()
+    expect(printBtn?.parentElement).toBe(csvLink?.parentElement)
+    expect(printBtn?.nextElementSibling).toBe(csvLink)
+    expect(printBtn?.getAttribute("type")).toBe("button")
+    expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF hàng chờ giao dịch chưa khớp")
+    expect(printBtn?.textContent).toBe("In / Lưu PDF")
+    expect((printBtn?.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining(["btn-secondary", "min-h-11", "print:hidden", "[&_svg]:shrink-0"])
+    )
+    expect(printBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+
+    const summaryEl = filteredDoc.querySelector("p[data-print-active-filters]")
+    expect(summaryEl).not.toBeNull()
+    expect((summaryEl?.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining(["hidden", "text-sm", "break-words", "text-muted", "tabular-nums", "print:block"])
+    )
+    expect(summaryEl?.closest(".print\\:hidden")).toBeNull()
+    expect(summaryEl?.closest('section[aria-label="Bộ lọc đối soát giao dịch chưa khớp"]')).toBeNull()
+    expect(filteredDoc.querySelector("style[data-admin-unmatched-print-css]")?.textContent ?? "").not.toContain(
+      "data-print-active-filters"
+    )
+    const summaryText = summaryEl?.textContent ?? ""
+    expect(summaryText).toContain("Đang lọc (7):")
+    expect(summaryText).toContain("Trạng thái: Ngoài chiến dịch")
+    expect(summaryText).toContain("Ngân hàng: Vietcombank")
+    expect(summaryText).toContain("Tài khoản: Vietcombank ·")
+    expect(summaryText).toContain("5678")
+    expect(summaryText).toContain("Từ: 100.000")
+    expect(summaryText).toContain("Đến: 500.000")
+    expect(summaryText).toContain("Từ ngày: 2026-11-01")
+    expect(summaryText).toContain("Đến ngày: 2026-11-30")
+    expect(summaryText).toContain("Sắp xếp: Số tiền lớn nhất (VND)")
+    expect(summaryText).not.toContain("0011012345678")
+    expect(summaryText).not.toContain("\u2014")
+    expect(filteredHtml).not.toContain("0011012345678")
+
+    // 2. Unknown account UUID renders 8-char prefix only (never full UUID)
+    const unknownAccHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({ searchParams: Promise.resolve({ account: UNKNOWN_ACCOUNT }) })
+    )
+    const unknownAccSummary = parseDoc(unknownAccHtml).querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(unknownAccSummary).toContain(`Đang lọc (1): Tài khoản: ${UNKNOWN_ACCOUNT.slice(0, 8)}`)
+    expect(unknownAccSummary).not.toContain(UNKNOWN_ACCOUNT)
+
+    // 3. Sort-only view prints non-default sort order without fabricating a filter count
+    const sortOnlyHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({ searchParams: Promise.resolve({ sort: "amount_asc" }) })
+    )
+    const sortOnlySummary = parseDoc(sortOnlyHtml).querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(sortOnlySummary).toBe("Sắp xếp: Số tiền nhỏ nhất (VND)")
+
+    // 4. Forged/PII query params (including ignored q) fall back to defaults and never leak PII
+    const forgedHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({
+        searchParams: Promise.resolve({
+          status: "0912345678",
+          bank: "bogus",
+          account: "0011012345678",
+          min_amount: "not-a-number",
+          max_amount: "-100",
+          date_from: "2026-02-31",
+          date_to: "bad-date",
+          sort: "bogus",
+          q: "0987654321 secret@example.com",
+        }),
+      })
+    )
+    const forgedDoc = parseDoc(forgedHtml)
+    expect(forgedDoc.querySelector("header button[data-print-unmatched-admin-button]")).not.toBeNull()
+    expect(forgedDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(forgedHtml).not.toContain("0912345678")
+    expect(forgedHtml).not.toContain("0987654321")
+    expect(forgedHtml).not.toContain("secret@example.com")
+    expect(forgedHtml).not.toContain("0011012345678")
+
+    // 5. Unfiltered view (including admin staff) mounts PrintUnmatchedAdminButton and omits data-print-active-filters
+    state.handler = handlerWith(() => undefined, { isAdmin: true })
+    const unfilteredHtml = renderToStaticMarkup(await AdminUnmatchedPage())
+    const unfilteredDoc = parseDoc(unfilteredHtml)
+    expect(unfilteredDoc.querySelector("header button[data-print-unmatched-admin-button]")).not.toBeNull()
+    expect(unfilteredDoc.querySelector('header a[href="/admin/audit"]')).not.toBeNull()
+    expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // 6. Empty queue: filtered keeps summary; unfiltered omits summary
+    state.handler = handlerWith((call) => {
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    })
+    const emptyFilteredHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({ searchParams: Promise.resolve({ status: "orphan" }) })
+    )
+    const emptyFilteredDoc = parseDoc(emptyFilteredHtml)
+    expect(emptyFilteredDoc.querySelector("header button[data-print-unmatched-admin-button]")).not.toBeNull()
+    expect(emptyFilteredDoc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+      "Đang lọc (1): Trạng thái: Ngoài chiến dịch"
+    )
+
+    const emptyUnfilteredHtml = renderToStaticMarkup(await AdminUnmatchedPage())
+    const emptyUnfilteredDoc = parseDoc(emptyUnfilteredHtml)
+    expect(emptyUnfilteredDoc.querySelector("header button[data-print-unmatched-admin-button]")).not.toBeNull()
+    expect(emptyUnfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    for (const rendered of [
+      filteredHtml,
+      unknownAccHtml,
+      sortOnlyHtml,
+      forgedHtml,
+      unfilteredHtml,
+      emptyFilteredHtml,
+      emptyUnfilteredHtml,
+    ]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })
