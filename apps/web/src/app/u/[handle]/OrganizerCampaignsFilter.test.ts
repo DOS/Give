@@ -225,6 +225,10 @@ describe("OrganizerCampaignsFilter (/u/[handle], DOS/Give#1651)", () => {
         expect(document.activeElement).not.toBe(input())
       }
 
+      // Clear focus from editableDiv so the modal/dropdown cases actually hit hasOpenModal().
+      editableDiv.blur()
+      expect(document.activeElement).toBe(document.body)
+
       // Ignored when a modal dialog or open dropdown disclosure is mounted
       const dialog = document.createElement("dialog")
       dialog.setAttribute("open", "")
@@ -258,7 +262,6 @@ describe("OrganizerCampaignsFilter (/u/[handle], DOS/Give#1651)", () => {
       }
 
       // Works from contenteditable="false" or window when unguarded
-      editableDiv.blur()
       const ev = fireWindowSlash({}, nonEditableDiv)
       expect(ev.defaultPrevented).toBe(true)
       expect(document.activeElement).toBe(input())

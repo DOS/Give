@@ -23,13 +23,19 @@ import { duplicateCampaignDraft } from "./actions"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 const PRINT_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+// Disjoint character classes (\p{L} vs +/0) keep scanning strictly linear with zero lookbehinds.
+const PRINT_GLUED_PHONE_RE = /(\p{L}+)((?:\+84|0)(?:[35789]\d{8}|2\d{8,9}))(?=$|\D)/gu
 
 /**
- * Masks Vietnamese phones, CCCD/CMND, bank accounts, and email addresses for
- * printable `/quan-ly/chien-dich` views so filtered PDFs never expose raw PII.
+ * Masks Vietnamese phones (including letter-glued forms), CCCD/CMND, bank
+ * accounts, and email addresses for printable `/quan-ly/chien-dich` views so
+ * filtered PDFs never expose raw PII.
  */
 export function maskPrintableCampaignQuery(raw: string): string {
-  const masked = maskStatementDescription(raw).masked
+  let masked = maskStatementDescription(raw).masked
+  masked = masked.replace(PRINT_GLUED_PHONE_RE, (full, prefix: string, phone: string) =>
+    /^GV$/i.test(prefix) ? full : `${prefix}${phone.slice(0, 2)}****${phone.slice(-3)}`
+  )
   const firstAt = masked.indexOf("@")
   if (firstAt === -1 || masked.indexOf(".", firstAt + 1) === -1) return masked
   return masked.replace(PRINT_EMAIL_RE, "[email đã ẩn]")

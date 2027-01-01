@@ -1450,6 +1450,19 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(filteredHeadings.some((text) => text.includes("09****678"))).toBe(true)
     expect(filteredDoc.body.textContent).not.toContain("0912345678")
 
+    // Letter-glued phone queries are masked in both data-print-active-filters and the empty state heading.
+    const gluedPhoneHtml = await renderAsync(
+      await MyCampaignsPage({
+        searchParams: Promise.resolve({ q: "lan0912345678" }),
+      })
+    )
+    const gluedDoc = new Window().document
+    gluedDoc.body.innerHTML = gluedPhoneHtml
+    expect(gluedDoc.querySelector("p[data-print-active-filters]")?.textContent).toContain("lan09****678")
+    expect(gluedDoc.body.textContent).not.toContain("0912345678")
+    const gluedHeadings = Array.from(gluedDoc.querySelectorAll("h2")).map((el) => el.textContent ?? "")
+    expect(gluedHeadings.some((text) => text.includes("lan09****678"))).toBe(true)
+
     // Email queries are masked in both data-print-active-filters and the empty state heading.
     const emailFilteredHtml = await renderAsync(
       await MyCampaignsPage({
