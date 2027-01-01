@@ -31,6 +31,7 @@ import type { PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 import { OrganizerCommitteePitchCard } from "./OrganizerCommitteePitchCard"
+import { PrintOrganizersButton } from "./PrintOrganizersButton"
 
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
 
@@ -379,6 +380,7 @@ export default function ForOrganizersPage() {
               <Link href="#dang-ky" className="inline-flex min-h-11 items-center justify-center link">
                 Đăng ký gói đồng hành xác minh
               </Link>
+              <PrintOrganizersButton className="max-sm:w-full" />
             </div>
             <OrganizerCommitteePitchCard realtimeEnabled={realtime.isRealtimeEnabled} />
           </div>
