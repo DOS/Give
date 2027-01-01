@@ -23,7 +23,6 @@ import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Separator } from "@/components/ui/Separator"
 import { toast } from "@/components/ui/Toast"
 import { BANKS } from "@/lib/banks"
-import { shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
 import {
   getCanShareImageFilesSnapshot,
   getServerCanShareSnapshot,
@@ -47,11 +46,32 @@ import {
   type PosterDiagnostic,
   type PosterFormatId,
   type PosterThemeId,
-  renderPosterToCanvas,
   VIETQR_POSTER_PRESETS,
   type VietQrPosterInput,
   type VietQrPosterPresetId,
 } from "@/lib/vietqr-poster"
+
+type PosterCanvasModules = readonly [typeof import("@/lib/canvas-cards"), typeof import("@/lib/vietqr-poster-canvas")]
+
+let cachedPosterCanvasModulesPromise: Promise<PosterCanvasModules> | null = null
+
+function loadPosterCanvasModules(): Promise<PosterCanvasModules> {
+  if (!cachedPosterCanvasModulesPromise) {
+    cachedPosterCanvasModulesPromise = Promise.all([
+      import("@/lib/canvas-cards"),
+      import("@/lib/vietqr-poster-canvas"),
+    ]).catch((error: unknown) => {
+      cachedPosterCanvasModulesPromise = null
+      throw error
+    })
+  }
+  return cachedPosterCanvasModulesPromise
+}
+
+/** Warms the export chunks on intent so `navigator.share()` still runs within the tap's user activation. */
+function preloadPosterCanvasChunks(): void {
+  void loadPosterCanvasModules().catch(() => {})
+}
 
 const DEFAULT_PRESET_ID: VietQrPosterPresetId = "emergency_medical"
 
@@ -268,10 +288,17 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
     setLiveNote("Đã xóa sạch toàn bộ thông tin khỏi bộ nhớ tạm trình duyệt.")
   }
 
+  function reportPngExportFailure() {
+    setLiveNote("Trình duyệt không thể tạo tệp ảnh PNG lúc này. Bạn có thể dùng nút Tải file SVG sắc nét.")
+    toast({ title: "Không tạo được ảnh PNG — hãy thử tải file SVG", tone: "danger" })
+  }
+
   async function handleExportPng(preferShare: boolean) {
     if (!canExport || !model || isExportingPng) return
     setIsExportingPng(true)
     try {
+      const [{ shareOrDownloadCanvasPng, waitForCanvasFonts }, { renderPosterToCanvas }] =
+        await loadPosterCanvasModules()
       await waitForCanvasFonts()
       const canvas = document.createElement("canvas")
       renderPosterToCanvas(canvas, model, { format, theme })
@@ -284,9 +311,10 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
         setLiveNote(`Đã tải ảnh Poster PNG (${formatSpec.width}×${formatSpec.height}px): ${filename}.`)
         toast({ title: "Đã tải ảnh Poster PNG sắc nét", tone: "success" })
       } else if (outcome === null) {
-        setLiveNote("Trình duyệt không thể tạo tệp ảnh PNG lúc này. Bạn có thể dùng nút Tải file SVG sắc nét.")
-        toast({ title: "Không tạo được ảnh PNG — hãy thử tải file SVG", tone: "danger" })
+        reportPngExportFailure()
       }
+    } catch {
+      reportPngExportFailure()
     } finally {
       setIsExportingPng(false)
     }
@@ -910,6 +938,9 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   <Button
                     variant="primary"
                     disabled={!canExport || isExportingPng}
+                    onPointerEnter={preloadPosterCanvasChunks}
+                    onFocus={preloadPosterCanvasChunks}
+                    onTouchStart={preloadPosterCanvasChunks}
                     onClick={() => void handleExportPng(true)}
                     data-share-png
                     className="min-h-11 max-sm:w-full"
@@ -921,6 +952,9 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                 <Button
                   variant={supportsFileShare ? "secondary" : "primary"}
                   disabled={!canExport || isExportingPng}
+                  onPointerEnter={preloadPosterCanvasChunks}
+                  onFocus={preloadPosterCanvasChunks}
+                  onTouchStart={preloadPosterCanvasChunks}
                   onClick={() => void handleExportPng(false)}
                   data-download-png
                   className="min-h-11 max-sm:w-full"
