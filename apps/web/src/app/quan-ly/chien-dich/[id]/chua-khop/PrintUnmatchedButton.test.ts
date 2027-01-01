@@ -115,12 +115,19 @@ describe("PrintUnmatchedButton (DOS/Give#1702)", () => {
         root.render(createElement(PrintUnmatchedButton))
       })
 
-      const button = container.querySelector<HTMLButtonElement>("button[data-print-unmatched-button]")!
-      await expect(
-        act(async () => {
+      // React reports event-handler errors on window instead of rethrowing them,
+      // so a rejected click() would never reach the test.
+      const onError = vi.fn((event: Event) => event.preventDefault())
+      window.addEventListener("error", onError)
+      try {
+        const button = container.querySelector<HTMLButtonElement>("button[data-print-unmatched-button]")!
+        await act(async () => {
           button.click()
         })
-      ).resolves.not.toThrow()
+        expect(onError).not.toHaveBeenCalled()
+      } finally {
+        window.removeEventListener("error", onError)
+      }
     }
   })
 

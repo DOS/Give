@@ -553,11 +553,14 @@ export default async function UnmatchedPage({
               )}
 
               {activeFilterCount > 0 && (
-                <p data-print-active-filters="" className="mb-4 hidden text-sm text-muted tabular-nums print:block">
+                <p
+                  data-print-active-filters=""
+                  className="mb-4 hidden text-sm break-words text-muted tabular-nums print:block"
+                >
                   Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
                   {[
                     filters.filter !== "all" ? `Nhóm: ${UNMATCHED_FILTER_LABELS[filters.filter]}` : null,
-                    filters.q !== "" ? `Từ khóa: ${filters.q}` : null,
+                    filters.q !== "" ? `Từ khóa: ${redactUnmatchedMemo(filters.q).maskedDescription}` : null,
                     filters.sort !== "newest" ? `Sắp xếp: ${UNMATCHED_SORT_LABELS[filters.sort]}` : null,
                   ]
                     .filter(Boolean)
