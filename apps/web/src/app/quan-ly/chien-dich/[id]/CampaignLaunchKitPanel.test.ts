@@ -488,4 +488,47 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
       )
     }
   })
+
+  it("renders lazy OBS livestream overlay disclosure on public campaigns and hides it on pre-launch (DOS/Give#1777)", async () => {
+    const panelSrc = readFileSync(resolve(__dirname, "./CampaignLaunchKitPanel.tsx"), "utf8")
+    expect(panelSrc).not.toMatch(/^import\s+\{\s*ObsLiveOverlayPanel\b/m)
+    expect(panelSrc).toContain('import("@/components/ObsLiveOverlayPanel")')
+
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ status: "live" }),
+          totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+
+    const obsTile = container.querySelector("[data-launch-kit-obs]")
+    expect(obsTile).not.toBeNull()
+    expect(obsTile?.textContent).toContain("800×200")
+    expect(obsTile?.textContent).toContain("1920×1080")
+    const obsDetails = obsTile!.querySelector<HTMLDetailsElement>("details[data-launch-kit-obs-disclosure]")!
+    expect(obsDetails).not.toBeNull()
+
+    // Pre-launch approved teaser has no public statement/ticker, so OBS overlay setup stays hidden.
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            status: "approved",
+            prelaunch_public: true,
+            starts_at: "2027-01-15T00:00:00.000Z",
+          }),
+          totals: null,
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-launch-kit-obs]")).toBeNull()
+  })
 })

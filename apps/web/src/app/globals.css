@@ -160,6 +160,36 @@
   --shadow-card-hover: 0 10px 28px -6px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.32);
 }
 
+/* Transparent OBS Browser Source override for /embed/[slug]/live (DOS/Give#1777). */
+:root:has([data-embed-theme="transparent"]),
+:root:has([data-embed-theme="transparent"]) body {
+  color-scheme: dark;
+  background: transparent;
+  background-color: transparent;
+}
+
+[data-embed-theme="transparent"] {
+  color-scheme: dark;
+
+  --bg: transparent;
+  --surface: rgb(15 17 21 / 0.72);
+  --surface-raised: rgb(15 17 21 / 0.84);
+  --border: rgb(255 255 255 / 0.16);
+  --text: #f2f4f7;
+  --text-muted: #c7cedb;
+  --primary: #34d399;
+  --primary-hover: #6ee7b7;
+  --primary-fg: #052e22;
+  --primary-soft: rgb(11 42 33 / 0.88);
+  --accent: #fb923c;
+  --accent-soft: rgb(42 26 14 / 0.88);
+  --danger: #f97066;
+  --danger-soft: rgb(45 20 18 / 0.88);
+  --warning: #fdb022;
+  --warning-soft: rgb(42 31 10 / 0.88);
+  --scrim: rgb(0 0 0 / 0.6);
+}
+
 @theme inline {
   --font-sans:
     var(--font-be-vietnam-pro), "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,

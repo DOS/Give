@@ -348,6 +348,12 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Scope noindex, nofollow strictly to /embed/:slug/live so sibling embeds
+        // like /embed/doi-ung/[slug] keep their deliberate `follow: true` (DOS/Give#1777).
+        source: "/embed/:slug/live",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
         // Media routes (/media/public/*, /media/private/*, /media/evidence/*)
         // serve uploaded images under a strict sandbox CSP; declare it here
         // after the global rule so Next.js config headers never shadow the

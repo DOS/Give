@@ -57,6 +57,15 @@ describe("response headers", () => {
     expect(globalIdx).toBeGreaterThanOrEqual(0)
     expect(embedIdx).toBeGreaterThan(globalIdx)
 
+    const liveEmbedHeaders = await resolveHeadersForPath("/embed/xay-truong-ban-may/live")
+    expect(liveEmbedHeaders.get("content-security-policy")).toBe("frame-ancestors *")
+    expect(liveEmbedHeaders.get("x-frame-options")).toBeUndefined()
+    expect(liveEmbedHeaders.get("x-robots-tag")).toBe("noindex, nofollow")
+
+    const doiUngEmbedHeaders = await resolveHeadersForPath("/embed/doi-ung/xay-truong-ban-may")
+    expect(doiUngEmbedHeaders.get("content-security-policy")).toBe("frame-ancestors *")
+    expect(doiUngEmbedHeaders.get("x-robots-tag")).toBeUndefined()
+
     for (const path of [
       "/",
       "/chien-dich/abc",
