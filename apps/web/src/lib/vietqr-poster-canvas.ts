@@ -268,7 +268,7 @@ export function renderPosterToCanvas(
 
   ctx.font = `700 ${isCompact ? 22 : 25}px ${MONO_FONT}`
   ctx.fillStyle = theme.text
-  const noteDisplay = model.transferNoteAscii || "(Không đặt sẵn — người gửi tự ghi)"
+  const noteDisplay = model.transferNoteAscii || "(Không đặt sẵn - người gửi tự ghi)"
   const noteLine = wrapCanvasLines(ctx, noteDisplay, detailsW - 36, 1)[0] ?? noteDisplay
   ctx.fillText(noteLine, detailsX + 18, dy + (isCompact ? 46 : 50))
 

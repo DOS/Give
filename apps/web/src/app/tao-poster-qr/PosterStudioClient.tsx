@@ -290,7 +290,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
   function reportPngExportFailure() {
     setLiveNote("Trình duyệt không thể tạo tệp ảnh PNG lúc này. Bạn có thể dùng nút Tải file SVG sắc nét.")
-    toast({ title: "Không tạo được ảnh PNG — hãy thử tải file SVG", tone: "danger" })
+    toast({ title: "Không tạo được ảnh PNG: hãy thử tải file SVG", tone: "danger" })
   }
 
   async function handleExportPng(preferShare: boolean) {

@@ -3,7 +3,8 @@ import { qrMatrixToSvgPath } from "./campaign-poster"
 import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
 
 /**
- * Pure browser-local VietQR Poster, Vector SVG, Canvas 2D & Caption Engine
+ * Pure browser-local VietQR Poster, Vector SVG & Caption Engine. The Canvas 2D
+ * renderer lives in `./vietqr-poster-canvas` so it can load on demand
  * (Give v24 Phase 1 — DOS/Give#585).
  *
  * Strict privacy & engineering invariants:
@@ -1218,7 +1219,7 @@ export function buildPosterSvg(model: VietQrPosterModel, options: PosterRenderOp
   const titleLines = wrapSvgTextLines(model.campaignTitle, layout.titleMaxChars, layout.titleMaxLines)
   const organizerText = model.organizerName ? (wrapSvgTextLines(model.organizerName, 54, 1)[0] ?? "") : ""
   const holderLines = wrapSvgTextLines(model.accountHolderName, layout.isStackedQr ? 36 : 24, 2)
-  const noteDisplay = model.transferNoteAscii || "(Không đặt sẵn — người gửi tự ghi)"
+  const noteDisplay = model.transferNoteAscii || "(Không đặt sẵn - người gửi tự ghi)"
   const deadlineText = getDeadlineSummaryText(model)
   const targetText = model.targetAmountText ?? "Tự do theo nhu cầu thực tế"
   const dedicatedText = model.dedicatedAccountDeclared

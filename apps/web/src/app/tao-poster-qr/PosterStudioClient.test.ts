@@ -122,6 +122,33 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     expect(reachable).not.toContain(resolve(SRC, "lib/vietqr-poster-canvas.ts"))
   })
 
+  it.each(["focusin", "pointerover", "touchstart"])(
+    "starts loading the export modules on %s, before any tap (DOS/Give#1766)",
+    async (eventName) => {
+      const moduleFactory = vi.fn(() => ({ renderPosterToCanvas: vi.fn() }))
+      vi.resetModules()
+      vi.doMock("@/lib/vietqr-poster-canvas", moduleFactory)
+
+      try {
+        const { PosterStudioClient: FreshStudio } = await import("./PosterStudioClient")
+        act(() => {
+          root.render(createElement(FreshStudio, { initialTodayIso: FIXED_TODAY_ISO }))
+        })
+        expect(moduleFactory).not.toHaveBeenCalled()
+
+        act(() => {
+          container
+            .querySelector<HTMLButtonElement>("[data-download-png]")!
+            .dispatchEvent(new Event(eventName, { bubbles: true }))
+        })
+        await vi.waitFor(() => expect(moduleFactory).toHaveBeenCalledTimes(1))
+      } finally {
+        vi.doUnmock("@/lib/vietqr-poster-canvas")
+        vi.resetModules()
+      }
+    }
+  )
+
   it("resets the button, points to the SVG fallback, and can retry when the export chunk fails to load (DOS/Give#1766)", async () => {
     const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:give-test-png")
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
