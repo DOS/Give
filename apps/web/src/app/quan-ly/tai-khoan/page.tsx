@@ -343,7 +343,7 @@ export default async function MyAccountsPage({
 
   const headerActions = showFullWorkbench ? (
     <div className="flex flex-wrap items-center gap-2 print:hidden">
-      <PrintAccountsButton />
+      {summary.totalAccounts > 0 && <PrintAccountsButton />}
       <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
         <DownloadIcon aria-hidden />
         <span>{isFiltered ? "Tải CSV đang lọc" : "Tải CSV kiểm toán"}</span>

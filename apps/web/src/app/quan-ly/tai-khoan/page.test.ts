@@ -1624,9 +1624,10 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       expect(printBtn.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
     }
 
-    // Nothing to print yet: first-time organizer without accounts, and no organizer profile
+    // Nothing to print yet: no accounts (with or without a filter in the URL), and no organizer profile
     mockAccounts([])
     expect(findPrintButtons((await render()).doc)).toHaveLength(0)
+    expect(findPrintButtons((await render({ status: "verified" })).doc)).toHaveLength(0)
     state.handler = (call) => (call.target === "organizers" ? { data: null } : { data: [] })
     expect(findPrintButtons((await render()).doc)).toHaveLength(0)
   })

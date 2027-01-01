@@ -74,12 +74,18 @@ describe("PrintAccountsButton (DOS/Give#1690)", () => {
       root.render(createElement(PrintAccountsButton))
     })
 
-    const button = container.querySelector("button")!
-    await expect(
-      act(async () => {
-        button.click()
+    // React reports event-handler errors on window instead of rethrowing them,
+    // so a rejected click() would never reach the test.
+    const onError = vi.fn((event: Event) => event.preventDefault())
+    window.addEventListener("error", onError)
+    try {
+      await act(async () => {
+        container.querySelector("button")!.click()
       })
-    ).resolves.not.toThrow()
+      expect(onError).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener("error", onError)
+    }
   })
 
   it("does not touch storage, analytics globals, or network when clicked", async () => {
