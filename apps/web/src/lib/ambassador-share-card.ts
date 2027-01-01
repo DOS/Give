@@ -1,6 +1,7 @@
 import { sanitizeAmbassadorRef } from "./ambassadors"
 import { isPublicStatus, TYPE_LABELS, type CampaignStatus, type CampaignType } from "./campaigns"
 import { drawQrMatrix, resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
+import { containsGluedTwoGroupAccount, stripGluedTwoGroupAccounts } from "./canvas-glued-pii"
 import { formatVnd } from "./format"
 import { SLUG_PATTERN } from "./slug"
 import { encodeQrMatrix, type QrMatrix } from "./viral-sharing"
@@ -393,6 +394,7 @@ export function containsAmbassadorCardPii(raw: string): boolean {
   if (new RegExp(BRACKETED_VN_PHONE_TOKEN_RE.source, "iu").test(text)) return true
   if (new RegExp(GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
   if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  if (containsGluedTwoGroupAccount(text)) return true
   for (const match of text.matchAll(new RegExp(VN_PHONE_TOKEN_RE.source, "gu"))) {
     if (!isSafeDateOrRangeCluster(match[2] ?? "")) return true
   }
@@ -470,6 +472,10 @@ function scrubPiiTokens(raw: string, fallback: string, maxChars: number, replace
           ? full
           : `${lead} `
     )
+
+    // Strip two-group glued accounts before shielding currency so `VCB19034567 890.000đ`
+    // is removed while safe words survive (`Ủng hộ trẻ em VCB19034567 890123`).
+    cleaned = stripGluedTwoGroupAccounts(cleaned)
 
     // Shield dates, chronological year ranges, and dotted VND amounts before grouped digit scans
     // so cohort+amount/date titles (`K65 50.000.000 đ`, `K65 20/12/2026`, `1.000.000.000 đồng`) stay intact.

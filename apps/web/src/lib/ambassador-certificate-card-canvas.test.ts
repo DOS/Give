@@ -193,6 +193,9 @@ describe("ambassador-certificate-card-canvas (Give v125D, DOS/Give#1660)", () =>
       "1903 05/2026 1234",
       "Lan09/2026 1000",
       "VCB1903 456.789.012",
+      "VCB19034567 890123",
+      "VCB190345 678901",
+      "1903 - 456.789.012",
     ]) {
       const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: unsafeName }))!
       expect(model.holderDisplayName).toBe(AMBASSADOR_CERT_CARD_FALLBACK_NAME)
@@ -223,6 +226,10 @@ describe("ambassador-certificate-card-canvas (Give v125D, DOS/Give#1660)", () =>
       "01/05/2026 - 30/06/2026",
       "T01 01/05/2026 02/05/2026",
       "Học bổng 09/2026 - 05/2027",
+      "Gói 1.050.000 - 2.000.000đ",
+      "Gói 1.050.000 - 2.000.000",
+      "Mức 100.000.000 - 200.000.000",
+      "Năm 2026 - 100.000.000",
     ]) {
       const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: safeTitle }))!
       expect(model.holderDisplayName).toBe(safeTitle)
