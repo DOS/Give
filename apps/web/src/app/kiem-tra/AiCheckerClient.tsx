@@ -107,6 +107,7 @@ import {
   IMAGE_SCAN_CONFIDENCE_LABELS_VI,
   IMAGE_SCAN_SOURCE_KIND_LABELS_VI,
   sanitizeDeepLinkUrl,
+  stageTaoChienDichHandoffDraft,
   SUPPORTED_CHECKER_BANKS,
   type PublicAiCheckAction,
   type PublicAiCheckCampaignSummary,
@@ -2810,6 +2811,9 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                   href={taoChienDichHandoffHref}
                   variant="secondary"
                   prefetch={false}
+                  onClick={() => {
+                    stageTaoChienDichHandoffDraft(handoffTitleCandidate)
+                  }}
                   className="min-h-11 shrink-0 max-sm:w-full"
                   data-tao-chien-dich-handoff-link
                 >
