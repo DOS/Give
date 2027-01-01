@@ -370,7 +370,7 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
     expect(filteredCss).not.toContain("data-print-active-filters")
     expect(filteredHtml).not.toContain("\u2014")
 
-    // 2. PII in query string is masked inside data-print-active-filters
+    // 2. PII in query string fails closed inside data-print-active-filters
     const piiHtml = renderToStaticMarkup(
       await AdminRefundsPage({
         searchParams: Promise.resolve({
@@ -380,17 +380,14 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
     )
     const piiDoc = parseDoc(piiHtml)
     const piiSummaryText = piiDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
-    expect(piiSummaryText).toContain("Đang lọc (1): Từ khóa:")
+    expect(piiSummaryText).toBe("Đang lọc (1): Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”")
     expect(piiSummaryText).not.toContain("0912345678")
     expect(piiSummaryText).not.toContain("nguyen.van.a@example.com")
+    expect(piiSummaryText).not.toContain("example.com")
     expect(piiSummaryText).not.toContain("079095001234")
     expect(piiSummaryText).not.toContain("1234567890")
-    expect(piiSummaryText).toContain("09****678")
-    expect(piiSummaryText).toContain("[email đã ẩn]")
-    expect(piiSummaryText).toContain("0790****1234")
-    expect(piiSummaryText).toContain("****7890")
 
-    // 2b. Overlapping CCCD + phone query string masks both tokens cleanly in summary
+    // 2b. Overlapping CCCD + phone query string fails closed without leaking any raw digits
     const overlapPiiHtml = renderToStaticMarkup(
       await AdminRefundsPage({
         searchParams: Promise.resolve({
@@ -399,7 +396,7 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
       })
     )
     const overlapPiiSummary = parseDoc(overlapPiiHtml).querySelector("p[data-print-active-filters]")?.textContent ?? ""
-    expect(overlapPiiSummary).toContain("CCCD 0012****5609 09****678")
+    expect(overlapPiiSummary).toBe("Đang lọc (1): Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”")
     expect(overlapPiiSummary).not.toContain("001 203 0456")
     expect(overlapPiiSummary).not.toContain("09 12 345 678")
 

@@ -633,27 +633,24 @@ describe("AdminAccountsPage (/admin/accounts, DOS/Give#466)", () => {
     expect(filtered.html).not.toContain("\u2014")
     expect(filtered.html).not.toMatch(RAW_PALETTE_CLASS)
 
-    // 2. PII in query string (phone, email, CCCD, STK) is masked inside data-print-active-filters
+    // 2. PII in query string (phone, email, CCCD, STK) fails closed inside data-print-active-filters
     const pii = await renderPage({
       q: "0912345678 nguyen.van.a@example.com 079095001234 STK 1234567890",
     })
     const piiSummaryText = pii.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
-    expect(piiSummaryText).toContain("Đang lọc (1): Tìm:")
+    expect(piiSummaryText).toBe("Đang lọc (1): Tìm: “(đã ẩn vì có thể chứa thông tin cá nhân)”")
     expect(piiSummaryText).not.toContain("0912345678")
     expect(piiSummaryText).not.toContain("nguyen.van.a@example.com")
+    expect(piiSummaryText).not.toContain("example.com")
     expect(piiSummaryText).not.toContain("079095001234")
     expect(piiSummaryText).not.toContain("1234567890")
-    expect(piiSummaryText).toContain("09****678")
-    expect(piiSummaryText).toContain("[email đã ẩn]")
-    expect(piiSummaryText).toContain("0790****1234")
-    expect(piiSummaryText).toContain("****7890")
 
-    // 2b. Overlapping CCCD + phone query string masks both tokens cleanly in summary
+    // 2b. Overlapping CCCD + phone query string fails closed without leaking any raw digits
     const overlapPii = await renderPage({
       q: "CCCD 001 203 0456 09 12 345 678",
     })
     const overlapPiiSummary = overlapPii.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
-    expect(overlapPiiSummary).toContain("CCCD 0012****5609 09****678")
+    expect(overlapPiiSummary).toBe("Đang lọc (1): Tìm: “(đã ẩn vì có thể chứa thông tin cá nhân)”")
     expect(overlapPiiSummary).not.toContain("001 203 0456")
     expect(overlapPiiSummary).not.toContain("09 12 345 678")
 

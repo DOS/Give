@@ -767,15 +767,14 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
     expect(piiSummary).not.toBeNull()
     expect(piiSummary?.textContent).not.toContain("0912345678")
     expect(piiSummary?.textContent).not.toContain("079095001234")
-    expect(piiSummary?.textContent).toContain("09****678")
-    expect(piiSummary?.textContent).toContain("0790****1234")
+    expect(piiSummary?.textContent).toContain("(đã ẩn vì có thể chứa thông tin cá nhân)")
 
     for (const email of ["donor@example.com", "0912345678@example.vn"]) {
       const emailHtml = await render({ q: email })
       const emailDoc = new Window().document
       emailDoc.body.innerHTML = emailHtml
       const emailText = emailDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
-      expect(emailText).toContain("[email đã ẩn]")
+      expect(emailText).toContain("(đã ẩn vì có thể chứa thông tin cá nhân)")
       expect(emailText).not.toContain(email)
       expect(emailText).not.toContain(email.split("@")[1])
       expect(emailText).not.toContain("0912345678")
@@ -787,7 +786,7 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
       gluedDoc.body.innerHTML = gluedHtml
       const gluedText = gluedDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
       expect(gluedText).not.toContain("0912345678")
-      expect(gluedText).toContain("09****678")
+      expect(gluedText).toContain("(đã ẩn vì có thể chứa thông tin cá nhân)")
     }
 
     const intlHtml = await render({ q: "+84.912.345.678" })
@@ -796,7 +795,7 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
     const intlText = intlDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
     expect(intlText).not.toContain("+84.912.345.678")
     expect(intlText).not.toContain("912.345.678")
-    expect(intlText).toContain("09****678")
+    expect(intlText).toContain("(đã ẩn vì có thể chứa thông tin cá nhân)")
 
     const unfilteredHtml = await render()
     const unfilteredDoc = new Window().document
@@ -808,11 +807,31 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
     state.handler = handler({ open: [], returned: [], candidates: [] })
 
     const piiCases = [
-      { query: "0912345678", expected: "09****678", forbidden: ["0912345678"] },
-      { query: "donor@example.vn", expected: "[email đã ẩn]", forbidden: ["donor@example.vn", "example.vn"] },
-      { query: "0912345678@example.vn", expected: "[email đã ẩn]", forbidden: ["0912345678", "example.vn"] },
-      { query: "CCCD 079095001234", expected: "CCCD 0790****1234", forbidden: ["079095001234"] },
-      { query: "STK 19034567890123", expected: "STK ****0123", forbidden: ["19034567890123"] },
+      {
+        query: "0912345678",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["0912345678", "678"],
+      },
+      {
+        query: "donor@example.vn",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["donor@example.vn", "example.vn"],
+      },
+      {
+        query: "0912345678@example.vn",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["0912345678", "example.vn"],
+      },
+      {
+        query: "CCCD 079095001234",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["079095001234", "0790", "1234"],
+      },
+      {
+        query: "STK 19034567890123",
+        expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+        forbidden: ["19034567890123", "0123"],
+      },
     ]
 
     for (const c of piiCases) {
