@@ -27,14 +27,13 @@ import {
   type MyCampaignsPortfolioSummary,
   type MyCampaignsWorkbenchData,
 } from "@/lib/my-campaigns-workbench"
-import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "../_components/MePage"
 
 import { CampaignFilterBar } from "./CampaignFilterBar"
-import { CampaignPortfolioList } from "./CampaignPortfolioList"
+import { CampaignPortfolioList, maskPrintableCampaignQuery } from "./CampaignPortfolioList"
 import { PortfolioKpiStrip } from "./PortfolioKpiStrip"
 import { PrintMyCampaignsButton } from "./PrintMyCampaignsButton"
 
@@ -220,7 +219,7 @@ async function CampaignPortfolio({
     filters.status !== "all" ? `Trạng thái: ${MY_CAMPAIGN_STATUS_FILTER_LABELS[filters.status]}` : null,
     filters.type !== "all" ? `Loại: ${MY_CAMPAIGN_TYPE_FILTER_LABELS[filters.type]}` : null,
     filters.role !== "all" ? `Vai trò: ${MY_CAMPAIGN_ROLE_FILTER_LABELS[filters.role]}` : null,
-    filters.q !== "" ? `Từ khóa: ${maskStatementDescription(filters.q).masked}` : null,
+    filters.q !== "" ? `Từ khóa: ${maskPrintableCampaignQuery(filters.q)}` : null,
     filters.sort !== "newest" ? `Sắp xếp: ${MY_CAMPAIGN_SORT_LABELS[filters.sort]}` : null,
   ].filter((part): part is string => part !== null)
 

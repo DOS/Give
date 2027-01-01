@@ -1445,6 +1445,25 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(summary?.textContent).not.toContain("0912345678")
     expect(summary?.textContent).toContain("09****678")
 
+    // No-match empty state must also mask phone PII so it never leaks below the masked disclosure.
+    const filteredHeadings = Array.from(filteredDoc.querySelectorAll("h2")).map((el) => el.textContent ?? "")
+    expect(filteredHeadings.some((text) => text.includes("09****678"))).toBe(true)
+    expect(filteredDoc.body.textContent).not.toContain("0912345678")
+
+    // Email queries are masked in both data-print-active-filters and the empty state heading.
+    const emailFilteredHtml = await renderAsync(
+      await MyCampaignsPage({
+        searchParams: Promise.resolve({ q: "lan.nguyen@example.vn" }),
+      })
+    )
+    const emailDoc = new Window().document
+    emailDoc.body.innerHTML = emailFilteredHtml
+    const emailSummary = emailDoc.querySelector("p[data-print-active-filters]")
+    expect(emailSummary?.textContent).toContain("Từ khóa: [email đã ẩn]")
+    expect(emailDoc.body.textContent).not.toContain("lan.nguyen@example.vn")
+    const emailHeadings = Array.from(emailDoc.querySelectorAll("h2")).map((el) => el.textContent ?? "")
+    expect(emailHeadings.some((text) => text.includes("[email đã ẩn]"))).toBe(true)
+
     const sortOnlyHtml = await renderAsync(
       await MyCampaignsPage({
         searchParams: Promise.resolve({ sort: "progress_desc" }),

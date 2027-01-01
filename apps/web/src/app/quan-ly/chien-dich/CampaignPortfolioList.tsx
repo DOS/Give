@@ -17,10 +17,23 @@ import {
   type MyCampaignPortfolioItem,
   type MyCampaignsFilters,
 } from "@/lib/my-campaigns-workbench"
+import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 
 import { duplicateCampaignDraft } from "./actions"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+const PRINT_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+
+/**
+ * Masks Vietnamese phones, CCCD/CMND, bank accounts, and email addresses for
+ * printable `/quan-ly/chien-dich` views so filtered PDFs never expose raw PII.
+ */
+export function maskPrintableCampaignQuery(raw: string): string {
+  const masked = maskStatementDescription(raw).masked
+  const firstAt = masked.indexOf("@")
+  if (firstAt === -1 || masked.indexOf(".", firstAt + 1) === -1) return masked
+  return masked.replace(PRINT_EMAIL_RE, "[email đã ẩn]")
+}
 
 /**
  * Campaign portfolio list and filtered empty state for `/quan-ly/chien-dich` (DOS/Give#477).
@@ -43,7 +56,7 @@ export function CampaignPortfolioList({
 
   if (items.length === 0) {
     const emptyTitle = filters.q
-      ? `Không tìm thấy chiến dịch khớp “${filters.q}”.`
+      ? `Không tìm thấy chiến dịch khớp “${maskPrintableCampaignQuery(filters.q)}”.`
       : "Không có chiến dịch nào khớp bộ lọc hiện tại."
 
     return (
