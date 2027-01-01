@@ -204,6 +204,45 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544, #1095)", () => {
     expect(root?.textContent).toContain("17/12/2026")
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
   })
+
+  it("renders a single accessible A4 print button in a print:hidden wrapper under the version/date line (Give v130E, DOS/Give#1714)", () => {
+    const { doc } = renderTermsPage()
+
+    const printButtons = doc.querySelectorAll("button[data-print-terms-button]")
+    expect(printButtons).toHaveLength(1)
+
+    const printWrapper = doc.querySelector("[data-terms-print-action]")
+    expect(printWrapper).not.toBeNull()
+    expect(printWrapper?.getAttribute("class")).toContain("print:hidden")
+    expect(printWrapper?.contains(printButtons[0])).toBe(true)
+
+    const tocWrapper = doc.querySelector("[data-terms-toc-wrapper]")
+    expect(tocWrapper?.contains(printButtons[0])).toBe(false)
+
+    const versionTime = doc.querySelector('time[datetime="2026-12-17"]')!
+    const summary = doc.querySelector('[data-terms-summary="true"]')!
+    expect(versionTime.compareDocumentPosition(printWrapper!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(printWrapper!.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const button = printButtons[0]
+    expect(button.getAttribute("type")).toBe("button")
+    expect(button.getAttribute("aria-label")).toBe("In / Lưu PDF điều khoản sử dụng")
+    expect(button.getAttribute("aria-label")?.startsWith(button.textContent ?? "")).toBe(true)
+    expect(button.textContent).toBe("In / Lưu PDF")
+    expect(button.textContent).not.toContain("\u2014")
+    expect(button.className).toContain("btn-secondary")
+    expect(button.className).toContain("min-h-11")
+    expect(button.className).not.toContain("min-h-9")
+    expect(button.className).toContain("print:hidden")
+    expect(button.className).toContain("[&_svg]:shrink-0")
+
+    const icon = button.querySelector("svg")
+    expect(icon?.getAttribute("aria-hidden")).toBe("true")
+    expect(icon?.getAttribute("width")).toBe("16")
+    expect(icon?.getAttribute("height")).toBe("16")
+
+    expect(doc.body.textContent ?? "").not.toMatch(FORBIDDEN_JARGON_REGEX)
+  })
 })
 
 describe("TermsPage structured data (Give v114E, DOS/Give#1539)", () => {
