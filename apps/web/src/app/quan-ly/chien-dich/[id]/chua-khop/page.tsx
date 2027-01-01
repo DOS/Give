@@ -63,6 +63,7 @@ import { MeDetail } from "../../../_components/MePage"
 
 import { matchTransaction } from "./actions"
 import { batchMatchTransactions } from "./batch-actions"
+import { PrintUnmatchedButton } from "./PrintUnmatchedButton"
 import { SmartReconcileQueue } from "./SmartReconcileQueue"
 import { UnmatchedWorkbenchCard } from "./UnmatchedWorkbenchCard"
 
@@ -294,14 +295,17 @@ export default async function UnmatchedPage({
           back={{ href: `/quan-ly/chien-dich/${campaign.id}`, label: campaign.title }}
           title="Giao dịch chưa khớp"
           actions={
-            <a
-              href={fullExportHref}
-              download={fullExportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-            >
-              <DownloadIcon aria-hidden />
-              <span>Tải CSV kiểm toán</span>
-            </a>
+            <>
+              <PrintUnmatchedButton />
+              <a
+                href={fullExportHref}
+                download={fullExportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV kiểm toán</span>
+              </a>
+            </>
           }
         >
           <div className="flex flex-wrap items-center gap-1.5">
@@ -546,6 +550,22 @@ export default async function UnmatchedPage({
                     </a>
                   )}
                 </div>
+              )}
+
+              {activeFilterCount > 0 && (
+                <p
+                  data-print-active-filters=""
+                  className="mb-4 hidden text-sm break-words text-muted tabular-nums print:block"
+                >
+                  Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
+                  {[
+                    filters.filter !== "all" ? `Nhóm: ${UNMATCHED_FILTER_LABELS[filters.filter]}` : null,
+                    filters.q !== "" ? `Từ khóa: ${redactUnmatchedMemo(filters.q).maskedDescription}` : null,
+                    filters.sort !== "newest" ? `Sắp xếp: ${UNMATCHED_SORT_LABELS[filters.sort]}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
               )}
 
               {filteredItems.length > UNMATCHED_UI_PAGE_LIMIT && (
