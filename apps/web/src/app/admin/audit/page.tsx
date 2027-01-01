@@ -40,6 +40,8 @@ import { dbAs } from "@/lib/supabase"
 
 import { AdminPage, AdminSection, DataTable } from "../_components/ui"
 
+import { PrintAuditButton } from "./PrintAuditButton"
+
 export const metadata: Metadata = { title: "Nhật ký kiểm toán", robots: { index: false } }
 
 /**
@@ -164,6 +166,29 @@ export default async function AdminAuditPage({
     pageResult.page < pageResult.totalPages ? adminAuditHref({ ...filters, page: pageResult.page + 1 }) : null
 
   const unknownSelectedActor = filters.actor !== "all" && filters.actor !== "system" && !staffLabels.has(filters.actor)
+  const actorFilterLabel =
+    filters.actor === "all"
+      ? null
+      : filters.actor === "system"
+        ? "Hệ thống (tự động)"
+        : (staffLabels.get(filters.actor) ?? `Tài khoản khác (${filters.actor.slice(0, 8)})`)
+  const activeFilterParts = [
+    filters.domain !== "all" ? `Miền: ${auditDomainLabel(filters.domain)}` : null,
+    filters.entity ? `Đối tượng: ${auditEntityLabel(filters.entity)}` : null,
+    filters.entityId
+      ? `Mã đối tượng: ${filters.entityId}`
+      : filters.invalidEntityId
+        ? "Mã đối tượng: không hợp lệ"
+        : null,
+    actorFilterLabel ? `Người thực hiện: ${actorFilterLabel}` : null,
+    filters.from && filters.to
+      ? `Ngày (VN): ${filters.from} đến ${filters.to}`
+      : filters.from
+        ? `Từ ngày (VN): ${filters.from}`
+        : filters.to
+          ? `Đến ngày (VN): ${filters.to}`
+          : null,
+  ].filter((part): part is string => part !== null)
   const secondaryFilterCount = [
     Boolean(filters.entity),
     Boolean(filters.entityId || filters.rawEntityId),
@@ -179,16 +204,19 @@ export default async function AdminAuditPage({
       <AdminPage
         title="Nhật ký kiểm toán"
         action={
-          !filters.invalidEntityId && (
-            <a
-              href={exportHref}
-              download={exportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-            >
-              <DownloadIcon aria-hidden />
-              <span>Tải CSV</span>
-            </a>
-          )
+          <>
+            <PrintAuditButton />
+            {!filters.invalidEntityId && (
+              <a
+                href={exportHref}
+                download={exportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV</span>
+              </a>
+            )}
+          </>
         }
         intro={
           <div className="flex items-start gap-2">
@@ -316,6 +344,11 @@ export default async function AdminAuditPage({
               : undefined
           }
         >
+          {activeFilters && activeFilterParts.length > 0 && (
+            <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+              Đang lọc ({activeFilterParts.length.toLocaleString("vi-VN")}): {activeFilterParts.join(" · ")}
+            </p>
+          )}
           {filters.invalidEntityId ? (
             <Callout tone="warning" title="Mã đối tượng không hợp lệ">
               <p className="text-sm">
