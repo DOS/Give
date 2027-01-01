@@ -2481,7 +2481,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       const base = makeSampleReport({ overallScore: 12, riskLevel: "low", signals: [] })
       return {
         ...base,
-        dosafe: { status: "ok", verdicts: [], notesVi: [] },
+        dosafe: { status: "ok", verdicts: [] },
         pillars: {
           phone: { pillar: "phone", labelVi: "SĐT", score: 0, level: "low", checked: true, signals: [] },
           bank_account: {
@@ -2534,7 +2534,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       const base = makeSampleReport({ overallScore: 18, riskLevel: "low", signals: [] })
       return {
         ...base,
-        dosafe: { status: "ok", verdicts: [], notesVi: [] },
+        dosafe: { status: "ok", verdicts: [] },
         pillars: {
           phone: { pillar: "phone", labelVi: "SĐT", score: 10, level: "low", checked: true, signals: [] },
           bank_account: { pillar: "bank_account", labelVi: "TK", score: 0, level: "low", checked: false, signals: [] },
@@ -2562,7 +2562,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       const base = makeSampleReport({ overallScore: 48, riskLevel: "medium", signals: [] })
       return {
         ...base,
-        dosafe: { status: "ok", verdicts: [], notesVi: [] },
+        dosafe: { status: "ok", verdicts: [] },
         pillars: {
           phone: { pillar: "phone", labelVi: "SĐT", score: 20, level: "low", checked: true, signals: [] },
           bank_account: { pillar: "bank_account", labelVi: "TK", score: 0, level: "low", checked: false, signals: [] },
@@ -2720,5 +2720,102 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     const liveCampaignLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
     expect(liveCampaignLink).not.toBeNull()
     expect(liveCampaignLink!.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+
+    // 6. Image scan with forgery REJECT MUST hide CTA even if report riskLevel is low
+    const rejectScanResponse: ImageScanResponse = {
+      ok: true,
+      message: "Đã kiểm tra ảnh",
+      extraction: {
+        sourceKind: "fundraising_post",
+        confidence: "high",
+        phones: [],
+        bankAccounts: [],
+        organizerName: null,
+        campaignTitle: "Bài đăng có ảnh nghi chỉnh sửa",
+        amountMentionedVnd: null,
+        storyExcerpt: "Nội dung mẫu",
+        visualRedFlags: [],
+        containsNoFundraisingData: false,
+      },
+      forgery: {
+        verdict: "REJECT",
+        finalScore: 0.91,
+        layerScores: { classical: 0.88 },
+        tamperRegions: [],
+        extractedHints: {
+          amountVnd: null,
+          dateVn: null,
+          bankHint: null,
+          accountLast4: null,
+          referenceCodes: [],
+        },
+        reasons: ["Phát hiện vùng chỉnh sửa số tiền"],
+        reasoningVi: "Phát hiện vùng chỉnh sửa số tiền",
+        fieldChecks: {},
+        disclaimerVi: "Kết quả chỉ mang tính tham khảo",
+        checkedAt: "2027-01-01T00:00:00.000Z",
+        zeroAiGatewaySpend: true,
+      },
+      report: makeNeutralReport(),
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => rejectScanResponse,
+      }))
+    )
+    const fileInput = container.querySelector<HTMLInputElement>("[data-image-scan-input]")!
+    const fakeFile = new File([new Uint8Array([137, 80, 78, 71])], "receipt.png", { type: "image/png" })
+    Object.defineProperty(fileInput, "files", { value: [fakeFile], configurable: true })
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 25))
+    })
+    expect(container.querySelector('[data-forgery-verdict="REJECT"]')).not.toBeNull()
+    expect(container.querySelector("[data-tao-chien-dich-handoff]")).toBeNull()
+
+    // 7. transfer_receipt image scan (PASS verdict) MUST NOT pre-fill campaignTitle
+    const receiptScanResponse: ImageScanResponse = {
+      ok: true,
+      message: "Đã kiểm tra ảnh",
+      extraction: {
+        sourceKind: "transfer_receipt",
+        confidence: "high",
+        phones: [],
+        bankAccounts: [],
+        organizerName: null,
+        campaignTitle: "Biên nhận chuyển khoản của Nguyễn Văn A",
+        amountMentionedVnd: null,
+        storyExcerpt: null,
+        visualRedFlags: [],
+        containsNoFundraisingData: false,
+      },
+      report: makeNeutralReport(),
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => receiptScanResponse,
+      }))
+    )
+    Object.defineProperty(fileInput, "files", {
+      value: [new File([new Uint8Array([137, 80, 78, 71])], "receipt-pass.png", { type: "image/png" })],
+      configurable: true,
+    })
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 25))
+    })
+    const receiptLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
+    expect(receiptLink).not.toBeNull()
+    expect(receiptLink!.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
   })
 })

@@ -408,6 +408,20 @@ describe("buildTaoChienDichHandoffHref & scrubTaoChienDichHandoffTitle (Give v13
     expect(scrubTaoChienDichHandoffTitle("Áo ấm javascript:alert(1)")).toBe("Áo ấm")
     expect(scrubTaoChienDichHandoffTitle("Quỹ sách 50.000.000đ năm 2026")).toBe("Quỹ sách 50.000.000đ năm 2026")
     expect(scrubTaoChienDichHandoffTitle("Quỹ sách 84.000.000đ năm 2026")).toBe("Quỹ sách 84.000.000đ năm 2026")
+    expect(scrubTaoChienDichHandoffTitle("Xây trường 1.000.000.000 đồng")).toBe("Xây trường 1.000.000.000 đồng")
+    expect(scrubTaoChienDichHandoffTitle("Xây trường 10.000.000.000 đồng")).toBe("Xây trường 10.000.000.000 đồng")
+    expect(scrubTaoChienDichHandoffTitle("Học bổng năm học 2026-2027")).toBe("Học bổng năm học 2026-2027")
+    expect(scrubTaoChienDichHandoffTitle("Chuyến đi ngày 20-11-2026")).toBe("Chuyến đi ngày 20-11-2026")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ xây website cho trẻ em")).toBe("Quỹ xây website cho trẻ em")
+    expect(scrubTaoChienDichHandoffTitle("Giúp bé An 0912 - 345 - 678")).toBe("Giúp bé An")
+    expect(scrubTaoChienDichHandoffTitle("Giúp bé An 0912/345/678")).toBe("Giúp bé An")
+    expect(scrubTaoChienDichHandoffTitle("Giúp bé An 0912_345_678")).toBe("Giúp bé An")
+    expect(scrubTaoChienDichHandoffTitle("Giúp bé An 0912 (345) 678")).toBe("Giúp bé An")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ 84.912.345.678 đồng hành cùng em")).toBe("Quỹ đồng hành cùng em")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ 84.912.345.678đ")).toBe("Quỹ")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ 842.438.251.234 đồng")).toBe("Quỹ")
+    expect(scrubTaoChienDichHandoffTitle("Học bổng GV2A3B4C5/2026")).toBe("Học bổng /2026")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ sách (www.give.vn)")).toBe("Quỹ sách")
     expect(scrubTaoChienDichHandoffTitle("Học\u200b bổng vùng cao")).toBe("Học bổng vùng cao")
   })
 
@@ -424,6 +438,10 @@ describe("buildTaoChienDichHandoffHref & scrubTaoChienDichHandoffTitle (Give v13
       "GV2A3B4C5",
       "001203045678",
       "0912🌱345678",
+      "Học bổng 0912🌱345678",
+      "Học bổng STK 19034🌱567890",
+      "Học bổng 0912–345678",
+      "Học bổng *091234 5678*",
       "0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣",
       "--- ··· ()",
     ]) {
