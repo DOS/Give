@@ -978,5 +978,57 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
         "Đang lọc (1): Tìm: “Nguyễn Minh”"
       )
     })
+
+    it("masks phone, email, CCCD, and STK in visible filter chip and aria-label while keeping input value, clear href, and Vietnamese keywords intact (DOS/Give#1765)", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "back", status: "live", slug: "den-go-thu-cong" }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") return { count: 0, data: [] }
+        return undefined
+      }
+
+      const piiCases = [
+        { query: "0912345678", expected: "09****678", forbidden: ["0912345678"] },
+        { query: "donor@example.vn", expected: "[email đã ẩn]", forbidden: ["donor@example.vn", "example.vn"] },
+        { query: "0912345678@example.vn", expected: "[email đã ẩn]", forbidden: ["0912345678", "example.vn"] },
+        { query: "CCCD 079095001234", expected: "CCCD 0790****1234", forbidden: ["079095001234"] },
+        { query: "STK 19034567890123", expected: "STK ****0123", forbidden: ["19034567890123"] },
+      ]
+
+      for (const c of piiCases) {
+        const html = await renderPage(CAMPAIGN, { q: c.query })
+        const doc = new DOMParser().parseFromString(html, "text/html")
+
+        const chip = doc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)
+        expect(chip, c.query).not.toBeNull()
+        const ariaLabel = chip?.getAttribute("aria-label") ?? ""
+        const chipText = chip?.textContent ?? ""
+
+        expect(ariaLabel, c.query).toBe(`Bỏ tìm kiếm ${c.expected}`)
+        expect(chipText, c.query).toBe(`Tìm: “${c.expected}”`)
+        expect(ariaLabel, c.query).not.toContain("\u2014")
+        expect(chipText, c.query).not.toContain("\u2014")
+        for (const secret of c.forbidden) {
+          expect(ariaLabel, `${c.query} aria-label`).not.toContain(secret)
+          expect(chipText, `${c.query} chip`).not.toContain(secret)
+        }
+
+        expect(chip?.getAttribute("href"), c.query).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`)
+        const input = doc.querySelector('input#roster_q[name="q"]')
+        expect(input?.getAttribute("value"), c.query).toBe(c.query)
+      }
+
+      const viHtml = await renderPage(CAMPAIGN, { q: "Nguyễn Thị Hồng Nhung" })
+      const viDoc = new DOMParser().parseFromString(viHtml, "text/html")
+      const viChip = viDoc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)
+      expect(viChip?.getAttribute("aria-label")).toBe("Bỏ tìm kiếm Nguyễn Thị Hồng Nhung")
+      expect(viChip?.textContent).toBe("Tìm: “Nguyễn Thị Hồng Nhung”")
+      expect(viChip?.getAttribute("href")).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`)
+      expect(viDoc.querySelector('input#roster_q[name="q"]')?.getAttribute("value")).toBe("Nguyễn Thị Hồng Nhung")
+      expect(state.serviceUsed).toBe(false)
+    })
   })
 })

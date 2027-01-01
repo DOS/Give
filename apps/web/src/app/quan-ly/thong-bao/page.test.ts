@@ -973,4 +973,48 @@ describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#10
       )
     }
   })
+
+  it("masks phone, email, CCCD, and STK in empty-state heading while keeping search input value and Vietnamese keywords intact (DOS/Give#1765)", async () => {
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) return { count: 0 }
+        return { data: [], count: 0 }
+      }
+      return undefined
+    }
+
+    const piiCases = [
+      { query: "0912345678", expected: "09****678", forbidden: ["0912345678"] },
+      { query: "donor@example.vn", expected: "[email đã ẩn]", forbidden: ["donor@example.vn", "example.vn"] },
+      { query: "0912345678@example.vn", expected: "[email đã ẩn]", forbidden: ["0912345678", "example.vn"] },
+      { query: "CCCD 079095001234", expected: "CCCD 0790****1234", forbidden: ["079095001234"] },
+      { query: "STK 19034567890123", expected: "STK ****0123", forbidden: ["19034567890123"] },
+    ]
+
+    for (const c of piiCases) {
+      const html = await renderAsync(await MyNoticesPage({ searchParams: Promise.resolve({ q: c.query }) }))
+      const doc = new Window().document
+      doc.body.innerHTML = html
+
+      const heading = doc.querySelector("h2")
+      const headingText = heading?.textContent?.trim() ?? ""
+      expect(headingText, c.query).toBe(`Không tìm thấy thông báo khớp “${c.expected}”.`)
+      expect(headingText, c.query).not.toContain("\u2014")
+      for (const secret of c.forbidden) {
+        expect(headingText, c.query).not.toContain(secret)
+      }
+
+      const input = doc.querySelector('input[name="q"][type="search"]')
+      expect(input?.getAttribute("value"), c.query).toBe(c.query)
+    }
+
+    const viHtml = await renderAsync(
+      await MyNoticesPage({ searchParams: Promise.resolve({ q: "cứu trợ miền Trung" }) })
+    )
+    const viDoc = new Window().document
+    viDoc.body.innerHTML = viHtml
+    expect(viDoc.querySelector("h2")?.textContent?.trim()).toBe("Không tìm thấy thông báo khớp “cứu trợ miền Trung”.")
+    expect(viDoc.querySelector('input[name="q"][type="search"]')?.getAttribute("value")).toBe("cứu trợ miền Trung")
+    expect(state.serviceUsed).toBe(false)
+  })
 })

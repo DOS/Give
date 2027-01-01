@@ -26,6 +26,7 @@ import {
   type NoticeWorkbenchFilters,
   type NoticeWorkbenchPageData,
 } from "@/lib/notices-workbench"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -122,8 +123,9 @@ async function NoticeCommandCenter({
           ? `Không còn thông báo chưa đọc trong mục ${topicLabel} (tổng ${totalUnread} chưa đọc ở tất cả các mục).`
           : `Bạn đã đọc hết thông báo trong mục ${topicLabel}.`
 
+  const maskedQuery = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
   const emptyTitle = filters.q
-    ? `Không tìm thấy thông báo khớp “${filters.q}”.`
+    ? `Không tìm thấy thông báo khớp “${maskedQuery}”.`
     : filters.window !== "all"
       ? filters.topic !== "all"
         ? `Không có thông báo trong mục ${topicLabel} (${windowLabel.toLowerCase()}).`

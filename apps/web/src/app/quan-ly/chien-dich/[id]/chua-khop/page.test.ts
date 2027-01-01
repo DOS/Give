@@ -803,4 +803,50 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
     unfilteredDoc.body.innerHTML = unfilteredHtml
     expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
   })
+
+  it("masks phone, email, CCCD, and STK in visible filter chip and aria-label while keeping input value, clear href, and Vietnamese keywords intact (DOS/Give#1765)", async () => {
+    state.handler = handler({ open: [], returned: [], candidates: [] })
+
+    const piiCases = [
+      { query: "0912345678", expected: "09****678", forbidden: ["0912345678"] },
+      { query: "donor@example.vn", expected: "[email đã ẩn]", forbidden: ["donor@example.vn", "example.vn"] },
+      { query: "0912345678@example.vn", expected: "[email đã ẩn]", forbidden: ["0912345678", "example.vn"] },
+      { query: "CCCD 079095001234", expected: "CCCD 0790****1234", forbidden: ["079095001234"] },
+      { query: "STK 19034567890123", expected: "STK ****0123", forbidden: ["19034567890123"] },
+    ]
+
+    for (const c of piiCases) {
+      const html = await render({ q: c.query })
+      const doc = new Window().document
+      doc.body.innerHTML = html
+
+      const chip = doc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)
+      expect(chip, c.query).not.toBeNull()
+      const ariaLabel = chip?.getAttribute("aria-label") ?? ""
+      const chipText = chip?.textContent ?? ""
+
+      expect(ariaLabel, c.query).toBe(`Bỏ tìm kiếm ${c.expected}`)
+      expect(chipText, c.query).toBe(`Từ khóa: ${c.expected}`)
+      expect(ariaLabel, c.query).not.toContain("\u2014")
+      expect(chipText, c.query).not.toContain("\u2014")
+      for (const secret of c.forbidden) {
+        expect(ariaLabel, `${c.query} aria-label`).not.toContain(secret)
+        expect(chipText, `${c.query} chip`).not.toContain(secret)
+      }
+
+      expect(chip?.getAttribute("href"), c.query).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/chua-khop`)
+      const input = doc.querySelector('input#unmatched-search[name="q"]')
+      expect(input?.getAttribute("value"), c.query).toBe(c.query)
+    }
+
+    const viHtml = await render({ q: "cứu trợ miền Trung" })
+    const viDoc = new Window().document
+    viDoc.body.innerHTML = viHtml
+    const viChip = viDoc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)
+    expect(viChip?.getAttribute("aria-label")).toBe("Bỏ tìm kiếm cứu trợ miền Trung")
+    expect(viChip?.textContent).toBe("Từ khóa: cứu trợ miền Trung")
+    expect(viChip?.getAttribute("href")).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/chua-khop`)
+    expect(viDoc.querySelector('input#unmatched-search[name="q"]')?.getAttribute("value")).toBe("cứu trợ miền Trung")
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })
