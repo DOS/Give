@@ -230,6 +230,11 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/quan-ly/dong-gop/bao-cao/AnnualGivingCardExportButton.tsx",
   "lib/receipt-card-canvas.ts",
   "app/(public)/donations/[code]/ReceiptCardExportButton.tsx",
+  "lib/ambassador-certificate-card-canvas.ts",
+  "app/quan-ly/dai-su/chung-nhan/AmbassadorCertificateCardExportButton.tsx",
+  "lib/pledge-receipt-card-canvas.ts",
+  "app/quan-ly/ung-ho/[code]/PledgeReceiptCardExportButton.tsx",
+  "app/chien-dich/[slug]/sao-ke/StatementSearchBar.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

@@ -805,3 +805,82 @@ describe("MyMonthlyPlansPage Give v93C — current-month GV CopyButton & A4 @pag
     }
   })
 })
+
+describe("MyMonthlyPlansPage Give v126B — .ics reminder & In / Lưu PDF buttons (DOS/Give#1667)", () => {
+  it("shows both 'Thêm lịch nhắc (.ics)' and 'In / Lưu PDF' with min-h-11 and print:hidden when active plans exist", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") {
+        return {
+          data: [
+            makePlan(),
+            makePlan({
+              id: PLAN_ENDED,
+              campaign_id: CAMP_SUSP,
+              status: "ended",
+              ended_reason: "donor_cancelled",
+              campaign: suspendedCampaign,
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc, html } = await render()
+    const buttons = [...doc.querySelectorAll("header button[type='button']")]
+    const icsButton = buttons.find((b) => b.textContent?.includes("Thêm lịch nhắc (.ics)"))
+    const printButton = buttons.find((b) => b.textContent?.includes("In / Lưu PDF"))
+
+    expect(icsButton).toBeDefined()
+    expect(icsButton?.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "print:hidden"]))
+    expect(printButton).toBeDefined()
+    expect(printButton?.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "print:hidden"]))
+    expect(html).not.toContain("\u2014")
+  })
+
+  it("hides 'Thêm lịch nhắc (.ics)' when only ended plans exist, and hides both buttons in empty state", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") {
+        return {
+          data: [
+            makePlan({
+              id: PLAN_ENDED,
+              campaign_id: CAMP_SUSP,
+              status: "ended",
+              ended_reason: "donor_cancelled",
+              campaign: suspendedCampaign,
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const endedOnly = await render()
+    const endedButtons = [...endedOnly.doc.querySelectorAll("header button[type='button']")]
+    expect(endedButtons.find((b) => b.textContent?.includes("Thêm lịch nhắc (.ics)"))).toBeUndefined()
+    expect(endedButtons.find((b) => b.textContent?.includes("In / Lưu PDF"))).toBeDefined()
+
+    state.handler = () => ({ data: [] })
+    const empty = await render()
+    const emptyButtons = [...empty.doc.querySelectorAll("header button[type='button']")]
+    expect(emptyButtons.find((b) => b.textContent?.includes("Thêm lịch nhắc (.ics)"))).toBeUndefined()
+    expect(emptyButtons.find((b) => b.textContent?.includes("In / Lưu PDF"))).toBeUndefined()
+  })
+
+  it("hides 'Thêm lịch nhắc (.ics)' when an active plan's campaign is null (hidden/deleted)", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") {
+        return {
+          data: [makePlan({ campaign: null })],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc } = await render()
+    const buttons = [...doc.querySelectorAll("header button[type='button']")]
+    expect(buttons.find((b) => b.textContent?.includes("Thêm lịch nhắc (.ics)"))).toBeUndefined()
+    expect(buttons.find((b) => b.textContent?.includes("In / Lưu PDF"))).toBeDefined()
+  })
+})

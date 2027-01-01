@@ -123,9 +123,9 @@ describe("AmbassadorCertificateCardExportButton (Give v125D, DOS/Give#1660)", ()
     expect(dialog.querySelector("[data-ambassador-cert-card-qr-summary]")?.textContent).toContain(
       "give.vn/chien-dich/xay-truong-ban-may/sao-ke"
     )
-    expect(dialog.querySelector("[data-ambassador-cert-card-disclaimer]")?.textContent).toContain(
-      "không phải hóa đơn tài chính"
-    )
+    const disclaimer = dialog.querySelector("[data-ambassador-cert-card-disclaimer]")!
+    expect(disclaimer.textContent).toContain("không phải hóa đơn tài chính")
+    expect(disclaimer.className).toContain("text-sm")
     expect(dialog.textContent).not.toContain("?ref=")
     expect(dialog.textContent).not.toContain("/quan-ly/")
 

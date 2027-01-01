@@ -161,7 +161,9 @@ describe("PledgeReceiptCardExportButton (Give v125B, DOS/Give#1658)", () => {
     await flush()
 
     expect(dialog.querySelector("[data-pledge-receipt-card-amount-preview]")?.textContent).toBe("Đã ẩn số tiền")
-    expect(dialog.querySelector("[data-pledge-receipt-hide-amount-note]")).not.toBeNull()
+    const hideNote = dialog.querySelector("[data-pledge-receipt-hide-amount-note]")!
+    expect(hideNote).not.toBeNull()
+    expect(hideNote.className).toContain("text-sm")
 
     // Export PNG uses a detached offscreen canvas (never the preview DOM canvas)
     const callsBeforeExport = renderSpy.mock.calls.length

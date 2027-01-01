@@ -400,7 +400,7 @@ export function AmbassadorCertificateCardExportButton({
               </div>
 
               {model && (
-                <p className="rounded bg-surface p-3 text-xs text-muted" data-ambassador-cert-card-disclaimer="">
+                <p className="rounded bg-surface p-3 text-sm text-muted" data-ambassador-cert-card-disclaimer="">
                   {model.disclaimer}
                 </p>
               )}
