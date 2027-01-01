@@ -5,6 +5,7 @@ import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, 
 
 import { CopyButton } from "@/components/CopyButton"
 import type { EmbedWidgetPanelProps } from "@/components/EmbedWidgetPanel"
+import type { ObsLiveOverlayPanelProps } from "@/components/ObsLiveOverlayPanel"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -53,6 +54,37 @@ const LazyEmbedWidgetPanel = dynamic<EmbedWidgetPanelProps>(
 const preloadEmbedWidgetPanel = () => {
   if (typeof window !== "undefined") {
     void import("@/components/EmbedWidgetPanel").catch(() => {})
+  }
+}
+
+const LazyObsLiveOverlayPanel = dynamic<ObsLiveOverlayPanelProps>(
+  () => import("@/components/ObsLiveOverlayPanel").then((mod) => mod.ObsLiveOverlayPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        data-launch-kit-obs-loading
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        className="mt-3 space-y-3 rounded bg-raised p-3 sm:p-4"
+      >
+        <span className="sr-only">Đang tải cài đặt overlay OBS livestream…</span>
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-24" />
+        </div>
+        <Skeleton className="h-44 w-full" />
+        <Skeleton className="h-11 w-full" />
+      </div>
+    ),
+  }
+)
+
+const preloadObsLiveOverlayPanel = () => {
+  if (typeof window !== "undefined") {
+    void import("@/components/ObsLiveOverlayPanel").catch(() => {})
   }
 }
 
@@ -124,10 +156,15 @@ export function CampaignLaunchKitPanel({
   nowIso,
 }: CampaignLaunchKitPanelProps) {
   const [embedOpen, setEmbedOpen] = useState(false)
+  const [obsOpen, setObsOpen] = useState(false)
   const embedDetailsRef = useRef<HTMLDetailsElement | null>(null)
+  const obsDetailsRef = useRef<HTMLDetailsElement | null>(null)
   useEffect(() => {
     if (embedDetailsRef.current?.open) {
       setEmbedOpen(true)
+    }
+    if (obsDetailsRef.current?.open) {
+      setObsOpen(true)
     }
   }, [])
   const browserOrigin = useSyncExternalStore(
@@ -358,6 +395,49 @@ export function CampaignLaunchKitPanel({
             )}
           </details>
         </div>
+
+        {/* OBS / livestream donation ticker overlay generator (DOS/Give#1777) */}
+        {model.statementPath && (
+          <div data-launch-kit-obs className="min-w-0 rounded-md bg-surface p-4 sm:p-6">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h3 className="text-h3 text-fg">Overlay chạy trực tiếp cho livestream (OBS)</h3>
+                <Badge tone="neutral" wrap>
+                  Nền trong suốt
+                </Badge>
+              </div>
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              Hiển thị tiến độ gây quỹ và lượt ủng hộ mới nhất trực tiếp trên Facebook, YouTube hoặc TikTok Live (khuyến
+              nghị khung 800×200 hoặc 1920×1080).
+            </p>
+            <details
+              ref={obsDetailsRef}
+              data-launch-kit-obs-disclosure
+              className="group mt-3"
+              onToggle={(event) => setObsOpen(event.currentTarget.open)}
+            >
+              <summary
+                onMouseEnter={preloadObsLiveOverlayPanel}
+                onFocus={preloadObsLiveOverlayPanel}
+                className={buttonClass({
+                  variant: "secondary",
+                  size: "sm",
+                  className:
+                    "min-h-11 cursor-pointer list-none max-sm:w-full sm:min-h-9 [&::-webkit-details-marker]:hidden",
+                })}
+              >
+                <CodeIcon />
+                {obsOpen ? "Ẩn cài đặt overlay OBS" : "Cài đặt overlay OBS & lấy link"}
+              </summary>
+              {obsOpen && (
+                <EmbedWidgetErrorBoundary>
+                  <LazyObsLiveOverlayPanel slug={campaign.slug} title={model.cleanTitle} origin={model.origin} />
+                </EmbedWidgetErrorBoundary>
+              )}
+            </details>
+          </div>
+        )}
       </div>
     </Panel>
   )
