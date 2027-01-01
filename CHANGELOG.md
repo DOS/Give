@@ -22,9 +22,12 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > baseline: **Give v135** (`PR #1790`,
 > `57d0a58c8c8e9880e4f0f1fc62a1c6f37d983cdd`, Vercel
 > `dpl_2ZithMQeWRzttCRFMEi66LMEEEiV`). Next release **Give v137** on `dev`
-> includes `Give v137B` (`#1796`: `/sao-ke` invisible search strip,
-> surrogate-safe query slicing, `live-overlay` `\p{No}` folding & Give v136
-> LIVE docs sync). Cross-repo DB Phase 1 PRs: `DOS/DOS.Me#3774` (`#1778`, Late
+> includes `Give v137A` (`#1795` / `#1798`: lazy-load `@/lib/canvas-cards` on
+> `/kiem-tra`), `Give v137B` (`#1796` / `#1799`: `/sao-ke` invisible search
+> strip, surrogate-safe query slicing, `live-overlay` `\p{No}` folding & Give
+> v136 LIVE docs sync), and `Give v137C` (`#1797` / `#1800` + CWE-598
+> `sessionStorage` handoff hotfix: `/kiem-tra` 1-tap PII-safe handoff CTA to
+> `/tao-chien-dich`). Cross-repo DB Phase 1 PRs: `DOS/DOS.Me#3774` (`#1778`, Late
 > Pledges / InDemand, `2f3622d1`) and `DOS/DOS.Me#3778` (`#1780`, Fulfillment
 > automation: bulk tracking, auto-emails & digital rewards, `b40b08af`) are
 > **MERGED** on `DOS/DOS.Me` `dev`; `DOS/DOS.Me#3775` (`#1779`, Organization
@@ -34,6 +37,15 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before Phase 2 web PRs
 > `#1639`/`#1640` hit Production.
 
+- Give v137C: `/kiem-tra` 1-tap Decree-13-safe organizer handoff CTA to
+  `/tao-chien-dich` (added pure `scrubTaoChienDichHandoffTitle`,
+  `buildTaoChienDichHandoffHref`, and `stageTaoChienDichHandoffDraft` in
+  `checker-shared.ts`; mounted secondary `"Tạo chiến dịch minh bạch trên Give"`
+  `ButtonLink` with `prefetch={false}` inside `AiCheckerClient.tsx`, hidden for
+  `danger`, `high`, `critical`, and forgery-`REJECT` verdicts; CWE-598 hotfix
+  removed `?title=` and `?kind=charity` from the URL completely so free-form
+  titles pass strictly via same-tab `sessionStorage` without overwriting
+  existing in-progress drafts) (`#1797` / `#1800`, `af614f51` + CWE-598 hotfix).
 - Give v137B: Post-v136 P3 polish and Give v136 LIVE docs sync (stripped
   `INVISIBLE_CHARS_RE` inside `normalizeStatementSearch()` in `statement.ts` so
   invisible-only `?q=%E2%80%8B` clears cleanly on `/chien-dich/[slug]/sao-ke`;
@@ -45,7 +57,15 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `™`/`º` fold cleanly before PII checks without fusing adjacent `\p{No}`
   digits onto grouped full-width phones; synced verified Give v136 LIVE
   metadata, Node `24.x` Vercel alignment, and `DOS/DOS.Me` Phase 1 PR states
-  in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1796`).
+  in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1796` / `#1799`,
+  `ba068ef2`).
+- Give v137A: Lazy-loaded `@/lib/canvas-cards` on `/kiem-tra` (extracted
+  Canvas 2D PNG rendering from `verification-card.ts` into client-safe
+  `verification-card-canvas.ts`, registered it in `client-boundary.test.ts`,
+  switched `VerificationCardModal.tsx` to cached dynamic `import()` with
+  hover/focus/touch preload, double-click guard, SVG fallback, and retry on
+  chunk failure; verified zero static reachability via AST guard test)
+  (`#1795` / `#1798`, `d900743a`).
 
 ### Give v136 (2027-01-01)
 

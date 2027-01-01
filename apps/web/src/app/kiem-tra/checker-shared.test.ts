@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import { MAX_LAUNCH_DRAFT_TITLE_LENGTH, parseLaunchDraftSearchParams } from "@/app/tao-chien-dich/launch-draft"
+import {
+  LAUNCH_DRAFT_SESSION_STORAGE_KEY,
+  MAX_LAUNCH_DRAFT_TITLE_LENGTH,
+  parseLaunchDraftSearchParams,
+} from "@/app/tao-chien-dich/launch-draft"
 import { SCREENING_DISCLAIMER_VI, type ScreeningLinkInspectionSummary } from "@/lib/ai-screening/types"
 
 import {
@@ -14,6 +18,7 @@ import {
   hasShareableCheckerTarget,
   sanitizeDeepLinkUrl,
   scrubTaoChienDichHandoffTitle,
+  stageTaoChienDichHandoffDraft,
   TAO_CHIEN_DICH_HANDOFF_BASE_HREF,
 } from "./checker-shared"
 
@@ -365,26 +370,79 @@ describe("buildTaoChienDichHandoffHref & scrubTaoChienDichHandoffTitle (Give v13
     ).toBe(null)
   })
 
-  it("returns pre-filled /tao-chien-dich?kind=charity&title=... for safe, warning, and neutral verdicts and round-trips with parseLaunchDraftSearchParams", () => {
+  it("returns bare /tao-chien-dich (zero query params, CWE-598) for safe, warning, and neutral verdicts", () => {
+    expect(TAO_CHIEN_DICH_HANDOFF_BASE_HREF).toBe("/tao-chien-dich")
     for (const verdictTone of ["safe", "warning", "neutral"] as const) {
       const href = buildTaoChienDichHandoffHref({
         verdictTone,
         riskLevel: verdictTone === "warning" ? "medium" : "low",
-        title: "Học bổng vùng cao năm 2026",
+        title: "Giúp bé Nguyễn Văn A chữa ung thư",
       })
-      expect(href).toBe(
-        "/tao-chien-dich?kind=charity&title=H%E1%BB%8Dc%20b%E1%BB%95ng%20v%C3%B9ng%20cao%20n%C4%83m%202026"
+      expect(href).toBe("/tao-chien-dich")
+      expect(href).not.toContain("title=")
+      expect(href).not.toContain("kind=")
+      expect(href).not.toContain("?")
+    }
+  })
+
+  it("stages scrubbed title into sessionStorage without overwriting existing drafts and degrades cleanly when storage throws", () => {
+    const store = new Map<string, string>()
+    const mockStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value)
+      },
+      removeItem: (key: string) => {
+        store.delete(key)
+      },
+    }
+    vi.stubGlobal("window", { sessionStorage: mockStorage })
+    try {
+      // 1. Empty storage stages scrubbed charity draft
+      expect(stageTaoChienDichHandoffDraft("Học bổng vùng cao - SĐT 0912345678 - STK 19034567890123 - GV2A3B4C5")).toBe(
+        true
       )
-      const parsedUrl = new URL(href!, "https://give.vn")
-      expect(parsedUrl.pathname).toBe("/tao-chien-dich")
-      const draft = parseLaunchDraftSearchParams({
-        kind: parsedUrl.searchParams.get("kind") ?? undefined,
-        title: parsedUrl.searchParams.get("title") ?? undefined,
+      const saved = JSON.parse(store.get(LAUNCH_DRAFT_SESSION_STORAGE_KEY) ?? "{}") as {
+        kind?: string
+        title?: string
+      }
+      expect(saved.kind).toBe("charity")
+      expect(saved.title).toBe("Học bổng vùng cao")
+
+      // 2. Existing charity draft is preserved untouched
+      expect(stageTaoChienDichHandoffDraft("Chiến dịch khác")).toBe(false)
+      const stillSaved = JSON.parse(store.get(LAUNCH_DRAFT_SESSION_STORAGE_KEY) ?? "{}") as {
+        kind?: string
+        title?: string
+      }
+      expect(stillSaved.kind).toBe("charity")
+      expect(stillSaved.title).toBe("Học bổng vùng cao")
+
+      // 3. Existing creative draft is preserved untouched
+      const creativePayload = JSON.stringify({
+        kind: "creative",
+        title: "Dự án sách ảnh độc lập",
+        goalVnd: 50_000_000,
+        updatedAt: Date.now(),
       })
-      expect(draft.kind).toBe("charity")
-      expect(draft.campaignType).toBe("give")
-      expect(draft.title).toBe("Học bổng vùng cao năm 2026")
-      expect(draft.hasUserChoices).toBe(true)
+      store.set(LAUNCH_DRAFT_SESSION_STORAGE_KEY, creativePayload)
+      expect(stageTaoChienDichHandoffDraft("Chiến dịch thiện nguyện mới")).toBe(false)
+      expect(store.get(LAUNCH_DRAFT_SESSION_STORAGE_KEY)).toBe(creativePayload)
+
+      // 4. Empty or PII-only title does not write when storage is empty
+      store.clear()
+      expect(stageTaoChienDichHandoffDraft("0912345678 - donor@example.com")).toBe(false)
+      expect(store.size).toBe(0)
+
+      // 5. Private-mode / throwing sessionStorage degrades cleanly
+      vi.stubGlobal("window", {
+        get sessionStorage() {
+          throw new Error("SecurityError: storage denied")
+        },
+      })
+      expect(stageTaoChienDichHandoffDraft("Học bổng vùng cao")).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 
@@ -467,12 +525,10 @@ describe("buildTaoChienDichHandoffHref & scrubTaoChienDichHandoffTitle (Give v13
     expect(scrubbed.length).toBeGreaterThan(0)
     expect(scrubbed.length).toBeLessThanOrEqual(MAX_LAUNCH_DRAFT_TITLE_LENGTH)
 
-    const href = buildTaoChienDichHandoffHref({ verdictTone: "neutral", title: `${"A".repeat(119)}🌱 extra` })
-    const parsedUrl = new URL(href!, "https://give.vn")
-    const titleParam = parsedUrl.searchParams.get("title") ?? ""
-    expect(titleParam.length).toBeLessThanOrEqual(MAX_LAUNCH_DRAFT_TITLE_LENGTH)
-    const lastCode = titleParam.charCodeAt(titleParam.length - 1)
+    const emojiScrubbed = scrubTaoChienDichHandoffTitle(`${"A".repeat(119)}🌱 extra`)
+    expect(emojiScrubbed.length).toBeLessThanOrEqual(MAX_LAUNCH_DRAFT_TITLE_LENGTH)
+    const lastCode = emojiScrubbed.charCodeAt(emojiScrubbed.length - 1)
     expect(lastCode >= 0xd800 && lastCode <= 0xdbff).toBe(false)
-    expect(parseLaunchDraftSearchParams({ kind: "charity", title: titleParam }).title).toBe(titleParam)
+    expect(parseLaunchDraftSearchParams({ kind: "charity", title: emojiScrubbed }).title).toBe(emojiScrubbed)
   })
 })

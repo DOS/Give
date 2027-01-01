@@ -8,7 +8,12 @@
  * server modules (`client-boundary.test.ts`).
  */
 
-import { MAX_LAUNCH_DRAFT_TITLE_LENGTH, sanitizeLaunchDraftTitle } from "@/app/tao-chien-dich/launch-draft"
+import {
+  MAX_LAUNCH_DRAFT_TITLE_LENGTH,
+  readLaunchDraftSession,
+  sanitizeLaunchDraftTitle,
+  writeLaunchDraftSession,
+} from "@/app/tao-chien-dich/launch-draft"
 import { KIEM_TRA_FAQ_ITEMS, type KiemTraFaqItem } from "@/lib/ai-screening/checker-presets"
 import type { ImageScanConfidence, ImageScanSourceKind } from "@/lib/ai-screening/image-scanner-types"
 import {
@@ -851,11 +856,12 @@ export {
 /* 1-Tap Decree-13-Safe Handoff to `/tao-chien-dich` (Give v137C, #1797)      */
 /* -------------------------------------------------------------------------- */
 
-export const TAO_CHIEN_DICH_HANDOFF_BASE_HREF = "/tao-chien-dich?kind=charity"
+export const TAO_CHIEN_DICH_HANDOFF_BASE_HREF = "/tao-chien-dich"
 
 export interface TaoChienDichHandoffInput {
   verdictTone: TrafficLightTone
   riskLevel?: RiskLevel
+  /** Ignored for URL generation (CWE-598 / `DOS/Give#819`); pass to `stageTaoChienDichHandoffDraft` on click. */
   title?: string | null
   /** True when the check hit a severe warning outside `riskLevel` (e.g. forgery `REJECT`). */
   isFlaggedOrRejected?: boolean
@@ -1053,13 +1059,12 @@ function normalizeHandoffWhitespace(raw: string): string {
 }
 
 /**
- * Strictly scrubs a candidate campaign title for the `/tao-chien-dich?kind=charity&title=...`
- * query parameter (Decree 13 zero-PII, Give v137C, `DOS/Give#1797`).
+ * Strictly scrubs a candidate campaign title before staging it into same-tab
+ * `sessionStorage` via `stageTaoChienDichHandoffDraft` (Decree 13 zero-PII,
+ * CWE-598 / `DOS/Give#819`, Give v137C, `DOS/Give#1797`).
  *
- * Note on `DOS/Give#819`: `#1797` intentionally links to `/tao-chien-dich?kind=charity&title=<scrubbed>`
- * (which `persistAndScrubLegacyUrlTitle` on `/tao-chien-dich` immediately moves to `sessionStorage`
- * and scrubs from the browser address bar). Only explicitly submitted campaign titles are passed
- * here (never organizer names, live Give campaign titles, demo labels, or transfer receipts).
+ * Only explicitly submitted campaign titles are passed here (never organizer names,
+ * live Give campaign titles, demo labels, or transfer receipts).
  *
  * Strips URLs, bare domains, emails, `GV...` reference codes, Vietnamese phone numbers
  * (including spaced/slashed/underscored/parenthesized forms), CCCD/CMND, bank account numbers
@@ -1143,13 +1148,14 @@ export function scrubTaoChienDichHandoffTitle(raw: string | null | undefined): s
 }
 
 /**
- * Builds the 1-tap `/tao-chien-dich?kind=charity[&title=<scrubbed>]` handoff URL
- * for `/kiem-tra` screening results (`Give v137C`, `DOS/Give#1797`).
+ * Builds the 1-tap `/tao-chien-dich` handoff URL for `/kiem-tra` screening results
+ * (`Give v137C`, `DOS/Give#1797`, CWE-598 / `DOS/Give#819`).
  *
  * - Returns `null` for high-risk, critical, flagged (`danger`), or rejected-forgery
  *   verdicts so Give never encourages cloning a flagged post.
- * - Falls back cleanly to `/tao-chien-dich?kind=charity` when `title` is absent,
- *   empty after scrubbing, or fails strict Decree 13 zero-PII checks.
+ * - Always returns bare `"/tao-chien-dich"` (no `?title=` and no `?kind=charity`) so
+ *   free-form text never enters URLs, browser history, `Referer`, or server logs, and
+ *   an existing `creative` draft in `sessionStorage` is never flipped.
  */
 export function buildTaoChienDichHandoffHref(input: TaoChienDichHandoffInput): string | null {
   if (
@@ -1161,12 +1167,30 @@ export function buildTaoChienDichHandoffHref(input: TaoChienDichHandoffInput): s
     return null
   }
 
-  const scrubbedTitle = scrubTaoChienDichHandoffTitle(input.title)
-  if (!scrubbedTitle) {
-    return TAO_CHIEN_DICH_HANDOFF_BASE_HREF
-  }
+  return TAO_CHIEN_DICH_HANDOFF_BASE_HREF
+}
 
-  return `${TAO_CHIEN_DICH_HANDOFF_BASE_HREF}&title=${encodeURIComponent(scrubbedTitle)}`
+/**
+ * Stages a strictly scrubbed charity campaign title into same-tab `sessionStorage`
+ * on CTA click (`Give v137C`, `DOS/Give#1797`, CWE-598 / `DOS/Give#819`).
+ *
+ * - Never writes free-form text into URLs.
+ * - Never overwrites an existing in-progress draft (`charity` or `creative`).
+ * - Degrades cleanly to `false` when `sessionStorage` is unavailable or throws.
+ */
+export function stageTaoChienDichHandoffDraft(title: string | null | undefined): boolean {
+  const scrubbedTitle = scrubTaoChienDichHandoffTitle(title)
+  if (!scrubbedTitle) return false
+  try {
+    if (readLaunchDraftSession() !== null) return false
+    return writeLaunchDraftSession({
+      kind: "charity",
+      title: scrubbedTitle,
+      goalVnd: null,
+    })
+  } catch {
+    return false
+  }
 }
 
 export type AiCheckerFaqItem = KiemTraFaqItem

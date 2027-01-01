@@ -2614,7 +2614,8 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector('[data-traffic-light-verdict="danger"]')).not.toBeNull()
     expect(container.querySelector("[data-tao-chien-dich-handoff]")).toBeNull()
 
-    // 2. Neutral/unknown verdict with manual campaignTitle containing PII MUST scrub PII before href
+    // 2. Neutral/unknown verdict renders bare /tao-chien-dich href (CWE-598) and stages scrubbed title into sessionStorage on click
+    window.sessionStorage.clear()
     const neutralAction = vi.fn<PublicAiCheckAction>(async () => ({
       ok: true,
       status: "completed",
@@ -2645,13 +2646,54 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(neutralLink).not.toBeNull()
     expect(neutralLink!.textContent).toContain("Tạo chiến dịch minh bạch trên Give")
     expect(neutralLink!.className).toContain("min-h-11")
-    expect(neutralLink!.getAttribute("href")).toBe(
-      "/tao-chien-dich?kind=charity&title=H%E1%BB%8Dc%20b%E1%BB%95ng%20v%C3%B9ng%20cao"
-    )
-    expect(neutralLink!.getAttribute("href")).not.toMatch(/0912345678|19034567890123|GV2A3B4C5|example\.com|bit\.ly/)
+    expect(neutralLink!.getAttribute("href")).toBe("/tao-chien-dich")
+    expect(neutralLink!.getAttribute("href")).not.toContain("?")
+    expect(neutralLink!.getAttribute("href")).not.toContain("title=")
     expect(container.querySelector("[data-tao-chien-dich-handoff]")!.textContent).not.toContain("\u2014")
+    // Clicking CTA with empty sessionStorage writes scrubbed charity draft
+    act(() => {
+      neutralLink!.addEventListener("click", (e) => e.preventDefault(), { once: true })
+      neutralLink!.click()
+    })
+    const stagedDraft = JSON.parse(window.sessionStorage.getItem("give_launch_draft_v1") ?? "{}") as {
+      kind?: string
+      title?: string
+    }
+    expect(stagedDraft.kind).toBe("charity")
+    expect(stagedDraft.title).toBe("Học bổng vùng cao")
 
-    // 3. Organizer name alone MUST NOT be pre-filled into ?title=
+    // Clicking CTA when an existing creative draft is already present preserves it untouched
+    const existingCreative = JSON.stringify({
+      kind: "creative",
+      title: "Dự án sách ảnh đang soạn",
+      goalVnd: 80_000_000,
+      updatedAt: Date.now(),
+    })
+    window.sessionStorage.setItem("give_launch_draft_v1", existingCreative)
+    act(() => {
+      neutralLink!.addEventListener("click", (e) => e.preventDefault(), { once: true })
+      neutralLink!.click()
+    })
+    expect(window.sessionStorage.getItem("give_launch_draft_v1")).toBe(existingCreative)
+
+    // Clicking CTA when sessionStorage throws does not throw
+    const origGetItem = Storage.prototype.getItem
+    Storage.prototype.getItem = () => {
+      throw new Error("SecurityError")
+    }
+    try {
+      expect(() => {
+        act(() => {
+          neutralLink!.addEventListener("click", (e) => e.preventDefault(), { once: true })
+          neutralLink!.click()
+        })
+      }).not.toThrow()
+    } finally {
+      Storage.prototype.getItem = origGetItem
+    }
+    window.sessionStorage.clear()
+
+    // 3. Organizer name alone MUST NOT be staged into sessionStorage or URL
     setControlValue(titleInput, "")
     setControlValue(container.querySelector<HTMLInputElement>('input[name="organizerName"]')!, "Nguyễn Văn A")
     const neutralOrgAction = vi.fn<PublicAiCheckAction>(async () => ({
@@ -2670,7 +2712,12 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
     const orgLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
     expect(orgLink).not.toBeNull()
-    expect(orgLink!.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+    expect(orgLink!.getAttribute("href")).toBe("/tao-chien-dich")
+    act(() => {
+      orgLink!.addEventListener("click", (e) => e.preventDefault(), { once: true })
+      orgLink!.click()
+    })
+    expect(window.sessionStorage.getItem("give_launch_draft_v1")).toBeNull()
 
     // 4. Medium verdict renders CTA cleanly
     const mediumAction = vi.fn<PublicAiCheckAction>(async () => ({
@@ -2719,7 +2766,12 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector('[data-traffic-light-verdict="safe"]')).not.toBeNull()
     const liveCampaignLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
     expect(liveCampaignLink).not.toBeNull()
-    expect(liveCampaignLink!.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+    expect(liveCampaignLink!.getAttribute("href")).toBe("/tao-chien-dich")
+    act(() => {
+      liveCampaignLink!.addEventListener("click", (e) => e.preventDefault(), { once: true })
+      liveCampaignLink!.click()
+    })
+    expect(window.sessionStorage.getItem("give_launch_draft_v1")).toBeNull()
 
     // 6. Image scan with forgery REJECT MUST hide CTA even if report riskLevel is low
     const rejectScanResponse: ImageScanResponse = {
@@ -2816,6 +2868,11 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
     const receiptLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
     expect(receiptLink).not.toBeNull()
-    expect(receiptLink!.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+    expect(receiptLink!.getAttribute("href")).toBe("/tao-chien-dich")
+    act(() => {
+      receiptLink!.addEventListener("click", (e) => e.preventDefault(), { once: true })
+      receiptLink!.click()
+    })
+    expect(window.sessionStorage.getItem("give_launch_draft_v1")).toBeNull()
   })
 })
