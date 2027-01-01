@@ -1794,7 +1794,10 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       accountName: primaryBank?.accountHolderName ?? "",
       organizerName: extraction.organizerName ?? "",
       socialUrl: "",
-      campaignTitle: extraction.campaignTitle ?? "",
+      campaignTitle:
+        extraction.sourceKind === "transfer_receipt" || extraction.sourceKind === "statement_screenshot"
+          ? ""
+          : (extraction.campaignTitle ?? ""),
       goalAmountVnd:
         extraction.sourceKind === "transfer_receipt" || Boolean(activeForgery)
           ? ""
@@ -2806,6 +2809,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 <ButtonLink
                   href={taoChienDichHandoffHref}
                   variant="secondary"
+                  prefetch={false}
                   className="min-h-11 shrink-0 max-sm:w-full"
                   data-tao-chien-dich-handoff-link
                 >

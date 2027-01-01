@@ -890,9 +890,10 @@ const HANDOFF_LABELED_BANK_RE =
   /(^|[\s([{"':;,.!?-])(?:stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|acc)\s*[:#.-]?\s*\d[\d\s./_[\]-]{4,24}\d(?=$|[\s)\]}"':;,.!?-])/giu
 const HANDOFF_LABELED_CCCD_RE =
   /(^|[\s([{"':;,.!?-])(?:cccd|cmnd|căn\s*cước(?:\s+công\s+dân)?)\s*(?:số\s*)?[:#.-]?\s*\d[\d\s./_[\]-]{6,18}\d(?=$|[\s)\]}"':;,.!?-])/giu
-const HANDOFF_INLINE_VN_PHONE_RE = /(^|[^\p{L}0-9*])(\+?84|0)(?:[\s./_()[\]-]{0,3}\d){8,10}(?=$|[^\p{L}0-9])/gu
-const HANDOFF_GROUPED_DIGITS_RE = /(^|[^\p{L}0-9*])(\d{2,6}(?:[\s./_()[\]-]{1,3}\d{2,6}){1,4})(?=$|[^\p{L}0-9])/gu
-const HANDOFF_DIGIT_CLUSTER_RE = /\d(?:[\s./_()[\]\-\u2010-\u2015\u2212]*\d)+/g
+const HANDOFF_INLINE_VN_PHONE_RE = /(^|[^\p{L}0-9*])(\+?84|0)(?:[\s./_()[\],:|·•-]{0,3}\d){8,10}(?=$|[^\p{L}0-9])/gu
+const HANDOFF_GROUPED_DIGITS_RE = /(^|[^\p{L}0-9*])(\d{2,6}(?:[\s./_()[\],:|·•-]{1,3}\d{2,6}){1,4})(?=$|[^\p{L}0-9])/gu
+// Separator-agnostic fail-closed digit cluster check (safe amounts/dates/year-ranges are already placeholders).
+const HANDOFF_DIGIT_CLUSTER_RE = /\d(?:[^\p{L}\d]*\d)+/gu
 const HANDOFF_LONG_DIGIT_RUN_RE = /(^|[^\p{L}0-9])\d{6,20}(?=$|[^\p{L}0-9])/gu
 const HANDOFF_ORPHAN_LABEL_RE =
   /(^|[\s([{"':;,.!?-])(?:(?:sđt|sdt|đtdđ|dtdd|stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|cccd|cmnd)(?:\s*[:#.-]*)|(?:email|link|url|website|web|hotline|zalo|liên\s*hệ|lh)\s*[:#.-]+)(?=$|[\s)\]}"':;,.!?-])/giu
@@ -1031,7 +1032,7 @@ function protectHandoffSafeNumericSpans(input: string): {
 }
 
 function hasSuspiciousDigitCluster(text: string): boolean {
-  const re = new RegExp(HANDOFF_DIGIT_CLUSTER_RE.source, "g")
+  const re = new RegExp(HANDOFF_DIGIT_CLUSTER_RE.source, "gu")
   let match: RegExpExecArray | null
   while ((match = re.exec(text)) !== null) {
     const digits = match[0].replace(/\D/g, "")
@@ -1072,7 +1073,7 @@ function normalizeHandoffWhitespace(raw: string): string {
  */
 export function scrubTaoChienDichHandoffTitle(raw: string | null | undefined): string {
   if (!raw) return ""
-  let text = stripLoneSurrogates(raw.replace(INVISIBLE_CHARS_RE, ""))
+  let text = stripLoneSurrogates(raw.replace(INVISIBLE_CHARS_RE, "")).normalize("NFKC")
   text = safeTruncateAtCodeUnitBound(text, 2000)
   text = normalizeHandoffWhitespace(text)
   if (!text) return ""
@@ -1097,9 +1098,13 @@ export function scrubTaoChienDichHandoffTitle(raw: string | null | undefined): s
   text = text.replace(new RegExp(HANDOFF_LABELED_CCCD_RE.source, "giu"), (_m, lead: string) => `${lead} `)
   text = replaceBracketedVnMobiles(text, " ")
 
-  // 5. Strip inline VN phones & grouped 8-20 digit accounts/CCCD (including space/slash/underscore/paren separators)
+  // 5. Strip inline VN phones & grouped 8-20 digit accounts/CCCD (preserving short ordinary numbers like 10/2026, 10-12, 10.000)
   text = text.replace(new RegExp(HANDOFF_INLINE_VN_PHONE_RE.source, "gu"), (_m, lead: string) => `${lead} `)
-  text = text.replace(new RegExp(HANDOFF_GROUPED_DIGITS_RE.source, "gu"), (_m, lead: string) => `${lead} `)
+  text = text.replace(new RegExp(HANDOFF_GROUPED_DIGITS_RE.source, "gu"), (match, lead: string, body: string) => {
+    const digits = body.replace(/\D/g, "")
+    if (digits.length < 8 || digits.length > 20) return match
+    return `${lead} `
+  })
 
   // 6. Fail-closed BEFORE standalone >=6-digit strip so emoji-/dash-/star-obfuscated PII
   //    is rejected wholesale instead of having its prefix leaked after partial stripping.
