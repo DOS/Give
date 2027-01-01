@@ -23,10 +23,11 @@ export function PrintStatementsButton({ className }: { className?: string }) {
       type="button"
       variant="secondary"
       size="sm"
-      className={cn("min-h-11 print:hidden", className)}
+      aria-label="In / Lưu PDF sao kê ngân hàng"
+      className={cn("min-h-11 print:hidden [&_svg]:shrink-0", className)}
       onClick={handlePrint}
     >
-      <PrinterIcon aria-hidden />
+      <PrinterIcon width={16} height={16} aria-hidden />
       <span>In / Lưu PDF</span>
     </Button>
   )

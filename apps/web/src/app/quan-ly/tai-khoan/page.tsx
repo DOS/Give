@@ -55,6 +55,7 @@ import {
 } from "./AccountReadinessChecklist"
 import { registerAccount } from "./actions"
 import { buildBankSelectInfoCopy, buildBankSelectModel } from "./bank-select-groups"
+import { PrintAccountsButton } from "./PrintAccountsButton"
 
 export const dynamic = "force-dynamic"
 
@@ -342,6 +343,7 @@ export default async function MyAccountsPage({
 
   const headerActions = showFullWorkbench ? (
     <div className="flex flex-wrap items-center gap-2 print:hidden">
+      {summary.totalAccounts > 0 && <PrintAccountsButton />}
       <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
         <DownloadIcon aria-hidden />
         <span>{isFiltered ? "Tải CSV đang lọc" : "Tải CSV kiểm toán"}</span>
@@ -351,9 +353,12 @@ export default async function MyAccountsPage({
       </ButtonLink>
     </div>
   ) : summary.totalAccounts > 0 ? (
-    <ButtonLink href="/quan-ly/sao-ke" variant="secondary" size="sm" className="print:hidden">
-      Tải sao kê
-    </ButtonLink>
+    <>
+      <PrintAccountsButton />
+      <ButtonLink href="/quan-ly/sao-ke" variant="secondary" size="sm" className="print:hidden">
+        Tải sao kê
+      </ButtonLink>
+    </>
   ) : undefined
 
   const newAccountSection = (

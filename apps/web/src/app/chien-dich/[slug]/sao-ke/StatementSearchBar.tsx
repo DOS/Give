@@ -7,6 +7,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { buttonClass } from "@/components/ui/Button"
 import { CloseIcon, SearchIcon } from "@/components/ui/icons"
 import { TagLink } from "@/components/ui/Tag"
+import { hasOpenModal, isEditableElement, isImeEvent } from "@/lib/keyboard-shortcuts"
 
 export type StatementTimeRangeKey = "7d" | "30d" | "ytd"
 
@@ -42,27 +43,6 @@ export interface StatementSearchBarProps {
 
 const YMD_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const noSubscribe = () => () => {}
-
-function isImeEvent(event: { isComposing?: boolean; keyCode?: number }): boolean {
-  return Boolean(event.isComposing) || event.keyCode === 229
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest("input, textarea, select")) return true
-  const editableAncestor = target.closest("[contenteditable]")
-  if (!editableAncestor) return false
-  const attr = editableAncestor.getAttribute("contenteditable")
-  return attr !== "false"
-}
-
-function hasOpenModal(): boolean {
-  return Boolean(
-    document.querySelector(
-      'dialog[open], details[data-dropdown][open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'
-    )
-  )
-}
 
 function parseYmdParts(ymd: string): { year: number; month: number; day: number } | null {
   const match = YMD_RE.exec(ymd.trim())

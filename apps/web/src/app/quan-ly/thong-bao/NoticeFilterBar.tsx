@@ -20,6 +20,8 @@ import {
   type NoticeWorkbenchFilters,
 } from "@/lib/notices-workbench"
 
+import { NoticeSearchInput } from "./NoticeSearchInput"
+
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 /**
@@ -28,6 +30,8 @@ const COUNT = new Intl.NumberFormat("vi-VN")
  * - Secondary controls (`Chủ đề`, `Khoảng thời gian`, zero-JS GET `Tìm kiếm`) collapsed
  *   inside a native `<details>` filter toggle with an active-filter count badge,
  *   auto-opening whenever any secondary filter or query is active in the URL.
+ * - `NoticeSearchInput` adds the `/` shortcut (opens the `<details>`), IME-safe `Escape`,
+ *   and a hydration-safe clear control while keeping zero-JS GET semantics.
  */
 export function NoticeFilterBar({
   filters,
@@ -114,20 +118,17 @@ export function NoticeFilterBar({
               {filters.topic !== "all" && <input type="hidden" name="topic" value={filters.topic} />}
               {filters.window !== "all" && <input type="hidden" name="window" value={filters.window} />}
 
-              <div className="min-w-0 flex-1">
-                <label htmlFor="notices-search-q" className="label">
-                  Tìm trong tiêu đề và nội dung
-                </label>
-                <input
-                  id="notices-search-q"
-                  name="q"
-                  type="search"
-                  defaultValue={filters.q}
-                  maxLength={NOTICE_MAX_QUERY_LENGTH}
-                  placeholder="Tên chiến dịch, mã ủng hộ (GV…), khảo sát…"
-                  className="field"
-                />
-              </div>
+              <NoticeSearchInput
+                initialQuery={filters.q}
+                clearQueryHref={noticesWorkbenchHref({
+                  status: filters.status,
+                  topic: filters.topic,
+                  window: filters.window,
+                  q: "",
+                  page: 1,
+                })}
+                maxLength={NOTICE_MAX_QUERY_LENGTH}
+              />
 
               <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                 <button type="submit" className={buttonClass({ variant: "secondary" })}>

@@ -23,13 +23,28 @@ const GLUED_GENERIC_INTL_PHONE_TOKEN_RE =
   /(^|[^\d])(\+\d{1,3}[\s._\-/\u2022\u00b7()]*(?:\(\d{1,4}\)[\s._\-/\u2022\u00b7()]*)?\d(?:[\s._\-/\u2022\u00b7()]?\d){6,13})(?!\d)/gu
 const GLUED_GROUPED_DIGITS_RE =
   /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
-/** Two-group letter-glued bank account matcher (e.g. `VCB19034567 890123`, `VCB19 0345678`, `VCB19034567📞890123`). */
+/** Two-group+ letter-glued bank account matcher (e.g. `VCB19034567 890123`, `VCB190 3456 7890123`, `VCB19034567📞890123`). */
 const GLUED_SEP_CLASS = "[\\s._\\-/\\u2022\\u00b7\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u200d]+"
-const GLUED_TWO_GROUP_ACCOUNT_RE = new RegExp(`(\\p{L})(\\d{2,8}${GLUED_SEP_CLASS}\\d{2,8})(?!\\d)`, "gu")
-/** Strip-only matcher consuming all 2+ contiguous digit groups so multi-group tails (`2345`, `234567`) cannot leak. */
-const GLUED_MULTI_GROUP_STRIP_RE = new RegExp(`(\\p{L})(\\d{2,8}(?:${GLUED_SEP_CLASS}\\d{2,8})+)(?!\\d)`, "gu")
+/** Consumes all 2+ contiguous digit groups (up to 16 digits per group) so multi-group tails (`2345`, `7890123`, `901234567`) cannot leak. */
+const GLUED_MULTI_GROUP_STRIP_RE = new RegExp(`(\\p{L})(\\d{2,16}(?:${GLUED_SEP_CLASS}\\d{2,16})+)(?!\\d)`, "gu")
 const GLUED_GROUP_SPLIT_RE = new RegExp(GLUED_SEP_CLASS, "u")
-const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})[ \t]+([1-9]\d{3,7})$/
+const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{3,11})$/
+const GLUED_LABEL_SPLIT_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
+const GLUED_DATE_OR_YEAR_THEN_AMOUNT_RE =
+  /^((?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})(?:[ \t]*-[ \t]*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))?|(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}|(?:19|20)\d{2}[ \t]*-[ \t]*(?:19|20)\d{2}))(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
+const GLUED_YEAR_RANGE_THEN_AMOUNT_RE =
+  /^(?:\d{1,2}(?:[ \t]*-[ \t]*|[ \t]+))?((?:19|20)\d{2})[ \t]*-[ \t]*((?:19|20)\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}(?:[.,]\d{3})+)$/
+const DOTTED_VND_RANGE_TAIL_RE = /^[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+/
+const COHORT_MONTH_YEAR_AMOUNT_RE =
+  /^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}(?:[.,]\d{3})+(?:[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+)?)$/
+const COHORT_MONTH_YEAR_COUNT_RE =
+  /^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}(?:[ \t]+-[ \t]+|[ \t]+)([1-9]\d{0,2}[.,]\d{3})$/
+const VND_PREFIX_BEFORE_RE = /(?:^|[^\p{L}\d])VN[DĐ]$/iu
+const DOTTED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const DOTTED_VND_RANGE_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const SPACE_GROUPED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[ \t]+\d{3})+$/
+const COUNT_NOUN_AFTER_RE =
+  /^[ \t]+(?:suất|phần|cây|quyển|cuốn|bộ|chiếc|cặp|áo|sách|hộp|gói|túi|bình|bếp|lớp|ngôi|nhà|giường|em|bé|cháu|trẻ|học[ \t]+bổng|học[ \t]+sinh|bệnh[ \t]+nhân|thùng|bát|hộ|gia[ \t]+đình|người|bữa)(?=$|[^\p{L}\d])/iu
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
 
 const DOTTED_VND_RANGE_RE =
@@ -191,14 +206,28 @@ function hasSafeAmountBefore(source: string, offset: number): boolean {
   if (prev === "-") {
     return offset === 1 || !/\d/.test(source[offset - 2]!)
   }
+  if (VND_PREFIX_BEFORE_RE.test(source.slice(Math.max(0, offset - 4), offset))) return true
   return !/[\p{L}\d/.]/u.test(prev)
 }
 
 function isStandaloneYearDashPrefix(source: string, offset: number): boolean {
   const window = source.slice(Math.max(0, offset - 20), offset)
-  // Restrict to modern campaign years `20xx` so BIN/bank prefix `1903 - 456.789.012` stays caught.
-  if (!/(?:^|[^\p{L}\d/.-])20\d{2}[ \t]*-[ \t]*$/u.test(window)) return false
+  // Restrict to modern campaign years `20xx` (standalone or glued to a label like `Tết2026 - `) so BIN/bank prefix `1903 - 456.789.012` stays caught.
+  if (!/(?:^|[^\d/.-])20\d{2}[ \t]*-[ \t]*$/u.test(window)) return false
   return !/\d[\s._\-/\u2022\u00b7]+20\d{2}[ \t]*-[ \t]*$/u.test(window)
+}
+
+function isStandaloneYearRangePrefix(source: string, offset: number): boolean {
+  const window = source.slice(Math.max(0, offset - 20), offset)
+  // Allow `20xx` (standalone or glued to a label like `Tết2026`) with optional dash or spaces before currency-suffixed ranges.
+  if (!/(?:^|[^\d/.-])20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)) return false
+  return !/\d[\s._\-/\u2022\u00b7]+20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)
+}
+
+function isStandaloneMonthYearPrefix(source: string, offset: number): boolean {
+  const window = source.slice(Math.max(0, offset - 20), offset)
+  if (!/(?:^|[^\d/.-])(?:0?[1-9]|1[0-2])[/.-]20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)) return false
+  return !/\d[\s._\-/\u2022\u00b7]+(?:0?[1-9]|1[0-2])[/.-]20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)
 }
 
 function mergeDashJoinedSpans(source: string, spans: readonly TextSpan[]): TextSpan[] {
@@ -231,7 +260,7 @@ function findSafeDottedAmountSpans(source: string): TextSpan[] {
     const start = match.index ?? 0
     if (!hasSafeAmountBefore(source, start)) continue
     const before = source.slice(Math.max(0, start - 8), start)
-    if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before) && !isStandaloneYearDashPrefix(source, start)) continue
+    if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before) && !isStandaloneYearRangePrefix(source, start)) continue
     rawSpans.push({ start, end: start + match[0].length })
   }
 
@@ -245,7 +274,11 @@ function findSafeDottedAmountSpans(source: string): TextSpan[] {
       const before = source.slice(Math.max(0, start - 8), start)
       if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before)) {
         const afterSafeDotted = lastSafeDottedEnd >= 0 && /^[ \t]*-[ \t]*$/.test(source.slice(lastSafeDottedEnd, start))
-        if (!afterSafeDotted && !isStandaloneYearDashPrefix(source, start)) continue
+        const afterYearWithCountNoun =
+          (isStandaloneYearRangePrefix(source, start) || isStandaloneMonthYearPrefix(source, start)) &&
+          countDigits(match[0]) <= 6 &&
+          COUNT_NOUN_AFTER_RE.test(source.slice(end))
+        if (!afterSafeDotted && !isStandaloneYearDashPrefix(source, start) && !afterYearWithCountNoun) continue
       }
     }
     rawSpans.push({ start, end })
@@ -373,9 +406,13 @@ function isSafeMonthYearCountPhoneCandidate(text: string, digitStart: number, bo
 function isSafeTwoGroupGluedCandidate(text: string, digitStart: number, digitEnd: number, body: string): boolean {
   // Allow standalone `20XX - 50000` / `20XX 5000` campaign year + short count (e.g. `Tết2026 - 50000 suất quà`).
   if (/^20\d{2}(?:\s+-\s+|\s+)[1-9]\d{0,4}$/.test(body)) return true
+  // Allow 6-digit counts after glued year (e.g. `Tết2026 - 100000 suất quà`) only when followed by a count noun.
+  if (/^20\d{2}(?:\s+-\s+|\s+)[1-9]\d{5}$/.test(body) && COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))) {
+    return true
+  }
   // Allow explicit standalone `VND` prefix before an unformatted range (`VND500000 - 1000000`).
   const prefixWindow = text.slice(Math.max(0, digitStart - 4), digitStart)
-  if (/(?:^|[^\p{L}\d])VN[DĐ]$/iu.test(prefixWindow) && /^[1-9]\d{2,7}\s*-\s*[1-9]\d{2,7}$/.test(body)) {
+  if (VND_PREFIX_BEFORE_RE.test(prefixWindow) && /^[1-9]\d{2,7}\s*-\s*[1-9]\d{2,7}$/.test(body)) {
     return true
   }
   // Allow short label (1-2 digits or `20XX`) + space + non-zero unformatted amount directly followed by a VND unit
@@ -386,30 +423,131 @@ function isSafeTwoGroupGluedCandidate(text: string, digitStart: number, digitEnd
   return false
 }
 
-function isSafeCohortFollowedByAmountOrDate(text: string, digitStart: number, candidate: string): boolean {
+function isSafeOrderedFullDateRange(raw: string): boolean {
+  const match =
+    /^(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))[ \t]*-[ \t]*(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))$/.exec(
+      raw.trim()
+    )
+  if (!match) return false
+  const ms1 = parseCalendarDateMs(match[1]!)
+  const ms2 = parseCalendarDateMs(match[2]!)
+  return ms1 !== null && ms2 !== null && ms1 <= ms2
+}
+
+function hasCurrencyOrRangeCurrencySuffix(text: string, digitEnd: number): boolean {
+  const after = text.slice(digitEnd)
+  if (CURRENCY_SUFFIX_AFTER_RE.test(after)) return true
+  const rangeTail = DOTTED_VND_RANGE_TAIL_RE.exec(after)
+  return rangeTail !== null && CURRENCY_SUFFIX_AFTER_RE.test(after.slice(rangeTail[0].length))
+}
+
+function isSafeGluedLabelRemainder(text: string, digitStart: number, digitEnd: number, candidate: string): boolean {
+  const yearRangeThenAmount = GLUED_YEAR_RANGE_THEN_AMOUNT_RE.exec(candidate)
+  if (yearRangeThenAmount) {
+    const y1 = Number(yearRangeThenAmount[1])
+    const y2 = Number(yearRangeThenAmount[2])
+    if (y1 <= y2 && hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) return true
+  }
+  const match = GLUED_LABEL_SPLIT_RE.exec(candidate)
+  if (!match) return false
+  const label = match[1]!
+  const rest = match[2]!.trim()
+  if (isSafeDateOrRangeCluster(rest) || isSafeOrderedFullDateRange(rest)) return true
+  const hasCurrencySuffix = CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitEnd))
+  const isCohort = hasCohortWordBefore(text, digitStart)
+  const isSafeAmountRest = (value: string) => {
+    if (DOTTED_VND_EXACT_RE.test(value)) {
+      if (hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) return true
+      if (label.length <= 2 && isCohort) return true
+      return countDigits(value) <= 6 && COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))
+    }
+    if (DOTTED_VND_RANGE_EXACT_RE.test(value) || SPACE_GROUPED_VND_EXACT_RE.test(value)) {
+      return hasCurrencySuffix
+    }
+    if (/^[1-9]\d{0,5}$/.test(value)) {
+      return COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))
+    }
+    return false
+  }
+  if (isSafeAmountRest(rest)) return true
+  const dateThenAmount = GLUED_DATE_OR_YEAR_THEN_AMOUNT_RE.exec(rest)
+  if (dateThenAmount) {
+    const prefix = dateThenAmount[1]!.trim()
+    const tail = dateThenAmount[2]!.trim()
+    const validPrefix =
+      isSafeDateOrRangeCluster(prefix) ||
+      isSafeOrderedFullDateRange(prefix) ||
+      /^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}$/.test(prefix)
+    if (validPrefix && isSafeAmountRest(tail)) {
+      return true
+    }
+  }
+  return false
+}
+
+function isSafeVndPrefixedDottedAmount(text: string, digitStart: number, digitEnd: number, candidate: string): boolean {
+  const prefixWindow = text.slice(Math.max(0, digitStart - 4), digitStart)
+  if (!VND_PREFIX_BEFORE_RE.test(prefixWindow)) return false
+  if (DOTTED_VND_EXACT_RE.test(candidate)) return true
+  return DOTTED_VND_RANGE_EXACT_RE.test(candidate) && CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitEnd))
+}
+
+function isSafeCohortFollowedByAmountOrDate(
+  text: string,
+  digitStart: number,
+  digitEnd: number,
+  candidate: string
+): boolean {
   if (isLetterGluedCohortGroupedPattern(text, digitStart, candidate)) return true
   if (!hasCohortWordBefore(text, digitStart)) return false
   const cohortDottedAmount = /^(\d{1,2})[ \t]+([1-9]\d{0,2}(?:[.,]\d{3})+)$/.exec(candidate)
-  if (cohortDottedAmount && CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitStart + candidate.length))) {
+  if (cohortDottedAmount && hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) {
+    return true
+  }
+  const cohortMonthYearAmount = COHORT_MONTH_YEAR_AMOUNT_RE.exec(candidate)
+  if (cohortMonthYearAmount && hasCurrencyOrRangeCurrencySuffix(text, digitEnd)) {
+    return true
+  }
+  const cohortMonthYearCount = COHORT_MONTH_YEAR_COUNT_RE.exec(candidate)
+  if (cohortMonthYearCount && COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))) {
     return true
   }
   return false
 }
 
+function isSafeGluedMultiGroupCandidate(
+  text: string,
+  digitStart: number,
+  digitEnd: number,
+  candidate: string
+): boolean {
+  const groupCount = candidate.split(GLUED_GROUP_SPLIT_RE).length
+  if (groupCount === 2) {
+    return isSafeTwoGroupGluedCandidate(text, digitStart, digitEnd, candidate)
+  }
+  return (
+    isSafeDateOrRangeCluster(candidate) ||
+    isSafeCohortFollowedByAmountOrDate(text, digitStart, digitEnd, candidate) ||
+    isSafeGluedLabelRemainder(text, digitStart, digitEnd, candidate) ||
+    isSafeVndPrefixedDottedAmount(text, digitStart, digitEnd, candidate)
+  )
+}
+
 /**
- * Detects two-group letter-glued bank accounts (e.g. `VCB19034567 890123`,
- * `VCB190345 678901`, `VCB19 0345678`, `VCB19034567📞890123`) where total
- * digits >= 9, while preserving safe year/count, `VND`-prefixed ranges, and
- * short label + currency-suffixed amounts (`K65 5000000đ`, `Quỹ2026 500000đ`).
+ * Detects 2+ group letter-glued bank accounts (e.g. `VCB19034567 890123`,
+ * `VCB190345 678901`, `VCB19 0345678`, `VCB190 3456 7890123`, `VCB19034567📞890123`)
+ * where total digits >= 9, while preserving safe year/count, `VND`-prefixed ranges,
+ * dates/cohorts, and short label + currency-suffixed amounts (`K65 5000000đ`,
+ * `Tết2026 50.000.000đ`, `Covid19 50.000.000đ`, `Quỹ2026 50.000.000 đ`).
  */
 export function containsGluedTwoGroupAccount(raw: string): boolean {
   const normalized = normalizeForGluedScan(raw)
-  for (const match of normalized.matchAll(new RegExp(GLUED_TWO_GROUP_ACCOUNT_RE.source, "gu"))) {
+  for (const match of normalized.matchAll(new RegExp(GLUED_MULTI_GROUP_STRIP_RE.source, "gu"))) {
     const lead = match[1] ?? ""
     const candidate = match[2] ?? ""
     const digitStart = (match.index ?? 0) + lead.length
     const digitEnd = digitStart + candidate.length
-    if (countDigits(candidate) >= 9 && !isSafeTwoGroupGluedCandidate(normalized, digitStart, digitEnd, candidate)) {
+    if (countDigits(candidate) >= 9 && !isSafeGluedMultiGroupCandidate(normalized, digitStart, digitEnd, candidate)) {
       return true
     }
   }
@@ -418,8 +556,9 @@ export function containsGluedTwoGroupAccount(raw: string): boolean {
 
 /**
  * Strips letter-glued bank accounts (consuming 2+ contiguous digit groups so
- * 3-group tails like `VCB190345 678901 2345` cannot leak `2345`) while keeping
- * the leading letter and preserving safe cohort/date/year/currency patterns.
+ * 3-group tails like `VCB190345 678901 2345` or `VCB190 3456 7890123` cannot
+ * leak) while keeping the leading letter and preserving safe cohort/date/year/
+ * currency patterns.
  */
 export function stripGluedTwoGroupAccounts(raw: string): string {
   const normalized = normalizeForGluedScan(raw)
@@ -429,13 +568,7 @@ export function stripGluedTwoGroupAccounts(raw: string): string {
       if (countDigits(candidate) < 9) return full
       const digitStart = offset + lead.length
       const digitEnd = digitStart + candidate.length
-      const groupCount = candidate.split(GLUED_GROUP_SPLIT_RE).length
-      if (groupCount === 2) {
-        if (isSafeTwoGroupGluedCandidate(normalized, digitStart, digitEnd, candidate)) return full
-      } else if (
-        isSafeDateOrRangeCluster(candidate) ||
-        isSafeCohortFollowedByAmountOrDate(normalized, digitStart, candidate)
-      ) {
+      if (isSafeGluedMultiGroupCandidate(normalized, digitStart, digitEnd, candidate)) {
         return full
       }
       return `${lead} `

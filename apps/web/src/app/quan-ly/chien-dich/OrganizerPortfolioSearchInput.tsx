@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { CloseIcon, SearchIcon } from "@/components/ui/icons"
+import { hasOpenModal, isEditableElement, isImeEvent } from "@/lib/keyboard-shortcuts"
 
 export interface OrganizerPortfolioSearchInputProps {
   id?: string
@@ -17,27 +18,6 @@ export interface OrganizerPortfolioSearchInputProps {
 }
 
 const noSubscribe = () => () => {}
-
-function isImeEvent(event: { isComposing?: boolean; keyCode?: number }): boolean {
-  return Boolean(event.isComposing) || event.keyCode === 229
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest("input, textarea, select")) return true
-  const editableAncestor = target.closest("[contenteditable]")
-  if (!editableAncestor) return false
-  const attr = editableAncestor.getAttribute("contenteditable")
-  return attr !== "false"
-}
-
-function hasOpenModal(): boolean {
-  return Boolean(
-    document.querySelector(
-      'dialog[open], details[data-dropdown][open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'
-    )
-  )
-}
 
 /**
  * Progressive-enhancement search input for `/quan-ly/chien-dich`
