@@ -780,13 +780,16 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       const rawQuery = `${rawPhone} ${rawEmail}`
       const chipDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: rawQuery }), "text/html")
       const chipGroup = chipDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')
-      const qChip = chipGroup?.querySelector("a")
+      expect(chipGroup).not.toBeNull()
+      const qChip = chipGroup!.querySelector("a")
       expect(qChip).not.toBeNull()
-      const chipAria = qChip?.getAttribute("aria-label") ?? ""
-      const chipText = qChip?.textContent ?? ""
+      const chipAria = qChip!.getAttribute("aria-label") ?? ""
+      const chipText = qChip!.textContent ?? ""
+      expect(chipAria).toContain("Bỏ tìm kiếm ")
       expect(chipAria).not.toContain(rawPhone)
       expect(chipAria).not.toContain(rawEmail)
       expect(chipAria).not.toContain("donor")
+      expect(chipText).toContain("Tìm: “")
       expect(chipText).not.toContain(rawPhone)
       expect(chipText).not.toContain(rawEmail)
       expect(chipText).not.toContain("donor")

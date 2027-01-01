@@ -25,7 +25,7 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > (`PR #1757`, `f4d2bad996d36c63826795689e32e4e102fa3398`, Vercel
 > `dpl_54s9fQ69PR5LnuthLz5uN9HpuiRc`). Dependency upgrades included in v133:
 > `#1725` (`radix-ui 1.8.4 -> 1.10.1`, `9ffaf095`) and `PR #1768`
-> (`undici 7.30.5 -> 8.14.1` compat vá 13 CVEs, supersedes closed `#1722`,
+> (`undici 7.30.5 -> 8.14.1` compat patching 13 CVEs, supersedes closed `#1722`,
 > `7b16e274`). Note: `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`)
 > remain merged on `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main`
 > before Phase 2 web PRs `#1639`/`#1640` hit Production.
@@ -65,7 +65,7 @@ to `https://give.vn`). Verified `17/17` live checks PASS on `https://give.vn`
 invariant). Closed `#1749` (`PR #1769` + CWE-359/200 hotfix `PR #1771`),
 `#1750` (`PR #1759`), `#1751` (`PR #1761`), `#1752` (`PR #1760`), and `#1753`
 (`PR #1767`) `Done`, plus dependency upgrades `#1725` (`radix-ui 1.8.4 ->
-1.10.1`) and `PR #1768` (`undici 7.30.5 -> 8.14.1` compat vá 13 CVEs,
+1.10.1`) and `PR #1768` (`undici 7.30.5 -> 8.14.1` compat patching 13 CVEs,
 supersedes closed `#1722`) (`0` DB migrations, `0 đồng` AI Gateway spend).
 Rollback baseline: Give v132 (`PR #1757`,
 `f4d2bad996d36c63826795689e32e4e102fa3398`, Vercel
