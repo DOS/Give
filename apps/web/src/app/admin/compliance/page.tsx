@@ -47,6 +47,7 @@ import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
 import { AdminPage, AdminSection, DataTable } from "../_components/ui"
+import { PrintComplianceButton } from "./PrintComplianceButton"
 
 export const metadata: Metadata = {
   title: "Giám sát tuân thủ NĐ 93",
@@ -258,6 +259,12 @@ export default async function AdminCompliancePage({
     Boolean
   ).length
   const hasSecondaryFilters = secondaryFilterCount > 0
+  const printFilterParts = [
+    filters.risk !== "all" ? `Rủi ro: ${COMPLIANCE_RISK_FILTER_LABELS[filters.risk]}` : null,
+    filters.type !== "all" ? `Loại: ${COMPLIANCE_TYPE_LABELS[filters.type]}` : null,
+    filters.status !== "all" ? `Trạng thái: ${COMPLIANCE_STATUS_LABELS[filters.status]}` : null,
+    filters.sort !== "risk" ? `Sắp xếp: ${COMPLIANCE_SORT_LABELS[filters.sort]}` : null,
+  ].filter((part): part is string => part !== null)
 
   return (
     <div data-admin-compliance-root="" className="min-w-0 space-y-12 print:space-y-6">
@@ -265,14 +272,17 @@ export default async function AdminCompliancePage({
       <AdminPage
         title="Giám sát tuân thủ Nghị định 93"
         action={
-          <a
-            href={exportHref}
-            download={exportFilename}
-            className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-          >
-            <DownloadIcon aria-hidden />
-            <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV rủi ro"}</span>
-          </a>
+          <>
+            <PrintComplianceButton />
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV rủi ro"}</span>
+            </a>
+          </>
         }
         intro={
           <div className="flex items-start gap-2">
@@ -515,6 +525,12 @@ export default async function AdminCompliancePage({
             </div>
           )}
         </section>
+
+        {activeFilterCount > 0 && (
+          <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+            Đang lọc ({COUNT.format(printFilterParts.length)}): {printFilterParts.join(" · ")}
+          </p>
+        )}
 
         <AdminSection
           id="campaigns"
