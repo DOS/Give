@@ -2,7 +2,7 @@ import "server-only"
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { after } from "next/server"
-import { Agent } from "undici"
+import { Agent, fetch as undiciFetch } from "undici"
 
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -1346,11 +1346,14 @@ export async function dispatchCampaignAlertContinuation(
   }
 
   const url = new URL("/api/cron/campaign-alerts", origin).toString()
-  const fetchFn = options.fetchImpl ?? fetch
+  const fetchFn = options.fetchImpl ?? (undiciFetch as unknown as typeof fetch)
   const maxAttempts = Math.min(Math.max(1, Math.trunc(options.maxAttempts ?? CONTINUATION_DISPATCH_MAX_ATTEMPTS)), 5)
   const retryDelayMs = Math.max(0, Math.trunc(options.retryDelayMs ?? CONTINUATION_DISPATCH_RETRY_BASE_MS))
   // Short-lived per-dispatch Agent (closed in `finally`) so serverless isolates
   // and unit tests never leak keep-alive sockets or depend on import order.
+  // Pair the v8 Agent with undici's own `fetch` (Node 24's global `fetch` bundles
+  // undici v7 and rejects v8 Dispatchers with UND_ERR_INVALID_ARG) and disable H2
+  // because undici v8 enables `allowH2: true` by default.
   const ownedDispatcher =
     options.dispatcher !== undefined
       ? null
@@ -1359,6 +1362,7 @@ export async function dispatchCampaignAlertContinuation(
           connections: 1,
           pipelining: 1,
           keepAliveTimeout: CONTINUATION_KEEP_ALIVE_TIMEOUT_MS,
+          allowH2: false,
         })
   const dispatcher = options.dispatcher ?? ownedDispatcher
 
@@ -1373,7 +1377,7 @@ export async function dispatchCampaignAlertContinuation(
           },
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
-          // Node's fetch accepts an undici dispatcher; the DOM `RequestInit` type does not list it.
+          // undici's fetch accepts a v8 Dispatcher; the DOM `RequestInit` type does not list it.
           dispatcher,
         } as RequestInit)
         if (response.ok) {
