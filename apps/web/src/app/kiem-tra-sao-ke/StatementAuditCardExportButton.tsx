@@ -6,14 +6,34 @@ import { Button } from "@/components/ui/Button"
 import { ImageIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { recordGaPublicEvent } from "@/lib/analytics/ga4"
-import { shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
-import {
-  buildStatementAuditCardFilename,
-  buildStatementAuditCardModel,
-  renderStatementAuditCardCanvas,
-} from "@/lib/statement-checker/audit-card-canvas"
 import type { StatementCheckResult } from "@/lib/statement-checker/types"
 import { cn } from "@/lib/utils"
+
+type StatementAuditCardModules = readonly [
+  typeof import("@/lib/canvas-cards"),
+  typeof import("@/lib/statement-checker/audit-card-canvas"),
+]
+
+let cachedStatementAuditCardModulesPromise: Promise<StatementAuditCardModules> | null = null
+
+function loadStatementAuditCardModules(): Promise<StatementAuditCardModules> {
+  if (!cachedStatementAuditCardModulesPromise) {
+    cachedStatementAuditCardModulesPromise = Promise.all([
+      import("@/lib/canvas-cards"),
+      import("@/lib/statement-checker/audit-card-canvas"),
+    ]).catch((error: unknown) => {
+      cachedStatementAuditCardModulesPromise = null
+      throw error
+    })
+  }
+  return cachedStatementAuditCardModulesPromise
+}
+
+function preloadStatementAuditCardChunks(): void {
+  if (typeof window !== "undefined") {
+    void loadStatementAuditCardModules().catch(() => {})
+  }
+}
 
 export const STATEMENT_AUDIT_CARD_EXPORT_BUTTON_LABEL = "Tải thẻ ảnh PNG (Zalo / FB)"
 
@@ -67,8 +87,19 @@ export function StatementAuditCardExportButton({
     setStatusMessage("")
 
     try {
+      const [
+        { shareOrDownloadCanvasPng, waitForCanvasFonts },
+        { buildStatementAuditCardFilename, buildStatementAuditCardModel, renderStatementAuditCardCanvas },
+      ] = await loadStatementAuditCardModules()
+      if (!mountedRef.current) return
+
       await waitForCanvasFonts()
       if (!mountedRef.current) return
+
+      if (typeof document === "undefined") {
+        setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+        return
+      }
 
       const model = buildStatementAuditCardModel(result, { sha256Hex })
       const canvas = document.createElement("canvas")
@@ -122,6 +153,9 @@ export function StatementAuditCardExportButton({
         type="button"
         variant="secondary"
         size="md"
+        onPointerEnter={preloadStatementAuditCardChunks}
+        onFocus={preloadStatementAuditCardChunks}
+        onTouchStart={preloadStatementAuditCardChunks}
         onClick={() => void handleExportCard()}
         disabled={isExporting || isUnavailable}
         aria-busy={isExporting}

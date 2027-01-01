@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
 import * as canvasCards from "@/lib/canvas-cards"
+import * as decree93Card from "@/lib/decree-93-card-canvas"
 import { DECREE_93_CRITERIA, evaluateDecree93Checklist, evaluateDecree93DateRange } from "@/lib/decree-93-checklist"
 
 import { DECREE_93_CARD_EXPORT_BUTTON_LABEL, Decree93CardExportButton } from "./Decree93CardExportButton"
@@ -359,6 +360,236 @@ describe("Decree93CardExportButton (Give v114B, DOS/Give#1536)", () => {
       for (const rule of BANNED_JARGON_RULES) {
         expect(str.text, `line ${str.line} (${rule.label})`).not.toMatch(rule.pattern)
       }
+    }
+  })
+
+  it("skips download and telemetry if unmounted during font loading or dynamic import", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let resolveFonts: (() => void) | null = null
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFonts = resolve
+        })
+    )
+    const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    const evaluation = evaluateDecree93Checklist([])
+
+    act(() => {
+      root.render(createElement(Decree93CardExportButton, { evaluation }))
+    })
+    const button = container.querySelector<HTMLButtonElement>("[data-export-decree93-card]")!
+    await act(async () => {
+      button.click()
+    })
+    act(() => {
+      root.unmount()
+    })
+    await act(async () => {
+      resolveFonts?.()
+    })
+    expect(shareSpy).not.toHaveBeenCalled()
+    expect(gtagSpy).not.toHaveBeenCalled()
+    root = createRoot(container)
+  })
+
+  it("lazy-loads canvas helpers with zero static value imports/re-exports and guards document after waitForCanvasFonts()", () => {
+    const source = readFileSync(join(SRC, "app", "nghi-dinh-93", "Decree93CardExportButton.tsx"), "utf8")
+    const sf = ts.createSourceFile(
+      "Decree93CardExportButton.tsx",
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX
+    )
+    const staticValueCanvasImports: string[] = []
+    ts.forEachChild(sf, (node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const spec = node.moduleSpecifier.text
+        if (spec === "@/lib/canvas-cards" || spec === "@/lib/decree-93-card-canvas" || spec.endsWith("-card-canvas")) {
+          if (ts.isExportDeclaration(node)) {
+            if (!node.isTypeOnly) staticValueCanvasImports.push(spec)
+          } else if (node.importClause) {
+            const hasValueDefaultOrNs =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.name ||
+                (node.importClause.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings))
+              )
+            const hasValueNamed =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.namedBindings &&
+                ts.isNamedImports(node.importClause.namedBindings) &&
+                node.importClause.namedBindings.elements.some((el) => !el.isTypeOnly)
+              )
+            if (
+              hasValueDefaultOrNs ||
+              hasValueNamed ||
+              (!node.importClause.isTypeOnly && !node.importClause.name && !node.importClause.namedBindings)
+            ) {
+              staticValueCanvasImports.push(spec)
+            }
+          } else {
+            staticValueCanvasImports.push(spec)
+          }
+        }
+      }
+    })
+    expect(staticValueCanvasImports).toEqual([])
+    expect(source).toContain('import("@/lib/canvas-cards")')
+    expect(source).toContain('import("@/lib/decree-93-card-canvas")')
+    expect(source).toContain("onPointerEnter={preloadDecree93CardChunks}")
+    expect(source).toContain("onFocus={preloadDecree93CardChunks}")
+    expect(source).toContain("onTouchStart={preloadDecree93CardChunks}")
+    expect(source).not.toContain("\u2014")
+    const docGuardMatches = source.match(/typeof document === "undefined"/g) ?? []
+    expect(docGuardMatches.length).toBeGreaterThanOrEqual(2)
+    expect(source.lastIndexOf('typeof document === "undefined"')).toBeGreaterThan(
+      source.indexOf("await waitForCanvasFonts()")
+    )
+  })
+
+  it("preloads card renderer cleanly on pointerover, focus, and touchstart without throwing", async () => {
+    const evaluation = evaluateDecree93Checklist([])
+    const triggers = [
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })),
+      (btn: HTMLButtonElement) => btn.focus(),
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new Event("touchstart", { bubbles: true })),
+    ]
+
+    for (const trigger of triggers) {
+      let importAttempts = 0
+      vi.resetModules()
+      vi.doMock("@/lib/decree-93-card-canvas", () => {
+        importAttempts += 1
+        return decree93Card
+      })
+      vi.doMock("@/lib/canvas-cards", () => canvasCards)
+
+      try {
+        const { Decree93CardExportButton: FreshButton } = await import("./Decree93CardExportButton")
+        act(() => root.render(createElement(FreshButton, { evaluation })))
+        const button = container.querySelector<HTMLButtonElement>("[data-export-decree93-card]")!
+        const status = container.querySelector<HTMLElement>("[data-decree93-card-status]")!
+
+        await act(async () => {
+          trigger(button)
+          await Promise.resolve()
+        })
+
+        expect(importAttempts).toBe(1)
+        expect(button.disabled).toBe(false)
+        expect(status.textContent).toBe("")
+      } finally {
+        vi.doUnmock("@/lib/decree-93-card-canvas")
+        vi.doUnmock("@/lib/canvas-cards")
+        vi.resetModules()
+      }
+    }
+  })
+
+  it("shows error status on click when dynamic import fails and resets cached promise so retry succeeds", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    const evaluation = evaluateDecree93Checklist([])
+    let importAttempts = 0
+
+    vi.resetModules()
+    vi.doMock("@/lib/decree-93-card-canvas", () => {
+      importAttempts += 1
+      if (importAttempts === 1) {
+        throw new Error("chunk load failed")
+      }
+      return {
+        ...decree93Card,
+        renderDecree93ProofCardCanvas: vi.fn().mockReturnValue(true),
+      }
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+      shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+    }))
+
+    try {
+      const { Decree93CardExportButton: FreshButton } = await import("./Decree93CardExportButton")
+      act(() => root.render(createElement(FreshButton, { evaluation })))
+      const button = container.querySelector<HTMLButtonElement>("[data-export-decree93-card]")!
+      const status = container.querySelector<HTMLElement>("[data-decree93-card-status]")!
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(1)
+      expect(status.textContent).toContain("Không tạo được thẻ ảnh PNG lúc này")
+      expect(button.disabled).toBe(false)
+      expect(gtagSpy).not.toHaveBeenCalled()
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(2)
+      expect(status.textContent).toContain("Đã tải thẻ ảnh tự rà soát Nghị định 93 PNG 1080×1080")
+      expect(gtagSpy).toHaveBeenCalledExactlyOnceWith("event", "share_click", { channel: "copy", surface: "other" })
+      expect(button.disabled).toBe(false)
+    } finally {
+      vi.doUnmock("@/lib/decree-93-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
+    }
+  })
+
+  it("skips font loading, download, and telemetry when unmounted while dynamic import resolves", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    const evaluation = evaluateDecree93Checklist([])
+    const fontsSpy = vi.fn().mockResolvedValue(undefined)
+    const shareSpy = vi.fn().mockResolvedValue("downloaded")
+    let resolveChunk: ((mod: typeof decree93Card) => void) | null = null
+
+    vi.resetModules()
+    vi.doMock("@/lib/decree-93-card-canvas", () => {
+      return new Promise<typeof decree93Card>((resolve) => {
+        resolveChunk = resolve
+      })
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: fontsSpy,
+      shareOrDownloadCanvasPng: shareSpy,
+    }))
+
+    try {
+      const { Decree93CardExportButton: FreshButton } = await import("./Decree93CardExportButton")
+      act(() => root.render(createElement(FreshButton, { evaluation })))
+      const button = container.querySelector<HTMLButtonElement>("[data-export-decree93-card]")!
+
+      await act(async () => {
+        button.click()
+      })
+      act(() => {
+        root.unmount()
+      })
+      await act(async () => {
+        resolveChunk?.(decree93Card)
+      })
+
+      expect(fontsSpy).not.toHaveBeenCalled()
+      expect(shareSpy).not.toHaveBeenCalled()
+      expect(gtagSpy).not.toHaveBeenCalled()
+      root = createRoot(container)
+    } finally {
+      vi.doUnmock("@/lib/decree-93-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
     }
   })
 })
