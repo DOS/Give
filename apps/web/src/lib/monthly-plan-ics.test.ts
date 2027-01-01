@@ -181,8 +181,11 @@ describe("monthly-plan-ics RFC 5545 helpers (DOS/Give#1667)", () => {
     expect(scrubIcsFreeText("Góp 500.000.000 đồng xây cầu")).toBe("Góp 500.000.000 đồng xây cầu")
     expect(scrubIcsFreeText("Quỹ 100.000.000₫ cho em")).toBe("Quỹ 100.000.000₫ cho em")
     expect(scrubIcsFreeText("Quỹ 10.000.000 VND")).toBe("Quỹ 10.000.000 VND")
-    // Preserves plain Vietnamese abbreviation without code digits
+    // Preserves plain Vietnamese abbreviation without code digits or when digits appear only in a later token
     expect(scrubIcsFreeText("Học bổng GV Toán vùng cao")).toBe("Học bổng GV Toán vùng cao")
+    expect(scrubIcsFreeText("Quỹ hỗ trợ GV THPT 2026")).toBe("Quỹ hỗ trợ GV THPT 2026")
+    expect(scrubIcsFreeText("GV THCS 2026")).toBe("GV THCS 2026")
+    expect(scrubIcsFreeText("donorGV THPT 2026")).toBe("donorGV THPT 2026")
     // Scrubs letter-glued GV reference codes containing digits (contiguous, dashed, and spaced)
     expect(scrubIcsFreeText("abcGV123456")).not.toContain("123456")
     expect(scrubIcsFreeText("donorGV7K2M9Q5")).not.toContain("7K2M9Q5")

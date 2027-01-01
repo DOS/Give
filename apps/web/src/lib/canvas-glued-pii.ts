@@ -30,6 +30,8 @@ const GLUED_MULTI_GROUP_STRIP_RE = new RegExp(`(\\p{L})(\\d{2,16}(?:${GLUED_SEP_
 const GLUED_GROUP_SPLIT_RE = new RegExp(GLUED_SEP_CLASS, "u")
 const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})[ \t]+([1-9]\d{3,7})$/
 const GLUED_LABEL_SPLIT_RE = /^(\d{1,2}|20\d{2})(?:[ \t]+-[ \t]+|[ \t]+)([\s\S]+)$/
+const GLUED_DATE_OR_YEAR_THEN_AMOUNT_RE =
+  /^((?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})(?:[ \t]*-[ \t]*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))?|(?:19|20)\d{2}[ \t]*-[ \t]*(?:19|20)\d{2}))[ \t]+([\s\S]+)$/
 const VND_PREFIX_BEFORE_RE = /(?:^|[^\p{L}\d])VN[DĐ]$/iu
 const DOTTED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
 const DOTTED_VND_RANGE_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+[ \t]*-[ \t]*[1-9]\d{0,2}(?:[.,]\d{3})+$/
@@ -203,8 +205,8 @@ function hasSafeAmountBefore(source: string, offset: number): boolean {
 
 function isStandaloneYearDashPrefix(source: string, offset: number): boolean {
   const window = source.slice(Math.max(0, offset - 20), offset)
-  // Restrict to modern campaign years `20xx` so BIN/bank prefix `1903 - 456.789.012` stays caught.
-  if (!/(?:^|[^\p{L}\d/.-])20\d{2}[ \t]*-[ \t]*$/u.test(window)) return false
+  // Restrict to modern campaign years `20xx` (standalone or glued to a label like `Tết2026 - `) so BIN/bank prefix `1903 - 456.789.012` stays caught.
+  if (!/(?:^|[^\d/.-])20\d{2}[ \t]*-[ \t]*$/u.test(window)) return false
   return !/\d[\s._\-/\u2022\u00b7]+20\d{2}[ \t]*-[ \t]*$/u.test(window)
 }
 
@@ -404,21 +406,42 @@ function isSafeTwoGroupGluedCandidate(text: string, digitStart: number, digitEnd
   return false
 }
 
+function isSafeOrderedFullDateRange(raw: string): boolean {
+  const match =
+    /^(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))[ \t]*-[ \t]*(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2}))$/.exec(
+      raw.trim()
+    )
+  if (!match) return false
+  const ms1 = parseCalendarDateMs(match[1]!)
+  const ms2 = parseCalendarDateMs(match[2]!)
+  return ms1 !== null && ms2 !== null && ms1 <= ms2
+}
+
 function isSafeGluedLabelRemainder(text: string, digitEnd: number, candidate: string): boolean {
   const match = GLUED_LABEL_SPLIT_RE.exec(candidate)
   if (!match) return false
   const label = match[1]!
   const rest = match[2]!.trim()
-  if (isSafeDateOrRangeCluster(rest)) return true
+  if (isSafeDateOrRangeCluster(rest) || isSafeOrderedFullDateRange(rest)) return true
   const hasCurrencySuffix = CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitEnd))
-  if (DOTTED_VND_EXACT_RE.test(rest)) {
-    return hasCurrencySuffix || label.length <= 2
+  const isSafeAmountRest = (value: string) => {
+    if (DOTTED_VND_EXACT_RE.test(value)) {
+      if (hasCurrencySuffix || label.length <= 2) return true
+      return countDigits(value) <= 6 && COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))
+    }
+    if (DOTTED_VND_RANGE_EXACT_RE.test(value) || SPACE_GROUPED_VND_EXACT_RE.test(value)) {
+      return hasCurrencySuffix
+    }
+    return false
   }
-  if (DOTTED_VND_RANGE_EXACT_RE.test(rest)) {
-    return hasCurrencySuffix
-  }
-  if (SPACE_GROUPED_VND_EXACT_RE.test(rest)) {
-    return hasCurrencySuffix
+  if (isSafeAmountRest(rest)) return true
+  const dateThenAmount = GLUED_DATE_OR_YEAR_THEN_AMOUNT_RE.exec(rest)
+  if (dateThenAmount) {
+    const prefix = dateThenAmount[1]!.trim()
+    const tail = dateThenAmount[2]!.trim()
+    if ((isSafeDateOrRangeCluster(prefix) || isSafeOrderedFullDateRange(prefix)) && isSafeAmountRest(tail)) {
+      return true
+    }
   }
   return false
 }
