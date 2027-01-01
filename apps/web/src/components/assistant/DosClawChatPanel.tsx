@@ -19,6 +19,7 @@ import {
   type OrganizerChatScope,
   type QuickPrompt,
 } from "@/lib/dosclaw-chat/types"
+import { isImeEvent } from "@/lib/keyboard-shortcuts"
 import { cn } from "@/lib/utils"
 
 import {
@@ -473,7 +474,7 @@ export function DosClawChatPanel({
     // Block submission while composing via native `isComposing`, `keyCode === 229`,
     // or Safari's out-of-order `compositionend` -> `keydown` 50ms window.
     const nativeEvent = event.nativeEvent as globalThis.KeyboardEvent
-    if (nativeEvent.isComposing || event.keyCode === 229) {
+    if (isImeEvent(nativeEvent)) {
       return
     }
     if (

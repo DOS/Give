@@ -12,23 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-01): Active Development (Give v129 LIVE → Give v130 on
-> `dev`).** **Give v129** is LIVE on Production (`https://give.vn`, `PR #1718`,
-> `main` `4bef969b7997a7aecea306a95d7fba630134f2e4`, `dev`
-> `5ed182ca5ffa524d34d7bdd982dc6551108bad7b`, merged `2027-01-01T06:34:52Z`,
-> Vercel `dpl_5ZkmUekqerh3ik9jqHRAB7VSQxVs` /
-> `https://give-g2lije5ry-metados.vercel.app`, `● Ready`, build `1m31s`,
-> `13/13` live checks PASS (`12/12` standard routes +
-> `/huong-dan/gay-quy-nghi-dinh-93` `200`, `0 Set-Cookie`,
-> `404 cache-control: no-store` on missing feeds, true `404` on invalid campaign
-> slugs, `data_guide_share=True`, `print_label=True`); closed `#1698`–`#1702` &
-> `#1706` `Done`; `0` DB migrations, `0 đồng` AI Gateway spend). Rollback
-> baseline: **Give v128** (`PR #1705`,
-> `9d40be8598a1a47fc3d01a3939ec11ab331e9970`, Vercel
-> `dpl_5KkE3Hiyoe3AktabM866Y6GtquHZ`). Note: `DOS/DOS.Me#3669` (`bcaccf87`) &
+> **Status (2027-01-01): Active Development (Give v130 LIVE → Give v131 on
+> `dev`).** **Give v130** is LIVE on Production (`https://give.vn`, `PR #1734`,
+> `main` `76e6fea745da907dabbc5de17e0dfb065c2e6fae`, `dev`
+> `84414fcf351bbad41c438269d6132a35edf620ce`, merged `2027-01-01T07:52:12Z`,
+> Vercel `dpl_FXF85dEZHCq6gUGJEvTQmeJfVE6R` /
+> `https://give-kulookb22-metados.vercel.app`, `● Ready`, build `1m26s`,
+> `15/15` live checks PASS (`12/12` standard routes + `/lien-he`, `/dieu-khoan`,
+> `/bao-mat` `200`, `0 Set-Cookie`, `404 cache-control: no-store` on missing
+> feeds, true `404` on invalid campaign slugs, `In / Lưu PDF` on all 3,
+> `CopyButton` on `/lien-he`); closed `#1710`–`#1714` `Done`; `0` DB migrations,
+> `0 đồng` AI Gateway spend). Rollback baseline: **Give v129** (`PR #1718`,
+> `4bef969b7997a7aecea306a95d7fba630134f2e4`, Vercel
+> `dpl_5ZkmUekqerh3ik9jqHRAB7VSQxVs`). Note: `DOS/DOS.Me#3669` (`bcaccf87`) &
 > `#3670` (`c2519e28`) remain merged on `DOS/DOS.Me` `dev`, awaiting
 > `DOS.Me PO` `dev -> main` before Phase 2 web PRs `#1639`/`#1640` hit
 > Production.
+
+- Give v131A: Post-v130 hardening, 4 `isImeEvent` guards, shared
+  `maskPrintableCampaignQuery()` helper, Dependabot triage & Give v130 LIVE
+  docs sync (adopted `isImeEvent(event.nativeEvent)` from
+  `@/lib/keyboard-shortcuts` in `AiCheckerClient.tsx`,
+  `OrganizerProfileForm.tsx`, `CampaignPreflightAssistant.tsx`, and
+  `DosClawChatPanel.tsx` with `isComposing` and Safari `keyCode === 229` tests;
+  extracted `maskPrintableCampaignQuery()` to `apps/web/src/lib/print-query-mask.ts`,
+  registered it in `client-boundary.test.ts`, ran email redaction before phone
+  masking so `0912345678@example.vn` collapses to `[email đã ẩn]`, hardened
+  trailing-letter, separator-glued, bare `84`, `+84`, and exact-`GV`-prefixed
+  glued phone forms while keeping valid `GV` reference codes intact, and reused
+  it on `/quan-ly/chien-dich/[id]/nguoi-ung-ho`; registered
+  `app/dieu-khoan/PrintTermsButton.tsx`, `app/bao-mat/PrintPrivacyButton.tsx`,
+  and `app/don-vi-to-chuc/PrintOrganizersButton.tsx` in
+  `plain-language-guard.test.ts`; triaged open Dependabot PRs `#1722`–`#1726`
+  for separate merge review; synced Give v130 LIVE metadata including
+  `v130A`–`v130E` in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1727`).
+
+### Give v130 (2027-01-01)
+
+Promoted to Production via `PR #1734` (`main`
+`76e6fea745da907dabbc5de17e0dfb065c2e6fae`, `dev`
+`84414fcf351bbad41c438269d6132a35edf620ce`, merged `2027-01-01T07:52:12Z`,
+Vercel `dpl_FXF85dEZHCq6gUGJEvTQmeJfVE6R` /
+`https://give-kulookb22-metados.vercel.app`, `● Ready`, build `1m26s`, aliased
+to `https://give.vn`). Verified `15/15` live checks PASS on `https://give.vn`
+(`12/12` standard routes + `/lien-he`, `/dieu-khoan`, `/bao-mat` `200`,
+`0 Set-Cookie`, `404 cache-control: no-store` on missing feeds, true `404` on
+invalid campaign slugs, `In / Lưu PDF` on all 3, `CopyButton` on `/lien-he`).
+Closed `#1710` (`PR #1733`), `#1711` (`PR #1719`), `#1712` (`PR #1720`),
+`#1713` (`PR #1721`), and `#1714` (`PR #1732`) `Done` (`0` DB migrations,
+`0 đồng` AI Gateway spend). Rollback baseline: Give v129 (`PR #1718`,
+`4bef969b7997a7aecea306a95d7fba630134f2e4`, Vercel
+`dpl_5ZkmUekqerh3ik9jqHRAB7VSQxVs`).
 
 - Give v130A: Post-v129 hardening, `doanh-nghiep` & print-button guard
   registrations, `OrganizerCampaignsFilter` `@/lib/keyboard-shortcuts` adoption,
@@ -46,7 +80,19 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   smoke tests to dispatch bubbling `pointerover` and assert dynamic import
   invocation; guarded `EMAIL_RE` in `monthly-plan-ics.ts` when no `.` follows
   `@`; synced Give v129 LIVE metadata including `v129A`–`v129E` and `#1706` in
-  `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1710`).
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1710` / `#1733`,
+  `84414fcf`).
+- Give v130B: Added A4 `'In / Lưu PDF'` print button on
+  `/quan-ly/chien-dich/[id]/nguoi-ung-ho` (`PrintSupportersButton.tsx`) (`#1711`
+  / `#1719`, `35a48ea3`).
+- Give v130C: Added A4 `'In / Lưu PDF'` print button on
+  `/quan-ly/chien-dich/[id]/giao-qua` (`PrintFulfillmentButton.tsx`) (`#1712` /
+  `#1720`, `5116229e`).
+- Give v130D: Added `CopyButton` and `PrintContactButton` on `/lien-he` (`#1713`
+  / `#1721`, `ae2115d4`).
+- Give v130E: Added A4 `'In / Lưu PDF'` print buttons on `/dieu-khoan` and
+  `/bao-mat` (`PrintTermsButton.tsx`, `PrintPrivacyButton.tsx`) (`#1714` /
+  `#1732`, `e834e776`).
 
 ### Give v129 (2027-01-01)
 

@@ -935,11 +935,19 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
     })
     const phoneInput = container.querySelector<HTMLInputElement>('[data-preflight-dosafe-drawer] input[type="tel"]')!
 
-    // Enter while IME composing should NOT trigger deep check
+    // Enter while IME composing (isComposing or Safari keyCode 229) should NOT trigger deep check
     await act(async () => {
       const imeEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
       Object.defineProperty(imeEnter, "isComposing", { value: true })
       phoneInput.dispatchEvent(imeEnter)
+
+      const safariImeEnter = new KeyboardEvent("keydown", {
+        key: "Enter",
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      })
+      phoneInput.dispatchEvent(safariImeEnter)
     })
     await flushAsync()
     expect(fetchMock).toHaveBeenCalledTimes(0)

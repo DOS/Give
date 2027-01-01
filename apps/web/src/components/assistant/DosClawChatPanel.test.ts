@@ -532,9 +532,12 @@ describe("DosClawChatPanel streaming widget (DOS/Give#574)", () => {
     })
     expect(fetchMock).not.toHaveBeenCalled()
 
-    // IME composing Enter does NOT submit
+    // IME composing Enter (isComposing or Safari keyCode 229) does NOT submit
     act(() => {
       textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }))
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", isComposing: false, keyCode: 229, bubbles: true })
+      )
     })
     expect(fetchMock).not.toHaveBeenCalled()
 
