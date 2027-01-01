@@ -72,9 +72,14 @@ const GLUED_GENERIC_INTL_PHONE_TOKEN_RE =
 const GLUED_GROUPED_DIGITS_RE =
   /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
+const UNICODE_DASH_NORMALIZE_RE = /[\u2010-\u2015\u2212]/g
 const DOTTED_VND_AMOUNT_RE = /[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
+const SPACE_GROUPED_VND_RE =
+  /[1-9]\d{0,2}(?:[ \t]+\d{3})+(?=[ \t]{0,8}(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d])))/giu
 const FULL_DATE_RANGE_RE =
   /(^|[^\p{L}\d])(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})\s*-\s*(\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
+const EVENT_DATE_RANGE_TOKEN_RE =
+  /(^|[^\p{L}\d])(\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2}|\d{1,2}[/.]\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const MONTH_YEAR_RANGE_RE =
   /(^|[^\p{L}\d])((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})\s*-\s*((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const DATE_TOKEN_RE =
@@ -206,6 +211,35 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
 
 function isSafeDateOrRangeCluster(raw: string): boolean {
   const compact = raw.replace(/\s+/g, "")
+  const sameMonthRange = /^(\d{1,2})-(\d{1,2})([/.])(\d{1,2})\3((?:19|20)\d{2})$/.exec(compact)
+  if (sameMonthRange) {
+    const startDay = Number(sameMonthRange[1])
+    const endDay = Number(sameMonthRange[2])
+    const month = Number(sameMonthRange[4])
+    const year = Number(sameMonthRange[5])
+    return startDay <= endDay && isValidCalendarDate(year, month, startDay) && isValidCalendarDate(year, month, endDay)
+  }
+  const crossMonthRange = /^(\d{1,2})([/.])(\d{1,2})-(\d{1,2})\2(\d{1,2})\2((?:19|20)\d{2})$/.exec(compact)
+  if (crossMonthRange) {
+    const startDay = Number(crossMonthRange[1])
+    const startMonth = Number(crossMonthRange[3])
+    const endDay = Number(crossMonthRange[4])
+    const endMonth = Number(crossMonthRange[5])
+    const endYear = Number(crossMonthRange[6])
+    if (startMonth < endMonth || (startMonth === endMonth && startDay <= endDay)) {
+      return isValidCalendarDate(endYear, startMonth, startDay) && isValidCalendarDate(endYear, endMonth, endDay)
+    }
+    if (startMonth > endMonth) {
+      const startYear = endYear - 1
+      if (!isValidCalendarDate(startYear, startMonth, startDay) || !isValidCalendarDate(endYear, endMonth, endDay)) {
+        return false
+      }
+      const spanDays =
+        (Date.UTC(endYear, endMonth - 1, endDay) - Date.UTC(startYear, startMonth - 1, startDay)) / 86400000
+      return spanDays >= 0 && spanDays <= 92
+    }
+    return false
+  }
   const dmy = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
   if (dmy) {
     const day = Number(dmy[1])
@@ -280,15 +314,18 @@ function hasDigitSepBefore(text: string, tokenStart: number): boolean {
   return tokenStart >= 2 && /\d[/.-]$/.test(text.slice(tokenStart - 2, tokenStart))
 }
 
-function stripSafeNonPiiForGluedScan(text: string): string {
-  // 1. Reuse pii-guard's >=100M unlabeled currency stripper (keeps 0.../84... phones & 13+ digit accounts).
-  let out = stripUnlabeledCurrencyAmounts(text)
-  // 2. Strip standalone formatted VND amounts (e.g. `150.000.000 đ`) unless glued to letters/digits/separators.
-  const vndSource = out
-  out = vndSource.replace(new RegExp(DOTTED_VND_AMOUNT_RE.source, "g"), (full, offset: number) =>
-    offset === 0 || !/[\p{L}\d/.-]/u.test(vndSource[offset - 1]!) ? " " : full
-  )
-  // 3. Strip strictly-bounded valid full date ranges (`05/10/2026 - 31/12/2026`).
+function hasSafeAmountBefore(source: string, offset: number): boolean {
+  if (offset === 0) return true
+  const prev = source[offset - 1]!
+  if (prev === "-") {
+    return offset === 1 || !/\d/.test(source[offset - 2]!)
+  }
+  return !/[\p{L}\d/.]/u.test(prev)
+}
+
+function stripSafeDatesForGluedScan(text: string): string {
+  // 1. Strip strictly-bounded valid full date ranges (`05/10/2026 - 31/12/2026`).
+  let out = text
   const fullRangeSource = out
   out = fullRangeSource.replace(
     new RegExp(FULL_DATE_RANGE_RE.source, "gu"),
@@ -299,7 +336,16 @@ function stripSafeNonPiiForGluedScan(text: string): string {
       return ms1 !== null && ms2 !== null && ms1 <= ms2 ? `${lead} ` : full
     }
   )
-  // 4. Strip strictly-bounded valid month-year ranges (`09/2026 - 05/2027`).
+  // 2. Strip strictly-bounded short event date ranges (`15-20/11/2026`, `01/05-30/06/2026`, `28/12-03/01/2027`).
+  const eventRangeSource = out
+  out = eventRangeSource.replace(
+    new RegExp(EVENT_DATE_RANGE_TOKEN_RE.source, "gu"),
+    (full, lead: string, body: string, offset: number) => {
+      if (hasDigitSepBefore(eventRangeSource, offset + lead.length)) return full
+      return isSafeDateOrRangeCluster(body) ? `${lead} ` : full
+    }
+  )
+  // 3. Strip strictly-bounded valid month-year ranges (`09/2026 - 05/2027`).
   const monthRangeSource = out
   out = monthRangeSource.replace(
     new RegExp(MONTH_YEAR_RANGE_RE.source, "gu"),
@@ -310,7 +356,7 @@ function stripSafeNonPiiForGluedScan(text: string): string {
       return idx1 !== null && idx2 !== null && idx1 <= idx2 ? `${lead} ` : full
     }
   )
-  // 5. Strip strictly-bounded single valid calendar dates (`25/11/2026`, `2026-12-31`).
+  // 4. Strip strictly-bounded single valid calendar dates (`25/11/2026`, `2026-12-31`).
   const dateSource = out
   out = dateSource.replace(
     new RegExp(DATE_TOKEN_RE.source, "gu"),
@@ -322,19 +368,37 @@ function stripSafeNonPiiForGluedScan(text: string): string {
   return out
 }
 
+function stripSafeAmountsForGluedScan(text: string): string {
+  // 1. Reuse pii-guard's >=100M unlabeled currency stripper (keeps 0.../84... phones & 13+ digit accounts).
+  let out = stripUnlabeledCurrencyAmounts(text)
+  // 2. Strip standalone formatted VND amounts (e.g. `150.000.000 đ`, `100.000.000đ-200.000.000đ`).
+  const vndSource = out
+  out = vndSource.replace(new RegExp(DOTTED_VND_AMOUNT_RE.source, "g"), (full, offset: number) =>
+    hasSafeAmountBefore(vndSource, offset) ? " " : full
+  )
+  // 3. Strip space-grouped VND amounts with an explicit currency suffix (e.g. `150 000 000 đ`).
+  const spaceVndSource = out
+  out = spaceVndSource.replace(new RegExp(SPACE_GROUPED_VND_RE.source, "giu"), (full, offset: number) =>
+    hasSafeAmountBefore(spaceVndSource, offset) ? " " : full
+  )
+  return out
+}
+
 function containsGluedPhoneOrAccount(raw: string): boolean {
-  const normalized = raw.replace(DIGIT_COMBINING_RE, "$1")
+  const normalized = raw.replace(DIGIT_COMBINING_RE, "$1").replace(UNICODE_DASH_NORMALIZE_RE, "-")
   if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(normalized)) return true
-  const text = stripSafeNonPiiForGluedScan(normalized)
-  for (const match of text.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
+  const dateStripped = stripSafeDatesForGluedScan(normalized)
+  // Run phone scan BEFORE stripping dotted VND amounts so `Lan0912 345.678` is caught.
+  for (const match of dateStripped.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
     const digitStart = (match.index ?? 0) + (match[1] ?? "").length
-    if (!isLetterGluedCohortDateOrYearRange(text, digitStart, match[2] ?? "")) return true
+    if (!isLetterGluedCohortDateOrYearRange(dateStripped, digitStart, match[2] ?? "")) return true
   }
-  if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
-  for (const match of text.matchAll(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"))) {
+  const safeText = stripSafeAmountsForGluedScan(dateStripped)
+  if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(safeText)) return true
+  for (const match of safeText.matchAll(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"))) {
     const digitStart = (match.index ?? 0) + (match[1] ?? "").length
     const candidate = match[2] ?? ""
-    if (!candidate || isLetterGluedCohortGroupedPattern(text, digitStart, candidate)) continue
+    if (!candidate || isLetterGluedCohortGroupedPattern(safeText, digitStart, candidate)) continue
     if (countDigits(candidate) >= 9) return true
   }
   return false
