@@ -756,6 +756,7 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
         const emailText = emailDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
         expect(emailText).toContain("[email đã ẩn]")
         expect(emailText).not.toContain(email)
+        expect(emailText).not.toContain(email.split("@")[0])
         expect(emailText).not.toContain(email.split("@")[1])
         expect(emailText).not.toContain("0912345678")
       }

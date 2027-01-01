@@ -259,6 +259,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/dieu-khoan/PrintTermsButton.tsx",
   "app/bao-mat/PrintPrivacyButton.tsx",
   "app/don-vi-to-chuc/PrintOrganizersButton.tsx",
+  "app/doanh-nghiep/PrintSponsorsButton.tsx",
+  "app/admin/audit/PrintAuditButton.tsx",
+  "app/admin/compliance/PrintComplianceButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
