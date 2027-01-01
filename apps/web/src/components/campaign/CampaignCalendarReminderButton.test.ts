@@ -129,6 +129,36 @@ describe("CampaignCalendarReminderButton (DOS/Give#1677, Give v127B)", () => {
     expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain("đã qua")
   })
 
+  it("fails closed without downloading when a live future-start launch button is clicked after startsAt has passed", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:unused")
+
+    await act(async () => {
+      root.render(
+        createElement(CampaignCalendarReminderButton, {
+          slug: "xay-truong-ban-may",
+          title: "Xây trường Bản Mây",
+          type: "give",
+          status: "live",
+          kind: "launch",
+          startsAt: "2027-01-01T03:00:00.000Z",
+          endsAt: "2027-02-01T03:00:00.000Z",
+        })
+      )
+    })
+
+    // Advance clock past startsAt (now resolveCampaignCalendarEvent would return "deadline", not "launch")
+    vi.setSystemTime(new Date("2027-01-02T03:00:00.000Z"))
+    const button = container.querySelector('[data-slot="campaign-calendar-reminder-button"]') as HTMLButtonElement
+    await act(async () => {
+      button.click()
+    })
+
+    expect(createObjectURL).not.toHaveBeenCalled()
+    expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain("đã qua")
+  })
+
   it("uses semantic tokens only, zero em-dashes, and zero Safari < 16.4 lookbehinds", () => {
     const source = readFileSync(resolve(import.meta.dirname, "CampaignCalendarReminderButton.tsx"), "utf8")
     const codeOnly = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")

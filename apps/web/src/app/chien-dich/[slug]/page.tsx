@@ -788,6 +788,7 @@ export default async function CampaignPage({
                         startsAt={campaign.starts_at}
                         endsAt={campaign.ends_at}
                         prelaunchPublic={publicPrelaunch}
+                        paymentsStopped={paymentsStopped}
                         className="mt-2"
                       />
                     )}

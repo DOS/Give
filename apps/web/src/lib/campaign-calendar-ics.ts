@@ -44,14 +44,6 @@ export const CAMPAIGN_ICS_DURATION_MINUTES = 15
 const MAX_SLUG_LENGTH = 80
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
-const HALTED_OR_TERMINAL_STATUSES: ReadonlySet<CampaignStatus> = new Set([
-  "suspended",
-  "cancelled",
-  "settling",
-  "succeeded",
-  "failed",
-  "closed",
-])
 
 export type CampaignCalendarReminderKind = "launch" | "deadline"
 export type CampaignCalendarAlarmTrigger = "PT0S" | "-PT1H" | "-P1D"
@@ -128,17 +120,18 @@ export function resolveCampaignCalendarEvent(
 ): ResolvedCampaignCalendarEvent | null {
   if (input.preview) return null
   if (input.paymentsStopped) return null
-  if (HALTED_OR_TERMINAL_STATUSES.has(input.status)) return null
+  if (input.status !== "approved" && input.status !== "live") return null
   if (Number.isNaN(now.getTime())) return null
 
   const urlInfo = buildCanonicalCampaignIcsUrl(input.slug)
   if (!urlInfo) return null
 
   const startsAtDate = parseValidDate(input.startsAt)
+  const endsAtDate = parseValidDate(input.endsAt)
   const hasFutureStart = startsAtDate !== null && startsAtDate.getTime() > now.getTime()
 
-  // Pre-launch teaser (approved) or live campaign whose start time is still ahead.
-  if (input.prelaunchPublic || (input.status === "live" && hasFutureStart)) {
+  // Pre-launch teaser (approved): strictly requires a future startsAt timestamp.
+  if (input.prelaunchPublic) {
     if (!hasFutureStart || !startsAtDate) return null
     return {
       kind: "launch",
@@ -151,10 +144,25 @@ export function resolveCampaignCalendarEvent(
     }
   }
 
-  // Active live campaign deadline reminder.
+  // Non-prelaunch statuses must be live; match CampaignMomentumStrip by treating expired endsAt as ended.
   if (input.status !== "live") return null
-  const endsAtDate = parseValidDate(input.endsAt)
-  if (!endsAtDate || endsAtDate.getTime() <= now.getTime()) return null
+  if (endsAtDate !== null && endsAtDate.getTime() <= now.getTime()) return null
+
+  // Live campaign whose start time is still ahead uses launch mode.
+  if (hasFutureStart && startsAtDate) {
+    return {
+      kind: "launch",
+      targetAtIso: startsAtDate.toISOString(),
+      targetDate: startsAtDate,
+      canonicalUrl: urlInfo.canonicalUrl,
+      safeSlug: urlInfo.safeSlug,
+      filename: CAMPAIGN_LAUNCH_ICS_FILENAME,
+      alarmTrigger: "PT0S",
+    }
+  }
+
+  // Active live campaign deadline reminder.
+  if (!endsAtDate) return null
 
   return {
     kind: "deadline",

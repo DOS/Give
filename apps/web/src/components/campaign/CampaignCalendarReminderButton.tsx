@@ -4,7 +4,11 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { ClockIcon } from "@/components/ui/icons"
-import { downloadCampaignCalendarIcs, type CampaignCalendarReminderKind } from "@/lib/campaign-calendar-ics"
+import {
+  downloadCampaignCalendarIcs,
+  resolveCampaignCalendarEvent,
+  type CampaignCalendarReminderKind,
+} from "@/lib/campaign-calendar-ics"
 import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 import { cn } from "@/lib/utils"
 
@@ -50,19 +54,23 @@ export function CampaignCalendarReminderButton({
       : `Thêm lịch nhắc (.ics): hạn chót ${subjectNoun}`
 
   function handleDownload() {
-    const ok = downloadCampaignCalendarIcs(
-      {
-        slug,
-        title,
-        type,
-        status,
-        startsAt,
-        endsAt,
-        prelaunchPublic,
-        paymentsStopped,
-      },
-      new Date()
-    )
+    const input = {
+      slug,
+      title,
+      type,
+      status,
+      startsAt,
+      endsAt,
+      prelaunchPublic,
+      paymentsStopped,
+    }
+    const now = new Date()
+    const resolved = resolveCampaignCalendarEvent(input, now)
+    if (!resolved || resolved.kind !== kind) {
+      setStatusMessage("Thời điểm nhắc lịch đã qua hoặc không còn phù hợp.")
+      return
+    }
+    const ok = downloadCampaignCalendarIcs(input, now)
     if (ok) {
       const next = downloadCount + 1
       setDownloadCount(next)

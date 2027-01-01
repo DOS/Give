@@ -143,6 +143,34 @@ describe("campaign-calendar-ics (DOS/Give#1677, Give v127B)", () => {
     for (const status of ["suspended", "cancelled", "settling", "succeeded", "failed", "closed", "draft"] as const) {
       expect(resolveCampaignCalendarEvent(makeInput({ status }), NOW), `status=${status}`).toBeNull()
     }
+    // Unapproved status must fail closed even if prelaunchPublic is set without preview=true
+    for (const status of ["draft", "in_review", "changes_requested"] as const) {
+      expect(
+        resolveCampaignCalendarEvent(
+          makeInput({ status, prelaunchPublic: true, startsAt: "2027-01-05T02:00:00.000Z" }),
+          NOW
+        ),
+        `prelaunch status=${status}`
+      ).toBeNull()
+    }
+    // Live campaign with contradictory endsAt <= now < startsAt fails closed (matches CampaignMomentumStrip)
+    expect(
+      resolveCampaignCalendarEvent(
+        makeInput({
+          status: "live",
+          startsAt: "2027-01-05T02:00:00.000Z",
+          endsAt: "2026-12-29T00:00:00.000Z",
+        }),
+        NOW
+      )
+    ).toBeNull()
+    // Approved non-prelaunch without prelaunchPublic fails closed
+    expect(
+      resolveCampaignCalendarEvent(
+        makeInput({ status: "approved", prelaunchPublic: false, startsAt: "2027-01-05T02:00:00.000Z" }),
+        NOW
+      )
+    ).toBeNull()
     expect(
       resolveCampaignCalendarEvent(makeInput({ status: "approved", prelaunchPublic: true, startsAt: null }), NOW)
     ).toBeNull()
