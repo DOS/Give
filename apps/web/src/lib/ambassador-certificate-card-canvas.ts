@@ -73,6 +73,8 @@ const GLUED_GROUPED_DIGITS_RE =
   /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
 const UNICODE_DASH_NORMALIZE_RE = /[\u2010-\u2015\u2212]/g
+const DOTTED_VND_RANGE_RE =
+  /[1-9]\d{0,2}(?:[.,]\d{3})+\s*-\s*[1-9]\d{0,2}(?:[.,]\d{3})+(?=[ \t]{0,8}(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d])))/giu
 const DOTTED_VND_AMOUNT_RE = /[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
 const SPACE_GROUPED_VND_RE =
   /[1-9]\d{0,2}(?:[ \t]+\d{3})+(?=[ \t]{0,8}(?:₫|(?:đồng(?!\s+hành(?=$|[^\p{L}\d]))|vn[dđ]|đ)(?=$|[^\p{L}\d])))/giu
@@ -82,6 +84,7 @@ const EVENT_DATE_RANGE_TOKEN_RE =
   /(^|[^\p{L}\d])(\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2}|\d{1,2}[/.]\d{1,2}\s*-\s*\d{1,2}[/.]\d{1,2}[/.](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const MONTH_YEAR_RANGE_RE =
   /(^|[^\p{L}\d])((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})\s*-\s*((?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
+const STANDALONE_YEAR_RANGE_RE = /(^|[^\p{L}\d])((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})(?![\p{L}\d]|[/.-]\d)/gu
 const DATE_TOKEN_RE =
   /(^|[^\p{L}\d])(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|(?:19|20)\d{2})|(?:19|20)\d{2}[/.-]\d{1,2}[/.-]\d{1,2})(?![\p{L}\d]|[/.-]\d)/gu
 
@@ -371,17 +374,37 @@ function stripSafeDatesForGluedScan(text: string): string {
 function stripSafeAmountsForGluedScan(text: string): string {
   // 1. Reuse pii-guard's >=100M unlabeled currency stripper (keeps 0.../84... phones & 13+ digit accounts).
   let out = stripUnlabeledCurrencyAmounts(text)
-  // 2. Strip standalone formatted VND amounts (e.g. `150.000.000 đ`, `100.000.000đ-200.000.000đ`).
+  // 2. Strip tight dotted VND ranges with a trailing currency suffix (e.g. `100.000.000-200.000.000đ`).
+  const vndRangeSource = out
+  out = vndRangeSource.replace(new RegExp(DOTTED_VND_RANGE_RE.source, "giu"), (full, offset: number) =>
+    hasSafeAmountBefore(vndRangeSource, offset) ? " " : full
+  )
+  // 3. Strip standalone formatted VND amounts (e.g. `150.000.000 đ`, `100.000.000đ-200.000.000đ`).
   const vndSource = out
   out = vndSource.replace(new RegExp(DOTTED_VND_AMOUNT_RE.source, "g"), (full, offset: number) =>
     hasSafeAmountBefore(vndSource, offset) ? " " : full
   )
-  // 3. Strip space-grouped VND amounts with an explicit currency suffix (e.g. `150 000 000 đ`).
+  // 4. Strip space-grouped VND amounts with an explicit currency suffix (e.g. `150 000 000 đ`).
   const spaceVndSource = out
   out = spaceVndSource.replace(new RegExp(SPACE_GROUPED_VND_RE.source, "giu"), (full, offset: number) =>
     hasSafeAmountBefore(spaceVndSource, offset) ? " " : full
   )
   return out
+}
+
+function stripStandaloneYearRanges(text: string): string {
+  // Preserve `Khối 12 2025-2026` / `Khóa 65 2025-2026` while keeping split account runs like `1903 2025-2026` caught.
+  return text.replace(
+    new RegExp(STANDALONE_YEAR_RANGE_RE.source, "gu"),
+    (full, lead: string, y1: string, y2: string, offset: number) => {
+      if (Number(y1) > Number(y2)) return full
+      const tokenStart = offset + lead.length
+      if (hasDigitSepBefore(text, tokenStart)) return full
+      const before = text.slice(Math.max(0, tokenStart - 8), tokenStart)
+      if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before)) return full
+      return `${lead} `
+    }
+  )
 }
 
 function containsGluedPhoneOrAccount(raw: string): boolean {
@@ -395,10 +418,11 @@ function containsGluedPhoneOrAccount(raw: string): boolean {
   }
   const safeText = stripSafeAmountsForGluedScan(dateStripped)
   if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(safeText)) return true
-  for (const match of safeText.matchAll(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"))) {
+  const groupedScanText = stripStandaloneYearRanges(safeText)
+  for (const match of groupedScanText.matchAll(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"))) {
     const digitStart = (match.index ?? 0) + (match[1] ?? "").length
     const candidate = match[2] ?? ""
-    if (!candidate || isLetterGluedCohortGroupedPattern(safeText, digitStart, candidate)) continue
+    if (!candidate || isLetterGluedCohortGroupedPattern(groupedScanText, digitStart, candidate)) continue
     if (countDigits(candidate) >= 9) return true
   }
   return false
