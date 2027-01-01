@@ -144,6 +144,7 @@ describe("monthly-plan-ics RFC 5545 helpers (DOS/Give#1667)", () => {
       "123456789012345678901 090\u200b123\u200b4567",
       "GV7K2M9Q5 GV-123456 GV 7K2M9Q5 GV 123456 GV 7K2M 9Q5 GV-7K2M-9Q5",
       "GV_1234_5678 donor_GV7K2M9Q5 GV\u200b7K2M9Q5\x07",
+      "abcGV123456 donorGV7K2M9Q5 abcGV-1234-5678",
     ].join(" ")
 
     const scrubbed = scrubIcsFreeText(dirty)
@@ -180,8 +181,30 @@ describe("monthly-plan-ics RFC 5545 helpers (DOS/Give#1667)", () => {
     expect(scrubIcsFreeText("Góp 500.000.000 đồng xây cầu")).toBe("Góp 500.000.000 đồng xây cầu")
     expect(scrubIcsFreeText("Quỹ 100.000.000₫ cho em")).toBe("Quỹ 100.000.000₫ cho em")
     expect(scrubIcsFreeText("Quỹ 10.000.000 VND")).toBe("Quỹ 10.000.000 VND")
-    // Preserves plain Vietnamese abbreviation without code digits
+    // Preserves plain Vietnamese abbreviation without code digits or when digits appear only in a later token
     expect(scrubIcsFreeText("Học bổng GV Toán vùng cao")).toBe("Học bổng GV Toán vùng cao")
+    expect(scrubIcsFreeText("Quỹ hỗ trợ GV THPT 2026")).toBe("Quỹ hỗ trợ GV THPT 2026")
+    expect(scrubIcsFreeText("GV THCS 2026")).toBe("GV THCS 2026")
+    expect(scrubIcsFreeText("donorGV THPT 2026")).toBe("donorGV THPT 2026")
+    expect(scrubIcsFreeText("Quà Tết CBGV 2026")).toBe("Quà Tết CBGV 2026")
+    expect(scrubIcsFreeText("CBGV-2026")).toBe("CBGV-2026")
+    expect(scrubIcsFreeText("CBGV 500 suất")).toBe("CBGV 500 suất")
+    expect(scrubIcsFreeText("Quà Tết CBGV 2026 cho em")).toBe("Quà Tết CBGV 2026 cho em")
+    expect(scrubIcsFreeText("CBGV 500 em nhỏ")).toBe("CBGV 500 em nhỏ")
+    expect(scrubIcsFreeText("CBGV 2026-2027")).toBe("CBGV 2026-2027")
+    expect(scrubIcsFreeText("Quỹ CBGV 100.000.000đ")).toBe("Quỹ CBGV 100.000.000đ")
+    // Scrubs letter-glued GV reference codes containing digits (contiguous, dashed, and spaced)
+    expect(scrubIcsFreeText("abcGV123456")).not.toContain("123456")
+    expect(scrubIcsFreeText("donorGV7K2M9Q5")).not.toContain("7K2M9Q5")
+    expect(scrubIcsFreeText("abcGV-1234-5678")).not.toContain("1234")
+    expect(scrubIcsFreeText("donorGV 7K2M9Q5")).not.toContain("7K2M9Q5")
+    expect(scrubIcsFreeText("donorGV 7K2M 9Q5")).not.toContain("9Q5")
+    expect(scrubIcsFreeText("donorGV KMNP-234")).not.toContain("234")
+    expect(scrubIcsFreeText("donorGV-KMN-P234")).not.toContain("234")
+    // Linear-time guard against repeated GV prefix ReDoS input
+    const startedAt = performance.now()
+    scrubIcsFreeText("GV".repeat(5000))
+    expect(performance.now() - startedAt).toBeLessThan(200)
     // Falls back cleanly when everything is scrubbed
     expect(scrubIcsFreeText("GVNOV2026 donor@test.vn")).toBe("Chiến dịch trên Give")
   })
