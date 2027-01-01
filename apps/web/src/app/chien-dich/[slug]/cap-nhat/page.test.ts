@@ -314,11 +314,18 @@ describe("/chien-dich/[slug]/cap-nhat — Public campaign rendering, SEO & priva
     expect(lockedTeaser?.textContent).toContain("Nội dung dành riêng cho người ủng hộ")
     expect(lockedTeaser?.querySelector('a[href*="/auth/login?return_path="]')).not.toBeNull()
 
-    // Navigation links back to campaign, statement, and Decree 93 report
+    // Navigation links back to campaign, statement, and Decree 93 report, plus A4 print button (DOS/Give#1678)
     const navActions = doc.querySelector("[data-hub-nav-actions]")
     expect(navActions?.querySelector(`a[href="/chien-dich/${SLUG}"]`)).not.toBeNull()
     expect(navActions?.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke"]`)).not.toBeNull()
     expect(navActions?.querySelector(`a[href="/chien-dich/${SLUG}/bao-cao"]`)).not.toBeNull()
+    const printBtn = navActions?.querySelector("button[data-print-updates-button]")
+    expect(printBtn).not.toBeNull()
+    expect(printBtn?.className).toContain("min-h-11")
+    expect(printBtn?.className).toContain("print:hidden")
+    expect(printBtn?.className).toContain("btn-secondary")
+    expect(printBtn?.textContent).toBe("In / Lưu PDF")
+    expect(printBtn?.getAttribute("aria-label")).not.toContain("\u2014")
 
     // JSON-LD BreadcrumbList & CollectionPage
     const jsonLd = extractJsonLdBlocks(html)
@@ -477,6 +484,7 @@ describe("/chien-dich/[slug]/cap-nhat — Pre-launch masking & honest VND progre
     expect(doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke"]`)).toBeNull()
     expect(doc.querySelector(`a[href="/chien-dich/${SLUG}/bao-cao"]`)).toBeNull()
     expect(doc.querySelector(`a[href="/chien-dich/${SLUG}"]`)).not.toBeNull()
+    expect(doc.querySelector("[data-hub-nav-actions] button[data-print-updates-button]")).not.toBeNull()
   })
 
   it("hides money progress cleanly when money totals are unavailable rather than fabricating 0 ₫", async () => {
