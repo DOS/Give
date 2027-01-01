@@ -36,6 +36,7 @@ import { dbAs } from "@/lib/supabase"
 
 import { CsrExecutiveBriefCard } from "./CsrExecutiveBriefCard"
 import { CsrPilotPrefillLink } from "./CsrPilotPrefillLink"
+import { PrintSponsorsButton } from "./PrintSponsorsButton"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 const OPEN_GIVE_DISCOVERY_LIMIT = 3
@@ -340,6 +341,7 @@ export default async function ForSponsorsPage() {
               <ButtonLink href="#dang-ky" size="lg" className="max-sm:w-full">
                 Đăng ký thí điểm 1:1
               </ButtonLink>
+              <PrintSponsorsButton />
               <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center justify-center link">
                 Tạo đề xuất CSR 1:1 (A4)
               </Link>
