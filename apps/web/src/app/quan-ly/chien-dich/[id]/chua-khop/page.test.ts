@@ -687,3 +687,75 @@ describe("unmatched page: Give v95E route-scoped A4 @page print CSS & print:hidd
     }
   })
 })
+
+describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702)", () => {
+  it("mounts PrintUnmatchedButton in PageHeader actions alongside audit CSV export across populated and empty states", async () => {
+    const cases: Array<{ label: string; empty: boolean }> = [
+      { label: "populated", empty: false },
+      { label: "empty", empty: true },
+    ]
+
+    for (const c of cases) {
+      if (c.empty) {
+        state.handler = handler({ open: [], returned: [], candidates: [] })
+      } else {
+        state.handler = handler({
+          open: [
+            makeUnmatchedRow(TX_SUGGESTED, 200_000, {
+              description: "UNG HO GVA7K3M9P",
+              counterparty_name: "NGUYEN VAN AN",
+            }),
+          ],
+          candidates: [makeCandidateRow()],
+        })
+      }
+
+      const html = await render()
+      const doc = new Window().document
+      doc.body.innerHTML = html
+      const header = doc.querySelector("[data-unmatched-workbench-root] > header")
+      expect(header, c.label).not.toBeNull()
+
+      const printBtn = header?.querySelector("button[data-print-unmatched-button]")
+      expect(printBtn, c.label).not.toBeNull()
+      expect(printBtn?.getAttribute("type")).toBe("button")
+      expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF danh sách giao dịch chưa khớp")
+      expect(printBtn?.className).toContain("btn-secondary")
+      expect(printBtn?.className).toContain("min-h-11")
+      expect(printBtn?.className).toContain("print:hidden")
+      expect(printBtn?.className).toContain("[&_svg]:shrink-0")
+      expect(printBtn?.textContent).toBe("In / Lưu PDF")
+      expect(printBtn?.textContent).not.toContain("\u2014")
+      expect(printBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+
+      const actionsContainer = printBtn?.parentElement
+      expect(actionsContainer, c.label).not.toBeNull()
+      const csvLink = actionsContainer?.querySelector(`a[href="/quan-ly/chien-dich/${CAMPAIGN}/chua-khop/export"]`)
+      expect(csvLink, c.label).not.toBeNull()
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  })
+
+  it("renders a print-only active-filters summary when filters are active so printed PDFs are labeled", async () => {
+    const filteredHtml = await render({ filter: "after_close", q: "lê thị bình", sort: "amount_desc" })
+    const filteredDoc = new Window().document
+    filteredDoc.body.innerHTML = filteredHtml
+
+    const printSummary = filteredDoc.querySelector("p[data-print-active-filters]")
+    expect(printSummary).not.toBeNull()
+    expect(printSummary?.className).toContain("hidden")
+    expect(printSummary?.className).toContain("print:block")
+    expect(printSummary?.textContent).toBe(
+      "Đang lọc (3): Nhóm: Tiền vào sau khi đóng · Từ khóa: lê thị bình · Sắp xếp: Số tiền lớn nhất"
+    )
+    expect(printSummary?.textContent).not.toContain("\u2014")
+
+    const styleEl = filteredDoc.querySelector("style[data-unmatched-workbench-print-css]")
+    expect(styleEl?.textContent).not.toContain("data-print-active-filters")
+
+    const unfilteredHtml = await render()
+    const unfilteredDoc = new Window().document
+    unfilteredDoc.body.innerHTML = unfilteredHtml
+    expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+  })
+})
