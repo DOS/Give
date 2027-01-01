@@ -874,6 +874,9 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
     expect(invisibleDoc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)).toBeNull()
     expect(invisibleDoc.querySelector("p[data-print-active-filters]")).toBeNull()
     expect(invisibleDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')).toBeNull()
+    expect(invisibleDoc.querySelector("[data-unmatched-filters-disclosure] summary")?.textContent ?? "").not.toContain(
+      "Đang lọc"
+    )
     expect(state.dbServiceCalls).toBe(0)
   })
 })

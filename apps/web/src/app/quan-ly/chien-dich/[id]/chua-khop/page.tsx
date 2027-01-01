@@ -39,7 +39,6 @@ import { listMatchCandidatesPaginated, MATCH_CANDIDATES_MAX_ROWS } from "@/lib/u
 import { computeUnmatchedNextStep, type UnmatchedNextStep } from "@/lib/unmatched-next-step"
 import {
   computeUnmatchedHealth,
-  countActiveUnmatchedFilters,
   filterAndSortUnmatchedItems,
   hasActiveUnmatchedFilters,
   listUnmatchedPaginated,
@@ -279,7 +278,6 @@ export default async function UnmatchedPage({
   const visibleItems = filteredItems.slice(0, UNMATCHED_UI_PAGE_LIMIT)
   const hasFilters = hasActiveUnmatchedFilters(filters)
   const maskedQuery = filters.q !== "" ? maskPrintableCampaignQuery(filters.q).trim() : ""
-  const activeFilterCount = countActiveUnmatchedFilters(filters)
   const displayFilterParts = [
     filters.filter !== "all" ? `Nhóm: ${UNMATCHED_FILTER_LABELS[filters.filter]}` : null,
     maskedQuery !== "" ? `Từ khóa: ${maskedQuery}` : null,
@@ -428,9 +426,9 @@ export default async function UnmatchedPage({
                         className="shrink-0 -rotate-90 text-muted transition-transform duration-150 group-open/unmatched-filters:rotate-0 motion-reduce:transition-none"
                       />
                       <span>Lọc và tìm giao dịch chưa khớp</span>
-                      {activeFilterCount > 0 ? (
+                      {displayFilterParts.length > 0 ? (
                         <Badge tone="brand" wrap>
-                          Đang lọc ({COUNT.format(activeFilterCount)})
+                          Đang lọc ({COUNT.format(displayFilterParts.length)})
                         </Badge>
                       ) : (
                         <span className="font-normal text-muted tabular-nums">

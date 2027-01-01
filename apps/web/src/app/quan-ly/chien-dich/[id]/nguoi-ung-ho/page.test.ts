@@ -1051,6 +1051,9 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(invisibleDoc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)).toBeNull()
       expect(invisibleDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')).toBeNull()
       expect(invisibleDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+      expect(
+        invisibleDoc.querySelector("[data-supporters-filters-disclosure] summary")?.textContent ?? ""
+      ).not.toContain("Đang lọc")
       expect(state.serviceUsed).toBe(false)
     })
   })

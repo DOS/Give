@@ -42,9 +42,9 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   callers against invisible-only `?q=%E2%80%8B`; added shared
   `printWithoutQueryParam()` (`@/lib/print-without-query`) on
   `/admin/{accounts,reports,refunds,unmatched}`, `/chien-dich/[slug]/sao-ke`,
-  and `/quan-ly` (`chien-dich`, `chua-khop`, `nguoi-ung-ho`, `giao-qua`) print
-  buttons to strip `?q=` during `window.print()` and restore on `afterprint`,
-  plus `print:hidden` defense-in-depth on
+  and `/quan-ly` (`chien-dich`, `chua-khop`, `nguoi-ung-ho`, `giao-qua`,
+  `giao-qua/phieu-dong-goi`) print buttons to strip `?q=` during
+  `window.print()` and restore on `afterprint`, plus `print:hidden` defense-in-depth on
   `/admin/{accounts,reports,unmatched,inbound,account-swaps}` filter
   containers; synced verified Give v134 LIVE metadata in `CHANGELOG.md` and
   `docs/Platform-Roadmap.md`) (`#1788`).
