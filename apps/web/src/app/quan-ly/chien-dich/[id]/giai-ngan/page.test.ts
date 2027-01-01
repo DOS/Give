@@ -1327,3 +1327,109 @@ describe("disbursements page: Give v94E route-scoped A4 @page print CSS & print:
     assertWrapped(refundBadge)
   })
 })
+
+describe("disbursements page: Give v128D 'In / Lưu PDF' print button (DOS/Give#1691)", () => {
+  it("mounts PrintDisbursementsButton in PageHeader actions alongside Decree 93 and CSV export across populated/empty and public/draft states", async () => {
+    const cases: Array<{ label: string; status: string; empty: boolean }> = [
+      { label: "public populated", status: "live", empty: false },
+      { label: "public empty", status: "live", empty: true },
+      { label: "draft empty", status: "draft", empty: true },
+    ]
+
+    for (const c of cases) {
+      state.handler = handler({
+        campaignRow: { ...campaign, status: c.status },
+        unexplained: c.empty
+          ? []
+          : [{ ...tx(PENDING, 100_000, "2026-11-01T02:00:00Z"), disbursements: null, own_out: null, returned: null }],
+        explained: c.empty
+          ? []
+          : [
+              {
+                ...tx(EXPLAINED, 500_000, "2026-11-03T02:00:00Z"),
+                disbursement: {
+                  purpose: "Mua sách",
+                  category: "goods",
+                  recipient: null,
+                  is_refund: false,
+                  refund_contribution_id: null,
+                  milestone_id: null,
+                  explained_at: "2026-11-04T02:00:00Z",
+                  evidence: [],
+                },
+                returned: null,
+              },
+            ],
+      })
+
+      const html = await render()
+      const doc = new Window().document
+      doc.body.innerHTML = html
+      const header = doc.querySelector("[data-organizer-disbursements-root] > header")
+      expect(header, c.label).not.toBeNull()
+
+      const printBtn = header?.querySelector("button[data-print-disbursements-button]")
+      expect(printBtn, c.label).not.toBeNull()
+      expect(printBtn?.getAttribute("type")).toBe("button")
+      expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF bảng giải trình khoản chi")
+      expect(printBtn?.className).toContain("btn-secondary")
+      expect(printBtn?.className).toContain("min-h-11")
+      expect(printBtn?.className).toContain("print:hidden")
+      expect(printBtn?.className).toContain("[&_svg]:shrink-0")
+      expect(printBtn?.textContent).toBe("In / Lưu PDF")
+      expect(printBtn?.textContent).not.toContain("\u2014")
+      expect(printBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+
+      const actionsContainer = printBtn?.parentElement
+      expect(actionsContainer, c.label).not.toBeNull()
+      const csvLink = actionsContainer?.querySelector(`a[href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan/export"]`)
+      expect(csvLink, c.label).not.toBeNull()
+
+      const decree93Link = actionsContainer?.querySelector('a[href="/chien-dich/quy-a/bao-cao"]')
+      if (c.status === "live") {
+        expect(decree93Link, c.label).not.toBeNull()
+      } else {
+        expect(decree93Link, c.label).toBeNull()
+      }
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  })
+
+  it("renders a print-only active-filters summary when Smart Gap Filters are active so filtered PDFs are labeled", async () => {
+    state.handler = handler({
+      milestones: [
+        {
+          id: MILESTONE_1,
+          campaign_id: CAMPAIGN,
+          title: "Mốc xây phòng",
+          description: null,
+          target_amount: 2_000_000,
+          unlock_note: null,
+          sort_order: 1,
+        },
+      ],
+    })
+
+    const filteredHtml = await render({
+      kind: "expense",
+      category: "goods",
+      milestone: MILESTONE_1,
+      missing: "evidence",
+    })
+    const filteredDoc = new Window().document
+    filteredDoc.body.innerHTML = filteredHtml
+    const printSummary = filteredDoc.querySelector("p[data-print-active-filters]")
+    expect(printSummary).not.toBeNull()
+    expect(printSummary?.className).toContain("hidden")
+    expect(printSummary?.className).toContain("print:block")
+    expect(printSummary?.textContent).toBe(
+      "Đang lọc (4): Loại: Khoản chi · Danh mục: Mua hàng, vật phẩm · Mốc: Mốc xây phòng · Thiếu ảnh chứng từ"
+    )
+    expect(printSummary?.textContent).not.toContain("\u2014")
+
+    const unfilteredHtml = await render()
+    const unfilteredDoc = new Window().document
+    unfilteredDoc.body.innerHTML = unfilteredHtml
+    expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+  })
+})
