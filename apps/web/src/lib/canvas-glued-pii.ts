@@ -23,13 +23,17 @@ const GLUED_GENERIC_INTL_PHONE_TOKEN_RE =
   /(^|[^\d])(\+\d{1,3}[\s._\-/\u2022\u00b7()]*(?:\(\d{1,4}\)[\s._\-/\u2022\u00b7()]*)?\d(?:[\s._\-/\u2022\u00b7()]?\d){6,13})(?!\d)/gu
 const GLUED_GROUPED_DIGITS_RE =
   /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
-/** Two-group letter-glued bank account matcher (e.g. `VCB19034567 890123`, `VCB19 0345678`, `VCB19034567📞890123`). */
+/** Two-group+ letter-glued bank account matcher (e.g. `VCB19034567 890123`, `VCB190 3456 7890123`, `VCB19034567📞890123`). */
 const GLUED_SEP_CLASS = "[\\s._\\-/\\u2022\\u00b7\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u200d]+"
-const GLUED_TWO_GROUP_ACCOUNT_RE = new RegExp(`(\\p{L})(\\d{2,8}${GLUED_SEP_CLASS}\\d{2,8})(?!\\d)`, "gu")
-/** Strip-only matcher consuming all 2+ contiguous digit groups so multi-group tails (`2345`, `234567`) cannot leak. */
-const GLUED_MULTI_GROUP_STRIP_RE = new RegExp(`(\\p{L})(\\d{2,8}(?:${GLUED_SEP_CLASS}\\d{2,8})+)(?!\\d)`, "gu")
+/** Consumes all 2+ contiguous digit groups (up to 16 digits in the first group) so multi-group tails (`2345`, `7890123`) cannot leak. */
+const GLUED_MULTI_GROUP_STRIP_RE = new RegExp(`(\\p{L})(\\d{2,16}(?:${GLUED_SEP_CLASS}\\d{2,8})+)(?!\\d)`, "gu")
 const GLUED_GROUP_SPLIT_RE = new RegExp(GLUED_SEP_CLASS, "u")
 const GLUED_TWO_GROUP_SPACE_PARTS_RE = /^(\d{1,2}|20\d{2})[ \t]+([1-9]\d{3,7})$/
+const GLUED_LABEL_DOTTED_AMOUNT_RE = /^(?:\d{1,2}|20\d{2})[ \t]+[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const VND_PREFIX_BEFORE_RE = /(?:^|[^\p{L}\d])VN[DĐ]$/iu
+const DOTTED_VND_EXACT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const COUNT_NOUN_AFTER_RE =
+  /^[ \t]+(?:suất|phần|cây|quyển|cuốn|bộ|chiếc|cặp|áo|sách|hộp|gói|túi|bình|bếp|lớp|ngôi|nhà|giường|em|bé|học[ \t]+bổng|hộ|gia[ \t]+đình|người|bữa)(?=$|[^\p{L}\d])/iu
 const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
 
 const DOTTED_VND_RANGE_RE =
@@ -191,6 +195,7 @@ function hasSafeAmountBefore(source: string, offset: number): boolean {
   if (prev === "-") {
     return offset === 1 || !/\d/.test(source[offset - 2]!)
   }
+  if (VND_PREFIX_BEFORE_RE.test(source.slice(Math.max(0, offset - 4), offset))) return true
   return !/[\p{L}\d/.]/u.test(prev)
 }
 
@@ -199,6 +204,13 @@ function isStandaloneYearDashPrefix(source: string, offset: number): boolean {
   // Restrict to modern campaign years `20xx` so BIN/bank prefix `1903 - 456.789.012` stays caught.
   if (!/(?:^|[^\p{L}\d/.-])20\d{2}[ \t]*-[ \t]*$/u.test(window)) return false
   return !/\d[\s._\-/\u2022\u00b7]+20\d{2}[ \t]*-[ \t]*$/u.test(window)
+}
+
+function isStandaloneYearRangePrefix(source: string, offset: number): boolean {
+  const window = source.slice(Math.max(0, offset - 20), offset)
+  // Allow standalone `20xx` with optional dash or spaces before currency-suffixed ranges.
+  if (!/(?:^|[^\p{L}\d/.-])20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)) return false
+  return !/\d[\s._\-/\u2022\u00b7]+20\d{2}(?:[ \t]*-[ \t]*|[ \t]+)$/u.test(window)
 }
 
 function mergeDashJoinedSpans(source: string, spans: readonly TextSpan[]): TextSpan[] {
@@ -231,7 +243,7 @@ function findSafeDottedAmountSpans(source: string): TextSpan[] {
     const start = match.index ?? 0
     if (!hasSafeAmountBefore(source, start)) continue
     const before = source.slice(Math.max(0, start - 8), start)
-    if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before) && !isStandaloneYearDashPrefix(source, start)) continue
+    if (/\d{3,}[\s._\-/\u2022\u00b7]+$/.test(before) && !isStandaloneYearRangePrefix(source, start)) continue
     rawSpans.push({ start, end: start + match[0].length })
   }
 
@@ -373,9 +385,13 @@ function isSafeMonthYearCountPhoneCandidate(text: string, digitStart: number, bo
 function isSafeTwoGroupGluedCandidate(text: string, digitStart: number, digitEnd: number, body: string): boolean {
   // Allow standalone `20XX - 50000` / `20XX 5000` campaign year + short count (e.g. `Tết2026 - 50000 suất quà`).
   if (/^20\d{2}(?:\s+-\s+|\s+)[1-9]\d{0,4}$/.test(body)) return true
+  // Allow 6-digit counts after glued year (e.g. `Tết2026 - 100000 suất quà`) only when followed by a count noun.
+  if (/^20\d{2}(?:\s+-\s+|\s+)[1-9]\d{5}$/.test(body) && COUNT_NOUN_AFTER_RE.test(text.slice(digitEnd))) {
+    return true
+  }
   // Allow explicit standalone `VND` prefix before an unformatted range (`VND500000 - 1000000`).
   const prefixWindow = text.slice(Math.max(0, digitStart - 4), digitStart)
-  if (/(?:^|[^\p{L}\d])VN[DĐ]$/iu.test(prefixWindow) && /^[1-9]\d{2,7}\s*-\s*[1-9]\d{2,7}$/.test(body)) {
+  if (VND_PREFIX_BEFORE_RE.test(prefixWindow) && /^[1-9]\d{2,7}\s*-\s*[1-9]\d{2,7}$/.test(body)) {
     return true
   }
   // Allow short label (1-2 digits or `20XX`) + space + non-zero unformatted amount directly followed by a VND unit
@@ -384,6 +400,15 @@ function isSafeTwoGroupGluedCandidate(text: string, digitStart: number, digitEnd
     return true
   }
   return false
+}
+
+function isSafeLabelDottedVndAmount(text: string, digitEnd: number, candidate: string): boolean {
+  return GLUED_LABEL_DOTTED_AMOUNT_RE.test(candidate) && CURRENCY_SUFFIX_AFTER_RE.test(text.slice(digitEnd))
+}
+
+function isSafeVndPrefixedDottedAmount(text: string, digitStart: number, candidate: string): boolean {
+  const prefixWindow = text.slice(Math.max(0, digitStart - 4), digitStart)
+  return VND_PREFIX_BEFORE_RE.test(prefixWindow) && DOTTED_VND_EXACT_RE.test(candidate)
 }
 
 function isSafeCohortFollowedByAmountOrDate(text: string, digitStart: number, candidate: string): boolean {
@@ -396,20 +421,39 @@ function isSafeCohortFollowedByAmountOrDate(text: string, digitStart: number, ca
   return false
 }
 
+function isSafeGluedMultiGroupCandidate(
+  text: string,
+  digitStart: number,
+  digitEnd: number,
+  candidate: string
+): boolean {
+  const groupCount = candidate.split(GLUED_GROUP_SPLIT_RE).length
+  if (groupCount === 2) {
+    return isSafeTwoGroupGluedCandidate(text, digitStart, digitEnd, candidate)
+  }
+  return (
+    isSafeDateOrRangeCluster(candidate) ||
+    isSafeCohortFollowedByAmountOrDate(text, digitStart, candidate) ||
+    isSafeLabelDottedVndAmount(text, digitEnd, candidate) ||
+    isSafeVndPrefixedDottedAmount(text, digitStart, candidate)
+  )
+}
+
 /**
- * Detects two-group letter-glued bank accounts (e.g. `VCB19034567 890123`,
- * `VCB190345 678901`, `VCB19 0345678`, `VCB19034567📞890123`) where total
- * digits >= 9, while preserving safe year/count, `VND`-prefixed ranges, and
- * short label + currency-suffixed amounts (`K65 5000000đ`, `Quỹ2026 500000đ`).
+ * Detects 2+ group letter-glued bank accounts (e.g. `VCB19034567 890123`,
+ * `VCB190345 678901`, `VCB19 0345678`, `VCB190 3456 7890123`, `VCB19034567📞890123`)
+ * where total digits >= 9, while preserving safe year/count, `VND`-prefixed ranges,
+ * dates/cohorts, and short label + currency-suffixed amounts (`K65 5000000đ`,
+ * `Tết2026 50.000.000đ`, `Covid19 50.000.000đ`, `Quỹ2026 50.000.000 đ`).
  */
 export function containsGluedTwoGroupAccount(raw: string): boolean {
   const normalized = normalizeForGluedScan(raw)
-  for (const match of normalized.matchAll(new RegExp(GLUED_TWO_GROUP_ACCOUNT_RE.source, "gu"))) {
+  for (const match of normalized.matchAll(new RegExp(GLUED_MULTI_GROUP_STRIP_RE.source, "gu"))) {
     const lead = match[1] ?? ""
     const candidate = match[2] ?? ""
     const digitStart = (match.index ?? 0) + lead.length
     const digitEnd = digitStart + candidate.length
-    if (countDigits(candidate) >= 9 && !isSafeTwoGroupGluedCandidate(normalized, digitStart, digitEnd, candidate)) {
+    if (countDigits(candidate) >= 9 && !isSafeGluedMultiGroupCandidate(normalized, digitStart, digitEnd, candidate)) {
       return true
     }
   }
@@ -418,8 +462,9 @@ export function containsGluedTwoGroupAccount(raw: string): boolean {
 
 /**
  * Strips letter-glued bank accounts (consuming 2+ contiguous digit groups so
- * 3-group tails like `VCB190345 678901 2345` cannot leak `2345`) while keeping
- * the leading letter and preserving safe cohort/date/year/currency patterns.
+ * 3-group tails like `VCB190345 678901 2345` or `VCB190 3456 7890123` cannot
+ * leak) while keeping the leading letter and preserving safe cohort/date/year/
+ * currency patterns.
  */
 export function stripGluedTwoGroupAccounts(raw: string): string {
   const normalized = normalizeForGluedScan(raw)
@@ -429,13 +474,7 @@ export function stripGluedTwoGroupAccounts(raw: string): string {
       if (countDigits(candidate) < 9) return full
       const digitStart = offset + lead.length
       const digitEnd = digitStart + candidate.length
-      const groupCount = candidate.split(GLUED_GROUP_SPLIT_RE).length
-      if (groupCount === 2) {
-        if (isSafeTwoGroupGluedCandidate(normalized, digitStart, digitEnd, candidate)) return full
-      } else if (
-        isSafeDateOrRangeCluster(candidate) ||
-        isSafeCohortFollowedByAmountOrDate(normalized, digitStart, candidate)
-      ) {
+      if (isSafeGluedMultiGroupCandidate(normalized, digitStart, digitEnd, candidate)) {
         return full
       }
       return `${lead} `

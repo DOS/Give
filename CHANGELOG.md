@@ -12,21 +12,59 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-01): Active Development (Give v126 LIVE → Give v127 on
-> `dev`).** **Give v126** is LIVE on Production (`https://give.vn`, `PR #1683`,
-> `main` `3714bcc27f8529fb683f5fe3d865ad25971e98f4`, `dev`
-> `5172d80ba3dd53eb06a75563937cc4583c09463c`, merged `2027-01-01T01:13:08Z`,
-> Vercel `dpl_CdfvH5dw8SMnwAFoS5vp8zDuoGPD` /
-> `https://give-2ic89boc6-metados.vercel.app`, `● Ready`, build `1m27s`,
+> **Status (2027-01-01): Active Development (Give v127 LIVE → Give v128 on
+> `dev`).** **Give v127** is LIVE on Production (`https://give.vn`, `PR #1694`,
+> `main` `63937563ff53f16efb951a38fa4e3b296605df9a`, `dev`
+> `6bf6fc9e527633e8e44d09a701bb83324d6c659e`, merged `2027-01-01T03:11:03Z`,
+> Vercel `dpl_7iwiwJwosW84CU3vEYpKtY6ak9PV` /
+> `https://give-89lrm74l8-metados.vercel.app`, `● Ready`, build `1m30s`,
 > `12/12` live checks PASS with `0 Set-Cookie`, `cache-control: no-store` on
 > missing `feed.xml`/`feed.json`, and true `404` on invalid campaign slugs;
-> closed `#1666`–`#1670` `Done`; `0` DB migrations, `0 đồng` AI Gateway
-> spend). Rollback baseline: **Give v125** (`PR #1672`,
-> `232202644403902a90d77e2dcca58b65ca0916bb`, Vercel
-> `dpl_DXTDAweyqvXpdV5zrYXpK6rXGxDZ`). Note: `DOS/DOS.Me#3669` (`#1639`) and
+> closed `#1676`–`#1680` `Done`; `0` DB migrations, `0 đồng` AI Gateway
+> spend). Rollback baseline: **Give v126** (`PR #1683`,
+> `3714bcc27f8529fb683f5fe3d865ad25971e98f4`, Vercel
+> `dpl_CdfvH5dw8SMnwAFoS5vp8zDuoGPD`). Note: `DOS/DOS.Me#3669` (`#1639`) and
 > `DOS/DOS.Me#3670` (`#1640`) are merged on `DOS/DOS.Me` `dev` (`bcaccf87` &
 > `c2519e28`), awaiting `DOS.Me PO` `dev -> main` promotion before Phase 2 web
 > ships to Production.
+
+- Give v128A: Post-v127 hardening, guard registrations & Give v127 LIVE docs
+  sync (registered `lib/campaign-calendar-ics.ts` in `client-boundary.test.ts`
+  and `plain-language-guard.test.ts` plus
+  `CampaignCalendarReminderButton.tsx`, `PrintUpdatesButton.tsx`,
+  `PrintStatementsButton.tsx`, and `FollowingSearchEnhancer.tsx` in
+  `plain-language-guard.test.ts`; hardened `canvas-glued-pii.ts` so the 3+
+  group strip branch preserves dotted VND currency amounts such as
+  `Tết2026 50.000.000đ` and `Covid19 50.000.000đ`, allowed 6-digit counts after
+  glued years only when followed by a count noun such as `suất`/`phần`/`cây`,
+  accepted standalone `20XX ` without dash before currency-suffixed ranges, and
+  switched `containsGluedTwoGroupAccount` to `GLUED_MULTI_GROUP_STRIP_RE`
+  (first group up to 16 digits) so 7-digit tails such as
+  `VCB190 3456 7890123` are caught; matched `PrintStatementsButton.tsx` to
+  `PrintUpdatesButton.tsx` with `[&_svg]:shrink-0`, explicit icon dimensions,
+  and descriptive `aria-label`; tightened `monthly-plan-ics.ts` scrubbing with
+  `GV_GLUED_WITH_DIGIT_RE` for letter-glued `GV` codes such as `abcGV123456`;
+  synced Give v127 LIVE details in `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md`; pre-existing 79 Safari `< 16.4` lookbehinds in
+  legacy files and `pii-guard` import split remain out of scope) (`#1688`).
+- Give v128B: Added `/` shortcut, IME-safe `Escape` and hydration-safe clear
+  control to `/quan-ly/thong-bao` search (`NoticeSearchInput.tsx`,
+  `NoticeFilterBar.tsx`) (`#1689` / `#1696`, `9d1651f2`).
+
+### Give v127 (2027-01-01)
+
+Promoted to Production via `PR #1694` (`main`
+`63937563ff53f16efb951a38fa4e3b296605df9a`, `dev`
+`6bf6fc9e527633e8e44d09a701bb83324d6c659e`, merged `2027-01-01T03:11:03Z`,
+Vercel `dpl_7iwiwJwosW84CU3vEYpKtY6ak9PV` /
+`https://give-89lrm74l8-metados.vercel.app`, `● Ready`, build `1m30s`, aliased
+to `https://give.vn`). Verified `12/12` live checks PASS on `https://give.vn`
+(`0 Set-Cookie`, `cache-control: no-store` on missing `feed.xml`/`feed.json`,
+true `404` on invalid campaign slugs). Closed `#1676` (`PR #1693`), `#1677`
+(`PR #1685`), `#1678` (`PR #1684`), `#1679` (`PR #1687`, Claude SWAT), `#1680`
+(`PR #1686`) `Done` (`0` DB migrations, `0 đồng` AI Gateway spend). Rollback
+baseline: Give v126 (`PR #1683`, `3714bcc27f8529fb683f5fe3d865ad25971e98f4`,
+Vercel `dpl_CdfvH5dw8SMnwAFoS5vp8zDuoGPD`).
 
 - Give v127A: Post-v126 hardening, shared glued-PII scanner extraction, guard
   registrations & Give v126 LIVE docs sync (extracted client-safe
@@ -44,7 +82,19 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `plain-language-guard.test.ts`; synced Give v126 LIVE details in
   `CHANGELOG.md` and `docs/Platform-Roadmap.md`; pre-existing 79 Safari
   `< 16.4` lookbehinds in legacy files and non-`K`/`T` glued class prefixes
-  remain documented as separate follow-ups) (`#1676`).
+  remain documented as separate follow-ups) (`#1676` / `#1693`, `6bf6fc9e`).
+- Give v127B: Single-event launch & deadline `.ics` calendar reminder on
+  `/chien-dich/[slug]` (`campaign-calendar-ics.ts`,
+  `CampaignCalendarReminderButton.tsx`) (`#1677` / `#1685`, `91047449`).
+- Give v127C: 1-tap A4 `'In / Lưu PDF'` print button on
+  `/chien-dich/[slug]/cap-nhat` (`PrintUpdatesButton.tsx`) (`#1678` / `#1684`,
+  `01002411`).
+- Give v127D: `/` shortcut and IME-safe `Escape` clear on `/quan-ly/theo-doi`
+  search (`FollowingSearchEnhancer.tsx`, `FollowingFilterBar.tsx`, Claude SWAT)
+  (`#1679` / `#1687`, `9a8398d2`).
+- Give v127E: A4 `'In / Lưu PDF'` reconciliation buttons on `/quan-ly/sao-ke`
+  and `/quan-ly/sao-ke/[batchId]` (`PrintStatementsButton.tsx`) (`#1680` /
+  `#1686`, `7fb80ca6`).
 
 ### Give v126 (2027-01-01)
 

@@ -36,6 +36,10 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
       "VCB19034567/890123",
       "Quỹ190345 678901",
       "VCB19034567 890123đ",
+      "VCB190 3456 7890123",
+      "VCB1903456789 0123",
+      "Tết2026 - 100000",
+      "Tết2026 - 123456 VCB",
     ]) {
       expect(containsGluedTwoGroupAccount(sample), sample).toBe(true)
       expect(containsGluedPhoneOrAccount(sample), sample).toBe(true)
@@ -44,8 +48,15 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
     expect(stripGluedTwoGroupAccounts("Ủng hộ trẻ em VCB19034567 890123")).toBe("Ủng hộ trẻ em VCB ")
     expect(stripGluedTwoGroupAccounts("Ủng hộ VCB190345 678901 2345")).toBe("Ủng hộ VCB ")
     expect(stripGluedTwoGroupAccounts("VCB19034567 8901 234567")).toBe("VCB ")
+    expect(stripGluedTwoGroupAccounts("VCB190 3456 7890123")).toBe("VCB ")
+    expect(stripGluedTwoGroupAccounts("VCB1903456789 0123")).toBe("VCB ")
     expect(stripGluedTwoGroupAccounts("Học bổng K65 50.000.000 đ")).toBe("Học bổng K65 50.000.000 đ")
     expect(stripGluedTwoGroupAccounts("Học bổng K65 2025-2026")).toBe("Học bổng K65 2025-2026")
+    // Mixed legitimate dotted VND amount + phone preserves the amount while phone detection stays true
+    expect(stripGluedTwoGroupAccounts("Tết2026 50.000.000đ 0912345678")).toBe("Tết2026 50.000.000đ 0912345678")
+    expect(stripGluedTwoGroupAccounts("Covid19 50.000.000đ 0912345678")).toBe("Covid19 50.000.000đ 0912345678")
+    expect(containsGluedPhoneOrAccount("Tết2026 50.000.000đ 0912345678")).toBe(true)
+    expect(containsGluedPhoneOrAccount("Covid19 50.000.000đ 0912345678")).toBe(true)
 
     for (const safe of [
       "K65 2025-2026",
@@ -54,6 +65,12 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
       "Năm 2026 - 100.000.000",
       "Gói 1.050.000 - 2.000.000đ",
       "Tết2026 - 50000 suất quà",
+      "Tết2026 - 100000 suất quà",
+      "Tết2026 150000 cây xanh",
+      "Tết2026 50.000.000đ",
+      "Covid19 50.000.000đ",
+      "Quỹ2026 50.000.000 đ",
+      "Mục tiêu VND500.000.000",
       "VND500000 - 1000000",
       "K65 5000000đ",
       "Covid19 5000000đ",
@@ -75,7 +92,14 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
       "2025 - 1.050.000",
       "2026 - 100.000.000 - 200.000.000",
       "2026 - 100.000.000 - 200.000.000đ",
+      "2026 100.000.000 - 200.000.000đ",
+      "Năm 2026 1.050.000 - 2.000.000đ",
       "Tết2026 - 50000 suất quà",
+      "Tết2026 - 100000 suất quà",
+      "Tết2026 50.000.000đ",
+      "Covid19 50.000.000đ",
+      "Quỹ2026 50.000.000 đ",
+      "Mục tiêu VND500.000.000",
       "VND500000 - 1000000",
       "CLB K65 2025-2026",
       "Nhóm T01 01/05/2026",
@@ -95,13 +119,20 @@ describe("canvas-glued-pii (Give v127A, DOS/Give#1676)", () => {
       "Lan0912 345.678",
       "Lan0912–345–678",
       "VCB1903 456.789.012",
+      "VCB1903 456.789.012đ",
+      "VND1903 456.789.012",
       "VCB1903.456.789.012",
+      "VCB190 3456 7890123",
       "1903 - 456.789.012",
       "TCB 1903 - 456.789.012",
       "1903 2026 - 456.789.012",
+      "1903 2026 100.000.000 - 200.000.000đ",
       "1903 100.000.000 - 200.000.000",
       "1903 100.000.000 - 200.000.000đ",
       "VCB 1903 100.000.000 - 200.000.000đ",
+      "2026 100.000.000 - 200.000.000",
+      "Tết2026 - 100000",
+      "Tết2026 - 1234567 suất quà",
       "1.0912345678",
       "VCB 1.050.000 - 2.000.000 0912345678",
       "1.050.000 - 0912345678",

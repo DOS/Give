@@ -33,6 +33,7 @@ const DEFAULT_CAMPAIGN_TITLE = "Chiến dịch trên Give"
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
 const GV_CONTIGUOUS_RE = /(^|[^A-Za-z0-9])GV[-_]?[A-Z0-9]{4,20}(?:[-_][A-Z0-9]{2,12})*(?=$|[^A-Za-z0-9])/gi
+const GV_GLUED_WITH_DIGIT_RE = /GV[-_]?(?=[A-Z0-9_-]*\d)[A-Z0-9]{4,20}(?:[-_][A-Z0-9]{2,12})*(?=$|[^A-Za-z0-9])/gi
 const GV_SPACED_WITH_DIGIT_RE =
   /(^|[^A-Za-z0-9])GV[\s_-]+(?=[A-Za-z0-9_-]*\d)[A-Z0-9]{3,12}(?:[\s_-]+(?!GV(?=$|[^A-Za-z0-9]))[A-Z0-9]{2,12})?(?=$|[^A-Za-z0-9])/gi
 const VN_PHONE_RE =
@@ -194,6 +195,7 @@ export function scrubIcsFreeText(raw: string | null | undefined, fallback = DEFA
     // Use \x00 (already stripped above) so scrubbed tokens cannot bridge adjacent digits or words.
     .replace(EMAIL_RE, "\x00")
     .replace(GV_CONTIGUOUS_RE, "$1\x00")
+    .replace(GV_GLUED_WITH_DIGIT_RE, "\x00")
     .replace(GV_SPACED_WITH_DIGIT_RE, "$1\x00")
     .replace(VN_PHONE_RE, "\x00")
     .replace(DIGIT_RUN_WITH_OPTIONAL_UNIT_RE, (full, unit: string | undefined) => {

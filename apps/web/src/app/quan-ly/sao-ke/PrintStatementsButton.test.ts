@@ -47,15 +47,21 @@ describe("PrintStatementsButton (DOS/Give#1680)", () => {
     const button = container.querySelector("button")!
     expect(button).not.toBeNull()
     expect(button.getAttribute("type")).toBe("button")
+    expect(button.getAttribute("aria-label")).toBe("In / Lưu PDF sao kê ngân hàng")
+    expect(button.getAttribute("aria-label")?.startsWith(button.textContent ?? "")).toBe(true)
+    expect(button.getAttribute("aria-label")).not.toContain("\u2014")
     expect(button.className).toContain("btn-secondary")
     expect(button.className).toContain("min-h-11")
     expect(button.className).toContain("print:hidden")
+    expect(button.className).toContain("[&_svg]:shrink-0")
     expect(button.textContent).toBe("In / Lưu PDF")
     expect(button.textContent).not.toContain("\u2014")
     expect(button.className).not.toMatch(RAW_PALETTE_CLASS)
 
     const icon = button.querySelector("svg")
     expect(icon).not.toBeNull()
+    expect(icon?.getAttribute("width")).toBe("16")
+    expect(icon?.getAttribute("height")).toBe("16")
     expect(icon?.getAttribute("aria-hidden")).toBe("true")
 
     await act(async () => {

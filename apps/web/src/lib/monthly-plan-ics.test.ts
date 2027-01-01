@@ -144,6 +144,7 @@ describe("monthly-plan-ics RFC 5545 helpers (DOS/Give#1667)", () => {
       "123456789012345678901 090\u200b123\u200b4567",
       "GV7K2M9Q5 GV-123456 GV 7K2M9Q5 GV 123456 GV 7K2M 9Q5 GV-7K2M-9Q5",
       "GV_1234_5678 donor_GV7K2M9Q5 GV\u200b7K2M9Q5\x07",
+      "abcGV123456 donorGV7K2M9Q5 abcGV-1234-5678",
     ].join(" ")
 
     const scrubbed = scrubIcsFreeText(dirty)
@@ -182,6 +183,10 @@ describe("monthly-plan-ics RFC 5545 helpers (DOS/Give#1667)", () => {
     expect(scrubIcsFreeText("Quỹ 10.000.000 VND")).toBe("Quỹ 10.000.000 VND")
     // Preserves plain Vietnamese abbreviation without code digits
     expect(scrubIcsFreeText("Học bổng GV Toán vùng cao")).toBe("Học bổng GV Toán vùng cao")
+    // Scrubs letter-glued GV reference codes containing digits
+    expect(scrubIcsFreeText("abcGV123456")).not.toContain("123456")
+    expect(scrubIcsFreeText("donorGV7K2M9Q5")).not.toContain("7K2M9Q5")
+    expect(scrubIcsFreeText("abcGV-1234-5678")).not.toContain("1234")
     // Falls back cleanly when everything is scrubbed
     expect(scrubIcsFreeText("GVNOV2026 donor@test.vn")).toBe("Chiến dịch trên Give")
   })
