@@ -17,12 +17,30 @@ import { cn } from "@/lib/utils"
 import {
   buildVerificationCardModel,
   buildVerificationShareCaptions,
-  renderVerificationCardPngBlob,
   renderVerificationCardSvg,
   VERIFICATION_CARD_FORMAT_LIST,
   type VerificationCardFormatId,
   type VerificationCardInput,
 } from "@/lib/verification-card"
+
+type VerificationCardCanvasModule = typeof import("@/lib/verification-card-canvas")
+
+let cachedCanvasModulePromise: Promise<VerificationCardCanvasModule> | null = null
+
+function loadVerificationCardCanvasModule(): Promise<VerificationCardCanvasModule> {
+  if (!cachedCanvasModulePromise) {
+    cachedCanvasModulePromise = import("@/lib/verification-card-canvas").catch((error: unknown) => {
+      cachedCanvasModulePromise = null
+      throw error
+    })
+  }
+  return cachedCanvasModulePromise
+}
+
+/** Warms the Canvas export chunk on intent so `navigator.share()` still runs within the tap's user activation. */
+function preloadVerificationCardCanvasChunk(): void {
+  void loadVerificationCardCanvasModule().catch(() => {})
+}
 
 export interface VerificationCardModalProps {
   open: boolean
@@ -141,10 +159,11 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
     setDownloading(true)
     const suffix = format === "story_9x16" ? "9x16" : "1x1"
     try {
+      const { renderVerificationCardPngBlob } = await loadVerificationCardCanvasModule()
       const pngBlob = await renderVerificationCardPngBlob(model, format)
       const outcome = await shareOrDownloadFile(pngBlob, {
         filename: `give-kiem-tra-an-toan-${suffix}.png`,
-        title: "Thẻ kết quả kiểm tra an toàn — Give.vn",
+        title: "Thẻ kết quả kiểm tra an toàn - Give.vn",
         preferShare,
       })
       if (outcome === "shared") {
@@ -277,6 +296,9 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
                       size="lg"
                       disabled={downloading}
                       aria-busy={downloading}
+                      onPointerEnter={preloadVerificationCardCanvasChunk}
+                      onFocus={preloadVerificationCardCanvasChunk}
+                      onTouchStart={preloadVerificationCardCanvasChunk}
                       onClick={() => void handleExportPng(true)}
                       className="min-h-11 w-full"
                       data-share-card-png
@@ -292,6 +314,9 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
                     size={supportsFileShare ? "md" : "lg"}
                     disabled={downloading}
                     aria-busy={downloading}
+                    onPointerEnter={preloadVerificationCardCanvasChunk}
+                    onFocus={preloadVerificationCardCanvasChunk}
+                    onTouchStart={preloadVerificationCardCanvasChunk}
                     onClick={() => void handleExportPng(false)}
                     className="min-h-11 w-full"
                     data-download-card-png

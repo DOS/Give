@@ -4,8 +4,11 @@
  * Firefox-safe DOM-attached PNG/SVG downloads and 1-tap mobile Web Share Level 2
  * image sharing with silent `AbortError` handling and automatic download fallback.
  */
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import ts from "typescript"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SCREENING_DISCLAIMER_VI, type ScreeningReport } from "@/lib/ai-screening/types"
@@ -134,6 +137,135 @@ afterEach(() => {
   restorePolyfills()
 })
 
+/** The export module loads through `import()`, so a click settles over several ticks. */
+async function waitForExportIdle(button: HTMLButtonElement) {
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(button.disabled).toBe(false)
+  })
+}
+
+const SRC = resolve(__dirname, "..", "..")
+
+/** Every project file `entry` pulls into its initial bundle: static imports only, `import()` and types excluded. */
+function staticallyReachable(entry: string): Set<string> {
+  const seen = new Set([entry])
+  for (const file of seen) {
+    const sourceFile = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest)
+    for (const node of sourceFile.statements) {
+      if (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) continue
+      if (ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly : node.isTypeOnly) continue
+      if (!node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue
+      const specifier = node.moduleSpecifier.text
+      if (!specifier.startsWith("@/") && !specifier.startsWith(".")) continue
+      const base = specifier.startsWith("@/") ? resolve(SRC, specifier.slice(2)) : resolve(dirname(file), specifier)
+      const target = [".ts", ".tsx", "/index.ts", "/index.tsx"]
+        .map((ext) => base + ext)
+        .find((path) => existsSync(path))
+      if (!target) throw new Error(`${file}: cannot resolve ${specifier}`)
+      seen.add(target)
+    }
+  }
+  return seen
+}
+
+describe("VerificationCardModal lazy canvas export chunk (DOS/Give#1795)", () => {
+  it("keeps canvas-cards and verification-card-canvas out of the initial bundle, including transitive imports", () => {
+    const reachable = staticallyReachable(resolve(__dirname, "VerificationCardModal.tsx"))
+
+    expect(reachable).toContain(resolve(SRC, "lib/verification-card.ts"))
+    expect(reachable).not.toContain(resolve(SRC, "lib/canvas-cards.ts"))
+    expect(reachable).not.toContain(resolve(SRC, "lib/verification-card-canvas.ts"))
+  })
+
+  it.each(["focusin", "pointerover", "touchstart"])(
+    "starts loading the canvas export module on %s, before any click",
+    async (eventName) => {
+      const moduleFactory = vi.fn(() => ({ renderVerificationCardPngBlob: vi.fn() }))
+      vi.resetModules()
+      vi.doMock("@/lib/verification-card-canvas", moduleFactory)
+
+      try {
+        const { VerificationCardModal: FreshModal } = await import("./VerificationCardModal")
+        act(() => {
+          root.render(
+            createElement(FreshModal, {
+              open: true,
+              onOpenChange: () => {},
+              cardInput: makeSampleCardInput(),
+            })
+          )
+        })
+        expect(moduleFactory).not.toHaveBeenCalled()
+
+        act(() => {
+          document.body
+            .querySelector<HTMLButtonElement>("[data-download-card-png]")!
+            .dispatchEvent(new Event(eventName, { bubbles: true }))
+        })
+        await vi.waitFor(() => expect(moduleFactory).toHaveBeenCalledTimes(1))
+      } finally {
+        vi.doUnmock("@/lib/verification-card-canvas")
+        vi.resetModules()
+      }
+    }
+  )
+
+  it("falls back to SVG when the canvas chunk fails to load and retries cleanly on the next click", async () => {
+    setNavigatorShareMock({ share: undefined, canShare: undefined })
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://give.vn/verify-retry")
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const clickedDownloads: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clickedDownloads.push(this.download)
+    })
+
+    vi.resetModules()
+    vi.doMock("@/lib/verification-card-canvas", () => {
+      throw new Error("ChunkLoadError")
+    })
+
+    try {
+      const { VerificationCardModal: FreshModal } = await import("./VerificationCardModal")
+      act(() => {
+        root.render(
+          createElement(FreshModal, {
+            open: true,
+            onOpenChange: () => {},
+            cardInput: makeSampleCardInput(),
+          })
+        )
+      })
+
+      const modal = document.body.querySelector("[data-verification-card-modal]")!
+      const downloadBtn = modal.querySelector<HTMLButtonElement>("[data-download-card-png]")!
+
+      await act(async () => {
+        downloadBtn.click()
+      })
+      await waitForExportIdle(downloadBtn)
+      expect(clickedDownloads).toEqual(["give-kiem-tra-an-toan-1x1.svg"])
+      expect(modal.querySelector("[data-card-copy-status]")?.textContent).toContain("SVG")
+
+      // Next click retries because the rejected promise was cleared from cache
+      const renderPngSpy = vi.fn(async () => new Blob(["png"], { type: "image/png" }))
+      vi.doMock("@/lib/verification-card-canvas", () => ({ renderVerificationCardPngBlob: renderPngSpy }))
+      await act(async () => {
+        downloadBtn.click()
+      })
+      await waitForExportIdle(downloadBtn)
+      expect(renderPngSpy).toHaveBeenCalledTimes(1)
+      expect(clickedDownloads).toEqual(["give-kiem-tra-an-toan-1x1.svg", "give-kiem-tra-an-toan-1x1.png"])
+      expect(modal.querySelector("[data-card-copy-status]")?.textContent).toContain("Đã tải xuống ảnh PNG")
+    } finally {
+      vi.doUnmock("@/lib/verification-card-canvas")
+      vi.resetModules()
+    }
+  })
+})
+
 describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Give#808)", () => {
   it("downloads PNG via DOM-attached hidden <a> on desktop and falls back cleanly to SVG when Canvas blob fails", async () => {
     setNavigatorShareMock({ share: undefined, canShare: undefined })
@@ -171,6 +303,7 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     await act(async () => {
       downloadBtn.click()
     })
+    await waitForExportIdle(downloadBtn)
 
     expect(createUrlSpy).toHaveBeenCalledTimes(1)
     expect(revokeUrlSpy).not.toHaveBeenCalled()
@@ -183,6 +316,7 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     await act(async () => {
       downloadBtn.click()
     })
+    await waitForExportIdle(downloadBtn)
     expect(clickedAnchors[1]).toEqual({ download: "give-kiem-tra-an-toan-1x1.svg", attached: true, display: "none" })
     expect(modal.querySelector("[data-card-copy-status]")?.textContent).toContain("SVG")
   })
@@ -225,6 +359,7 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     await act(async () => {
       shareBtn.click()
     })
+    await waitForExportIdle(shareBtn)
     expect(shareSpy).toHaveBeenCalledTimes(1)
     expect(shareSpy.mock.calls[0]?.[0]?.files?.[0]?.name).toBe("give-kiem-tra-an-toan-1x1.png")
     expect(clickedDownloads).toHaveLength(0)
@@ -234,6 +369,7 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     await act(async () => {
       shareBtn.click()
     })
+    await waitForExportIdle(shareBtn)
     expect(clickedDownloads).toHaveLength(0)
 
     // Non-abort share error falls back seamlessly to Firefox-safe PNG download
@@ -241,6 +377,7 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     await act(async () => {
       shareBtn.click()
     })
+    await waitForExportIdle(shareBtn)
     expect(clickedDownloads).toEqual(["give-kiem-tra-an-toan-1x1.png"])
   })
 

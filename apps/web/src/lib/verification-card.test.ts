@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 
 import { SCREENING_DISCLAIMER_VI, type RiskLevel, type ScreeningReport } from "./ai-screening/types"
@@ -11,15 +13,14 @@ import {
   maskBankAccountForCard,
   maskDomainForCard,
   maskPhoneForCard,
-  renderVerificationCardPngBlob,
   renderVerificationCardSvg,
-  renderVerificationCardToCanvas,
   scrubPiiInText,
   stripCardVendorJargonVi,
   VERIFICATION_NEUTRAL_LABEL_VI,
   VERIFICATION_NON_CUSTODY_FOOTER,
   VERIFICATION_RISK_LABELS_VI,
 } from "./verification-card"
+import { renderVerificationCardPngBlob, renderVerificationCardToCanvas } from "./verification-card-canvas"
 
 function makeReport(overrides: Partial<ScreeningReport> = {}): ScreeningReport {
   return {
@@ -1061,5 +1062,16 @@ describe("Give v102E verification-card enrichment: platform pill, completeness %
       report: unsafeScenarios.find((s) => s.label === "severely incomplete (<40%) with empty missingFactsVi")!.report,
     })
     expect(incompleteModel.findings.some((f) => f.text.includes("đã xác minh danh tính"))).toBe(false)
+  })
+
+  it("keeps verification-card.ts free of static canvas-cards and verification-card-canvas imports (DOS/Give#1795)", () => {
+    const src = readFileSync(resolve(__dirname, "verification-card.ts"), "utf8")
+    const staticSpecifiers = [
+      ...src.matchAll(/^\s*(?:import|export)\s+(?!type\b)[\w$*{},\s]*?from\s+["']([^"']+)["']/gm),
+    ].map((m) => m[1])
+    expect(staticSpecifiers).not.toContain("./canvas-cards")
+    expect(staticSpecifiers).not.toContain("@/lib/canvas-cards")
+    expect(staticSpecifiers).not.toContain("./verification-card-canvas")
+    expect(staticSpecifiers).not.toContain("@/lib/verification-card-canvas")
   })
 })
