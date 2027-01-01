@@ -511,6 +511,12 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     const nav1 = page1Doc.querySelector('nav[aria-label="Phân trang báo cáo chờ xử lý"]')!
     expect(nav1.textContent).toContain(`Trang 1 / 2 (${total} chiến dịch)`)
     expect(nav1.querySelector('a[href="/admin/reports?page=2"]')?.textContent).toContain("Trang sau")
+    const range1 = page1Doc.querySelector("p[data-admin-reports-print-range]")
+    expect(range1).not.toBeNull()
+    expect(range1?.className).toContain("hidden")
+    expect(range1?.className).toContain("print:block")
+    expect(range1?.className).toContain("tabular-nums")
+    expect(range1?.textContent).toBe(`Trang 1 / 2 · ${total} chiến dịch chờ xử lý`)
 
     const page2Doc = parseDoc(
       renderToStaticMarkup(await AdminReportsPage({ searchParams: Promise.resolve({ page: "2" }) }))
@@ -518,6 +524,9 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     const nav2 = page2Doc.querySelector('nav[aria-label="Phân trang báo cáo chờ xử lý"]')!
     expect(nav2.textContent).toContain(`Trang 2 / 2 (${total} chiến dịch)`)
     expect(nav2.querySelector('a[href="/admin/reports"]')?.textContent).toContain("Trang trước")
+    expect(page2Doc.querySelector("p[data-admin-reports-print-range]")?.textContent).toBe(
+      `Trang 2 / 2 · ${total} chiến dịch chờ xử lý`
+    )
 
     await expect(AdminReportsPage({ searchParams: Promise.resolve({ page: "5" }) })).rejects.toThrow(
       "NEXT_REDIRECT:/admin/reports?page=2"
@@ -869,6 +878,7 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     expect(csvLink?.className).toContain("min-h-11")
     expect(csvLink?.className).toContain("print:hidden")
     expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(unfilteredDoc.querySelector("p[data-admin-reports-print-range]")).toBeNull()
     expect(unfilteredHtml).not.toMatch(RAW_PALETTE_CLASS)
     expect(unfilteredHtml).not.toContain("\u2014")
 

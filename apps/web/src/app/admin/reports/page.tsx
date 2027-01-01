@@ -257,6 +257,13 @@ export default async function AdminReportsPage({
           </p>
         )}
 
+        {pageSlice.totalPages > 1 && (
+          <p data-admin-reports-print-range="" className="hidden text-sm text-muted tabular-nums print:block">
+            Trang {COUNT.format(pageSlice.page)} / {COUNT.format(pageSlice.totalPages)} ·{" "}
+            {COUNT.format(pageSlice.totalItems)} chiến dịch chờ xử lý
+          </p>
+        )}
+
         <AdminReportsWorkbench
           workbench={workbench}
           filters={filters}
