@@ -14,32 +14,72 @@ import {
   GUIDE_AUDIENCE_ROLES,
   GUIDE_SEARCH_MAX_QUERY_LENGTH,
   getMatchingPublicGuideIds,
+  normalizeGuideSearchQuery,
   type GuideAudienceRole,
 } from "@/lib/guides-search"
 import { PUBLIC_GUIDES, type PublicGuideId } from "@/lib/public-guides"
 import { cn } from "@/lib/utils"
 
+export interface GuideTopicChip {
+  readonly query: string
+  readonly label: string
+}
+
+export const GUIDE_TOPIC_CHIPS: readonly GuideTopicChip[] = [
+  { query: "Nghị định 93", label: "Nghị định 93" },
+  { query: "Sao kê ngân hàng", label: "Sao kê" },
+  { query: "VietQR", label: "VietQR" },
+  { query: "CSR", label: "CSR" },
+] as const
+
 const GUIDE_ID_SET = new Set<string>(PUBLIC_GUIDES.map((guide) => guide.id))
 
+function isImeEvent(event: { isComposing?: boolean; keyCode?: number }): boolean {
+  return Boolean(event.isComposing) || event.keyCode === 229
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  if (target.closest("input, textarea, select")) return true
+  const editableAncestor = target.closest("[contenteditable]")
+  if (!editableAncestor) return false
+  const attr = editableAncestor.getAttribute("contenteditable")
+  return attr !== "false"
+}
+
+function hasOpenModal(): boolean {
+  return Boolean(
+    document.querySelector(
+      'dialog[open], details[data-dropdown][open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'
+    )
+  )
+}
+
 /**
- * Progressive-enhancement client filter for `/huong-dan` (Give v120D, DOS/Give#1603).
+ * Progressive-enhancement client filter for `/huong-dan` (Give v120D, DOS/Give#1603;
+ * search-UX parity Give v126D, DOS/Give#1669).
  *
  * Strict invariants:
  * - Zero network requests, zero DB queries, zero cookies, zero `localStorage`.
  * - Wraps the server-rendered grid (`children`) so all 8 `<article data-guide-card>`
  *   guides stay intact in SSR HTML for Googlebot and browsers without JS.
+ * - Global `/` focus shortcut (ignored in editable elements, open modals, modifier
+ *   combos, and IME composition) and IME-safe `Escape` clear
+ *   (`isComposing || keyCode === 229` for Safari WebKit bug 165004).
  * - Uses Give semantic tokens only, zero raw Tailwind palette classes, zero pills,
- *   zero nested `.card .card`, and strictly `secondary`/`ghost` buttons so the page
- *   retains exactly 1 `.btn-primary`.
+ *   zero nested `.card .card`, zero U+2014 em-dashes, no Safari < 16.4 lookbehinds,
+ *   and strictly `secondary`/`ghost` buttons so the page retains exactly 1 `.btn-primary`.
  */
 export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
   const inputId = useId()
+  const shortcutHintId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const gridWrapperRef = useRef<HTMLDivElement>(null)
   const pendingScrollIdRef = useRef<string | null>(null)
 
   const [query, setQuery] = useState("")
   const [role, setRole] = useState<GuideAudienceRole>("all")
+  const [isFocused, setIsFocused] = useState(false)
   const [scrollTick, setScrollTick] = useState(0)
 
   const indexById = useMemo(() => {
@@ -60,6 +100,25 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
   const totalCount = PUBLIC_GUIDES.length
   const matchedCount = matchedIds.size
   const isFiltering = query.trim().length > 0 || role !== "all"
+  const normalizedQuery = normalizeGuideSearchQuery(query)
+
+  useEffect(() => {
+    function handleWindowKeyDown(event: KeyboardEvent) {
+      if (event.key !== "/") return
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (isImeEvent(event)) return
+      if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return
+      if (hasOpenModal()) return
+
+      const input = inputRef.current
+      if (!input) return
+      event.preventDefault()
+      input.focus()
+    }
+
+    window.addEventListener("keydown", handleWindowKeyDown)
+    return () => window.removeEventListener("keydown", handleWindowKeyDown)
+  }, [])
 
   useEffect(() => {
     const wrapper = gridWrapperRef.current
@@ -157,6 +216,15 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
     inputRef.current?.focus()
   }
 
+  function handleToggleTopic(chipQuery: string, active: boolean) {
+    if (active) {
+      setQuery("")
+    } else {
+      setRole("all")
+      setQuery(chipQuery)
+    }
+  }
+
   return (
     <div className="mt-6 min-w-0" data-guides-filter-root>
       <div className="space-y-4 print:hidden" data-guides-filter-controls>
@@ -181,18 +249,38 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
                 spellCheck={false}
                 placeholder="Ví dụ: Nghị định 93, sao kê, VietQR, CSR…"
                 onChange={(event) => setQuery(event.target.value)}
+                onFocus={() => setIsFocused(true)}
+                onBlur={() => setIsFocused(false)}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape" && !event.nativeEvent.isComposing && query.length > 0) {
+                  if (
+                    event.key === "Escape" &&
+                    !event.defaultPrevented &&
+                    !isImeEvent(event.nativeEvent) &&
+                    query.length > 0
+                  ) {
                     event.preventDefault()
                     setQuery("")
                   }
                 }}
+                aria-describedby={shortcutHintId}
                 className={cn(
                   "pl-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
-                  query.length > 0 && "pr-12"
+                  query.length > 0 ? "pr-12" : "sm:pr-11"
                 )}
                 data-guides-search-input
               />
+              <span id={shortcutHintId} className="sr-only">
+                Nhấn phím gạch chéo để đặt con trỏ vào ô tìm kiếm. Nhấn Escape để xóa từ khóa đang nhập.
+              </span>
+              {query.length === 0 && !isFocused && (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-border bg-raised px-1.5 py-0.5 font-mono text-sm leading-none text-muted sm:inline-flex"
+                  data-guides-search-shortcut-hint=""
+                >
+                  /
+                </kbd>
+              )}
               {query.length > 0 && (
                 <button
                   type="button"
@@ -218,7 +306,11 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc hướng dẫn theo đối tượng">
+        <div
+          className="flex flex-wrap items-center gap-x-2 gap-y-2.5"
+          role="group"
+          aria-label="Lọc hướng dẫn theo đối tượng"
+        >
           {GUIDE_AUDIENCE_ROLES.map((roleKey) => {
             const active = role === roleKey
             return (
@@ -253,6 +345,37 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
               Xóa bộ lọc
             </button>
           )}
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-x-2 gap-y-2.5"
+          role="group"
+          aria-label="Lọc nhanh theo chủ đề"
+          data-guides-topic-chips
+        >
+          <span aria-hidden="true" className="shrink-0 text-sm whitespace-nowrap text-muted">
+            Chủ đề:
+          </span>
+          {GUIDE_TOPIC_CHIPS.map((chip) => {
+            const active = normalizedQuery.length > 0 && normalizedQuery === normalizeGuideSearchQuery(chip.query)
+            return (
+              <button
+                key={chip.query}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleToggleTopic(chip.query, active)}
+                data-guide-topic-chip={chip.query}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                  active
+                    ? "border-primary bg-primary-soft text-primary"
+                    : "border-border bg-surface text-fg hover:border-primary hover:bg-primary-soft hover:text-primary"
+                )}
+              >
+                {chip.label}
+              </button>
+            )
+          })}
         </div>
       </div>
 
