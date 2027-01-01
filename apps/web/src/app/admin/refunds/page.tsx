@@ -4,6 +4,9 @@ import { notFound, redirect } from "next/navigation"
 import { buttonClass } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
 import {
+  ADMIN_REFUNDS_AGING_LABELS,
+  ADMIN_REFUNDS_SORT_LABELS,
+  ADMIN_REFUNDS_STATUS_LABELS,
   adminRefundsExportFilename,
   adminRefundsExportHref,
   adminRefundsHref,
@@ -15,14 +18,18 @@ import {
   type AdminRefundsWorkbenchData,
 } from "@/lib/admin-refunds-workbench"
 import { requireSession } from "@/lib/auth/session"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
 import { AdminPage } from "../_components/ui"
 
 import { AdminRefundsWorkbench } from "./AdminRefundsWorkbench"
+import { PrintRefundsAdminButton } from "./PrintRefundsAdminButton"
 import { RefundsIntro } from "./RefundsIntro"
 import { RefundsMetricsSummary } from "./RefundsMetricsSummary"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
 
 export const metadata: Metadata = {
   title: "Ghi khoản hoàn tiền",
@@ -153,6 +160,21 @@ export default async function AdminRefundsPage({
   const hasFilters = hasActiveAdminRefundsFilters(filters)
   const exportHref = adminRefundsExportHref(filters)
   const exportFilename = adminRefundsExportFilename()
+  const maskedQ = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
+  const printFilterParts = [
+    filters.aging !== "all" ? `Mức chờ: ${ADMIN_REFUNDS_AGING_LABELS[filters.aging]}` : null,
+    filters.status !== "all" ? `Trạng thái: ${ADMIN_REFUNDS_STATUS_LABELS[filters.status]}` : null,
+    maskedQ ? `Từ khóa: “${maskedQ}”` : null,
+  ].filter((part): part is string => part !== null)
+  const printSortPart = filters.sort !== "oldest" ? `Sắp xếp: ${ADMIN_REFUNDS_SORT_LABELS[filters.sort]}` : null
+  const printSummaryText = [
+    printFilterParts.length > 0
+      ? `Đang lọc (${COUNT.format(printFilterParts.length)}): ${printFilterParts.join(" · ")}`
+      : null,
+    printSortPart,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ")
 
   return (
     <div data-admin-refunds-root="" className="min-w-0">
@@ -160,18 +182,26 @@ export default async function AdminRefundsPage({
       <AdminPage
         title="Ghi khoản hoàn tiền"
         action={
-          <a
-            href={exportHref}
-            download={exportFilename}
-            className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-          >
-            <DownloadIcon aria-hidden />
-            <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV hoàn tiền"}</span>
-          </a>
+          <>
+            <PrintRefundsAdminButton />
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV hoàn tiền"}</span>
+            </a>
+          </>
         }
         intro={<RefundsIntro />}
       >
         <RefundsMetricsSummary summary={workbench.summary} />
+        {printSummaryText !== "" && (
+          <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+            {printSummaryText}
+          </p>
+        )}
         <AdminRefundsWorkbench items={filteredItems} summary={workbench.summary} filters={filters} />
       </AdminPage>
     </div>
