@@ -39,9 +39,11 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   invisible-only `?q=%E2%80%8B` clears cleanly on `/chien-dich/[slug]/sao-ke`;
   switched `unmatched-workbench.ts` and `notices-workbench.ts` query length
   caps to surrogate-safe `Array.from(...).slice(0, MAX).join("").trim()`
-  matching `supporters-roster.ts`; added `\p{No}` to `widthFolded` in
+  matching `supporters-roster.ts`; added a separate `numberFolded` candidate
+  (`[\p{Nd}\p{No}]`) alongside the `\p{Nd}`-only `widthFolded` in
   `live-overlay.ts` so superscript/subscript/circled digits combined with
-  `™`/`º` fold cleanly before PII checks; synced verified Give v136 LIVE
+  `™`/`º` fold cleanly before PII checks without fusing adjacent `\p{No}`
+  digits onto grouped full-width phones; synced verified Give v136 LIVE
   metadata, Node `24.x` Vercel alignment, and `DOS/DOS.Me` Phase 1 PR states
   in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1796`).
 
