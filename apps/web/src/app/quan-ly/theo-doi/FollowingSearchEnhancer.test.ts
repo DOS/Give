@@ -68,10 +68,13 @@ describe("FollowingSearchEnhancer (/quan-ly/theo-doi, Give v127D, DOS/Give#1679)
   it("opens the collapsed filter disclosure and focuses search on '/'", () => {
     render()
     expect(disclosure().open).toBe(false)
+    // Browsers refuse to focus a field inside a closed <details>; happy-dom does not.
+    let openWhenFocused: boolean | undefined
+    field().addEventListener("focus", () => (openWhenFocused = disclosure().open))
 
     const event = press("/")
     expect(event.defaultPrevented).toBe(true)
-    expect(disclosure().open).toBe(true)
+    expect(openWhenFocused).toBe(true)
     expect(document.activeElement).toBe(field())
   })
 
