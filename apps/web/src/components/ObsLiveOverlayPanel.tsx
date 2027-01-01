@@ -180,6 +180,7 @@ export function ObsLiveOverlayPanel({ slug, title, origin: configuredOrigin, cla
             loading="lazy"
             referrerPolicy="strict-origin-when-cross-origin"
             data-obs-overlay-preview-frame
+            style={theme === "transparent" ? { colorScheme: "dark" } : undefined}
             className="block w-full rounded border-0"
           />
         </div>

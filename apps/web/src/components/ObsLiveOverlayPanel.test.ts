@@ -63,6 +63,7 @@ describe("ObsLiveOverlayPanel (DOS/Give#1777)", () => {
     const frame = container.querySelector<HTMLIFrameElement>("iframe[data-obs-overlay-preview-frame]")!
     const input = container.querySelector<HTMLInputElement>("input[readonly]")!
     expect(frame.getAttribute("src")).toBe("/embed/xay-truong-ban-may/live")
+    expect(frame.style.colorScheme).toBe("dark")
     expect(input.value).toBe("https://beta.give.vn/embed/xay-truong-ban-may/live")
     expect(container.textContent).toContain("800×200")
     expect(container.textContent).toContain("1920×1080")

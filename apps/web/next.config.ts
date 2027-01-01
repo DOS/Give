@@ -345,8 +345,13 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Content-Security-Policy", value: "frame-ancestors *" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
+      },
+      {
+        // Scope noindex, nofollow strictly to /embed/:slug/live so sibling embeds
+        // like /embed/doi-ung/[slug] keep their deliberate `follow: true` (DOS/Give#1777).
+        source: "/embed/:slug/live",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
         // Media routes (/media/public/*, /media/private/*, /media/evidence/*)
