@@ -18,6 +18,7 @@ import {
 import { Field } from "@/components/ui/Field"
 import { InfoTip, type InfoTipVariant } from "@/components/ui/InfoTip"
 import { formatVnd, progressPercent } from "@/lib/format"
+import { isImeEvent } from "@/lib/keyboard-shortcuts"
 import { computeSponsorMatchPreview, formatSponsorMatchRatio } from "@/lib/sponsor-matching"
 import {
   applyVndInputChange,
@@ -512,7 +513,7 @@ export function VndAmountField({
     const inputType = lastInputTypeRef.current
     lastInputTypeRef.current = null
 
-    if (isComposingRef.current || (event.nativeEvent as InputEvent).isComposing) {
+    if (isComposingRef.current || isImeEvent(event.nativeEvent as InputEvent)) {
       return
     }
 
@@ -537,7 +538,7 @@ export function VndAmountField({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (isComposingRef.current || event.nativeEvent.isComposing) return
+    if (isComposingRef.current || isImeEvent(event.nativeEvent)) return
     if (event.key !== "Backspace" && event.key !== "Delete") return
     const input = event.currentTarget
     if (input.selectionStart === null || input.selectionEnd === null) return
