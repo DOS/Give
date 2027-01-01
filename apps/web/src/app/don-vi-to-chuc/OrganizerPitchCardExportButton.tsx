@@ -6,13 +6,33 @@ import { Button } from "@/components/ui/Button"
 import { ImageIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { recordGaPublicEvent } from "@/lib/analytics/ga4"
-import { shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
-import {
-  buildOrganizerPitchCardModel,
-  ORGANIZER_PITCH_CARD_FILENAME,
-  renderOrganizerPitchCardCanvas,
-} from "@/lib/organizer-pitch-card-canvas"
 import { cn } from "@/lib/utils"
+
+type OrganizerPitchCardModules = readonly [
+  typeof import("@/lib/canvas-cards"),
+  typeof import("@/lib/organizer-pitch-card-canvas"),
+]
+
+let cachedOrganizerPitchCardModulesPromise: Promise<OrganizerPitchCardModules> | null = null
+
+function loadOrganizerPitchCardModules(): Promise<OrganizerPitchCardModules> {
+  if (!cachedOrganizerPitchCardModulesPromise) {
+    cachedOrganizerPitchCardModulesPromise = Promise.all([
+      import("@/lib/canvas-cards"),
+      import("@/lib/organizer-pitch-card-canvas"),
+    ]).catch((error: unknown) => {
+      cachedOrganizerPitchCardModulesPromise = null
+      throw error
+    })
+  }
+  return cachedOrganizerPitchCardModulesPromise
+}
+
+function preloadOrganizerPitchCardChunks(): void {
+  if (typeof window !== "undefined") {
+    void loadOrganizerPitchCardModules().catch(() => {})
+  }
+}
 
 export const ORGANIZER_PITCH_CARD_EXPORT_BUTTON_LABEL = "Tải thẻ ảnh PNG (Zalo / Email)"
 
@@ -56,8 +76,19 @@ export function OrganizerPitchCardExportButton({ realtimeEnabled, className }: O
     setStatusMessage("")
 
     try {
+      const [
+        { shareOrDownloadCanvasPng, waitForCanvasFonts },
+        { buildOrganizerPitchCardModel, ORGANIZER_PITCH_CARD_FILENAME, renderOrganizerPitchCardCanvas },
+      ] = await loadOrganizerPitchCardModules()
+      if (!mountedRef.current) return
+
       await waitForCanvasFonts()
       if (!mountedRef.current) return
+
+      if (typeof document === "undefined") {
+        setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+        return
+      }
 
       const model = buildOrganizerPitchCardModel({ realtimeEnabled })
       const canvas = document.createElement("canvas")
@@ -93,6 +124,9 @@ export function OrganizerPitchCardExportButton({ realtimeEnabled, className }: O
     <span className={cn("inline-flex items-center print:hidden", className)}>
       <Button
         variant="secondary"
+        onPointerEnter={preloadOrganizerPitchCardChunks}
+        onFocus={preloadOrganizerPitchCardChunks}
+        onTouchStart={preloadOrganizerPitchCardChunks}
         onClick={() => void handleExportCard()}
         disabled={isExporting}
         aria-busy={isExporting}

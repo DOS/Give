@@ -6,13 +6,29 @@ import { Button } from "@/components/ui/Button"
 import { ImageIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { recordGaPublicEvent } from "@/lib/analytics/ga4"
-import { shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
-import {
-  buildCsrBriefCardFilename,
-  buildCsrBriefCardModel,
-  renderCsrBriefCardCanvas,
-  type CsrBriefCardInput,
-} from "@/lib/csr-card-canvas"
+import type { CsrBriefCardInput } from "@/lib/csr-card-canvas"
+
+type CsrCardModules = readonly [typeof import("@/lib/canvas-cards"), typeof import("@/lib/csr-card-canvas")]
+
+let cachedCsrCardModulesPromise: Promise<CsrCardModules> | null = null
+
+function loadCsrCardModules(): Promise<CsrCardModules> {
+  if (!cachedCsrCardModulesPromise) {
+    cachedCsrCardModulesPromise = Promise.all([import("@/lib/canvas-cards"), import("@/lib/csr-card-canvas")]).catch(
+      (error: unknown) => {
+        cachedCsrCardModulesPromise = null
+        throw error
+      }
+    )
+  }
+  return cachedCsrCardModulesPromise
+}
+
+function preloadCsrCardChunks(): void {
+  if (typeof window !== "undefined") {
+    void loadCsrCardModules().catch(() => {})
+  }
+}
 
 export const CSR_CARD_EXPORT_BUTTON_LABEL = "Tải thẻ ảnh CSR PNG"
 
@@ -58,8 +74,20 @@ export function CsrCardExportButton({ input }: CsrCardExportButtonProps) {
     setStatusMessage("")
 
     try {
+      const [
+        { shareOrDownloadCanvasPng, waitForCanvasFonts },
+        { buildCsrBriefCardFilename, buildCsrBriefCardModel, renderCsrBriefCardCanvas },
+      ] = await loadCsrCardModules()
+      if (!mountedRef.current) return
+
       await waitForCanvasFonts()
       if (!mountedRef.current) return
+
+      if (typeof document === "undefined") {
+        setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+        return
+      }
+
       const model = buildCsrBriefCardModel(input)
       const canvas = document.createElement("canvas")
       const rendered = renderCsrBriefCardCanvas(canvas, model)
@@ -110,6 +138,9 @@ export function CsrCardExportButton({ input }: CsrCardExportButtonProps) {
     <span className="inline-flex items-center print:hidden">
       <Button
         variant="secondary"
+        onPointerEnter={preloadCsrCardChunks}
+        onFocus={preloadCsrCardChunks}
+        onTouchStart={preloadCsrCardChunks}
         onClick={() => void handleExportCard()}
         disabled={isExporting}
         aria-busy={isExporting}

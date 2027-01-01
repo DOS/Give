@@ -6,14 +6,34 @@ import { Button } from "@/components/ui/Button"
 import { ImageIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { recordGaPublicEvent } from "@/lib/analytics/ga4"
-import { shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
-import {
-  buildGuideChecklistCardFilename,
-  buildGuideChecklistCardModel,
-  renderGuideChecklistCardCanvas,
-  type GuideChecklistCardInput,
-} from "@/lib/guide-card-canvas"
+import type { GuideChecklistCardInput } from "@/lib/guide-card-canvas"
 import { cn } from "@/lib/utils"
+
+type GuideChecklistCardModules = readonly [
+  typeof import("@/lib/canvas-cards"),
+  typeof import("@/lib/guide-card-canvas"),
+]
+
+let cachedGuideChecklistCardModulesPromise: Promise<GuideChecklistCardModules> | null = null
+
+function loadGuideChecklistCardModules(): Promise<GuideChecklistCardModules> {
+  if (!cachedGuideChecklistCardModulesPromise) {
+    cachedGuideChecklistCardModulesPromise = Promise.all([
+      import("@/lib/canvas-cards"),
+      import("@/lib/guide-card-canvas"),
+    ]).catch((error: unknown) => {
+      cachedGuideChecklistCardModulesPromise = null
+      throw error
+    })
+  }
+  return cachedGuideChecklistCardModulesPromise
+}
+
+function preloadGuideChecklistCardChunks(): void {
+  if (typeof window !== "undefined") {
+    void loadGuideChecklistCardModules().catch(() => {})
+  }
+}
 
 export const GUIDE_CHECKLIST_CARD_BUTTON_LABEL = "Tải thẻ ảnh tóm tắt PNG (Zalo / FB)"
 
@@ -61,8 +81,19 @@ export function GuideChecklistCardExportButton({ guide, className }: GuideCheckl
     setStatusMessage("")
 
     try {
+      const [
+        { shareOrDownloadCanvasPng, waitForCanvasFonts },
+        { buildGuideChecklistCardFilename, buildGuideChecklistCardModel, renderGuideChecklistCardCanvas },
+      ] = await loadGuideChecklistCardModules()
+      if (!mountedRef.current) return
+
       await waitForCanvasFonts()
       if (!mountedRef.current) return
+
+      if (typeof document === "undefined") {
+        setStatusMessage("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+        return
+      }
 
       const model = buildGuideChecklistCardModel(guide)
       if (!model) {
@@ -121,6 +152,9 @@ export function GuideChecklistCardExportButton({ guide, className }: GuideCheckl
     <span className={cn("inline-flex w-full items-center print:hidden", className)}>
       <Button
         variant="secondary"
+        onPointerEnter={preloadGuideChecklistCardChunks}
+        onFocus={preloadGuideChecklistCardChunks}
+        onTouchStart={preloadGuideChecklistCardChunks}
         onClick={() => void handleExportCard()}
         disabled={isExporting}
         aria-busy={isExporting}

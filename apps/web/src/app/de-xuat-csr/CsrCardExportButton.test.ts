@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
 import * as canvasCards from "@/lib/canvas-cards"
+import * as csrCardCanvas from "@/lib/csr-card-canvas"
 import type { CsrBriefCardInput } from "@/lib/csr-card-canvas"
 
 import { CSR_CARD_EXPORT_BUTTON_LABEL, CsrCardExportButton } from "./CsrCardExportButton"
@@ -379,11 +380,182 @@ describe("CsrCardExportButton (Give v114C, DOS/Give#1537)", () => {
     const source = readFileSync(entry, "utf8")
     expect(source).not.toMatch(RAW_TAILWIND_PALETTE_RE)
 
+    const sf = ts.createSourceFile("CsrCardExportButton.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const staticValueCanvasImports: string[] = []
+    ts.forEachChild(sf, (node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const spec = node.moduleSpecifier.text
+        if (spec === "@/lib/canvas-cards" || spec.endsWith("-card-canvas")) {
+          if (ts.isExportDeclaration(node)) {
+            if (!node.isTypeOnly) staticValueCanvasImports.push(spec)
+          } else if (node.importClause) {
+            const hasValueDefaultOrNs =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.name ||
+                (node.importClause.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings))
+              )
+            const hasValueNamed =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.namedBindings &&
+                ts.isNamedImports(node.importClause.namedBindings) &&
+                node.importClause.namedBindings.elements.some((el) => !el.isTypeOnly)
+              )
+            if (
+              hasValueDefaultOrNs ||
+              hasValueNamed ||
+              (!node.importClause.isTypeOnly && !node.importClause.name && !node.importClause.namedBindings)
+            ) {
+              staticValueCanvasImports.push(spec)
+            }
+          } else {
+            staticValueCanvasImports.push(spec)
+          }
+        }
+      }
+    })
+    expect(staticValueCanvasImports).toEqual([])
+    expect(source).toContain('import("@/lib/canvas-cards")')
+    expect(source).toContain('import("@/lib/csr-card-canvas")')
+    expect(source).toContain("onPointerEnter={preloadCsrCardChunks}")
+    expect(source).toContain("onFocus={preloadCsrCardChunks}")
+    expect(source).toContain("onTouchStart={preloadCsrCardChunks}")
+    expect(source).not.toContain("\u2014")
+    const docGuardMatches = source.match(/typeof document === "undefined"/g) ?? []
+    expect(docGuardMatches.length).toBeGreaterThanOrEqual(2)
+    expect(source.lastIndexOf('typeof document === "undefined"')).toBeGreaterThan(
+      source.indexOf("await waitForCanvasFonts()")
+    )
+
     for (const str of extractVisibleStrings(source, "CsrCardExportButton.tsx")) {
       expect(str.text, `line ${str.line}`).not.toMatch(FORBIDDEN_1208_CLAIMS)
       for (const rule of BANNED_JARGON_RULES) {
         expect(str.text, `line ${str.line} (${rule.label})`).not.toMatch(rule.pattern)
       }
+    }
+  })
+
+  it("preloads card renderer cleanly on pointerenter, focus, and touchstart without throwing", async () => {
+    act(() => {
+      root.render(createElement(CsrCardExportButton, { input: SAMPLE_INPUT }))
+    })
+    const button = container.querySelector<HTMLButtonElement>("[data-export-csr-card]")!
+
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }))
+      button.focus()
+      button.dispatchEvent(new Event("touchstart", { bubbles: true }))
+    })
+
+    expect(button.disabled).toBe(false)
+    expect(container.querySelector("[data-csr-card-status]")?.textContent).toBe("")
+  })
+
+  it("shows error message on failed dynamic import and resets cached promise so retry succeeds", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let importAttempts = 0
+
+    vi.resetModules()
+    vi.doMock("@/lib/csr-card-canvas", () => {
+      importAttempts += 1
+      if (importAttempts === 1) {
+        throw new Error("chunk load failed")
+      }
+      return csrCardCanvas
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+      shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+    }))
+
+    try {
+      const { CsrCardExportButton: FreshButton } = await import("./CsrCardExportButton")
+      act(() => {
+        root.render(createElement(FreshButton, { input: SAMPLE_INPUT }))
+      })
+
+      const button = container.querySelector<HTMLButtonElement>("[data-export-csr-card]")!
+      const status = container.querySelector<HTMLElement>("[data-csr-card-status]")!
+
+      // Preload failure must not throw or surface an error before user clicks
+      await act(async () => {
+        button.focus()
+        await Promise.resolve()
+      })
+      expect(importAttempts).toBe(1)
+      expect(status.textContent).toBe("")
+
+      // Retry via click succeeds because the failed preload reset the cached promise
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(2)
+      expect(status.textContent).toContain("Đã tải thẻ ảnh đề xuất CSR PNG 1080×1080")
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+      expect(button.disabled).toBe(false)
+    } finally {
+      vi.doUnmock("@/lib/csr-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
+    }
+  })
+
+  it("shows error status on click when dynamic import rejects, then succeeds on retry click", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    installCanvas2DMock()
+    let importAttempts = 0
+
+    vi.resetModules()
+    vi.doMock("@/lib/csr-card-canvas", () => {
+      importAttempts += 1
+      if (importAttempts === 1) {
+        throw new Error("offline chunk error")
+      }
+      return csrCardCanvas
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+      shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+    }))
+
+    try {
+      const { CsrCardExportButton: FreshButton } = await import("./CsrCardExportButton")
+      act(() => {
+        root.render(createElement(FreshButton, { input: SAMPLE_INPUT }))
+      })
+
+      const button = container.querySelector<HTMLButtonElement>("[data-export-csr-card]")!
+      const status = container.querySelector<HTMLElement>("[data-csr-card-status]")!
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(1)
+      expect(status.textContent).toContain("Không tạo được thẻ ảnh PNG lúc này")
+      expect(button.disabled).toBe(false)
+      expect(gtagSpy).not.toHaveBeenCalled()
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(2)
+      expect(status.textContent).toContain("Đã tải thẻ ảnh đề xuất CSR PNG 1080×1080")
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+      expect(button.disabled).toBe(false)
+    } finally {
+      vi.doUnmock("@/lib/csr-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
     }
   })
 })
