@@ -205,8 +205,13 @@ export function sanitizePublicDonorName(rawName: string | null | undefined, anon
   if (!cleaned) return LIVE_OVERLAY_ANONYMOUS_LABEL
   const checkText = cleaned.normalize("NFKC").replace(INVISIBLE_CHARS_RE, "")
   if (!checkText.trim()) return LIVE_OVERLAY_ANONYMOUS_LABEL
-  if (GV_REFERENCE_CODE_RE.test(checkText)) return LIVE_OVERLAY_ANONYMOUS_LABEL
-  if (detectTextPiiKinds(checkText).length > 0) return LIVE_OVERLAY_ANONYMOUS_LABEL
+  if (
+    [cleaned, checkText].some(
+      (candidate) => GV_REFERENCE_CODE_RE.test(candidate) || detectTextPiiKinds(candidate).length > 0
+    )
+  ) {
+    return LIVE_OVERLAY_ANONYMOUS_LABEL
+  }
 
   const chars = Array.from(cleaned)
   if (chars.length > MAX_DONOR_NAME_LENGTH) {

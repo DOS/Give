@@ -159,9 +159,9 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
       } catch {
         // Silent failure keeps the last valid snapshot visible during live streams.
       } finally {
-        clearFetchTimeout()
         const isCurrent = controller === currentController
         if (isCurrent) {
+          clearFetchTimeout()
           controller = null
         }
         if (isCurrent && mountedRef.current && !document.hidden && (!currentController.signal.aborted || timedOut)) {

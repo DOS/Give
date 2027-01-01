@@ -496,7 +496,6 @@ describe("LiveOverlayClient polling, visibility, errors, and reduced motion", ()
 
   it("reschedules polling when the 10s timeout aborts strictly after fetch() resolves", async () => {
     vi.useFakeTimers()
-    let jsonResolve!: (value: unknown) => void
     const secondPayload = { ...initialPayload, totalRaisedVnd: 30_000_000 }
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -507,7 +506,6 @@ describe("LiveOverlayClient polling, visibility, errors, and reduced motion", ()
           ok: true,
           json: () =>
             new Promise((resolveFn) => {
-              jsonResolve = resolveFn
               signal?.addEventListener("abort", () => resolveFn(secondPayload), { once: true })
             }),
         } as unknown as Response
@@ -529,10 +527,9 @@ describe("LiveOverlayClient polling, visibility, errors, and reduced motion", ()
     })
     expect(fetchSpy).toHaveBeenCalledTimes(1)
 
-    // At +10s, timeout aborts after fetch() resolved and json() resolves cleanly without throwing.
+    // At +10s, timeout aborts after fetch() resolved and the abort listener resolves json() without throwing.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000)
-      jsonResolve(secondPayload)
     })
     // Aborted timed-out response must NOT overwrite state yet.
     expect(container.textContent).toContain("10.000.000")
@@ -543,6 +540,79 @@ describe("LiveOverlayClient polling, visibility, errors, and reduced motion", ()
     })
     expect(fetchSpy).toHaveBeenCalledTimes(2)
     expect(container.textContent).toContain("30.000.000")
+  })
+
+  it("does not let a stale aborted request clear a newer request's 10s timeout", async () => {
+    vi.useFakeTimers()
+    const originalHidden = Object.getOwnPropertyDescriptor(document, "hidden")
+    let hidden = false
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
+
+    let rejectA!: (err: unknown) => void
+    let signalB: AbortSignal | undefined
+    const recoveredPayload = { ...initialPayload, totalRaisedVnd: 40_000_000 }
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((_resolve, reject) => {
+            rejectA = reject
+          })
+      )
+      .mockImplementationOnce(
+        (_input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            signalB = init?.signal ?? undefined
+            signalB?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true })
+          })
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(recoveredPayload), { status: 200 }))
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(LiveOverlayClient, {
+            initialPayload,
+            options: { theme: "transparent", layout: "bar", poll: 15, showGoal: true },
+          })
+        )
+      })
+
+      // Start request A at 15s, then hide + show tab to abort A and start B before A settles.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+      hidden = true
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"))
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      hidden = false
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"))
+      })
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+
+      // Now settle stale request A; it MUST NOT cancel request B's 10s abort timeout.
+      await act(async () => {
+        rejectA(new DOMException("Aborted", "AbortError"))
+      })
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(signalB?.aborted).toBe(true)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      expect(fetchSpy).toHaveBeenCalledTimes(3)
+      expect(container.textContent).toContain("40.000.000")
+    } finally {
+      if (originalHidden) Object.defineProperty(document, "hidden", originalHidden)
+    }
   })
 
   it("renders transparent auto-retrying error.tsx without leaking error details", async () => {

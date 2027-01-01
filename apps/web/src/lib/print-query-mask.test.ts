@@ -265,6 +265,7 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
       "so-chung-minh-nhan-dan-123456",
       // Bare CMT and short chứng minh / so chung minh labels (#1791)
       "CMT 123456",
+      "C\u034fM\u034fT 123456",
       "cmt-123456",
       "CMT123456",
       "số chứng minh 123456",
