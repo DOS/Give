@@ -78,6 +78,7 @@ import { checkInputClass } from "../../../_components/Panel"
 import { FULFILLMENT_TONES } from "../../../_components/tones"
 
 import { setFulfillment } from "./actions"
+import { PrintFulfillmentButton } from "./PrintFulfillmentButton"
 
 export const metadata: Metadata = {
   title: "Giao quà cho người ủng hộ",
@@ -298,6 +299,7 @@ export default async function FulfillmentPage({
         <PageHeader
           back={{ href: `/quan-ly/chien-dich/${campaign.id}`, label: campaign.title }}
           title="Giao quà cho người ủng hộ"
+          actions={open ? <PrintFulfillmentButton /> : undefined}
         >
           <div className="flex flex-wrap items-center gap-2">
             <span>Cập nhật tiến độ giao quà và mã vận đơn cho người đã thanh toán đủ.</span>
