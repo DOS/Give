@@ -957,11 +957,7 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
         expect(maskedSummary, query).not.toBeNull()
         expect(maskedSummary?.textContent, query).not.toContain(query)
         expect(maskedSummary?.textContent, query).not.toContain("912345678")
-        if (query.includes("@")) {
-          expect(maskedSummary?.textContent, query).toContain("[email đã ẩn]")
-        } else {
-          expect(maskedSummary?.textContent, query).toContain("09****678")
-        }
+        expect(maskedSummary?.textContent, query).toContain("(đã ẩn vì có thể chứa thông tin cá nhân)")
       }
 
       const unfilteredHtml = await renderPage()
@@ -991,11 +987,31 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       }
 
       const piiCases = [
-        { query: "0912345678", expected: "09****678", forbidden: ["0912345678"] },
-        { query: "donor@example.vn", expected: "[email đã ẩn]", forbidden: ["donor@example.vn", "example.vn"] },
-        { query: "0912345678@example.vn", expected: "[email đã ẩn]", forbidden: ["0912345678", "example.vn"] },
-        { query: "CCCD 079095001234", expected: "CCCD 0790****1234", forbidden: ["079095001234"] },
-        { query: "STK 19034567890123", expected: "STK ****0123", forbidden: ["19034567890123"] },
+        {
+          query: "0912345678",
+          expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+          forbidden: ["0912345678", "678"],
+        },
+        {
+          query: "donor@example.vn",
+          expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+          forbidden: ["donor@example.vn", "example.vn"],
+        },
+        {
+          query: "0912345678@example.vn",
+          expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+          forbidden: ["0912345678", "example.vn"],
+        },
+        {
+          query: "CCCD 079095001234",
+          expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+          forbidden: ["079095001234", "0790", "1234"],
+        },
+        {
+          query: "STK 19034567890123",
+          expected: "(đã ẩn vì có thể chứa thông tin cá nhân)",
+          forbidden: ["19034567890123", "0123"],
+        },
       ]
 
       for (const c of piiCases) {

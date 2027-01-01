@@ -895,22 +895,22 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     expect(sortSummary?.textContent).toBe("Sắp xếp: Nhiều báo cáo nhất trước")
     expect(sortSummary?.textContent).not.toContain("Đang lọc (0)")
 
-    // 3. Combined filters with phone, email, STK, and CCCD in q: masked safely and keeps CSS clean.
+    // 3. Combined filters with phone, email, STK, and CCCD in q: fail closed cleanly and keep CSS clean.
     const piiCases = [
       {
         q: "lan.nguyen@example.vn 0912345678",
-        mustNotContain: ["lan.nguyen@example.vn", "0912345678"],
-        mustContain: ["[email đã ẩn]", "09****678"],
+        mustNotContain: ["lan.nguyen@example.vn", "example.vn", "0912345678", "678"],
+        mustContain: ["(đã ẩn vì có thể chứa thông tin cá nhân)"],
       },
       {
         q: "STK 19034567890123",
-        mustNotContain: ["19034567890123"],
-        mustContain: ["STK ****0123"],
+        mustNotContain: ["19034567890123", "0123"],
+        mustContain: ["(đã ẩn vì có thể chứa thông tin cá nhân)"],
       },
       {
         q: "CCCD 079095001234",
-        mustNotContain: ["079095001234"],
-        mustContain: ["CCCD 0790****1234"],
+        mustNotContain: ["079095001234", "0790", "1234"],
+        mustContain: ["(đã ẩn vì có thể chứa thông tin cá nhân)"],
       },
     ]
     for (const pii of piiCases) {
@@ -968,7 +968,9 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
       )
     )
     const emptyFilteredSummary = emptyFilteredDoc.querySelector("p[data-print-active-filters]")
-    expect(emptyFilteredSummary?.textContent).toBe("Đang lọc (2): Nhóm: Chỉ chờ phản hồi · Từ khóa: “09****678”")
+    expect(emptyFilteredSummary?.textContent).toBe(
+      "Đang lọc (2): Nhóm: Chỉ chờ phản hồi · Từ khóa: “(đã ẩn vì có thể chứa thông tin cá nhân)”"
+    )
     expect(emptyFilteredSummary?.textContent).not.toContain("0912345678")
   })
 })
