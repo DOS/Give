@@ -106,6 +106,11 @@ describe("unmatched workbench URL filters & href helpers", () => {
     expect(countActiveUnmatchedFilters(invisible)).toBe(0)
     expect(countActiveUnmatchedFilters({ filter: "all", q: "\u200b\u200c\uFEFF", sort: "newest" })).toBe(0)
     expect(parseUnmatchedWorkbenchFilters({ q: "0912\u200b345678" }).q).toBe("0912345678")
+    // Caps search length by Unicode code points without splitting surrogate pairs (no lone surrogates).
+    const emojiQuery = parseUnmatchedWorkbenchFilters({ q: "a" + "😀".repeat(UNMATCHED_QUERY_MAX_LENGTH + 5) }).q
+    expect(Array.from(emojiQuery)).toHaveLength(UNMATCHED_QUERY_MAX_LENGTH)
+    expect(emojiQuery).toBe("a" + "😀".repeat(UNMATCHED_QUERY_MAX_LENGTH - 1))
+    expect(emojiQuery.isWellFormed()).toBe(true)
     const items = buildUnmatchedWorkbenchItems({
       transactions: [makeTx({ id: "tx-inv" })],
       candidates: [],

@@ -12,24 +12,54 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-01): Active Development (Give v135 LIVE → Give v136 on
-> `dev`).** **Give v135** is LIVE on Production (`https://give.vn`, `PR #1790`,
-> `main` `57d0a58c8c8e9880e4f0f1fc62a1c6f37d983cdd`, `dev`
-> `6a201fce61229facc3e647ad81948b5b62733085`, merged `2027-01-01T14:54:09Z`,
-> Vercel `dpl_2ZithMQeWRzttCRFMEi66LMEEEiV`, `20/20` PASS; closed `#1777` &
-> `#1788`; `0` DB migrations, `0 đồng` AI Gateway spend). Rollback baseline:
-> **Give v134** (`PR #1786`, `6ee263bb0a5338682007b3ae658ab7f12955505b`, Vercel
-> `dpl_GqLmxnnTNw79Scm9wToTnVbc5Eey`). Next release **Give v136** on `dev`
-> starts with `Give v136A` (`#1791`, OBS overlay NFKC/edge hardening,
-> invisible-query normalization, bare `CMT` / `số chứng minh` 6-digit PII
-> labels & Give v135 LIVE docs sync). Cross-repo DB Phase 1 PRs handed off to
-> `DOS.Me PO`: `DOS/DOS.Me#3774` (`#1778`, Late Pledges / InDemand),
-> `DOS/DOS.Me#3775` (`#1779`, Organization Hubs & P2P Team Fundraisers), and
-> `DOS/DOS.Me#3778` (`#1780`, Fulfillment automation: bulk tracking, auto-emails
-> & digital rewards); `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`)
-> remain merged on `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before
-> Phase 2 web PRs `#1639`/`#1640` hit Production.
+> **Status (2027-01-01): Active Development (Give v136 LIVE -> Give v137 on
+> `dev`).** **Give v136** is LIVE on Production (`https://give.vn`, `PR #1794`,
+> `main` `0d888539ff027d1a645c0c341b35a29953c97ebc`, `dev`
+> `d8b3954bfa798649ca8b60a2d82aff454532979b`, merged `2027-01-01T15:57:58Z`,
+> Vercel `dpl_DJQYz3VrAroPqtFppTCD16EAyfZz`, **Node `24.x` fully aligned**
+> incl. Vercel project setting `nodeVersion: "24.x"`, `20/20` PASS; closed
+> `#1791` & `#1772`; `0` DB migrations, `0 đồng` AI Gateway spend). Rollback
+> baseline: **Give v135** (`PR #1790`,
+> `57d0a58c8c8e9880e4f0f1fc62a1c6f37d983cdd`, Vercel
+> `dpl_2ZithMQeWRzttCRFMEi66LMEEEiV`). Next release **Give v137** on `dev`
+> includes `Give v137B` (`#1796`: `/sao-ke` invisible search strip,
+> surrogate-safe query slicing, `live-overlay` `\p{No}` folding & Give v136
+> LIVE docs sync). Cross-repo DB Phase 1 PRs: `DOS/DOS.Me#3774` (`#1778`, Late
+> Pledges / InDemand, `2f3622d1`) and `DOS/DOS.Me#3778` (`#1780`, Fulfillment
+> automation: bulk tracking, auto-emails & digital rewards, `b40b08af`) are
+> **MERGED** on `DOS/DOS.Me` `dev`; `DOS/DOS.Me#3775` (`#1779`, Organization
+> Hubs & P2P Team Fundraisers) and `DOS/DOS.Me#3780` (`#1781`, Outbound
+> webhooks & instant Telegram/Zalo OA alert queue) remain **open**;
+> `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`) remain merged on
+> `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before Phase 2 web PRs
+> `#1639`/`#1640` hit Production.
 
+- Give v137B: Post-v136 P3 polish and Give v136 LIVE docs sync (stripped
+  `INVISIBLE_CHARS_RE` inside `normalizeStatementSearch()` in `statement.ts` so
+  invisible-only `?q=%E2%80%8B` clears cleanly on `/chien-dich/[slug]/sao-ke`;
+  switched `unmatched-workbench.ts` and `notices-workbench.ts` query length
+  caps to surrogate-safe `Array.from(...).slice(0, MAX).join("").trim()`
+  matching `supporters-roster.ts`; added `\p{No}` to `widthFolded` in
+  `live-overlay.ts` so superscript/subscript/circled digits combined with
+  `™`/`º` fold cleanly before PII checks; synced verified Give v136 LIVE
+  metadata, Node `24.x` Vercel alignment, and `DOS/DOS.Me` Phase 1 PR states
+  in `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1796`).
+
+### Give v136 (2027-01-01)
+
+Promoted to Production via `PR #1794` (`main`
+`0d888539ff027d1a645c0c341b35a29953c97ebc`, `dev`
+`d8b3954bfa798649ca8b60a2d82aff454532979b`, merged `2027-01-01T15:57:58Z`,
+Vercel `dpl_DJQYz3VrAroPqtFppTCD16EAyfZz`, **Node `24.x` fully aligned** incl.
+Vercel project setting `nodeVersion: "24.x"`). Verified `20/20` PASS on
+`https://give.vn`. Closed `#1791` (`PR #1792`, `ce17ea73`) and `#1772`
+(`PR #1793`, `d8b3954b`) `Done` (`0` DB migrations, `0 đồng` AI Gateway spend).
+Rollback baseline: Give v135 (`PR #1790`,
+`57d0a58c8c8e9880e4f0f1fc62a1c6f37d983cdd`, Vercel
+`dpl_2ZithMQeWRzttCRFMEi66LMEEEiV`).
+
+- Pinned `apps/web` `engines.node` to `24.x` with guard test (`#1772` /
+  `#1793`, `d8b3954b`).
 - Give v136A: Post-v135 OBS overlay NFKC/edge hardening, invisible-query
   normalization, bare `CMT`/`số chứng minh` 6-digit PII labels, and Give v135
   LIVE docs sync (applied `.normalize("NFKC")` inside
@@ -45,7 +75,7 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   fallback on `/quan-ly/thong-bao`; added `CMT`, `số chứng minh`, and
   `so chung minh` to 6-digit `BOUNDED_PII_LABEL_RE` in `print-query-mask.ts`;
   synced verified Give v135 LIVE metadata in `CHANGELOG.md` and
-  `docs/Platform-Roadmap.md`) (`#1791`).
+  `docs/Platform-Roadmap.md`) (`#1791` / `#1792`, `ce17ea73`).
 
 ### Give v135 (2027-01-01)
 

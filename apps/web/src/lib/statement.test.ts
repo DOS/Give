@@ -1273,6 +1273,16 @@ describe("public statement filters & search (DOS/Give#358)", () => {
     // Caps search length at STATEMENT_SEARCH_MAX_LENGTH code points without splitting surrogate pairs
     const longEmoji = "😀".repeat(STATEMENT_SEARCH_MAX_LENGTH + 15)
     expect(Array.from(normalizeStatementSearch(longEmoji) ?? "")).toHaveLength(STATEMENT_SEARCH_MAX_LENGTH)
+    // Strips invisible format characters so invisible-only ?q= clears cleanly while preserving ZWJ emoji
+    expect(normalizeStatementSearch("\u200b")).toBeNull()
+    expect(normalizeStatementSearch("\u200b\u200c\uFEFF")).toBeNull()
+    expect(normalizeStatementSearch("  \u200b GV123 \u200c ")).toBe("GV123")
+    expect(normalizeStatementSearch("0912\u200b345678")).toBe("0912345678")
+    expect(normalizeStatementSearch("👨‍👩‍👧")).toBe("👨‍👩‍👧")
+    const invisibleParams = parseStatementParams({ q: "\u200b\u200c\uFEFF" })
+    expect(invisibleParams.q).toBeNull()
+    expect(countActiveStatementFilters(invisibleParams)).toBe(0)
+    expect(statementHref("my-campaign", "all", 1, { q: "\u200b" })).toBe("/chien-dich/my-campaign/sao-ke")
     expect(formatStatementDateParam("2026-11-05")).toBe("05/11/2026")
   })
 

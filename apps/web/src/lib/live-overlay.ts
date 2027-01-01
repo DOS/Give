@@ -205,7 +205,7 @@ export function sanitizePublicDonorName(rawName: string | null | undefined, anon
   if (!cleaned) return LIVE_OVERLAY_ANONYMOUS_LABEL
   const checkText = cleaned.normalize("NFKC").replace(INVISIBLE_CHARS_RE, "")
   const widthFolded = cleaned
-    .replace(/[\uFF01-\uFF5E\u3000]|\p{Nd}/gu, (ch) => ch.normalize("NFKC"))
+    .replace(/[\uFF01-\uFF5E\u3000]|[\p{Nd}\p{No}]/gu, (ch) => ch.normalize("NFKC"))
     .replace(INVISIBLE_CHARS_RE, "")
   if (!checkText.trim()) return LIVE_OVERLAY_ANONYMOUS_LABEL
   if (
