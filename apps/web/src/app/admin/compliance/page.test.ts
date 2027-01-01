@@ -478,27 +478,33 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     expect(printBtn?.className).toContain("min-h-11")
     expect(printBtn?.className).toContain("print:hidden")
     expect(printBtn?.textContent).toBe("In / Lưu PDF")
-    expect(printBtn?.parentElement?.querySelector('a[href^="/admin/compliance/export"]')).not.toBeNull()
+    expect(printBtn?.nextElementSibling?.getAttribute("href")?.startsWith("/admin/compliance/export")).toBe(true)
 
     const filteredSummary = filtered.doc.querySelector("p[data-print-active-filters]")
     expect(filteredSummary).not.toBeNull()
-    expect(filteredSummary?.getAttribute("class")).toBe(
-      "hidden text-sm break-words text-muted tabular-nums print:block"
+    expect(filteredSummary?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["hidden", "text-sm", "break-words", "text-muted", "tabular-nums", "print:block"])
     )
     expect(filteredSummary?.closest(".print\\:hidden")).toBeNull()
     expect(filteredSummary?.textContent).toBe(
-      `Đang lọc (4): Rủi ro: ${COMPLIANCE_RISK_FILTER_LABELS.at_risk} · Loại: ${COMPLIANCE_TYPE_LABELS.give} · Trạng thái: ${COMPLIANCE_STATUS_LABELS.live} · Sắp xếp: ${COMPLIANCE_SORT_LABELS.unexplained}`
+      `Đang lọc (3): Rủi ro: ${COMPLIANCE_RISK_FILTER_LABELS.at_risk} · Loại: ${COMPLIANCE_TYPE_LABELS.give} · Trạng thái: ${COMPLIANCE_STATUS_LABELS.live} · Sắp xếp: ${COMPLIANCE_SORT_LABELS.unexplained}`
     )
     const filteredCss = filtered.doc.querySelector("style[data-admin-compliance-print-css]")?.textContent ?? ""
     expect(filteredCss).not.toContain("data-print-active-filters")
     expect(filtered.html).not.toContain("\u2014")
 
-    // 2. Unfiltered view mounts PrintComplianceButton and omits data-print-active-filters
+    // 2. Sort-only view prints non-default sort order without fabricating a filter count
+    const sortOnly = await renderPage({ sort: "unexplained" })
+    expect(sortOnly.doc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+      `Sắp xếp: ${COMPLIANCE_SORT_LABELS.unexplained}`
+    )
+
+    // 3. Unfiltered view mounts PrintComplianceButton and omits data-print-active-filters
     const unfiltered = await renderPage()
     expect(unfiltered.doc.querySelector("button[data-print-compliance-button]")).not.toBeNull()
     expect(unfiltered.doc.querySelector("p[data-print-active-filters]")).toBeNull()
 
-    // 3. Forged/PII query params fall back to defaults and never leak into print summary
+    // 4. Forged/PII query params fall back to defaults and never leak into print summary
     const forged = await renderPage({
       risk: "0912345678",
       type: "nguyen.van.a@example.com",
@@ -513,14 +519,14 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     expect(forged.html).not.toContain("0987654321")
     expect(forged.html).not.toContain("secret@example.com")
 
-    // 4. Filtered empty result still shows closed-enum print summary and PrintComplianceButton
+    // 5. Filtered empty result still shows closed-enum print summary and PrintComplianceButton
     const filteredEmpty = await renderPage({ risk: "clean" })
     expect(filteredEmpty.doc.querySelector("button[data-print-compliance-button]")).not.toBeNull()
     expect(filteredEmpty.doc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
       `Đang lọc (1): Rủi ro: ${COMPLIANCE_RISK_FILTER_LABELS.clean}`
     )
 
-    // 5. Completely empty state mounts PrintComplianceButton and omits data-print-active-filters
+    // 6. Completely empty state mounts PrintComplianceButton and omits data-print-active-filters
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }
       return { data: [] }

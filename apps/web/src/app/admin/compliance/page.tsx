@@ -263,8 +263,14 @@ export default async function AdminCompliancePage({
     filters.risk !== "all" ? `Rủi ro: ${COMPLIANCE_RISK_FILTER_LABELS[filters.risk]}` : null,
     filters.type !== "all" ? `Loại: ${COMPLIANCE_TYPE_LABELS[filters.type]}` : null,
     filters.status !== "all" ? `Trạng thái: ${COMPLIANCE_STATUS_LABELS[filters.status]}` : null,
-    filters.sort !== "risk" ? `Sắp xếp: ${COMPLIANCE_SORT_LABELS[filters.sort]}` : null,
   ].filter((part): part is string => part !== null)
+  const printSortPart = filters.sort !== "risk" ? `Sắp xếp: ${COMPLIANCE_SORT_LABELS[filters.sort]}` : null
+  const printSummaryText = [
+    activeFilterCount > 0 ? `Đang lọc (${COUNT.format(activeFilterCount)}): ${printFilterParts.join(" · ")}` : null,
+    printSortPart,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ")
 
   return (
     <div data-admin-compliance-root="" className="min-w-0 space-y-12 print:space-y-6">
@@ -526,9 +532,9 @@ export default async function AdminCompliancePage({
           )}
         </section>
 
-        {activeFilterCount > 0 && (
+        {printSummaryText !== "" && (
           <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
-            Đang lọc ({COUNT.format(printFilterParts.length)}): {printFilterParts.join(" · ")}
+            {printSummaryText}
           </p>
         )}
 
