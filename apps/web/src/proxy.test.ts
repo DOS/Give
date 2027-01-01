@@ -1791,4 +1791,27 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }
   })
+
+  it("excludes ONLY exact lowercase /api/embed/[slug]/live routes from session refresh middleware (DOS/Give#1777)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/api/embed/xay-truong-ban-may/live",
+      "https://give.example/api/embed/xay-truong-ban-may/live/",
+      "https://give.example/api/embed/xay-truong-ban-may/live?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/api/embed/Xay-Truong/live",
+      "https://give.example/api/embed/xay-truong/live/extra",
+      "https://give.example/api/embed/live",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
 })

@@ -124,7 +124,7 @@ async function NoticeCommandCenter({
           : `Bạn đã đọc hết thông báo trong mục ${topicLabel}.`
 
   const maskedQuery = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
-  const emptyTitle = filters.q
+  const emptyTitle = maskedQuery
     ? `Không tìm thấy thông báo khớp “${maskedQuery}”.`
     : filters.window !== "all"
       ? filters.topic !== "all"

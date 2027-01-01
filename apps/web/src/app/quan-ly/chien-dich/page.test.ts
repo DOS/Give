@@ -1490,5 +1490,17 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(sortSummary).not.toBeNull()
     expect(sortSummary?.textContent).toContain("Đang lọc (1): Sắp xếp: Tiến độ cao nhất.")
     expect(sortSummary?.textContent).not.toContain("chỉ số tổng quan phía trên")
+
+    // Invisible-only query must not render blank "Từ khóa: " or empty “” heading.
+    const invisibleHtml = await renderAsync(
+      await MyCampaignsPage({
+        searchParams: Promise.resolve({ q: "\u200b\u200c\uFEFF" }),
+      })
+    )
+    const invisibleDoc = new Window().document
+    invisibleDoc.body.innerHTML = invisibleHtml
+    expect(invisibleDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    const invisibleHeadings = Array.from(invisibleDoc.querySelectorAll("h2")).map((el) => el.textContent ?? "")
+    expect(invisibleHeadings.some((text) => text.includes("“”"))).toBe(false)
   })
 })

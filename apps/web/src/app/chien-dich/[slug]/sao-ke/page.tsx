@@ -52,6 +52,7 @@ import { csvFilenameSlug } from "@/lib/csv"
 import { computeDecree93LedgerBigInt, sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime, formatVnd, toVietnamLocalInput } from "@/lib/format"
 import { buildBreadcrumbListJsonLd, buildStatementDatasetJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { campaignStatementLedgerJsonHref } from "@/lib/public-json-exports"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
@@ -403,7 +404,8 @@ export default async function StatementPage({
   if (selectedMilestoneTitle) printFilterParts.push(`Mốc: ${selectedMilestoneTitle}`)
   if (category) printFilterParts.push(`Danh mục: ${DISBURSEMENT_CATEGORIES[category]}`)
   if (rangeText) printFilterParts.push(rangeText)
-  if (q) printFilterParts.push(`Từ khoá: “${q}”`)
+  const maskedQ = q ? maskPrintableCampaignQuery(q).trim() : ""
+  if (maskedQ) printFilterParts.push(`Từ khoá: “${maskedQ}”`)
 
   const loginHref = `/auth/login?return_path=${encodeURIComponent(statementHref(campaign.slug, filter, page, activeFilters))}`
   const exportHref = statementExportHref(campaign.slug, filter, activeFilters)

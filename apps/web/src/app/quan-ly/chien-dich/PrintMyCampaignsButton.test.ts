@@ -144,6 +144,32 @@ describe("PrintMyCampaignsButton (DOS/Give#1700)", () => {
     expect(document.cookie).toBe("")
   })
 
+  it("strips ?q= from URL during window.print() and restores on afterprint (DOS/Give#1788)", async () => {
+    window.history.replaceState(null, "", "/quan-ly/chien-dich?status=live&q=0912345678")
+    let urlDuringPrint = ""
+    Object.defineProperty(window, "print", {
+      value: () => {
+        urlDuringPrint = `${window.location.pathname}${window.location.search}`
+      },
+      configurable: true,
+      writable: true,
+    })
+
+    await act(async () => {
+      root.render(createElement(PrintMyCampaignsButton))
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("button[data-print-my-campaigns-button]")!
+    await act(async () => {
+      button.click()
+    })
+
+    expect(urlDuringPrint).toBe("/quan-ly/chien-dich?status=live")
+    window.dispatchEvent(new Event("afterprint"))
+    expect(`${window.location.pathname}${window.location.search}`).toBe("/quan-ly/chien-dich?status=live&q=0912345678")
+    window.history.replaceState(null, "", "/")
+  })
+
   it("enforces zero raw Tailwind palette classes, zero em-dashes, zero lookbehinds, and zero side-effect imports", () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const src = readFileSync(resolve(dir, "PrintMyCampaignsButton.tsx"), "utf8")

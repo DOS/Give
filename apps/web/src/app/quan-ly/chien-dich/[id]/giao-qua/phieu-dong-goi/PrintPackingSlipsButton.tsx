@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/Button"
 import { PrinterIcon } from "@/components/ui/icons"
+import { printWithoutQueryParam } from "@/lib/print-without-query"
 
 /**
  * Triggers the browser's native print / Save as PDF dialog for A4 packing slips
@@ -20,7 +21,7 @@ export function PrintPackingSlipsButton({
       variant="primary"
       size="md"
       disabled={disabled}
-      onClick={() => window.print()}
+      onClick={() => printWithoutQueryParam()}
       className="print:hidden"
     >
       <PrinterIcon aria-hidden />

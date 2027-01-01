@@ -139,7 +139,7 @@ async function FollowingCommandCenter({
   const filteredOrganizers = filterFollowedOrganizers(visibleOrganizers, filters.q)
 
   const maskedQuery = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
-  const emptyCampaignTitle = filters.q
+  const emptyCampaignTitle = maskedQuery
     ? `Không tìm thấy chiến dịch khớp “${maskedQuery}”.`
     : filters.status !== "all"
       ? `Không có chiến dịch nào ở mục “${FOLLOWING_WORKBENCH_STATUS_LABELS[filters.status]}”.`
@@ -369,7 +369,11 @@ async function FollowingCommandCenter({
             {filteredOrganizers.length === 0 ? (
               <EmptyState
                 level={3}
-                title={`Không tìm thấy người tổ chức khớp “${maskedQuery}”.`}
+                title={
+                  maskedQuery
+                    ? `Không tìm thấy người tổ chức khớp “${maskedQuery}”.`
+                    : "Không tìm thấy người tổ chức nào khớp bộ lọc hiện tại."
+                }
                 action={
                   <ButtonLink
                     href={followingWorkbenchHref({

@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/Button"
 import { PrinterIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
+import { printWithoutQueryParam } from "@/lib/print-without-query"
+
 /**
  * Triggers the browser A4 print/save-PDF dialog for `/admin/unmatched` using
  * the route-scoped `ADMIN_UNMATCHED_A4_PRINT_CSS` stylesheet (DOS/Give#1349,
@@ -13,9 +15,7 @@ import { cn } from "@/lib/utils"
  */
 export function PrintUnmatchedAdminButton({ className }: { className?: string }) {
   function handlePrint() {
-    if (typeof window !== "undefined" && typeof window.print === "function") {
-      window.print()
-    }
+    printWithoutQueryParam()
   }
 
   return (

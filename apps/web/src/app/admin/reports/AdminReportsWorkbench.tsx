@@ -83,7 +83,7 @@ export function AdminReportsWorkbench({
     <div className="space-y-12">
       <ReportsMetricsSummary summary={summary} isTruncated={workbench.isTruncated} limit={workbench.limit} />
 
-      <section aria-label="Bộ lọc và sắp xếp báo cáo chiến dịch" className="min-w-0 space-y-6">
+      <section aria-label="Bộ lọc và sắp xếp báo cáo chiến dịch" className="min-w-0 space-y-6 print:hidden">
         <div role="group" aria-label="Lọc nhanh theo nhóm xử lý báo cáo" className="flex flex-wrap items-center gap-2">
           <TagLink href={resetHref} current={!hasFilters}>
             Tất cả ({COUNT.format(summary.loadedUnresolvedCampaignsCount)})

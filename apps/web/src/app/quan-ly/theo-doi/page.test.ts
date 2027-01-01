@@ -1208,6 +1208,15 @@ describe("MyFollowingPage — UX Wave 5D mobile-first watchlist declutter (DOS/G
     expect(viDoc.querySelector('input#following-search-q[name="q"][type="search"]')?.getAttribute("value")).toBe(
       "học bổng vùng cao"
     )
+
+    // Invisible-only query must not render empty “” headings.
+    const { doc: invisibleDoc } = await render({ q: "\u200b\u200c\uFEFF" })
+    const invisibleCampaignEmpty =
+      invisibleDoc.querySelector('section[aria-labelledby="followed-campaigns-heading"] h3')?.textContent?.trim() ?? ""
+    const invisibleOrganizerEmpty =
+      invisibleDoc.querySelector('section[aria-labelledby="followed-organizers-heading"] h3')?.textContent?.trim() ?? ""
+    expect(invisibleCampaignEmpty).not.toContain("“”")
+    expect(invisibleOrganizerEmpty).not.toContain("“”")
     expect(state.serviceUsed).toBe(false)
   })
 })

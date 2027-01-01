@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/Button"
 import { PrinterIcon } from "@/components/ui/icons"
+import { printWithoutQueryParam } from "@/lib/print-without-query"
 import { cn } from "@/lib/utils"
 
 /**
@@ -12,9 +13,7 @@ import { cn } from "@/lib/utils"
  */
 export function PrintMyCampaignsButton({ className }: { className?: string }) {
   function handlePrint() {
-    if (typeof window !== "undefined" && typeof window.print === "function") {
-      window.print()
-    }
+    printWithoutQueryParam()
   }
 
   return (

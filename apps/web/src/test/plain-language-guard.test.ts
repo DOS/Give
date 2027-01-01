@@ -207,7 +207,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/campaign-updates-card-canvas.ts",
   "app/chien-dich/[slug]/cap-nhat/CampaignUpdatesCardExportButton.tsx",
   "components/embed/EmbedErrorCard.tsx",
-  "app/embed/[slug]/error.tsx",
+  "app/embed/[slug]/(widget)/error.tsx",
   "app/embed/doi-ung/[slug]/error.tsx",
   "app/embed/u/[handle]/error.tsx",
   "lib/organizer-directory-export.ts",
