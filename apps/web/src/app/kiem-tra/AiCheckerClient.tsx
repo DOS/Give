@@ -17,7 +17,7 @@ import {
 
 import { CopyButton } from "@/components/CopyButton"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
 import {
@@ -95,6 +95,7 @@ import {
 import {
   buildCheckerShareLink,
   buildSmartLinkPillMeta,
+  buildTaoChienDichHandoffHref,
   CHECKER_PILLAR_TITLES_VI,
   CHECKER_RISK_BADGE_LABELS_VI,
   classifyTrafficLightVerdict,
@@ -1251,6 +1252,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const [submittedEcho, setSubmittedEcho] = useState<string | null>(null)
   const [submittedCardMeta, setSubmittedCardMeta] = useState<{
     subjectLabel?: string
+    campaignTitle?: string
     phoneRawOrMasked?: string
     accountRawOrMasked?: string
     bankName?: string
@@ -1499,6 +1501,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       if (result.ok) {
         setSubmittedCardMeta({
           subjectLabel: advCampaignTitle || advOrganizerName || undefined,
+          campaignTitle: advCampaignTitle || undefined,
           phoneRawOrMasked: mergedPhone || undefined,
           accountRawOrMasked: mergedAccountNumber || undefined,
           bankName: submittedBank?.shortName,
@@ -1791,7 +1794,10 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       accountName: primaryBank?.accountHolderName ?? "",
       organizerName: extraction.organizerName ?? "",
       socialUrl: "",
-      campaignTitle: extraction.campaignTitle ?? "",
+      campaignTitle:
+        extraction.sourceKind === "transfer_receipt" || extraction.sourceKind === "statement_screenshot"
+          ? ""
+          : (extraction.campaignTitle ?? ""),
       goalAmountVnd:
         extraction.sourceKind === "transfer_receipt" || Boolean(activeForgery)
           ? ""
@@ -1926,6 +1932,33 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     }
     return submittedEcho
   })()
+
+  // Never pre-fill organizer names, demo labels, receipts, or other live Give campaigns' titles into `/tao-chien-dich`.
+  const handoffTitleCandidate = (() => {
+    if (isShowingScanResult && activeExtraction) {
+      if (
+        activeExtraction.sourceKind === "transfer_receipt" ||
+        activeExtraction.sourceKind === "statement_screenshot"
+      ) {
+        return undefined
+      }
+      return activeExtraction.campaignTitle ?? undefined
+    }
+    if (state?.status === "demo" || state?.campaign) {
+      return undefined
+    }
+    return submittedCardMeta?.campaignTitle
+  })()
+
+  const taoChienDichHandoffHref =
+    report && verdict
+      ? buildTaoChienDichHandoffHref({
+          verdictTone: verdict.tone,
+          riskLevel: report.riskLevel,
+          title: handoffTitleCandidate,
+          isFlaggedOrRejected: activeForgery?.verdict === "REJECT",
+        })
+      : null
 
   const verificationCardInput: VerificationCardInput | null = (() => {
     if (!report) return null
@@ -2757,6 +2790,33 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                   setCardModalOpen(true)
                 }}
               />
+            )}
+
+            {/* 1-Tap PII-Safe Organizer Handoff CTA (hidden on high-risk/scam/rejected verdicts) */}
+            {taoChienDichHandoffHref && (
+              <section
+                aria-label="Tạo chiến dịch minh bạch trên Give"
+                data-tao-chien-dich-handoff
+                className="flex min-w-0 flex-col gap-3 rounded-md bg-surface p-4 sm:flex-row sm:items-center sm:justify-between print:hidden"
+              >
+                <div className="min-w-0 space-y-1">
+                  <h3 className="text-base font-semibold text-fg">Bạn đang tự kêu gọi cho hoạt động này?</h3>
+                  <p className="max-w-[68ch] text-sm text-muted">
+                    Khởi tạo trang chiến dịch có sao kê công khai miễn phí trên Give.vn để người ủng hộ dễ tự kiểm
+                    chứng. Give không giữ tiền.
+                  </p>
+                </div>
+                <ButtonLink
+                  href={taoChienDichHandoffHref}
+                  variant="secondary"
+                  prefetch={false}
+                  className="min-h-11 shrink-0 max-sm:w-full"
+                  data-tao-chien-dich-handoff-link
+                >
+                  <CheckBadgeIcon width={18} height={18} className="shrink-0" />
+                  Tạo chiến dịch minh bạch trên Give
+                </ButtonLink>
+              </section>
             )}
 
             {/* Collapsed 4-Pillar Technical Breakdown & Raw Entity Verification Rows */}
