@@ -25,9 +25,21 @@ const serviceState = vi.hoisted(() => ({
   calls: [] as Call[],
 }))
 
+const undiciFetchMock = vi.hoisted(() =>
+  vi.fn<typeof fetch>(() => Promise.reject(new Error("unmocked undici.fetch in campaign-alerts.test.ts")))
+)
+
 vi.mock("next/server", () => ({
   after: afterMock,
 }))
+
+vi.mock("undici", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("undici")>()
+  return {
+    ...actual,
+    fetch: undiciFetchMock,
+  }
+})
 
 vi.mock("@/lib/supabase", () => ({
   dbService: () => fakeDb((call) => serviceState.handler(call), serviceState.calls),
@@ -1232,9 +1244,8 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
   it("dispatches hop 1 with backoff when a scheduler hits a transient DB lookup error", async () => {
     vi.stubEnv("CRON_SECRET", "cron-secret-1234567890")
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    const fetchSpy = undiciFetchMock
+    fetchSpy.mockReset().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
     try {
       serviceState.handler = () => ({ error: { code: "57014", message: "timeout" } })
 
@@ -1267,7 +1278,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
         backoffMs: 2_000,
       })
     } finally {
-      fetchSpy.mockRestore()
+      fetchSpy.mockReset()
       vi.unstubAllEnvs()
     }
   })
@@ -1276,9 +1287,8 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
     vi.stubEnv("CRON_SECRET", "cron-secret-1234567890")
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     vi.stubEnv("GIVE_RATE_LIMIT_SECRET", SECRET_CURRENT)
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    const fetchSpy = undiciFetchMock
+    fetchSpy.mockReset().mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
     const markdown = "## Đợt 1\n\n**- 5.000.000 đ** phí, xem [sao kê](https://sheet.example/s), TK ****1234"
     const plain = "Đợt 1 - 5.000.000 đ phí, xem sao kê, TK ****1234"
     try {
@@ -1311,7 +1321,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
         ])
       }
     } finally {
-      fetchSpy.mockRestore()
+      fetchSpy.mockReset()
       vi.unstubAllEnvs()
     }
   })
@@ -1422,7 +1432,8 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
   it("logs structured PII-free handoff diagnostics when scheduler continuation dispatch fails (DOS/Give#1424)", async () => {
     vi.stubEnv("CRON_SECRET", "cron-secret-1234567890")
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("unauthorized", { status: 401 }))
+    const fetchSpy = undiciFetchMock
+    fetchSpy.mockReset().mockResolvedValue(new Response("unauthorized", { status: 401 }))
     try {
       serviceState.handler = () => ({ error: { code: "57014", message: "timeout" } })
 
@@ -1436,6 +1447,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
 
       expect(afterTasks).toHaveLength(1)
       await afterTasks[0]()
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
       expect(console.error).toHaveBeenCalledWith(
         "campaign_alerts.continuation_handoff_failed",
         expect.objectContaining({
@@ -1454,7 +1466,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       expect(serialized).not.toContain("0901234567")
       expect(serialized).not.toContain("secret@example.com")
     } finally {
-      fetchSpy.mockRestore()
+      fetchSpy.mockReset()
       vi.unstubAllEnvs()
     }
   })

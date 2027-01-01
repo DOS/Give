@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const agentOptions = vi.hoisted((): unknown[] => [])
 const closeSpy = vi.hoisted(() => vi.fn(async () => {}))
+const undiciFetchSpy = vi.hoisted(() => vi.fn(async () => new Response(null, { status: 200 })))
 
 vi.mock("server-only", () => ({}))
 vi.mock("undici", () => ({
@@ -13,6 +14,7 @@ vi.mock("undici", () => ({
       return closeSpy()
     }
   },
+  fetch: undiciFetchSpy,
 }))
 
 import { dispatchCampaignAlertContinuation } from "./campaign-alerts"
@@ -21,19 +23,19 @@ describe("continuation connect timeout (#1446)", () => {
   beforeEach(() => {
     agentOptions.length = 0
     closeSpy.mockClear()
+    undiciFetchSpy.mockClear()
   })
 
   afterEach(() => vi.restoreAllMocks())
 
-  it("creates a short-lived 3 s connect-timeout agent per dispatch (never at import) and closes it in finally", async () => {
+  it("creates a short-lived HTTP/1.1 3 s connect-timeout agent per dispatch using undici fetch and closes it in finally", async () => {
     expect(agentOptions).toEqual([])
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 200 }))
+    const globalFetchSpy = vi.spyOn(globalThis, "fetch")
 
     const ok = await dispatchCampaignAlertContinuation(
       { campaignId: "11111111-1111-4111-8111-111111111111", kind: "campaign_update", eventKey: "e", hop: 1 } as never,
       {
         env: { CRON_SECRET: "s", NEXT_PUBLIC_SITE_URL: "https://give.vn" } as never,
-        fetchImpl: fetchImpl as typeof fetch,
       }
     )
 
@@ -44,12 +46,14 @@ describe("continuation connect timeout (#1446)", () => {
         connections: 1,
         pipelining: 1,
         keepAliveTimeout: 1_000,
+        allowH2: false,
       },
     ])
-    expect(fetchImpl).toHaveBeenCalledWith(
+    expect(undiciFetchSpy).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ dispatcher: expect.anything() })
     )
+    expect(globalFetchSpy).not.toHaveBeenCalled()
     expect(closeSpy).toHaveBeenCalledTimes(1)
   })
 
