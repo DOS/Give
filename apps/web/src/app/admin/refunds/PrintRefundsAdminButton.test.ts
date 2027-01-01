@@ -158,6 +158,32 @@ describe("PrintRefundsAdminButton (DOS/Give#1752)", () => {
     expect(document.cookie).toBe("")
   })
 
+  it("strips ?q= from URL during window.print() and restores on afterprint (DOS/Give#1788)", async () => {
+    window.history.replaceState(null, "", "/admin/refunds?aging=overdue&q=0912345678")
+    let urlDuringPrint = ""
+    Object.defineProperty(window, "print", {
+      value: () => {
+        urlDuringPrint = `${window.location.pathname}${window.location.search}`
+      },
+      configurable: true,
+      writable: true,
+    })
+
+    await act(async () => {
+      root.render(createElement(PrintRefundsAdminButton))
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("button[data-print-refunds-admin-button]")!
+    await act(async () => {
+      button.click()
+    })
+
+    expect(urlDuringPrint).toBe("/admin/refunds?aging=overdue")
+    window.dispatchEvent(new Event("afterprint"))
+    expect(`${window.location.pathname}${window.location.search}`).toBe("/admin/refunds?aging=overdue&q=0912345678")
+    window.history.replaceState(null, "", "/")
+  })
+
   it("enforces zero raw Tailwind palette classes, zero em-dashes, zero lookbehinds, and zero side-effect imports", () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const src = readFileSync(resolve(dir, "PrintRefundsAdminButton.tsx"), "utf8")

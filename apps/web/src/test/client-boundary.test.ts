@@ -124,6 +124,7 @@ const CLIENT_SAFE_SHARED_MODULES = [
   "lib/campaign-calendar-ics.ts",
   "lib/keyboard-shortcuts.ts",
   "lib/print-query-mask.ts",
+  "lib/print-without-query.ts",
 ] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep

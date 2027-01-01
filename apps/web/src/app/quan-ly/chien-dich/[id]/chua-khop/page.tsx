@@ -39,7 +39,6 @@ import { listMatchCandidatesPaginated, MATCH_CANDIDATES_MAX_ROWS } from "@/lib/u
 import { computeUnmatchedNextStep, type UnmatchedNextStep } from "@/lib/unmatched-next-step"
 import {
   computeUnmatchedHealth,
-  countActiveUnmatchedFilters,
   filterAndSortUnmatchedItems,
   hasActiveUnmatchedFilters,
   listUnmatchedPaginated,
@@ -279,7 +278,11 @@ export default async function UnmatchedPage({
   const visibleItems = filteredItems.slice(0, UNMATCHED_UI_PAGE_LIMIT)
   const hasFilters = hasActiveUnmatchedFilters(filters)
   const maskedQuery = filters.q !== "" ? maskPrintableCampaignQuery(filters.q).trim() : ""
-  const activeFilterCount = countActiveUnmatchedFilters(filters)
+  const displayFilterParts = [
+    filters.filter !== "all" ? `Nhóm: ${UNMATCHED_FILTER_LABELS[filters.filter]}` : null,
+    maskedQuery !== "" ? `Từ khóa: ${maskedQuery}` : null,
+    filters.sort !== "newest" ? `Sắp xếp: ${UNMATCHED_SORT_LABELS[filters.sort]}` : null,
+  ].filter((part): part is string => part !== null)
   const filterDisclosureOpen = hasFilters || items.length > UNMATCHED_FILTER_AUTO_OPEN_THRESHOLD
 
   const fullExportHref = unmatchedExportHref(campaign.id)
@@ -423,9 +426,9 @@ export default async function UnmatchedPage({
                         className="shrink-0 -rotate-90 text-muted transition-transform duration-150 group-open/unmatched-filters:rotate-0 motion-reduce:transition-none"
                       />
                       <span>Lọc và tìm giao dịch chưa khớp</span>
-                      {activeFilterCount > 0 ? (
+                      {displayFilterParts.length > 0 ? (
                         <Badge tone="brand" wrap>
-                          Đang lọc ({COUNT.format(activeFilterCount)})
+                          Đang lọc ({COUNT.format(displayFilterParts.length)})
                         </Badge>
                       ) : (
                         <span className="font-normal text-muted tabular-nums">
@@ -504,13 +507,13 @@ export default async function UnmatchedPage({
                 </details>
               )}
 
-              {activeFilterCount > 0 && (
+              {displayFilterParts.length > 0 && (
                 <div
                   role="group"
                   className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-4 text-sm print:hidden"
                   aria-label="Bộ lọc đang áp dụng"
                 >
-                  <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+                  <span className="text-muted">Đang lọc ({displayFilterParts.length}):</span>
                   {filters.filter !== "all" && (
                     <TagLink
                       href={unmatchedWorkbenchHref(campaign.id, { ...filters, filter: "all" })}
@@ -521,7 +524,7 @@ export default async function UnmatchedPage({
                       <CloseIcon width={16} height={16} className="shrink-0" />
                     </TagLink>
                   )}
-                  {filters.q !== "" && (
+                  {maskedQuery !== "" && (
                     <TagLink
                       href={unmatchedWorkbenchHref(campaign.id, { ...filters, q: "" })}
                       aria-label={`Bỏ tìm kiếm ${maskedQuery}`}
@@ -554,19 +557,12 @@ export default async function UnmatchedPage({
                 </div>
               )}
 
-              {activeFilterCount > 0 && (
+              {displayFilterParts.length > 0 && (
                 <p
                   data-print-active-filters=""
                   className="mb-4 hidden text-sm break-words text-muted tabular-nums print:block"
                 >
-                  Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
-                  {[
-                    filters.filter !== "all" ? `Nhóm: ${UNMATCHED_FILTER_LABELS[filters.filter]}` : null,
-                    filters.q !== "" ? `Từ khóa: ${maskedQuery}` : null,
-                    filters.sort !== "newest" ? `Sắp xếp: ${UNMATCHED_SORT_LABELS[filters.sort]}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  Đang lọc ({COUNT.format(displayFilterParts.length)}): {displayFilterParts.join(" · ")}
                 </p>
               )}
 

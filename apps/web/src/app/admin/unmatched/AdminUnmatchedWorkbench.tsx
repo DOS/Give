@@ -171,7 +171,7 @@ export function AdminUnmatchedWorkbench({
 
   return (
     <div className="min-w-0 space-y-10">
-      <section aria-label="Bộ lọc đối soát giao dịch chưa khớp" className="min-w-0 space-y-6">
+      <section aria-label="Bộ lọc đối soát giao dịch chưa khớp" className="min-w-0 space-y-6 print:hidden">
         <div role="group" aria-label="Lọc nhanh theo trạng thái đối soát" className="flex flex-wrap items-center gap-2">
           <TagLink href={resetHref} current={!hasFilters}>
             Tất cả ({COUNT.format(summary.scannedOpenCount)})

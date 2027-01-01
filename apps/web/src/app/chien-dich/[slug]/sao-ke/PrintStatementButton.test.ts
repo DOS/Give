@@ -95,4 +95,32 @@ describe("PrintStatementButton (DOS/Give#336, #768)", () => {
     expect(details.open).toBe(false)
     expect(printSpy).toHaveBeenCalledTimes(1)
   })
+
+  it("strips ?q= from URL during window.print() and restores on afterprint (DOS/Give#1788)", async () => {
+    window.history.replaceState(null, "", "/chien-dich/nuoc-sach/sao-ke?filter=out&q=0912345678")
+    let urlDuringPrint = ""
+    Object.defineProperty(window, "print", {
+      value: () => {
+        urlDuringPrint = `${window.location.pathname}${window.location.search}`
+      },
+      configurable: true,
+      writable: true,
+    })
+
+    await act(async () => {
+      root.render(createElement(PrintStatementButton))
+    })
+
+    const button = container.querySelector("button")!
+    await act(async () => {
+      button.click()
+    })
+
+    expect(urlDuringPrint).toBe("/chien-dich/nuoc-sach/sao-ke?filter=out")
+    window.dispatchEvent(new Event("afterprint"))
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/chien-dich/nuoc-sach/sao-ke?filter=out&q=0912345678"
+    )
+    window.history.replaceState(null, "", "/")
+  })
 })

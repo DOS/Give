@@ -112,7 +112,7 @@ export function AdminAccountSwapsWorkbench({
         </dl>
       </section>
 
-      <section aria-label="Bộ lọc và tìm kiếm yêu cầu đổi tài khoản" className="min-w-0 space-y-6">
+      <section aria-label="Bộ lọc và tìm kiếm yêu cầu đổi tài khoản" className="min-w-0 space-y-6 print:hidden">
         <div
           role="group"
           aria-label="Lọc nhanh theo trạng thái đổi tài khoản"

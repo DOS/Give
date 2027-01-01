@@ -82,7 +82,7 @@ export function AdminAccountsWorkbench({
 
   return (
     <div className="space-y-12">
-      <search aria-label="Bộ lọc và tìm kiếm tài khoản nhận" className="block min-w-0 space-y-4">
+      <search aria-label="Bộ lọc và tìm kiếm tài khoản nhận" className="block min-w-0 space-y-4 print:hidden">
         <div role="group" aria-label="Lọc nhanh theo trạng thái xác minh" className="flex flex-wrap items-center gap-2">
           {ADMIN_ACCOUNTS_STATUS_FILTERS.map((statusKey) => {
             const active = statusKey === "all" ? !hasFilters : filters.status === statusKey

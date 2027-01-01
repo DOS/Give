@@ -241,6 +241,28 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
       "tài khoản 1234567",
       "điện thoại 3825123",
       "căn cước 123456",
+      // Glued-left PHONE, inter-syllable separators, and CMND written-out labels (#1787 Opus P2 / #1788)
+      "lanPHONE3825123",
+      "myphone123456",
+      "VCBphone 123456",
+      "số-tài-khoản 123456",
+      "so_tai_khoan_123456",
+      "tài.khoản 1234567",
+      "số.điện.thoại 3825123",
+      "điện-thoại 3825123",
+      "dien/thoai/3825123",
+      "căn_cước_123456",
+      "can.cuoc.123456",
+      "căn🌱cước 123456",
+      "SỐ.TK.123456",
+      "SO-DT-3825123",
+      "SỐTÀIKHOẢN123456",
+      "chứng minh nhân dân 123456",
+      "chung minh nhan dan 123456",
+      "chứng-minh-nhân-dân 123456",
+      "chung_minh_nhan_dan_123456",
+      "số chứng minh nhân dân 123456",
+      "so-chung-minh-nhan-dan-123456",
     ]
 
     for (const input of cases) {
@@ -276,6 +298,9 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
     expect(maskPrintableCampaignQuery(`${"a".repeat(50_000)}@.`)).toBe(PRINT_QUERY_REDACTED_LABEL)
     expect(maskPrintableCampaignQuery(`a@${"a.".repeat(25_000)}1`)).toBe(PRINT_QUERY_REDACTED_LABEL)
     expect(maskPrintableCampaignQuery("1".repeat(50_000))).toBe(PRINT_QUERY_REDACTED_LABEL)
+    expect(maskPrintableCampaignQuery(`SỐ${".".repeat(50_000)}123456`)).toBe("SỐ" + ".".repeat(50_000) + "123456")
+    expect(maskPrintableCampaignQuery(`${"SỐ.".repeat(15_000)}123456`)).toBe(`${"SỐ.".repeat(15_000)}123456`)
+    expect(maskPrintableCampaignQuery(`chứng${"-".repeat(50_000)}123456`)).toBe(`chứng${"-".repeat(50_000)}123456`)
     expect(Date.now() - start).toBeLessThan(200)
   })
 
