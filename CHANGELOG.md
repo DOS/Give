@@ -12,23 +12,67 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-01): Active Development (Give v131 LIVE → Give v132 on
-> `dev`).** **Give v131** is LIVE on Production (`https://give.vn`, `PR #1746`,
-> `main` `09d4aefa8ae70c20d90f85d6557d5b7cc618a4f6`, `dev`
-> `7aa86bc3f0710a1a91ae59a2d2394283cf539b32`, merged `2027-01-01T09:15:40Z`,
-> Vercel `dpl_7sXNgG4BS1vhRPsLYsdrSKJG28vN` /
-> `https://give-j98g61qxd-metados.vercel.app`, `● Ready`, build `1m31s`,
-> `16/16` live checks PASS (`12/12` standard routes + `/don-vi-to-chuc`,
-> `/doanh-nghiep`, `/kiem-tra-sao-ke`, `/nghi-dinh-93` `200`, `0 Set-Cookie`,
-> `In / Lưu PDF` on `/don-vi-to-chuc` & `/doanh-nghiep`); closed `#1727`–`#1731`
-> `Done`; `0` DB migrations, `0 đồng` AI Gateway spend). Rollback baseline:
-> **Give v130** (`PR #1734`, `76e6fea745da907dabbc5de17e0dfb065c2e6fae`, Vercel
-> `dpl_FXF85dEZHCq6gUGJEvTQmeJfVE6R`). Dependabot patch PRs `#1726`
+> **Status (2027-01-01): Active Development (Give v132 LIVE → Give v133 on
+> `dev`).** **Give v132** is LIVE on Production (`https://give.vn`, `PR #1757`,
+> `main` `f4d2bad996d36c63826795689e32e4e102fa3398`, `dev`
+> `cacb3e9d1aa7b27fde06182bc8e0a6fab6b1d400`, merged `2027-01-01T11:02:44Z`,
+> Vercel `dpl_54s9fQ69PR5LnuthLz5uN9HpuiRc` /
+> `https://give-pkbkphta4-metados.vercel.app`, `● Ready`, build `1m34s`,
+> `15/15` live checks PASS (`0 Set-Cookie`, `/lien-he` distinct `CopyButton`
+> accessible names, `/doanh-nghiep` `max-sm:w-full`, `/don-vi-to-chuc`
+> `In / Lưu PDF`, true `404` invariant); closed `#1738`–`#1742` `Done`; `0` DB
+> migrations, `0 đồng` AI Gateway spend). Rollback baseline: **Give v131**
+> (`PR #1746`, `09d4aefa8ae70c20d90f85d6557d5b7cc618a4f6`, Vercel
+> `dpl_7sXNgG4BS1vhRPsLYsdrSKJG28vN`). Dependabot `#1726`
 > (`prettier 3.10.2 -> 3.10.3`), `#1723` (`sharp 0.35.5 -> 0.35.6`), and
-> `#1724` (`turbo 2.11.13 -> 2.11.18`) merged into `dev`. Note:
-> `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`) remain merged on
+> `#1724` (`turbo 2.11.13 -> 2.11.18`) shipped in v132; `#1725`
+> (`radix-ui 1.8.4 -> 1.10.1`) merged post-cut onto `dev` (`9ffaf095`) for v133.
+> Note: `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`) remain merged on
 > `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before Phase 2 web PRs
 > `#1639`/`#1640` hit Production.
+
+- Give v133A: Post-v132 hardening, legacy & v133 print-button guard
+  registrations, deferred v132 P2/P3 fixes & Give v132 LIVE docs sync
+  (registered the 7 legacy `Print*Button.tsx` files plus
+  `app/admin/unmatched/PrintUnmatchedAdminButton.tsx` and
+  `app/admin/refunds/PrintRefundsAdminButton.tsx` in
+  `plain-language-guard.test.ts`; updated `print-query-mask.ts` to drop a
+  false 12-digit CCCD match when an overlapping phone match ends after it
+  (`0101 0912 34 56 78` -> `0101 09****678`) and to allow 2-digit-year
+  `DD.MM.YY`/`DD-MM-YY` dates to be overridden when a phone match starting
+  earlier fully contains them while keeping 4-digit-year and standalone
+  2-digit-year dates strictly protected; passed normalized `filters` into
+  `hasActiveSupportersFilters(...)` on `/quan-ly/chien-dich/[id]/nguoi-ung-ho`;
+  aligned `Tải CSV` button height (`min-h-11`) beside print buttons on
+  `/admin/audit` and `/admin/compliance`; synced Give v132 LIVE metadata
+  including `v132A`–`v132E`, Dependabot `#1726`/`#1723`/`#1724`/`#1725`, and
+  early v133 merges `#1759`–`#1761` in `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md`) (`#1749`).
+- Give v133C: Added A4 `'In / Lưu PDF'` print button and print active-filters
+  summary to `/admin/unmatched` (`#1761`, `ee8c615a`).
+- Give v133B: Masked search query on printable A4 packing slips
+  (`/quan-ly/chien-dich/[id]/giao-qua/phieu-dong-goi`) (`#1750` / `#1759`,
+  `3e68b2e4`).
+- Give v133: Added A4 `'In / Lưu PDF'` print button and PII-masked print
+  summary to `/admin/refunds` (`#1752` / `#1760`, `7eec76a2`).
+
+### Give v132 (2027-01-01)
+
+Promoted to Production via `PR #1757` (`main`
+`f4d2bad996d36c63826795689e32e4e102fa3398`, `dev`
+`cacb3e9d1aa7b27fde06182bc8e0a6fab6b1d400`, merged `2027-01-01T11:02:44Z`,
+Vercel `dpl_54s9fQ69PR5LnuthLz5uN9HpuiRc` /
+`https://give-pkbkphta4-metados.vercel.app`, `● Ready`, build `1m34s`, aliased
+to `https://give.vn`). Verified `15/15` live checks PASS on `https://give.vn`
+(`0 Set-Cookie`, `/lien-he` distinct `CopyButton` accessible names,
+`/doanh-nghiep` `max-sm:w-full`, `/don-vi-to-chuc` `In / Lưu PDF`, true `404`
+invariant). Closed `#1738` (`PR #1756` + CWE-201 hotfix `PR #1758`), `#1739`
+(`PR #1748`), `#1740` (`PR #1754`), `#1741` (`PR #1747`), and `#1742`
+(`PR #1755`, SWAT acc3) `Done`, plus Dependabot `#1726` (`prettier 3.10.3`),
+`#1723` (`sharp 0.35.6`), and `#1724` (`turbo 2.11.18`) (`0` DB migrations,
+`0 đồng` AI Gateway spend). Rollback baseline: Give v131 (`PR #1746`,
+`09d4aefa8ae70c20d90f85d6557d5b7cc618a4f6`, Vercel
+`dpl_7sXNgG4BS1vhRPsLYsdrSKJG28vN`).
 
 - Give v132A: Post-v131 hardening, `/lien-he` `CopyButton` accessible-name
   disambiguation, print-button guard registrations, `print-query-mask.ts` PII
@@ -50,7 +94,16 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   tightened the `giao-qua` email loop test to assert
   `not.toContain(email.split("@")[0])`; synced Give v131 LIVE metadata including
   `v131A`–`v131E` and Dependabot patches `#1726`/`#1723`/`#1724` in
-  `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1738`).
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1738` / `#1756`,
+  `372bcb89` + CWE-201 hotfix `#1758`, `cacb3e9d`).
+- Give v132B: Added `/admin/audit` A4 print button and non-PII active filters
+  summary (`#1739` / `#1748`, `b855809f`).
+- Give v132C: Added `/admin/compliance` A4 `'In / Lưu PDF'` button and print
+  active-filters summary (`#1740` / `#1754`, `c9ac04dc`).
+- Give v132D: Reused `maskPrintableCampaignQuery()` on `chua-khop` print
+  summary (`#1741` / `#1747`, `d8380538`).
+- Give v132E: Guarded `VndAmountField` IME events with `isImeEvent` (SWAT acc3)
+  (`#1742` / `#1755`, `d5b0c56b`).
 
 ### Give v131 (2027-01-01)
 
