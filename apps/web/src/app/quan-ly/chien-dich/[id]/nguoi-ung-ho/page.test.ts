@@ -843,4 +843,107 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(rows[1]?.querySelector("[data-thank-donor-trigger]")).not.toBeNull()
     })
   })
+
+  describe("Give v130B 'In / Lưu PDF' print button (DOS/Give#1711)", () => {
+    it("mounts PrintSupportersButton once in PageHeader actions beside the CSV export link across populated and empty states", async () => {
+      const cases: Array<{ label: string; empty: boolean }> = [
+        { label: "populated", empty: false },
+        { label: "empty", empty: true },
+      ]
+
+      for (const c of cases) {
+        state.handler = (call) => {
+          if (call.target === "rpc:managed_campaigns") {
+            return { data: makeCampaign({ type: "back", status: "live", slug: "den-go-thu-cong" }) }
+          }
+          if (call.target === "public_campaigns") {
+            return { data: makeTotals(c.empty ? { backers_count: 0, paid_amount: 0, pledged_amount: 0 } : {}) }
+          }
+          if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+          if (call.target === "contributions") {
+            return c.empty
+              ? { count: 0, data: [] }
+              : {
+                  count: 1,
+                  data: [makeRawRow({ id: CONTRIB_1, reference_code: "GVPRT0001" })],
+                }
+          }
+          return undefined
+        }
+
+        const html = await renderPage()
+        const doc = new DOMParser().parseFromString(html, "text/html")
+        const header = doc.querySelector("[data-organizer-supporters-root] > header")
+        expect(header, c.label).not.toBeNull()
+
+        const printButtons = doc.querySelectorAll("button[data-print-supporters-button]")
+        expect(printButtons.length, c.label).toBe(1)
+        const printBtn = header?.querySelector("button[data-print-supporters-button]") ?? null
+        expect(printBtn, c.label).not.toBeNull()
+        expect(printBtn?.getAttribute("type")).toBe("button")
+        expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF danh sách người ủng hộ")
+        expect(printBtn?.className).toContain("btn-secondary")
+        expect(printBtn?.className).toContain("min-h-11")
+        expect(printBtn?.className).not.toContain("min-h-9")
+        expect(printBtn?.className).toContain("print:hidden")
+        expect(printBtn?.className).toContain("[&_svg]:shrink-0")
+        expect(printBtn?.textContent).toBe("In / Lưu PDF")
+        expect(printBtn?.textContent).not.toContain("\u2014")
+
+        const icon = printBtn?.querySelector("svg")
+        expect(icon?.getAttribute("aria-hidden")).toBe("true")
+        expect(icon?.getAttribute("width")).toBe("16")
+        expect(icon?.getAttribute("height")).toBe("16")
+
+        const actionsContainer = printBtn?.parentElement
+        expect(actionsContainer, c.label).not.toBeNull()
+        const csvLink = actionsContainer?.querySelector('a[download^="nguoi-ung-ho-"]')
+        expect(csvLink, c.label).not.toBeNull()
+        expect(csvLink?.getAttribute("class")).toContain("print:hidden")
+
+        const styleEl = doc.querySelector("style[data-organizer-supporters-print-css]")
+        expect(styleEl, c.label).not.toBeNull()
+        expect(styleEl?.textContent ?? "", c.label).toContain(
+          "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+        )
+        expect(styleEl?.textContent ?? "", c.label).not.toContain("data-print-active-filters")
+        expect(state.serviceUsed, c.label).toBe(false)
+      }
+    })
+
+    it("renders a print-only active-filters summary when filtered, masks phone/CCCD under Decree 13, and omits it when unfiltered", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "back", status: "live", slug: "den-go-thu-cong" }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") return { count: 1, data: [makeRawRow()] }
+        return undefined
+      }
+
+      const filteredHtml = await renderPage(CAMPAIGN, { q: "Nguyễn Minh", status: "paid", tier: TIER_EARLY })
+      const filteredDoc = new DOMParser().parseFromString(filteredHtml, "text/html")
+      const printSummary = filteredDoc.querySelector("p[data-print-active-filters]")
+      expect(printSummary).not.toBeNull()
+      expect(printSummary?.className).toContain("hidden")
+      expect(printSummary?.className).toContain("break-words")
+      expect(printSummary?.className).toContain("print:block")
+      expect(printSummary?.textContent).toBe(
+        "Đang lọc (3): Tìm: “Nguyễn Minh” · Trạng thái: Đã thanh toán · Phần thưởng: Bản sớm"
+      )
+      expect(printSummary?.textContent).not.toContain("\u2014")
+
+      const piiHtml = await renderPage(CAMPAIGN, { q: "SDT 0912345678 CCCD 079095001234" })
+      const piiDoc = new DOMParser().parseFromString(piiHtml, "text/html")
+      const piiSummary = piiDoc.querySelector("p[data-print-active-filters]")
+      expect(piiSummary).not.toBeNull()
+      expect(piiSummary?.textContent).not.toContain("0912345678")
+      expect(piiSummary?.textContent).not.toContain("079095001234")
+
+      const unfilteredHtml = await renderPage()
+      const unfilteredDoc = new DOMParser().parseFromString(unfilteredHtml, "text/html")
+      expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    })
+  })
 })

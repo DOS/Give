@@ -22,6 +22,7 @@ import { awaitsPayment } from "@/lib/pledges"
 import { listCampaignTiers, sortTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { getMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
+import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import { dbAs } from "@/lib/supabase"
 import {
   countActiveSupportersFilters,
@@ -43,6 +44,7 @@ import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
 import { DONATION_TONES, FULFILLMENT_TONES, toneOf } from "../../../_components/tones"
+import { PrintSupportersButton } from "./PrintSupportersButton"
 import { ThankDonorButton } from "./ThankDonorButton"
 
 export const metadata: Metadata = {
@@ -251,14 +253,17 @@ export default async function CampaignSupportersPage({
           }
           title={isBack ? "Danh sách cam kết & người ủng hộ" : "Danh sách người ủng hộ"}
           actions={
-            <a
-              href={exportHref}
-              download={exportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-            >
-              <DownloadIcon aria-hidden />
-              <span>{hasFilters ? "Tải danh sách đang lọc (CSV)" : "Tải danh sách (CSV)"}</span>
-            </a>
+            <>
+              <PrintSupportersButton />
+              <a
+                href={exportHref}
+                download={exportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>{hasFilters ? "Tải danh sách đang lọc (CSV)" : "Tải danh sách (CSV)"}</span>
+              </a>
+            </>
           }
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -389,48 +394,66 @@ export default async function CampaignSupportersPage({
         </details>
 
         {activeFilterCount > 0 && (
-          <div
-            role="group"
-            aria-label="Bộ lọc đang áp dụng"
-            className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm print:hidden"
-          >
-            <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
-            {filters.q && (
-              <TagLink
-                href={supportersRosterHref(campaign.id, { ...filters, q: null, page: 1 })}
-                aria-label={`Bỏ tìm kiếm ${filters.q}`}
-                className="max-w-full"
-              >
-                <span className="min-w-0 truncate">Tìm: “{filters.q}”</span>
-                <CloseIcon width={16} height={16} className="shrink-0" />
-              </TagLink>
-            )}
-            {filters.status && (
-              <TagLink
-                href={supportersRosterHref(campaign.id, { ...filters, status: null, page: 1 })}
-                aria-label="Bỏ lọc trạng thái"
-                className="max-w-full"
-              >
-                <span className="min-w-0 truncate">
-                  Trạng thái: {rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}
-                </span>
-                <CloseIcon width={16} height={16} className="shrink-0" />
-              </TagLink>
-            )}
-            {isBack && filters.tier && (
-              <TagLink
-                href={supportersRosterHref(campaign.id, { ...filters, tier: null, page: 1 })}
-                aria-label="Bỏ lọc phần thưởng"
-                className="max-w-full"
-              >
-                <span className="min-w-0 truncate">
-                  Phần thưởng:{" "}
-                  {filters.tier === "none" ? "Không nhận quà" : (tierTitle.get(filters.tier) ?? "Phần thưởng đã chọn")}
-                </span>
-                <CloseIcon width={16} height={16} className="shrink-0" />
-              </TagLink>
-            )}
-          </div>
+          <>
+            <div
+              role="group"
+              aria-label="Bộ lọc đang áp dụng"
+              className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm print:hidden"
+            >
+              <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+              {filters.q && (
+                <TagLink
+                  href={supportersRosterHref(campaign.id, { ...filters, q: null, page: 1 })}
+                  aria-label={`Bỏ tìm kiếm ${filters.q}`}
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">Tìm: “{filters.q}”</span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {filters.status && (
+                <TagLink
+                  href={supportersRosterHref(campaign.id, { ...filters, status: null, page: 1 })}
+                  aria-label="Bỏ lọc trạng thái"
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">
+                    Trạng thái: {rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}
+                  </span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {isBack && filters.tier && (
+                <TagLink
+                  href={supportersRosterHref(campaign.id, { ...filters, tier: null, page: 1 })}
+                  aria-label="Bỏ lọc phần thưởng"
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">
+                    Phần thưởng:{" "}
+                    {filters.tier === "none"
+                      ? "Không nhận quà"
+                      : (tierTitle.get(filters.tier) ?? "Phần thưởng đã chọn")}
+                  </span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+            </div>
+            <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+              Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
+              {[
+                filters.q ? `Tìm: “${maskStatementDescription(filters.q).masked}”` : null,
+                filters.status
+                  ? `Trạng thái: ${rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}`
+                  : null,
+                isBack && filters.tier
+                  ? `Phần thưởng: ${filters.tier === "none" ? "Không nhận quà" : (tierTitle.get(filters.tier) ?? "Phần thưởng đã chọn")}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </>
         )}
 
         <section aria-labelledby="supporters-list-heading" className="space-y-6">
