@@ -330,4 +330,138 @@ describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
     }
     expect(state.dbServiceCalls).toBe(0)
   })
+
+  it("mounts PrintAuditButton beside Tải CSV and renders strictly non-PII data-print-active-filters only when filtered (Give v132B, DOS/Give#1739)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+    const UNKNOWN_ACTOR_ID = "22222222-2222-4222-8222-222222222222"
+    const EMAIL_NAME_ACTOR_ID = "44444444-4444-4444-8444-444444444444"
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_admins") {
+        return {
+          data: [
+            {
+              user_id: ADMIN_ID,
+              role: "admin",
+              created_at: "2026-10-01T00:00:00Z",
+              email: "admin@dos.me",
+              display_name: "Nguyễn An",
+            },
+            {
+              user_id: EMAIL_NAME_ACTOR_ID,
+              role: "moderator",
+              created_at: "2026-10-01T00:00:00Z",
+              email: "mod@dos.me",
+              display_name: "mod@dos.me",
+            },
+          ],
+        }
+      }
+      if (call.target === "audit_log") return { data: [makeEntry({ id: 77 })], count: 1 }
+      return undefined
+    }
+
+    // 1. Populated filtered view (domain + entity + entity_id + staff actor + date range)
+    const filtered = await renderPage({
+      domain: "reconciliation",
+      entity: "bank_transaction",
+      entity_id: ENTITY_ID,
+      actor: ADMIN_ID,
+      from: "2026-11-01",
+      to: "2026-11-30",
+    })
+    const printBtn = filtered.doc.querySelector('header button[aria-label="In / Lưu PDF nhật ký kiểm toán"]')
+    const csvLink = filtered.doc.querySelector('header a[href^="/admin/audit/export"]')
+    expect(printBtn).not.toBeNull()
+    expect(csvLink).not.toBeNull()
+    expect(printBtn?.parentElement).toBe(csvLink?.parentElement)
+    expect(printBtn?.textContent).toBe("In / Lưu PDF")
+    expect((printBtn?.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining(["btn-secondary", "min-h-11", "print:hidden", "[&_svg]:shrink-0"])
+    )
+    expect(printBtn?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+
+    const summaryEl = filtered.doc.querySelector("p[data-print-active-filters]")
+    expect(summaryEl).not.toBeNull()
+    expect((summaryEl?.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining(["hidden", "text-sm", "break-words", "text-muted", "tabular-nums", "print:block"])
+    )
+    const summaryText = summaryEl?.textContent ?? ""
+    expect(summaryText).toContain("Đang lọc (5):")
+    expect(summaryText).toContain("Miền: Đối soát")
+    expect(summaryText).toContain("Đối tượng: Giao dịch ngân hàng")
+    expect(summaryText).toContain(`Mã đối tượng: ${ENTITY_ID}`)
+    expect(summaryText).toContain("Người thực hiện: Nguyễn An (Quản trị viên)")
+    expect(summaryText).toContain("Ngày (VN): 2026-11-01 đến 2026-11-30")
+    expect(summaryText).not.toContain("admin@dos.me")
+    expect(summaryText).not.toContain("\u2014")
+    expect(filtered.doc.querySelector("style[data-admin-audit-print-css]")?.textContent ?? "").not.toContain(
+      "data-print-active-filters"
+    )
+
+    // System actor & single-bound date range (from only)
+    const sysFiltered = await renderPage({ actor: "system", from: "2026-11-05" })
+    const sysSummary = sysFiltered.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(sysSummary).toContain("Người thực hiện: Hệ thống (tự động)")
+    expect(sysSummary).toContain("Từ ngày (VN): 2026-11-05")
+
+    // Unknown actor UUID renders non-PII 8-char prefix, never full UUID
+    const unknownFiltered = await renderPage({ actor: UNKNOWN_ACTOR_ID, to: "2026-11-20" })
+    const unknownSummary = unknownFiltered.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(unknownSummary).toContain(`Người thực hiện: Tài khoản khác (${UNKNOWN_ACTOR_ID.slice(0, 8)})`)
+    expect(unknownSummary).not.toContain(UNKNOWN_ACTOR_ID)
+    expect(unknownSummary).toContain("Đến ngày (VN): 2026-11-20")
+
+    // Staff whose display_name is an email never leaks raw email in print summary
+    const emailActorFiltered = await renderPage({ actor: EMAIL_NAME_ACTOR_ID })
+    const emailActorSummary = emailActorFiltered.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(emailActorSummary).not.toContain("mod@dos.me")
+    expect(emailActorSummary).toContain(`(${EMAIL_NAME_ACTOR_ID.slice(0, 8)})`)
+
+    // Invalid entity_id containing PII never echoes raw input into print summary
+    const invalidPii = await renderPage({ entity_id: "leak-check@example.vn" })
+    expect(invalidPii.doc.querySelector('header button[aria-label="In / Lưu PDF nhật ký kiểm toán"]')).not.toBeNull()
+    expect(invalidPii.doc.querySelector('header a[href^="/admin/audit/export"]')).toBeNull()
+    const invalidSummary = invalidPii.doc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(invalidSummary).toContain("Mã đối tượng: không hợp lệ")
+    expect(invalidSummary).not.toContain("leak-check@example.vn")
+
+    // 2. Unfiltered populated view mounts PrintAuditButton and omits data-print-active-filters
+    const unfiltered = await renderPage()
+    expect(unfiltered.doc.querySelector('header button[aria-label="In / Lưu PDF nhật ký kiểm toán"]')).not.toBeNull()
+    expect(unfiltered.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // 3. Empty filtered & unfiltered states
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_admins") return { data: [] }
+      if (call.target === "audit_log") return { data: [], count: 0 }
+      return undefined
+    }
+    const emptyFiltered = await renderPage({ domain: "roles" })
+    expect(emptyFiltered.doc.querySelector('header button[aria-label="In / Lưu PDF nhật ký kiểm toán"]')).not.toBeNull()
+    expect(emptyFiltered.doc.querySelector("p[data-print-active-filters]")?.textContent).toContain("Miền: Phân quyền")
+
+    const emptyUnfiltered = await renderPage()
+    expect(
+      emptyUnfiltered.doc.querySelector('header button[aria-label="In / Lưu PDF nhật ký kiểm toán"]')
+    ).not.toBeNull()
+    expect(emptyUnfiltered.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    for (const rendered of [
+      filtered.html,
+      sysFiltered.html,
+      unknownFiltered.html,
+      emailActorFiltered.html,
+      invalidPii.html,
+      unfiltered.html,
+      emptyFiltered.html,
+      emptyUnfiltered.html,
+    ]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })

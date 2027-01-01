@@ -767,6 +767,36 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
     expect(piiSummary).not.toBeNull()
     expect(piiSummary?.textContent).not.toContain("0912345678")
     expect(piiSummary?.textContent).not.toContain("079095001234")
+    expect(piiSummary?.textContent).toContain("09****678")
+    expect(piiSummary?.textContent).toContain("0790****1234")
+
+    for (const email of ["donor@example.com", "0912345678@example.vn"]) {
+      const emailHtml = await render({ q: email })
+      const emailDoc = new Window().document
+      emailDoc.body.innerHTML = emailHtml
+      const emailText = emailDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+      expect(emailText).toContain("[email đã ẩn]")
+      expect(emailText).not.toContain(email)
+      expect(emailText).not.toContain(email.split("@")[1])
+      expect(emailText).not.toContain("0912345678")
+    }
+
+    for (const glued of ["lan0912345678", "GV0912345678", "0912345678lan"]) {
+      const gluedHtml = await render({ q: glued })
+      const gluedDoc = new Window().document
+      gluedDoc.body.innerHTML = gluedHtml
+      const gluedText = gluedDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+      expect(gluedText).not.toContain("0912345678")
+      expect(gluedText).toContain("09****678")
+    }
+
+    const intlHtml = await render({ q: "+84.912.345.678" })
+    const intlDoc = new Window().document
+    intlDoc.body.innerHTML = intlHtml
+    const intlText = intlDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(intlText).not.toContain("+84.912.345.678")
+    expect(intlText).not.toContain("912.345.678")
+    expect(intlText).toContain("09****678")
 
     const unfilteredHtml = await render()
     const unfilteredDoc = new Window().document

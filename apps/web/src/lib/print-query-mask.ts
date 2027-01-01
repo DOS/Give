@@ -18,21 +18,53 @@ const ASCII_LETTER_RE = /[A-Za-z]/
 const DIGIT_RE = /\d/
 const COUNTRY_PREFIX_PART = "(?:\\(\\+84\\)|\\(84\\)|\\+84|84)"
 const THOUSAND_VND_AMOUNT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
-// Disjoint character classes and fixed digit counts keep scanning strictly linear
+// Disjoint character classes and fixed digit counts keep matching linear
 // with zero Safari < 16.4 lookbehinds. Covers mobile (03/05/07/08/09 + 8 digits),
-// landline (02x + 7-8 digits), bare `84`, `+84`, `(+84)`, separator-glued forms,
+// landline (02x + 7-8 digits), parenthesized domestic ((024), (0236), (0912), (091)),
+// bare `84`, `+84`, `(+84)`, mixed separator-glued forms (`0912 345.678`),
 // prefix-glued forms (including exact `GV`), and trailing-letter forms.
-const PRINT_PHONE_BODY = `(?:${COUNTRY_PREFIX_PART}[\\s.-]?(?:[35789](?:[\\s.-]?\\d){8}|2\\d(?:[\\s.-]?\\d){7,8})|0(?:[35789](?:[\\s.-]?\\d){8}|2\\d(?:[\\s.-]?\\d){7,8}))`
+const INTL_PHONE_BODY = `${COUNTRY_PREFIX_PART}[\\s.-]?(?:\\(0\\)[\\s.-]?)?(?:[35789](?:[\\s.-]?\\d){8}|2\\d(?:[\\s.-]?\\d){7,8})`
+const DOM_PHONE_BODY = "0(?:[35789](?:[\\s.-]?\\d){8}|2\\d(?:[\\s.-]?\\d){7,8})"
+const PAREN_DOM_PHONE_BODY =
+  "(?:\\(02\\d\\)[\\s.-]?\\d(?:[\\s.-]?\\d){6,7}|\\(02\\d{2}\\)[\\s.-]?\\d(?:[\\s.-]?\\d){5,6}|\\(0[35789]\\d{2}\\)[\\s.-]?\\d(?:[\\s.-]?\\d){5}|\\(0[35789]\\d\\)[\\s.-]?\\d(?:[\\s.-]?\\d){6})"
+const PRINT_PHONE_BODY = `(?:${INTL_PHONE_BODY}|${PAREN_DOM_PHONE_BODY}|${DOM_PHONE_BODY})`
+const COMPLETE_PHONE_OR_ACCOUNT_PREFIX_RE = new RegExp(`^(?:${PRINT_PHONE_BODY}|\\d{9,11})$`, "u")
 const PRINT_GLUED_PHONE_RE = new RegExp(`(^|\\D)(${PRINT_PHONE_BODY})(?=$|\\D)`, "gu")
+// When a valid 9-char `GV` code is followed directly by a digit and the digit
+// run crossing `span.end` starts with a phone ending at a non-digit, keep the
+// `GV` span only if `input.slice(span.end, span.end + 32)` itself starts with
+// a complete phone or 12-digit CCCD (e.g. `GV84234580912 345 678`); otherwise
+// drop it so checksum-colliding prefixes like `GV84934645678 0987654321` and
+// `GVQuang84912345678` mask completely.
+const GV_PHONE_SUFFIX_RE = new RegExp(`^${PRINT_PHONE_BODY}(?=$|\\D)`, "u")
+const GV_TRAILING_PII_RE = new RegExp(`^(?:${PRINT_PHONE_BODY}|0(?:[\\s.-]?\\d){11})(?=$|\\D)`, "u")
 // Explicit international phones (`+84`, `(+84)`, `(84)`, or `84` followed by
-// space/hyphen) override ambiguous VND amount spans such as `+84.912.345.678`
-// or `+84 912.345.678`, while bare `84.900.000.000` remains protected.
-const EXPLICIT_INTL_PHONE_RE =
-  /(?:^|\D)((?:(?:\(\+84\)|\(84\)|\+84)[\s.-]?|84[\s-])(?:[35789](?:[\s.-]?\d){8}|2\d(?:[\s.-]?\d){7,8}))(?=$|\D)/gu
+// space/hyphen, with optional `(0)` trunk prefix), parenthesized domestic
+// phones, and domestic `0...` phones override ambiguous VND or invalid
+// dot/dash date spans inside them (e.g. `+84.912.345.678`, `0912 345.678`,
+// `0912 34.56.78`, `(0912) 345.678`), intentionally failing closed toward
+// privacy on ambiguous 10/11-digit pairs such as `0912 200.000`, while bare
+// `84.900.000.000` and valid dates stay protected.
+const EXPLICIT_NON_VND_PHONE_RE = new RegExp(
+  `(?:^|\\D)((?:(?:\\(\\+84\\)|\\(84\\)|\\+84)[\\s.-]?|84[\\s-])(?:\\(0\\)[\\s.-]?)?(?:[35789](?:[\\s.-]?\\d){8}|2\\d(?:[\\s.-]?\\d){7,8})|${PAREN_DOM_PHONE_BODY}|${DOM_PHONE_BODY})(?=$|\\D)`,
+  "gu"
+)
+const DOT_OR_DASH_DATE_RE = /^(\d{1,2})[.-](\d{1,2})[.-](\d{2,4})$/
+// Unlabelled 12-digit Vietnamese CCCD (leading 0, contiguous, glued, or
+// separator-split like `079 095 001 234` / `079.095.001.234` / `lan079095001234`).
+// `VN_CCCD_PROVINCE_RE` is applied only when overriding an embedded VND span;
+// `maskGap` mirrors `privacy-masker.ts`'s leading-`0` 12-digit fail-closed rule.
+const PRINT_CCCD_RE = /(^|\D)(0(?:[\s.-]?\d){11})(?=$|\D)/gu
+const VN_CCCD_PROVINCE_RE = /^0(?:0[1-9]|[1-8]\d|9[0-6])/
 
 interface Span {
   start: number
   end: number
+}
+
+interface TextReplacement extends Span {
+  kind: "phone" | "cccd"
+  text: string
 }
 
 function mergeSpans(spans: readonly Span[]): Span[] {
@@ -107,7 +139,7 @@ function maskEmailsLinear(input: string): string {
 }
 
 function formatMaskedPhone(raw: string): string {
-  const digits = raw.replace(/\D/g, "")
+  const digits = raw.replace(/\(0\)/g, "").replace(/\D/g, "")
   if (digits.startsWith("84") && (digits.length === 11 || digits.length === 12)) {
     return `0${digits[2]}****${digits.slice(-3)}`
   }
@@ -117,71 +149,180 @@ function formatMaskedPhone(raw: string): string {
   return `****${digits.slice(-3)}`
 }
 
-function collectExplicitIntlPhoneSpans(input: string): Span[] {
+function isOverridableProtectedSpan(segment: string): boolean {
+  if (THOUSAND_VND_AMOUNT_RE.test(segment)) return true
+  const match = DOT_OR_DASH_DATE_RE.exec(segment)
+  if (!match) return false
+  const day = Number(match[1])
+  const month = Number(match[2])
+  return day < 1 || day > 31 || month < 1 || month > 12
+}
+
+function formatMaskedCccd(raw: string): string {
+  const digits = raw.replace(/\D/g, "")
+  return `${digits.slice(0, 4)}****${digits.slice(-4)}`
+}
+
+function shouldOverrideSpan(input: string, override: Span, span: Span): boolean {
+  if (override.start > span.start || override.end <= span.start) return false
+  if (override.end >= span.end) return true
+  if (input[override.end] !== ",") return false
+  const prefixBeforeSpan = input.slice(override.start, span.start).trim()
+  return !COMPLETE_PHONE_OR_ACCOUNT_PREFIX_RE.test(prefixBeforeSpan)
+}
+
+function isPrecededByAccountLabel(text: string, valueStart: number): boolean {
+  let end = valueStart
+  while (end > 0 && /\s/.test(text[end - 1])) end -= 1
+  if (end > 0 && /[:#.-]/.test(text[end - 1])) {
+    end -= 1
+    while (end > 0 && /\s/.test(text[end - 1])) end -= 1
+  }
+  return /(?:STK|TK|ACC)$/iu.test(text.slice(Math.max(0, end - 8), end))
+}
+
+function collectOverridePhoneAndCccdSpans(input: string, nonVndProtectedSpans: readonly Span[]): Span[] {
   const spans: Span[] = []
-  EXPLICIT_INTL_PHONE_RE.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = EXPLICIT_INTL_PHONE_RE.exec(input)) !== null) {
-    const start = match.index + match[0].length - match[1].length
-    spans.push({ start, end: start + match[1].length })
+  let cursor = 0
+  const scanSegment = (segment: string, offset: number) => {
+    EXPLICIT_NON_VND_PHONE_RE.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = EXPLICIT_NON_VND_PHONE_RE.exec(segment)) !== null) {
+      const start = offset + match.index + match[0].length - match[1].length
+      spans.push({ start, end: start + match[1].length })
+    }
+    PRINT_CCCD_RE.lastIndex = 0
+    while ((match = PRINT_CCCD_RE.exec(segment)) !== null) {
+      const digits = match[2].replace(/\D/g, "")
+      if (digits.length === 12 && VN_CCCD_PROVINCE_RE.test(digits)) {
+        const start = offset + match.index + match[1].length
+        spans.push({ start, end: start + match[2].length })
+      }
+    }
+  }
+  for (const span of nonVndProtectedSpans) {
+    if (span.start > cursor) {
+      scanSegment(input.slice(cursor, span.start), cursor)
+    }
+    cursor = span.end
+  }
+  if (cursor < input.length) {
+    scanSegment(input.slice(cursor), cursor)
   }
   return spans
 }
 
-function spansOverlap(a: Span, b: Span): boolean {
-  return a.start < b.end && b.start < a.end
+function maskGap(gap: string): string {
+  // Scan both phone and CCCD patterns against the original unmasked gap so a
+  // masked phone tail (`09****012`) can never combine with trailing digits to
+  // create a false CCCD match.
+  const replacements: TextReplacement[] = []
+  let match: RegExpExecArray | null
+
+  PRINT_GLUED_PHONE_RE.lastIndex = 0
+  while ((match = PRINT_GLUED_PHONE_RE.exec(gap)) !== null) {
+    const start = match.index + match[1].length
+    const end = start + match[2].length
+    replacements.push({ start, end, kind: "phone", text: formatMaskedPhone(match[2]) })
+  }
+
+  PRINT_CCCD_RE.lastIndex = 0
+  while ((match = PRINT_CCCD_RE.exec(gap)) !== null) {
+    const start = match.index + match[1].length
+    const end = start + match[2].length
+    const text = isPrecededByAccountLabel(gap, start)
+      ? `****${match[2].replace(/\D/g, "").slice(-4)}`
+      : formatMaskedCccd(match[2])
+    replacements.push({ start, end, kind: "cccd", text })
+  }
+
+  if (replacements.length === 0) return gap
+  // Prefer phone over CCCD on equal start so `0912345678 50,000,000` is not
+  // swallowed as a 12-digit CCCD (`0912345678 50`).
+  replacements.sort((a, b) => a.start - b.start || (a.kind === b.kind ? b.end - a.end : a.kind === "phone" ? -1 : 1))
+
+  let result = ""
+  let cursor = 0
+  for (const rep of replacements) {
+    if (rep.start < cursor) continue
+    result += gap.slice(cursor, rep.start) + rep.text
+    cursor = rep.end
+  }
+  return result + gap.slice(cursor)
 }
 
-function maskGluedPhonesOutsideProtectedSpans(input: string): string {
-  const explicitIntlSpans = collectExplicitIntlPhoneSpans(input)
-  const protectedSpans = mergeSpans(
-    collectProtectedSpans(input).filter((span) => {
-      // Guard against GV-prefixed phone numbers (e.g. `GV84912345678`) whose first
-      // 9 chars happen to satisfy the Give checksum: real GV codes never continue
-      // straight into more digits.
+function maskPhonesAndCccdsOutsideProtectedSpans(input: string): string {
+  const candidateSpans = collectProtectedSpans(input).filter((span) => {
+    // Guard against GV-prefixed phone numbers (e.g. `GV84912345678`,
+    // `GV84934645678 0987654321`, `GVQuang84912345678`) whose first 9 chars
+    // happen to satisfy the Give checksum: check from the start of the digit
+    // run crossing `span.end`, and keep the GV span only when `span.end`
+    // itself starts with a complete phone or 12-digit CCCD (e.g.
+    // `GV84234580912 345 678`).
+    if (
+      span.end - span.start === 9 &&
+      /^GV/i.test(input.slice(span.start, span.start + 2)) &&
+      span.end < input.length &&
+      DIGIT_RE.test(input[span.end])
+    ) {
+      let runStart = span.end
+      while (runStart > span.start + 2 && DIGIT_RE.test(input[runStart - 1])) {
+        runStart -= 1
+      }
       if (
-        span.end - span.start === 9 &&
-        /^GV/i.test(input.slice(span.start, span.start + 2)) &&
-        span.end < input.length &&
-        DIGIT_RE.test(input[span.end])
+        GV_PHONE_SUFFIX_RE.test(input.slice(runStart, runStart + 32)) &&
+        !GV_TRAILING_PII_RE.test(input.slice(span.end, span.end + 32))
       ) {
         return false
       }
-      // Drop ambiguous VND amount spans that overlap an explicit international
-      // phone (`+84.912.345.678`, `+84 912.345.678`, `84 912.345.678`, `(+84) ...`).
-      if (
-        explicitIntlSpans.length > 0 &&
-        THOUSAND_VND_AMOUNT_RE.test(input.slice(span.start, span.end)) &&
-        explicitIntlSpans.some((intl) => spansOverlap(span, intl))
-      ) {
-        return false
+    }
+    return true
+  })
+
+  const nonVndProtectedSpans = mergeSpans(
+    candidateSpans.filter((span) => !isOverridableProtectedSpan(input.slice(span.start, span.end)))
+  )
+  const mergedOverrides = mergeSpans(collectOverridePhoneAndCccdSpans(input, nonVndProtectedSpans))
+
+  const sortedCandidates = [...candidateSpans].sort((a, b) => a.start - b.start || b.end - a.end)
+  let overrideIdx = 0
+  const protectedSpans = mergeSpans(
+    sortedCandidates.filter((span) => {
+      // Drop ambiguous VND amount or invalid dot/dash date spans starting at
+      // or after a phone or valid 12-digit CCCD override (`+84.912.345.678`,
+      // `+84.912.345.678,200`, `0912 345.678`, `0912 345.678,200`,
+      // `0912 34.56.78`, `(0912) 345.678`, `079.195.001.234`), requiring a
+      // trailing `,` when the override ends before the span so longer amounts
+      // like `0912 200.000.000`, `1.050.000.000 2.000.000.000`,
+      // `1.079.095.001.234`, `84.900.000.000`, and `84.900.000.000,200` stay
+      // protected. Single-pointer sweep avoids O(N^2) scans on long inputs.
+      if (mergedOverrides.length > 0 && isOverridableProtectedSpan(input.slice(span.start, span.end))) {
+        while (overrideIdx < mergedOverrides.length && mergedOverrides[overrideIdx].end <= span.start) {
+          overrideIdx += 1
+        }
+        if (overrideIdx < mergedOverrides.length && shouldOverrideSpan(input, mergedOverrides[overrideIdx], span)) {
+          return false
+        }
       }
       return true
     })
   )
 
   if (protectedSpans.length === 0) {
-    return input.replace(PRINT_GLUED_PHONE_RE, (_full, prefix: string, phone: string) => {
-      return `${prefix}${formatMaskedPhone(phone)}`
-    })
+    return maskGap(input)
   }
 
   let output = ""
   let cursor = 0
   for (const span of protectedSpans) {
     if (span.start > cursor) {
-      const gap = input.slice(cursor, span.start)
-      output += gap.replace(PRINT_GLUED_PHONE_RE, (_full, prefix: string, phone: string) => {
-        return `${prefix}${formatMaskedPhone(phone)}`
-      })
+      output += maskGap(input.slice(cursor, span.start))
     }
     output += input.slice(span.start, span.end)
     cursor = span.end
   }
   if (cursor < input.length) {
-    output += input.slice(cursor).replace(PRINT_GLUED_PHONE_RE, (_full, prefix: string, phone: string) => {
-      return `${prefix}${formatMaskedPhone(phone)}`
-    })
+    output += maskGap(input.slice(cursor))
   }
   return output
 }
@@ -201,6 +342,6 @@ function maskGluedPhonesOutsideProtectedSpans(input: string): string {
 export function maskPrintableCampaignQuery(raw: string): string {
   if (!raw) return ""
   const emailsMasked = maskEmailsLinear(raw)
-  const gluedPhonesMasked = maskGluedPhonesOutsideProtectedSpans(emailsMasked)
-  return maskStatementDescription(gluedPhonesMasked).masked
+  const phonesAndCccdsMasked = maskPhonesAndCccdsOutsideProtectedSpans(emailsMasked)
+  return maskStatementDescription(phonesAndCccdsMasked).masked
 }

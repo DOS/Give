@@ -967,6 +967,16 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       const unfilteredHtml = await renderPage()
       const unfilteredDoc = new DOMParser().parseFromString(unfilteredHtml, "text/html")
       expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+      const whitespaceHtml = await renderPage(CAMPAIGN, { q: "   \t  " })
+      const whitespaceDoc = new DOMParser().parseFromString(whitespaceHtml, "text/html")
+      expect(whitespaceDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+      const paddedHtml = await renderPage(CAMPAIGN, { q: "  Nguyễn Minh  " })
+      const paddedDoc = new DOMParser().parseFromString(paddedHtml, "text/html")
+      expect(paddedDoc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+        "Đang lọc (1): Tìm: “Nguyễn Minh”"
+      )
     })
   })
 })

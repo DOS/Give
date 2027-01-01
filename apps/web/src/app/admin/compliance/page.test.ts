@@ -459,4 +459,81 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     }
     expect(state.dbServiceCalls).toBe(0)
   })
+
+  it("mounts PrintComplianceButton beside Tải CSV and renders closed-enum zero-PII data-print-active-filters across filtered, unfiltered, and empty states (Give v132C, DOS/Give#1740)", async () => {
+    const { COMPLIANCE_RISK_FILTER_LABELS, COMPLIANCE_SORT_LABELS, COMPLIANCE_STATUS_LABELS, COMPLIANCE_TYPE_LABELS } =
+      await import("@/lib/admin-compliance")
+
+    // 1. Filtered populated view (risk + type + status + sort)
+    const filtered = await renderPage({
+      risk: "at_risk",
+      type: "give",
+      status: "live",
+      sort: "unexplained",
+    })
+    const printBtn = filtered.doc.querySelector("button[data-print-compliance-button]")
+    expect(printBtn).not.toBeNull()
+    expect(printBtn?.getAttribute("type")).toBe("button")
+    expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF bảng giám sát tuân thủ Nghị định 93")
+    expect(printBtn?.className).toContain("min-h-11")
+    expect(printBtn?.className).toContain("print:hidden")
+    expect(printBtn?.textContent).toBe("In / Lưu PDF")
+    expect(printBtn?.nextElementSibling?.getAttribute("href")?.startsWith("/admin/compliance/export")).toBe(true)
+
+    const filteredSummary = filtered.doc.querySelector("p[data-print-active-filters]")
+    expect(filteredSummary).not.toBeNull()
+    expect(filteredSummary?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["hidden", "text-sm", "break-words", "text-muted", "tabular-nums", "print:block"])
+    )
+    expect(filteredSummary?.closest(".print\\:hidden")).toBeNull()
+    expect(filteredSummary?.textContent).toBe(
+      `Đang lọc (3): Rủi ro: ${COMPLIANCE_RISK_FILTER_LABELS.at_risk} · Loại: ${COMPLIANCE_TYPE_LABELS.give} · Trạng thái: ${COMPLIANCE_STATUS_LABELS.live} · Sắp xếp: ${COMPLIANCE_SORT_LABELS.unexplained}`
+    )
+    const filteredCss = filtered.doc.querySelector("style[data-admin-compliance-print-css]")?.textContent ?? ""
+    expect(filteredCss).not.toContain("data-print-active-filters")
+    expect(filtered.html).not.toContain("\u2014")
+
+    // 2. Sort-only view prints non-default sort order without fabricating a filter count
+    const sortOnly = await renderPage({ sort: "unexplained" })
+    expect(sortOnly.doc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+      `Sắp xếp: ${COMPLIANCE_SORT_LABELS.unexplained}`
+    )
+
+    // 3. Unfiltered view mounts PrintComplianceButton and omits data-print-active-filters
+    const unfiltered = await renderPage()
+    expect(unfiltered.doc.querySelector("button[data-print-compliance-button]")).not.toBeNull()
+    expect(unfiltered.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // 4. Forged/PII query params fall back to defaults and never leak into print summary
+    const forged = await renderPage({
+      risk: "0912345678",
+      type: "nguyen.van.a@example.com",
+      status: "inject",
+      sort: "bogus",
+      q: "0987654321 secret@example.com",
+    })
+    expect(forged.doc.querySelector("button[data-print-compliance-button]")).not.toBeNull()
+    expect(forged.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(forged.html).not.toContain("0912345678")
+    expect(forged.html).not.toContain("nguyen.van.a@example.com")
+    expect(forged.html).not.toContain("0987654321")
+    expect(forged.html).not.toContain("secret@example.com")
+
+    // 5. Filtered empty result still shows closed-enum print summary and PrintComplianceButton
+    const filteredEmpty = await renderPage({ risk: "clean" })
+    expect(filteredEmpty.doc.querySelector("button[data-print-compliance-button]")).not.toBeNull()
+    expect(filteredEmpty.doc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+      `Đang lọc (1): Rủi ro: ${COMPLIANCE_RISK_FILTER_LABELS.clean}`
+    )
+
+    // 6. Completely empty state mounts PrintComplianceButton and omits data-print-active-filters
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      return { data: [] }
+    }
+    const empty = await renderPage()
+    expect(empty.doc.querySelector("button[data-print-compliance-button]")).not.toBeNull()
+    expect(empty.doc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })

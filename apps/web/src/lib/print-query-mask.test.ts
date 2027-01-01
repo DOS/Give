@@ -24,6 +24,35 @@ describe("maskPrintableCampaignQuery (Give v131A, DOS/Give#1727)", () => {
       ["lan0912 345 678", "lan09****678"],
       ["lan0912.345.678", "lan09****678"],
       ["lan0912-345-678", "lan09****678"],
+      ["0912 345.678", "09****678"],
+      ["0912-345.678", "09****678"],
+      ["0912 34.56.78", "09****678"],
+      ["0912 34-56-78", "09****678"],
+      ["+84 (0)912 345 678", "09****678"],
+      ["(+84) (0)912 345 678", "09****678"],
+      ["+84 (0)24 3825 1234", "02****234"],
+      ["024 3825.1234", "02****234"],
+      ["(024) 3825 1234", "02****234"],
+      ["(024) 3825.1234", "02****234"],
+      ["(024)38251234", "02****234"],
+      ["(0236) 3822 123", "02****123"],
+      ["(0912) 345 678", "09****678"],
+      ["(0912) 345.678", "09****678"],
+      ["(0912)345678", "09****678"],
+      ["lan(0912) 345 678", "lan09****678"],
+      ["(091) 234 5678", "09****678"],
+      ["(+84) 0912345678", "(+84) 09****678"],
+      ["(+84) 0912 345.678", "(+84) 09****678"],
+      ["(+84) 024 3825.1234", "(+84) 02****234"],
+      ["GV84234580912345678", "GV842345809****678"],
+      ["GV84234580912 345 678", "GV842345809****678"],
+      ["GV84234580912 345.678", "GV842345809****678"],
+      ["GV84234580912.345.678", "GV842345809****678"],
+      ["GV84234580912-345-678", "GV842345809****678"],
+      ["GV842345809123 456 78", "GV842345809****678"],
+      ["GV8423458 0912 345.678", "GV8423458 09****678"],
+      ["GV84934645678 0987654321", "GV09****678 09****321"],
+      ["GVQuang84912345678", "GVQuang09****678"],
       ["0912 345 678lan", "09****678lan"],
       ["lan84912345678", "lan09****678"],
       ["84912345678lan", "09****678lan"],
@@ -31,6 +60,10 @@ describe("maskPrintableCampaignQuery (Give v131A, DOS/Give#1727)", () => {
       ["+84912345678lan", "09****678lan"],
       ["lan+84 912 345 678", "lan09****678"],
       ["+84.912.345.678", "09****678"],
+      ["+84.912.345.678,200", "09****678,200"],
+      ["0912 345.678,200", "09****678,200"],
+      ["(+84) 912.345.678,200", "09****678,200"],
+      ["0912 345.678,200 1.500.000", "09****678,200 1.500.000"],
       ["+84 912.345.678", "09****678"],
       ["lan+84.912.345.678", "lan09****678"],
       ["84 912.345.678", "09****678"],
@@ -55,10 +88,41 @@ describe("maskPrintableCampaignQuery (Give v131A, DOS/Give#1727)", () => {
   })
 
   it("masks CCCD and standalone bank account numbers while keeping valid GV codes, dates, and VND amounts intact", () => {
-    expect(maskPrintableCampaignQuery("CCCD 079095001234")).not.toContain("079095001234")
+    expect(maskPrintableCampaignQuery("CCCD 079095001234")).toBe("CCCD 0790****1234")
+    expect(maskPrintableCampaignQuery("CCCD 07909500 1234")).toBe("CCCD 0790****1234")
+    for (const [input, expected] of [
+      ["STK 079095001234", "STK ****1234"],
+      ["stk 079095001234", "stk ****1234"],
+      ["STK 079095 001234", "STK ****1234"],
+      ["STK 079095-001234", "STK ****1234"],
+      ["STK 079095.001234", "STK ****1234"],
+      ["TK 079095001234", "TK ****1234"],
+      ["TK079095001234", "TK****1234"],
+      ["TK 079095 001234", "TK ****1234"],
+      ["ACC: 079095001234", "ACC: ****1234"],
+      ["ACC: 079095-001234", "ACC: ****1234"],
+      ["SỐ TK 079095001234", "SỐ TK ****1234"],
+      ["SO TK 079095001234", "SO TK ****1234"],
+    ] as const) {
+      const masked = maskPrintableCampaignQuery(input)
+      expect(masked, input).toBe(expected)
+      expect(masked, `${input} leaks CCCD prefix`).not.toContain("0790")
+    }
+    expect(maskPrintableCampaignQuery("lan079095001234")).toBe("lan0790****1234")
+    expect(maskPrintableCampaignQuery("079095001234lan")).toBe("0790****1234lan")
+    expect(maskPrintableCampaignQuery("079 095 001 234")).toBe("0790****1234")
+    expect(maskPrintableCampaignQuery("079-095-001-234")).toBe("0790****1234")
+    expect(maskPrintableCampaignQuery("079.095.001.234")).toBe("0790****1234")
+    expect(maskPrintableCampaignQuery("079.195.001.234")).toBe("0791****1234")
+    expect(maskPrintableCampaignQuery("079 195.001.234,200")).toBe("0791****1234,200")
+    expect(maskPrintableCampaignQuery("GV8423458079095001234")).toBe("GV84234580790****1234")
+    expect(maskPrintableCampaignQuery("02-09-2026 079 095 001 234")).toBe("02-09-2026 0790****1234")
     expect(maskPrintableCampaignQuery("STK 19034567890123")).not.toContain("19034567890123")
+    expect(maskPrintableCampaignQuery("STK 19034560123 50.000.000")).toBe("STK ****0123 50.000.000")
+    expect(maskPrintableCampaignQuery("0912345012 150.000.000")).toBe("09****012 150.000.000")
     expect(maskPrintableCampaignQuery("GV2K9M4XP")).toBe("GV2K9M4XP")
     expect(maskPrintableCampaignQuery("GV8423456")).toBe("GV8423456")
+    expect(maskPrintableCampaignQuery("GV8423458")).toBe("GV8423458")
     expect(maskPrintableCampaignQuery("GV-DEMO-AB12")).toBe("GV-DEMO-AB12")
     expect(maskPrintableCampaignQuery("GV2K9M4XP 0912 345 678")).toBe("GV2K9M4XP 09****678")
     expect(maskPrintableCampaignQuery("GV8423456 0912 345 678")).toBe("GV8423456 09****678")
@@ -66,6 +130,21 @@ describe("maskPrintableCampaignQuery (Give v131A, DOS/Give#1727)", () => {
     expect(maskPrintableCampaignQuery("84.500.000 200.000")).toBe("84.500.000 200.000")
     expect(maskPrintableCampaignQuery("1.500.000")).toBe("1.500.000")
     expect(maskPrintableCampaignQuery("84.900.000.000")).toBe("84.900.000.000")
+    expect(maskPrintableCampaignQuery("84.900.000.000,200")).toBe("84.900.000.000,200")
+    expect(maskPrintableCampaignQuery("1.050.000.000 2.000.000.000")).toBe("1.050.000.000 2.000.000.000")
+    expect(maskPrintableCampaignQuery("1.079.095.001.234")).toBe("1.079.095.001.234")
+    expect(maskPrintableCampaignQuery("0912 200.000.000")).toBe("0912 200.000.000")
+    expect(maskPrintableCampaignQuery("0912 1.500.000")).toBe("0912 1.500.000")
+    expect(maskPrintableCampaignQuery("0912345678 50,000,000")).toBe("09****678 50,000,000")
+    expect(maskPrintableCampaignQuery("0912 345 678 50,000")).toBe("09****678 50,000")
+    expect(maskPrintableCampaignQuery("02438251234 5,000,000")).toBe("02****234 5,000,000")
+    expect(maskPrintableCampaignQuery("STK 0912345678 50,000,000")).toBe("STK 09****678 50,000,000")
+    expect(maskPrintableCampaignQuery("0912345678 50")).toBe("09****678 50")
+    expect(maskPrintableCampaignQuery("0071001234 50,000,000")).toBe("****1234 50,000,000")
+    expect(maskPrintableCampaignQuery("STK 0071001234 50,000,000")).toBe("STK ****1234 50,000,000")
+    expect(maskPrintableCampaignQuery("CMND 012345678 500,000,000")).toBe("CMND 01****678 500,000,000")
+    expect(maskPrintableCampaignQuery("0243825123 5,000,000")).toBe("02****123 5,000,000")
+    expect(maskPrintableCampaignQuery("024 3825 123 5,000,000")).toBe("02****123 5,000,000")
     expect(maskPrintableCampaignQuery("02/09/2026")).toBe("02/09/2026")
     expect(maskPrintableCampaignQuery("0912345678@a.co 0987654321@b.co")).toBe("[email đã ẩn] [email đã ẩn]")
     expect(maskPrintableCampaignQuery("0912345678@localhost")).toBe("09****678@localhost")
