@@ -187,7 +187,7 @@ export default async function AdminRefundsPage({
             <a
               href={exportHref}
               download={exportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
             >
               <DownloadIcon aria-hidden />
               <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV hoàn tiền"}</span>

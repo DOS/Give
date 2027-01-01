@@ -294,11 +294,11 @@ export default async function FulfillmentPage({
       })
     : null
 
+  const maskedQuery = effectiveFilters.q ? maskPrintableCampaignQuery(effectiveFilters.q).trim() : ""
   const printFilterLabels: string[] = []
   if (open && activeFilterCount > 0) {
-    if (effectiveFilters.q) {
-      const maskedQuery = maskPrintableCampaignQuery(effectiveFilters.q).trim()
-      if (maskedQuery.length > 0) printFilterLabels.push(`Tìm: “${maskedQuery}”`)
+    if (maskedQuery.length > 0) {
+      printFilterLabels.push(`Tìm: “${maskedQuery}”`)
     }
     if (effectiveFilters.tier) {
       const tierLabel =
@@ -567,10 +567,10 @@ export default async function FulfillmentPage({
                 {effectiveFilters.q && (
                   <TagLink
                     href={fulfillmentWorkbenchHref(campaign.id, { ...effectiveFilters, q: null, page: 1 })}
-                    aria-label={`Bỏ tìm kiếm ${effectiveFilters.q}`}
+                    aria-label={maskedQuery ? `Bỏ tìm kiếm ${maskedQuery}` : "Bỏ tìm kiếm"}
                     className="max-w-full"
                   >
-                    <span className="min-w-0 truncate">Tìm: “{effectiveFilters.q}”</span>
+                    <span className="min-w-0 truncate">{maskedQuery ? `Tìm: “${maskedQuery}”` : "Tìm kiếm"}</span>
                     <CloseIcon width={16} height={16} className="shrink-0" />
                   </TagLink>
                 )}

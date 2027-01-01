@@ -1278,7 +1278,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
         backoffMs: 2_000,
       })
     } finally {
-      fetchSpy.mockReset()
+      fetchSpy.mockReset().mockRejectedValue(new Error("unmocked undici.fetch in campaign-alerts.test.ts"))
       vi.unstubAllEnvs()
     }
   })
@@ -1321,7 +1321,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
         ])
       }
     } finally {
-      fetchSpy.mockReset()
+      fetchSpy.mockReset().mockRejectedValue(new Error("unmocked undici.fetch in campaign-alerts.test.ts"))
       vi.unstubAllEnvs()
     }
   })
@@ -1466,7 +1466,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       expect(serialized).not.toContain("0901234567")
       expect(serialized).not.toContain("secret@example.com")
     } finally {
-      fetchSpy.mockReset()
+      fetchSpy.mockReset().mockRejectedValue(new Error("unmocked undici.fetch in campaign-alerts.test.ts"))
       vi.unstubAllEnvs()
     }
   })

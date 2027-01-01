@@ -12,24 +12,64 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-01): Active Development (Give v132 LIVE → Give v133 on
-> `dev`).** **Give v132** is LIVE on Production (`https://give.vn`, `PR #1757`,
-> `main` `f4d2bad996d36c63826795689e32e4e102fa3398`, `dev`
-> `cacb3e9d1aa7b27fde06182bc8e0a6fab6b1d400`, merged `2027-01-01T11:02:44Z`,
-> Vercel `dpl_54s9fQ69PR5LnuthLz5uN9HpuiRc` /
-> `https://give-pkbkphta4-metados.vercel.app`, `● Ready`, build `1m34s`,
-> `15/15` live checks PASS (`0 Set-Cookie`, `/lien-he` distinct `CopyButton`
-> accessible names, `/doanh-nghiep` `max-sm:w-full`, `/don-vi-to-chuc`
-> `In / Lưu PDF`, true `404` invariant); closed `#1738`–`#1742` `Done`; `0` DB
-> migrations, `0 đồng` AI Gateway spend). Rollback baseline: **Give v131**
-> (`PR #1746`, `09d4aefa8ae70c20d90f85d6557d5b7cc618a4f6`, Vercel
-> `dpl_7sXNgG4BS1vhRPsLYsdrSKJG28vN`). Dependabot `#1726`
-> (`prettier 3.10.2 -> 3.10.3`), `#1723` (`sharp 0.35.5 -> 0.35.6`), and
-> `#1724` (`turbo 2.11.13 -> 2.11.18`) shipped in v132; `#1725`
-> (`radix-ui 1.8.4 -> 1.10.1`) merged post-cut onto `dev` (`9ffaf095`) for v133.
-> Note: `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`) remain merged on
-> `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before Phase 2 web PRs
-> `#1639`/`#1640` hit Production.
+> **Status (2027-01-01): Active Development (Give v133 LIVE → Give v134 on
+> `dev`).** **Give v133** is LIVE on Production (`https://give.vn`, `PR #1770`,
+> `main` `6f7594f62712305075382f7886f922adb41032b8`, `dev`
+> `24da61a192b9e694646019e697aa37124de63f50`, merged `2027-01-01T12:43:49Z`,
+> Vercel `dpl_YU5vAoygjX8NpTmUvJZgNgPKCyBG` /
+> `https://give-8h55bqb11-metados.vercel.app`, `● Ready`, build `1m31s`,
+> `17/17` live checks PASS (`0 Set-Cookie`, `err=False`, `/lien-he` Radix
+> Accordion + distinct `CopyButton`, `/du-toan` & `/de-xuat-csr` distinct
+> `CopyButton`, true `404` invariant); closed `#1749`–`#1753` `Done`; `0` DB
+> migrations, `0 đồng` AI Gateway spend). Rollback baseline: **Give v132**
+> (`PR #1757`, `f4d2bad996d36c63826795689e32e4e102fa3398`, Vercel
+> `dpl_54s9fQ69PR5LnuthLz5uN9HpuiRc`). Dependency upgrades included in v133:
+> `#1725` (`radix-ui 1.8.4 -> 1.10.1`, `9ffaf095`) and `PR #1768`
+> (`undici 7.30.5 -> 8.14.1` compat vá 13 CVEs, supersedes closed `#1722`,
+> `7b16e274`). Note: `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`)
+> remain merged on `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main`
+> before Phase 2 web PRs `#1639`/`#1640` hit Production.
+
+- Give v134A: Post-v133 hardening, `plain-language-guard.test.ts`
+  registrations, non-masker deferred review follow-ups, `giao-qua` chip mask &
+  Give v133 LIVE docs sync (registered
+  `app/admin/accounts/PrintAccountsButton.tsx` and
+  `app/admin/reports/PrintReportsButton.tsx` in
+  `plain-language-guard.test.ts`; restored default rejection on
+  `fetchSpy.mockReset()` in `campaign-alerts.test.ts` lines 1281, 1324, 1469;
+  aligned `Tải CSV` and `Nhật ký kiểm toán` heights (`min-h-11`) beside print
+  buttons on `/admin/refunds` and `/admin/unmatched`; used
+  `printFilterParts.length` directly on `/admin/unmatched` and removed unused
+  `countActiveAdminUnmatchedFilters` import; masked `effectiveFilters.q` via
+  `maskPrintableCampaignQuery()` in `/quan-ly/chien-dich/[id]/giao-qua` screen
+  chip and `aria-label`; fixed `Give v133D` label and synced Give v133 LIVE
+  metadata, `#1753` (`v133E`), `#1725`, and `PR #1768` in `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md`) (`#1762`).
+- Added `/admin/accounts` A4 `'In / Lưu PDF'` button and PII-safe print
+  summary (`#1775`, `e8e1f7ee`).
+- Give v134C: Added `/admin/reports` A4 `'In / Lưu PDF'` button and PII-safe
+  active-filters summary (`#1776`, `9383088a`).
+- Give v134B: Masked raw `filters.q` in `/quan-ly` chips and empty states
+  (`#1765` / `#1774`, `54d80e13`).
+
+### Give v133 (2027-01-01)
+
+Promoted to Production via `PR #1770` (`main`
+`6f7594f62712305075382f7886f922adb41032b8`, `dev`
+`24da61a192b9e694646019e697aa37124de63f50`, merged `2027-01-01T12:43:49Z`,
+Vercel `dpl_YU5vAoygjX8NpTmUvJZgNgPKCyBG` /
+`https://give-8h55bqb11-metados.vercel.app`, `● Ready`, build `1m31s`, aliased
+to `https://give.vn`). Verified `17/17` live checks PASS on `https://give.vn`
+(`0 Set-Cookie`, `err=False`, `/lien-he` Radix Accordion + distinct
+`CopyButton`, `/du-toan` & `/de-xuat-csr` distinct `CopyButton`, true `404`
+invariant). Closed `#1749` (`PR #1769` + CWE-359/200 hotfix `PR #1771`),
+`#1750` (`PR #1759`), `#1751` (`PR #1761`), `#1752` (`PR #1760`), and `#1753`
+(`PR #1767`) `Done`, plus dependency upgrades `#1725` (`radix-ui 1.8.4 ->
+1.10.1`) and `PR #1768` (`undici 7.30.5 -> 8.14.1` compat vá 13 CVEs,
+supersedes closed `#1722`) (`0` DB migrations, `0 đồng` AI Gateway spend).
+Rollback baseline: Give v132 (`PR #1757`,
+`f4d2bad996d36c63826795689e32e4e102fa3398`, Vercel
+`dpl_54s9fQ69PR5LnuthLz5uN9HpuiRc`).
 
 - Give v133A: Post-v132 hardening, legacy & v133 print-button guard
   registrations, deferred v132 P2/P3 fixes & Give v132 LIVE docs sync
@@ -47,14 +87,22 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `/admin/audit` and `/admin/compliance`; synced Give v132 LIVE metadata
   including `v132A`–`v132E`, Dependabot `#1726`/`#1723`/`#1724`/`#1725`, and
   early v133 merges `#1759`–`#1761` in `CHANGELOG.md` and
-  `docs/Platform-Roadmap.md`) (`#1749`).
+  `docs/Platform-Roadmap.md`) (`#1749` / `#1769`, `310676fa` + CWE-359/200
+  hotfix `#1771`, `24da61a1`).
+- Give v133E: Disambiguated duplicate `CopyButton` accessible names (`#1753` /
+  `#1767`, `c42f1b88`).
+- Dependency upgrade: Bumped `undici` from `7.30.5` to `8.14.1` with HTTP/1.1
+  `undici.fetch` compat (patches 13 CVEs; supersedes closed `#1722`)
+  (`#1768`, `7b16e274`).
 - Give v133C: Added A4 `'In / Lưu PDF'` print button and print active-filters
-  summary to `/admin/unmatched` (`#1761`, `ee8c615a`).
+  summary to `/admin/unmatched` (`#1751` / `#1761`, `ee8c615a`).
 - Give v133B: Masked search query on printable A4 packing slips
   (`/quan-ly/chien-dich/[id]/giao-qua/phieu-dong-goi`) (`#1750` / `#1759`,
   `3e68b2e4`).
-- Give v133: Added A4 `'In / Lưu PDF'` print button and PII-masked print
+- Give v133D: Added A4 `'In / Lưu PDF'` print button and PII-masked print
   summary to `/admin/refunds` (`#1752` / `#1760`, `7eec76a2`).
+- Dependency upgrade: Bumped `radix-ui` from `1.8.4` to `1.10.1` (`#1725`,
+  `9ffaf095`).
 
 ### Give v132 (2027-01-01)
 

@@ -355,6 +355,7 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
     expect(printBtn?.className).toContain("print:hidden")
     expect(printBtn?.textContent).toBe("In / Lưu PDF")
     expect(printBtn?.nextElementSibling?.getAttribute("href")?.startsWith("/admin/refunds/export")).toBe(true)
+    expect(printBtn?.nextElementSibling?.getAttribute("class")).toContain("min-h-11")
 
     const filteredSummary = filteredDoc.querySelector("p[data-print-active-filters]")
     expect(filteredSummary).not.toBeNull()
