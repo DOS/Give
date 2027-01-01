@@ -7,6 +7,9 @@ import { DownloadIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { TabNav } from "@/components/ui/Tabs"
 import {
+  ADMIN_REPORTS_REASON_FILTER_LABELS,
+  ADMIN_REPORTS_SORT_LABELS,
+  ADMIN_REPORTS_TRIAGE_LABELS,
   adminReportsExportFilename,
   adminReportsExportHref,
   adminReportsHref,
@@ -20,11 +23,15 @@ import {
   type AdminReportsWorkbenchData,
 } from "@/lib/admin-reports-workbench"
 import { requireSession } from "@/lib/auth/session"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
 import { AdminPage } from "../_components/ui"
 import { AdminReportsWorkbench } from "./AdminReportsWorkbench"
+import { PrintReportsButton } from "./PrintReportsButton"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
 
 export const metadata: Metadata = {
   title: "Báo cáo chiến dịch",
@@ -181,6 +188,21 @@ export default async function AdminReportsPage({
   const hasFilters = hasActiveAdminReportsFilters(filters)
   const exportHref = adminReportsExportHref(filters)
   const exportFilename = adminReportsExportFilename(filters)
+  const maskedQ = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
+  const printFilterParts = [
+    filters.triage !== "all" ? `Nhóm: ${ADMIN_REPORTS_TRIAGE_LABELS[filters.triage]}` : null,
+    filters.reason !== "all" ? `Lý do: ${ADMIN_REPORTS_REASON_FILTER_LABELS[filters.reason]}` : null,
+    maskedQ ? `Từ khóa: “${maskedQ}”` : null,
+  ].filter((part): part is string => part !== null)
+  const printSortPart = filters.sort !== "oldest" ? `Sắp xếp: ${ADMIN_REPORTS_SORT_LABELS[filters.sort]}` : null
+  const printSummaryText = [
+    printFilterParts.length > 0
+      ? `Đang lọc (${COUNT.format(printFilterParts.length)}): ${printFilterParts.join(" · ")}`
+      : null,
+    printSortPart,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ")
 
   return (
     <div data-admin-reports-root="" className="min-w-0">
@@ -188,14 +210,17 @@ export default async function AdminReportsPage({
       <AdminPage
         title="Báo cáo chiến dịch"
         action={
-          <a
-            href={exportHref}
-            download={exportFilename}
-            className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-          >
-            <DownloadIcon aria-hidden />
-            <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV báo cáo"}</span>
-          </a>
+          <>
+            <PrintReportsButton />
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV báo cáo"}</span>
+            </a>
+          </>
         }
         intro={
           <div className="flex items-start gap-2">
@@ -225,6 +250,19 @@ export default async function AdminReportsPage({
             { href: "/admin/reports/wishes", label: "Báo cáo lời chúc", current: false },
           ]}
         />
+
+        {printSummaryText !== "" && (
+          <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+            {printSummaryText}
+          </p>
+        )}
+
+        {pageSlice.totalPages > 1 && (
+          <p data-admin-reports-print-range="" className="hidden text-sm text-muted tabular-nums print:block">
+            Trang {COUNT.format(pageSlice.page)} / {COUNT.format(pageSlice.totalPages)} ·{" "}
+            {COUNT.format(pageSlice.totalItems)} chiến dịch chờ xử lý
+          </p>
+        )}
 
         <AdminReportsWorkbench
           workbench={workbench}

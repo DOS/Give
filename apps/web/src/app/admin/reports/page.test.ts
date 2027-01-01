@@ -511,6 +511,12 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     const nav1 = page1Doc.querySelector('nav[aria-label="Phân trang báo cáo chờ xử lý"]')!
     expect(nav1.textContent).toContain(`Trang 1 / 2 (${total} chiến dịch)`)
     expect(nav1.querySelector('a[href="/admin/reports?page=2"]')?.textContent).toContain("Trang sau")
+    const range1 = page1Doc.querySelector("p[data-admin-reports-print-range]")
+    expect(range1).not.toBeNull()
+    expect(range1?.className).toContain("hidden")
+    expect(range1?.className).toContain("print:block")
+    expect(range1?.className).toContain("tabular-nums")
+    expect(range1?.textContent).toBe(`Trang 1 / 2 · ${total} chiến dịch chờ xử lý`)
 
     const page2Doc = parseDoc(
       renderToStaticMarkup(await AdminReportsPage({ searchParams: Promise.resolve({ page: "2" }) }))
@@ -518,6 +524,9 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     const nav2 = page2Doc.querySelector('nav[aria-label="Phân trang báo cáo chờ xử lý"]')!
     expect(nav2.textContent).toContain(`Trang 2 / 2 (${total} chiến dịch)`)
     expect(nav2.querySelector('a[href="/admin/reports"]')?.textContent).toContain("Trang trước")
+    expect(page2Doc.querySelector("p[data-admin-reports-print-range]")?.textContent).toBe(
+      `Trang 2 / 2 · ${total} chiến dịch chờ xử lý`
+    )
 
     await expect(AdminReportsPage({ searchParams: Promise.resolve({ page: "5" }) })).rejects.toThrow(
       "NEXT_REDIRECT:/admin/reports?page=2"
@@ -826,6 +835,141 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     for (const rendered of [html, injectedHtml]) {
       expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
     }
+  })
+
+  it("surfaces PrintReportsButton beside min-h-11 CSV link and renders PII-safe data-print-active-filters only when filtered (Give v134C, DOS/Give#1764)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const unresolvedRows: CampaignReport[] = [
+      reportRow("r-live", LIVE_ID, {
+        reason_code: "fraud_or_impersonation",
+        details: "Mạo danh tổ chức tại Đắk Lắk.",
+        status: "open",
+        created_at: "2026-11-16T02:00:00.000Z",
+      }),
+    ]
+    const campaigns: ReportedCampaign[] = [campaignRow(LIVE_ID, { title: "Trường học Đắk Lắk", status: "live" })]
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "campaign_reports") {
+        const eqStatus = call.ops.find(([n, col]) => n === "eq" && col === "status")?.[2] as string | undefined
+        if (eqStatus) return { data: unresolvedRows.filter((r) => r.status === eqStatus) }
+        const statusFilter = call.ops.find(([n, col]) => n === "in" && col === "status")?.[2] as string[] | undefined
+        if (!statusFilter?.includes("open")) return { data: [] }
+        return { data: unresolvedRows }
+      }
+      if (call.target === "rpc:managed_campaigns") return { data: campaigns }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    // 1. Unfiltered: PrintReportsButton + min-h-11 CSV link present; data-print-active-filters omitted.
+    const unfilteredHtml = renderToStaticMarkup(await AdminReportsPage())
+    const unfilteredDoc = parseDoc(unfilteredHtml)
+    const printBtn = unfilteredDoc.querySelector("button[data-print-reports-button]")
+    expect(printBtn).not.toBeNull()
+    expect(printBtn?.getAttribute("type")).toBe("button")
+    expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF bảng báo cáo chiến dịch")
+    expect(printBtn?.className).toContain("min-h-11")
+    expect(printBtn?.className).toContain("print:hidden")
+    const csvLink = unfilteredDoc.querySelector('a[href^="/admin/reports/export"]')
+    expect(csvLink).not.toBeNull()
+    expect(csvLink?.className).toContain("min-h-11")
+    expect(csvLink?.className).toContain("print:hidden")
+    expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(unfilteredDoc.querySelector("p[data-admin-reports-print-range]")).toBeNull()
+    expect(unfilteredHtml).not.toMatch(RAW_PALETTE_CLASS)
+    expect(unfilteredHtml).not.toContain("\u2014")
+
+    // 2. Sort-only: omits "Đang lọc (0)" and prints only sort label.
+    const sortOnlyDoc = parseDoc(
+      renderToStaticMarkup(await AdminReportsPage({ searchParams: Promise.resolve({ sort: "reports_desc" }) }))
+    )
+    const sortSummary = sortOnlyDoc.querySelector("p[data-print-active-filters]")
+    expect(sortSummary).not.toBeNull()
+    expect(sortSummary?.className).toContain("hidden")
+    expect(sortSummary?.className).toContain("print:block")
+    expect(sortSummary?.className).toContain("break-words")
+    expect(sortSummary?.className).toContain("tabular-nums")
+    expect(sortSummary?.textContent).toBe("Sắp xếp: Nhiều báo cáo nhất trước")
+    expect(sortSummary?.textContent).not.toContain("Đang lọc (0)")
+
+    // 3. Combined filters with phone, email, STK, and CCCD in q: masked safely and keeps CSS clean.
+    const piiCases = [
+      {
+        q: "lan.nguyen@example.vn 0912345678",
+        mustNotContain: ["lan.nguyen@example.vn", "0912345678"],
+        mustContain: ["[email đã ẩn]", "09****678"],
+      },
+      {
+        q: "STK 19034567890123",
+        mustNotContain: ["19034567890123"],
+        mustContain: ["STK ****0123"],
+      },
+      {
+        q: "CCCD 079095001234",
+        mustNotContain: ["079095001234"],
+        mustContain: ["CCCD 0790****1234"],
+      },
+    ]
+    for (const pii of piiCases) {
+      const piiHtml = renderToStaticMarkup(
+        await AdminReportsPage({
+          searchParams: Promise.resolve({
+            triage: "open",
+            reason: "fraud_or_impersonation",
+            q: pii.q,
+            sort: "newest",
+          }),
+        })
+      )
+      const piiDoc = parseDoc(piiHtml)
+      const piiSummary = piiDoc.querySelector("p[data-print-active-filters]")
+      expect(piiSummary, pii.q).not.toBeNull()
+      const text = piiSummary?.textContent ?? ""
+      expect(text, pii.q).toContain("Đang lọc (3): ")
+      expect(text, pii.q).toContain("Nhóm: Có báo cáo mới")
+      expect(text, pii.q).toContain("Lý do: ")
+      expect(text, pii.q).toContain("Sắp xếp: Báo cáo mới nhất trước")
+      for (const secret of pii.mustNotContain) {
+        expect(text, `${pii.q} leaked ${secret}`).not.toContain(secret)
+      }
+      for (const masked of pii.mustContain) {
+        expect(text, `${pii.q} missing ${masked}`).toContain(masked)
+      }
+      expect(piiDoc.querySelector("style[data-admin-reports-print-css]")?.textContent ?? "").not.toContain(
+        "data-print-active-filters"
+      )
+      expect(piiHtml).not.toMatch(RAW_PALETTE_CLASS)
+      expect(piiHtml).not.toContain("\u2014")
+    }
+
+    // 4. Empty queue: still surfaces PrintReportsButton & min-h-11 CSV link; unfiltered omits summary,
+    //    whitespace-only q omits summary.
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "campaign_reports") return { data: [] }
+      return undefined
+    }
+    const emptyUnfilteredDoc = parseDoc(renderToStaticMarkup(await AdminReportsPage()))
+    expect(emptyUnfilteredDoc.querySelector("button[data-print-reports-button]")).not.toBeNull()
+    expect(emptyUnfilteredDoc.querySelector('a[href="/admin/reports/export"]')?.className).toContain("min-h-11")
+    expect(emptyUnfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    const emptyWhitespaceDoc = parseDoc(
+      renderToStaticMarkup(await AdminReportsPage({ searchParams: Promise.resolve({ q: "   " }) }))
+    )
+    expect(emptyWhitespaceDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    const emptyFilteredDoc = parseDoc(
+      renderToStaticMarkup(
+        await AdminReportsPage({ searchParams: Promise.resolve({ triage: "awaiting", q: "0912345678" }) })
+      )
+    )
+    const emptyFilteredSummary = emptyFilteredDoc.querySelector("p[data-print-active-filters]")
+    expect(emptyFilteredSummary?.textContent).toBe("Đang lọc (2): Nhóm: Chỉ chờ phản hồi · Từ khóa: “09****678”")
+    expect(emptyFilteredSummary?.textContent).not.toContain("0912345678")
   })
 })
 
