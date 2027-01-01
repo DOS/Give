@@ -225,7 +225,7 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
       document.removeEventListener("visibilitychange", onVisibility)
       stop()
     }
-  }, [donations.length, reducedMotion, unavailable])
+  }, [donations.length, latestHeadId, reducedMotion, unavailable])
 
   const isTransparent = options.theme === "transparent"
   const outerStyle = isTransparent ? { backgroundColor: "transparent" } : undefined

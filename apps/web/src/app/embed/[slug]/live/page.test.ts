@@ -439,6 +439,61 @@ describe("LiveOverlayClient polling, visibility, errors, and reduced motion", ()
     expect(container.textContent).toContain("15.000.000")
   })
 
+  it("resets the 5s rotation timer when a new donation arrives mid-interval", async () => {
+    vi.useFakeTimers()
+    const newerPayload = {
+      ...initialPayload,
+      recentDonations: [
+        {
+          id: "tx-new",
+          displayName: "Thảo",
+          amountVnd: 1_000_000,
+          bookedAt: "2027-01-01T12:01:00.000Z",
+          bookedDateOnly: false,
+        },
+        ...initialPayload.recentDonations,
+      ],
+    }
+
+    let resolveFetch!: (res: Response) => void
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolveFn) => {
+          resolveFetch = resolveFn
+        })
+    )
+
+    await act(async () => {
+      root.render(
+        createElement(LiveOverlayClient, {
+          initialPayload,
+          options: { theme: "transparent", layout: "toast", poll: 15, showGoal: true },
+        })
+      )
+    })
+
+    // Fire the 15s poll and delay its resolution 4s into a 5s rotation window (only 1s left on old timer).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(19_000)
+    })
+    await act(async () => {
+      resolveFetch(new Response(JSON.stringify(newerPayload), { status: 200 }))
+    })
+    expect(container.textContent).toContain("Thảo")
+
+    // Without resetting the interval, it would tick at +1s. With reset, Thảo stays visible through +4.5s.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_500)
+    })
+    expect(container.textContent).toContain("Thảo")
+
+    // Once the full 5s completes, rotation advances to the next donation.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+    expect(container.textContent).toContain("Lan")
+  })
+
   it("renders transparent auto-retrying error.tsx without leaking error details", async () => {
     vi.useFakeTimers()
     const retry = vi.fn()
