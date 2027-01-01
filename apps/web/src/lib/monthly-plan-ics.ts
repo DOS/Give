@@ -93,7 +93,7 @@ function pad4(n: number): string {
   return String(Math.trunc(n)).padStart(4, "0")
 }
 
-function vnParts(date: Date): { year: number; month: number; day: number; hour: number; minute: number } {
+export function vnParts(date: Date): { year: number; month: number; day: number; hour: number; minute: number } {
   const vn = new Date(date.getTime() + VIETNAM_OFFSET_MS)
   return {
     year: vn.getUTCFullYear(),
@@ -122,13 +122,13 @@ function parsePeriodYm(period: string | null | undefined): { year: number; month
   return { year, month }
 }
 
-function parseValidDate(iso: string | null | undefined): Date | null {
+export function parseValidDate(iso: string | null | undefined): Date | null {
   if (!iso) return null
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? null : d
 }
 
-function formatIcsLocalDateTime(year: number, month: number, day: number, hour: number, minute: number): string {
+export function formatIcsLocalDateTime(year: number, month: number, day: number, hour: number, minute: number): string {
   return `${pad4(year)}${pad2(month)}${pad2(day)}T${pad2(hour)}${pad2(minute)}00`
 }
 
@@ -146,10 +146,10 @@ function formatPortableVnd(amount: number): string {
 }
 
 /** Deterministic non-PII hex digest (dual 32-bit FNV-1a) so UIDs stay stable without exposing raw IDs. */
-export function stablePlanUidDigest(planId: string): string {
+export function stableIcsUidDigest(namespace: string, value: string): string {
   let h1 = 0x811c9dc5
   let h2 = 0x01000193
-  const input = `give-monthly-plan:${planId}`
+  const input = `${namespace}:${value}`
   for (let i = 0; i < input.length; i++) {
     const code = input.charCodeAt(i)
     h1 ^= code
@@ -158,6 +158,11 @@ export function stablePlanUidDigest(planId: string): string {
     h2 = Math.imul(h2, 0x85ebca6b)
   }
   return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`
+}
+
+/** Deterministic non-PII hex digest for monthly plan UIDs. */
+export function stablePlanUidDigest(planId: string): string {
+  return stableIcsUidDigest("give-monthly-plan", planId)
 }
 
 function resolveUidDigest(plan: Pick<MonthlyPlanIcsInput, "uidDigest" | "id">): string {
@@ -342,6 +347,22 @@ export function filterActiveIcsPlans(plans: readonly MonthlyPlanIcsInput[], now 
   return out
 }
 
+/** Returns RFC 5545 `VTIMEZONE` lines for `Asia/Ho_Chi_Minh` (GMT+7, no DST). */
+export function buildVietnamVTimezoneLines(): string[] {
+  return [
+    "BEGIN:VTIMEZONE",
+    `TZID:${MONTHLY_PLAN_ICS_TIMEZONE}`,
+    `X-LIC-LOCATION:${MONTHLY_PLAN_ICS_TIMEZONE}`,
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:+0700",
+    "TZOFFSETTO:+0700",
+    "TZNAME:+07",
+    "DTSTART:19700101T000000",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+  ]
+}
+
 /**
  * Generates an RFC 5545 `VCALENDAR` string (CRLF endings, UTF-8 folded lines,
  * GMT+7 `VTIMEZONE`, zero PII, voluntary framing) for all eligible active
@@ -360,16 +381,7 @@ export function buildMonthlyPlansIcs(plans: readonly MonthlyPlanIcsInput[], now 
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeIcsText("Give - Lịch nhắc ủng hộ hằng tháng")}`,
     `X-WR-TIMEZONE:${MONTHLY_PLAN_ICS_TIMEZONE}`,
-    "BEGIN:VTIMEZONE",
-    `TZID:${MONTHLY_PLAN_ICS_TIMEZONE}`,
-    `X-LIC-LOCATION:${MONTHLY_PLAN_ICS_TIMEZONE}`,
-    "BEGIN:STANDARD",
-    "TZOFFSETFROM:+0700",
-    "TZOFFSETTO:+0700",
-    "TZNAME:+07",
-    "DTSTART:19700101T000000",
-    "END:STANDARD",
-    "END:VTIMEZONE",
+    ...buildVietnamVTimezoneLines(),
   ]
 
   for (const plan of eligible) {
@@ -427,20 +439,14 @@ export function buildMonthlyPlansIcs(plans: readonly MonthlyPlanIcsInput[], now 
   return `${rawLines.map(foldIcsLine).join("\r\n")}\r\n`
 }
 
-/** Triggers a pure client-side `.ics` file download using a temporary Blob URL. */
-export function downloadMonthlyPlansIcs(
-  plans: readonly MonthlyPlanIcsInput[],
-  now = new Date(),
-  filename = MONTHLY_PLAN_ICS_FILENAME
-): boolean {
+/** Triggers a pure client-side `.ics` file download using a temporary Blob URL and a fixed ASCII filename fallback. */
+export function triggerIcsBlobDownload(ics: string, filename: string, fallbackFilename: string): boolean {
   if (typeof window === "undefined" || typeof document === "undefined") return false
   if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return false
-
-  const ics = buildMonthlyPlansIcs(plans, now)
   if (!ics) return false
 
   // Always force a safe, zero-PII ASCII `.ics` filename.
-  const safeFilename = /^[a-z0-9-]+\.ics$/.test(filename) ? filename : MONTHLY_PLAN_ICS_FILENAME
+  const safeFilename = /^[a-z0-9-]+\.ics$/.test(filename) ? filename : fallbackFilename
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" })
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")
@@ -460,4 +466,19 @@ export function downloadMonthlyPlansIcs(
     }, ICS_REVOKE_DELAY_MS)
   }
   return true
+}
+
+/** Triggers a pure client-side `.ics` file download using a temporary Blob URL. */
+export function downloadMonthlyPlansIcs(
+  plans: readonly MonthlyPlanIcsInput[],
+  now = new Date(),
+  filename = MONTHLY_PLAN_ICS_FILENAME
+): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") return false
+  if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return false
+
+  const ics = buildMonthlyPlansIcs(plans, now)
+  if (!ics) return false
+
+  return triggerIcsBlobDownload(ics, filename, MONTHLY_PLAN_ICS_FILENAME)
 }

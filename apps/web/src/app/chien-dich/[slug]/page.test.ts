@@ -5453,3 +5453,116 @@ describe("CampaignPage momentum strip (DOS/Give#1636)", () => {
     }
   })
 })
+
+describe("CampaignPage calendar reminder button (DOS/Give#1677, Give v127B)", () => {
+  it("mounts launch reminder directly under CampaignMomentumStrip on pre-launch campaigns and deadline reminder on active campaigns", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+
+      // 1. Public pre-launch teaser with future starts_at
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("approved"),
+              prelaunch_public: true,
+              starts_at: "2027-01-05T02:00:00.000Z",
+              ends_at: "2027-02-05T16:59:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:campaign_follower_count") return { data: 5 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const prelaunchDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const prelaunchStrip = prelaunchDoc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      const prelaunchButton = prelaunchStrip.nextElementSibling
+      expect(prelaunchButton?.getAttribute("data-slot")).toBe("campaign-calendar-reminder-button")
+      expect(prelaunchButton?.getAttribute("data-kind")).toBe("launch")
+      expect(prelaunchButton?.textContent).toContain("Thêm lịch nhắc (.ics)")
+
+      // 2. Active live campaign with future ends_at
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              ends_at: "2027-01-02T03:00:00.000Z",
+            },
+          }
+        }
+        return baseAnon(call)
+      }
+      const liveDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const liveStrip = liveDoc.querySelector('[data-slot="campaign-momentum-strip"]')!
+      const liveButton = liveStrip.nextElementSibling
+      expect(liveButton?.getAttribute("data-slot")).toBe("campaign-calendar-reminder-button")
+      expect(liveButton?.getAttribute("data-kind")).toBe("deadline")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("omits calendar reminder button on ended, stopped, or draft preview campaigns", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+
+      // Closed campaign
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") return { data: campaignFixture("closed") }
+        return baseAnon(call)
+      }
+      const closedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      expect(closedDoc.querySelector('[data-slot="campaign-calendar-reminder-button"]')).toBeNull()
+
+      // Live campaign with payments_stopped_at
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              ends_at: "2027-01-02T03:00:00.000Z",
+              payments_stopped_at: "2026-12-29T00:00:00.000Z",
+            },
+          }
+        }
+        return baseAnon(call)
+      }
+      const stoppedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      expect(stoppedDoc.querySelector('[data-slot="campaign-calendar-reminder-button"]')).toBeNull()
+
+      // Organizer draft preview
+      state.session = { user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" }, accessToken: "org-token" }
+      state.anonHandler = () => ({ data: null })
+      state.userHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("draft"),
+              starts_at: "2027-01-05T02:00:00.000Z",
+              ends_at: "2027-02-05T16:59:00.000Z",
+            },
+          }
+        }
+        if (
+          call.target === "campaign_milestones" ||
+          call.target === "campaign_updates" ||
+          call.target === "campaign_media"
+        )
+          return { data: [] }
+        return undefined
+      }
+      const draftDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      expect(draftDoc.querySelector('[data-slot="campaign-calendar-reminder-button"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
