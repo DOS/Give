@@ -390,6 +390,19 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
     expect(piiSummaryText).toContain("0790****1234")
     expect(piiSummaryText).toContain("****7890")
 
+    // 2b. Overlapping CCCD + phone query string masks both tokens cleanly in summary
+    const overlapPiiHtml = renderToStaticMarkup(
+      await AdminRefundsPage({
+        searchParams: Promise.resolve({
+          q: "CCCD 001 203 0456 09 12 345 678",
+        }),
+      })
+    )
+    const overlapPiiSummary = parseDoc(overlapPiiHtml).querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(overlapPiiSummary).toContain("CCCD 0012****5609 09****678")
+    expect(overlapPiiSummary).not.toContain("001 203 0456")
+    expect(overlapPiiSummary).not.toContain("09 12 345 678")
+
     // 3. Sort-only view prints non-default sort order without fabricating a filter count
     const sortOnlyDoc = parseDoc(
       renderToStaticMarkup(
