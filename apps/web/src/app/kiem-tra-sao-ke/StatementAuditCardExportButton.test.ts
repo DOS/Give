@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
 import * as canvasCards from "@/lib/canvas-cards"
+import * as auditCard from "@/lib/statement-checker/audit-card-canvas"
 import { analyzeStatementCsv, makeReferenceCode } from "@/lib/statement-checker/core"
 
 import {
@@ -408,6 +409,210 @@ describe("StatementAuditCardExportButton (Give v115C, DOS/Give#1548)", () => {
       for (const rule of BANNED_JARGON_RULES) {
         expect(str.text, `line ${str.line} (${rule.label})`).not.toMatch(rule.pattern)
       }
+    }
+  })
+
+  it("lazy-loads canvas helpers with zero static value imports/re-exports and guards document after waitForCanvasFonts()", () => {
+    const source = readFileSync(join(SRC, "app", "kiem-tra-sao-ke", "StatementAuditCardExportButton.tsx"), "utf8")
+    const sf = ts.createSourceFile(
+      "StatementAuditCardExportButton.tsx",
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX
+    )
+    const staticValueCanvasImports: string[] = []
+    ts.forEachChild(sf, (node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const spec = node.moduleSpecifier.text
+        if (
+          spec === "@/lib/canvas-cards" ||
+          spec === "@/lib/statement-checker/audit-card-canvas" ||
+          spec.endsWith("-card-canvas")
+        ) {
+          if (ts.isExportDeclaration(node)) {
+            if (!node.isTypeOnly) staticValueCanvasImports.push(spec)
+          } else if (node.importClause) {
+            const hasValueDefaultOrNs =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.name ||
+                (node.importClause.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings))
+              )
+            const hasValueNamed =
+              !node.importClause.isTypeOnly &&
+              Boolean(
+                node.importClause.namedBindings &&
+                ts.isNamedImports(node.importClause.namedBindings) &&
+                node.importClause.namedBindings.elements.some((el) => !el.isTypeOnly)
+              )
+            if (
+              hasValueDefaultOrNs ||
+              hasValueNamed ||
+              (!node.importClause.isTypeOnly && !node.importClause.name && !node.importClause.namedBindings)
+            ) {
+              staticValueCanvasImports.push(spec)
+            }
+          } else {
+            staticValueCanvasImports.push(spec)
+          }
+        }
+      }
+    })
+    expect(staticValueCanvasImports).toEqual([])
+    expect(source).toContain('import("@/lib/canvas-cards")')
+    expect(source).toContain('import("@/lib/statement-checker/audit-card-canvas")')
+    expect(source).toContain("onPointerEnter={preloadStatementAuditCardChunks}")
+    expect(source).toContain("onFocus={preloadStatementAuditCardChunks}")
+    expect(source).toContain("onTouchStart={preloadStatementAuditCardChunks}")
+    expect(source).not.toContain("\u2014")
+    const docGuardMatches = source.match(/typeof document === "undefined"/g) ?? []
+    expect(docGuardMatches.length).toBeGreaterThanOrEqual(2)
+    expect(source.lastIndexOf('typeof document === "undefined"')).toBeGreaterThan(
+      source.indexOf("await waitForCanvasFonts()")
+    )
+  })
+
+  it("preloads card renderer cleanly on pointerover, focus, and touchstart without throwing", async () => {
+    const result = makeSampleResult()
+    const triggers = [
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })),
+      (btn: HTMLButtonElement) => btn.focus(),
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new Event("touchstart", { bubbles: true })),
+    ]
+
+    for (const trigger of triggers) {
+      let importAttempts = 0
+      vi.resetModules()
+      vi.doMock("@/lib/statement-checker/audit-card-canvas", () => {
+        importAttempts += 1
+        return auditCard
+      })
+      vi.doMock("@/lib/canvas-cards", () => canvasCards)
+
+      try {
+        const { StatementAuditCardExportButton: FreshButton } = await import("./StatementAuditCardExportButton")
+        act(() => root.render(createElement(FreshButton, { result, sha256Hex: VALID_SHA256 })))
+        const button = container.querySelector<HTMLButtonElement>("[data-export-statement-audit-card]")!
+        const status = container.querySelector<HTMLElement>("[data-statement-audit-card-status]")!
+
+        await act(async () => {
+          trigger(button)
+          await Promise.resolve()
+        })
+
+        expect(importAttempts).toBe(1)
+        expect(button.disabled).toBe(false)
+        expect(status.textContent).toBe("")
+      } finally {
+        vi.doUnmock("@/lib/statement-checker/audit-card-canvas")
+        vi.doUnmock("@/lib/canvas-cards")
+        vi.resetModules()
+      }
+    }
+  })
+
+  it("shows error status on click when dynamic import fails and resets cached promise so retry succeeds", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    const result = makeSampleResult()
+    let importAttempts = 0
+
+    vi.resetModules()
+    vi.doMock("@/lib/statement-checker/audit-card-canvas", () => {
+      importAttempts += 1
+      if (importAttempts === 1) {
+        throw new Error("chunk load failed")
+      }
+      return {
+        ...auditCard,
+        renderStatementAuditCardCanvas: vi.fn().mockReturnValue(true),
+      }
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: vi.fn().mockResolvedValue(undefined),
+      shareOrDownloadCanvasPng: vi.fn().mockResolvedValue("downloaded"),
+    }))
+
+    try {
+      const { StatementAuditCardExportButton: FreshButton } = await import("./StatementAuditCardExportButton")
+      act(() => root.render(createElement(FreshButton, { result, sha256Hex: VALID_SHA256 })))
+      const button = container.querySelector<HTMLButtonElement>("[data-export-statement-audit-card]")!
+      const status = container.querySelector<HTMLElement>("[data-statement-audit-card-status]")!
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(1)
+      expect(status.textContent).toContain("Không tạo được thẻ ảnh PNG lúc này")
+      expect(button.disabled).toBe(false)
+      expect(gtagSpy).not.toHaveBeenCalled()
+
+      await act(async () => {
+        button.click()
+      })
+      expect(importAttempts).toBe(2)
+      expect(status.textContent).toContain("Đã tải thẻ ảnh báo cáo sao kê PNG 1080×1080")
+      expect(gtagSpy).toHaveBeenCalledExactlyOnceWith("event", "share_click", {
+        channel: "copy",
+        surface: "statement_checker",
+      })
+      expect(button.disabled).toBe(false)
+    } finally {
+      vi.doUnmock("@/lib/statement-checker/audit-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
+    }
+  })
+
+  it("skips font loading, download, and telemetry when unmounted while dynamic import resolves", async () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    const result = makeSampleResult()
+    const fontsSpy = vi.fn().mockResolvedValue(undefined)
+    const shareSpy = vi.fn().mockResolvedValue("downloaded")
+    let resolveChunk: ((mod: typeof auditCard) => void) | null = null
+
+    vi.resetModules()
+    vi.doMock("@/lib/statement-checker/audit-card-canvas", () => {
+      return new Promise<typeof auditCard>((resolve) => {
+        resolveChunk = resolve
+      })
+    })
+    vi.doMock("@/lib/canvas-cards", () => ({
+      ...canvasCards,
+      waitForCanvasFonts: fontsSpy,
+      shareOrDownloadCanvasPng: shareSpy,
+    }))
+
+    try {
+      const { StatementAuditCardExportButton: FreshButton } = await import("./StatementAuditCardExportButton")
+      act(() => root.render(createElement(FreshButton, { result, sha256Hex: VALID_SHA256 })))
+      const button = container.querySelector<HTMLButtonElement>("[data-export-statement-audit-card]")!
+
+      await act(async () => {
+        button.click()
+      })
+      act(() => {
+        root.unmount()
+      })
+      await act(async () => {
+        resolveChunk?.(auditCard)
+      })
+
+      expect(fontsSpy).not.toHaveBeenCalled()
+      expect(shareSpy).not.toHaveBeenCalled()
+      expect(gtagSpy).not.toHaveBeenCalled()
+      root = createRoot(container)
+    } finally {
+      vi.doUnmock("@/lib/statement-checker/audit-card-canvas")
+      vi.doUnmock("@/lib/canvas-cards")
+      vi.resetModules()
     }
   })
 })
