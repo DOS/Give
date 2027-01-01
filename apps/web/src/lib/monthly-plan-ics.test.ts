@@ -192,6 +192,7 @@ describe("monthly-plan-ics RFC 5545 helpers (DOS/Give#1667)", () => {
     expect(scrubIcsFreeText("Quà Tết CBGV 2026 cho em")).toBe("Quà Tết CBGV 2026 cho em")
     expect(scrubIcsFreeText("CBGV 500 em nhỏ")).toBe("CBGV 500 em nhỏ")
     expect(scrubIcsFreeText("CBGV 1000 em nhỏ")).toBe("CBGV 1000 em nhỏ")
+    expect(scrubIcsFreeText("CBGV 1000 sinh viên")).toBe("CBGV 1000 sinh viên")
     expect(scrubIcsFreeText("CBGV 2026-2027")).toBe("CBGV 2026-2027")
     expect(scrubIcsFreeText("CBGV 2026 THPT")).toBe("CBGV 2026 THPT")
     expect(scrubIcsFreeText("CBGV 2026 THPT Chu Văn An")).toBe("CBGV 2026 THPT Chu Văn An")
