@@ -61,8 +61,8 @@ import {
   type FulfillmentWorkbenchFilters,
 } from "@/lib/fulfillment-workbench"
 import { isUuid } from "@/lib/ids"
+import { maskPrintableCampaignQuery } from "@/lib/print-query-mask"
 import { listCampaignTiers, sortTiers } from "@/lib/reward-tiers"
-import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import { dbAs } from "@/lib/supabase"
 import {
   countCampaignSurveyResponses,
@@ -297,7 +297,7 @@ export default async function FulfillmentPage({
   const printFilterLabels: string[] = []
   if (open && activeFilterCount > 0) {
     if (effectiveFilters.q) {
-      const maskedQuery = maskStatementDescription(effectiveFilters.q).masked.trim()
+      const maskedQuery = maskPrintableCampaignQuery(effectiveFilters.q).trim()
       if (maskedQuery.length > 0) printFilterLabels.push(`Tìm: “${maskedQuery}”`)
     }
     if (effectiveFilters.tier) {

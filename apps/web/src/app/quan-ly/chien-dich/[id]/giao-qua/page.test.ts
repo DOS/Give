@@ -739,7 +739,7 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
         "Đang lọc (3): Phần thưởng: Không nhận quà · Tình trạng: Chưa cập nhật · Đã trả lời khảo sát"
       )
 
-      // 7. Free-text q is redacted for Decree 13 PII safety (phone + CCCD).
+      // 7. Free-text q is redacted for Decree 13 PII safety (phone + CCCD + email + glued/intl phones).
       const piiDoc = new DOMParser().parseFromString(
         await renderPage(CAMPAIGN, { q: "SDT 0912345678 CCCD 079095001234" }),
         "text/html"
@@ -750,6 +750,28 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(piiSummary?.textContent).not.toContain("079095001234")
       expect(piiSummary?.textContent).toContain("09****678")
       expect(piiSummary?.textContent).toContain("0790****1234")
+
+      for (const email of ["donor@example.com", "0912345678@example.vn"]) {
+        const emailDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: email }), "text/html")
+        const emailText = emailDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+        expect(emailText).toContain("[email đã ẩn]")
+        expect(emailText).not.toContain(email)
+        expect(emailText).not.toContain(email.split("@")[1])
+        expect(emailText).not.toContain("0912345678")
+      }
+
+      for (const glued of ["lan0912345678", "GV0912345678", "0912345678lan"]) {
+        const gluedDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: glued }), "text/html")
+        const gluedText = gluedDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+        expect(gluedText).not.toContain("0912345678")
+        expect(gluedText).toContain("09****678")
+      }
+
+      const intlDoc = new DOMParser().parseFromString(await renderPage(CAMPAIGN, { q: "+84.912.345.678" }), "text/html")
+      const intlText = intlDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+      expect(intlText).not.toContain("+84.912.345.678")
+      expect(intlText).not.toContain("912.345.678")
+      expect(intlText).toContain("09****678")
 
       // 8. Locked campaign state never renders the print filter summary.
       state.handler = (call) => {
