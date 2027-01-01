@@ -1,7 +1,8 @@
 import Link from "next/link"
 
+import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
-import { SearchIcon } from "@/components/ui/icons"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { FilterNav } from "@/components/ui/Tabs"
 import {
   hasNonDefaultMyCampaignsParams,
@@ -22,11 +23,20 @@ import {
   type MyCampaignTypeFilter,
 } from "@/lib/my-campaigns-workbench"
 
+import { OrganizerPortfolioSearchInput } from "./OrganizerPortfolioSearchInput"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
 /**
- * Portfolio filter, search & sort bar for `/quan-ly/chien-dich` (DOS/Give#477).
- *
- * Works with zero client JavaScript via clean GET links (`FilterNav`) and a
- * `<form method="GET" action="/quan-ly/chien-dich">` search form.
+ * Portfolio filter, search & sort bar for `/quan-ly/chien-dich` (DOS/Give#477,
+ * decluttered in Give v126C, DOS/Give#1668 following `FollowingFilterBar`):
+ * - Primary status `FilterNav` and progressive-enhancement search form stay
+ *   visible for instant filtering and `/` keyboard focus.
+ * - Secondary filters (`Loại chiến dịch`, `Vai trò của bạn`, `Sắp xếp`) collapse
+ *   inside a native `<details>` disclosure with an active-filter count badge,
+ *   auto-opening whenever any secondary filter or non-default sort is active.
+ * - Works with zero client JavaScript via clean GET links and a
+ *   `<form method="GET" action="/quan-ly/chien-dich">` search form.
  */
 export function CampaignFilterBar({
   filters,
@@ -36,6 +46,9 @@ export function CampaignFilterBar({
   summary: MyCampaignsPortfolioSummary
 }) {
   const showReset = hasNonDefaultMyCampaignsParams(filters)
+  const secondaryFilterCount =
+    (filters.type !== "all" ? 1 : 0) + (filters.role !== "all" ? 1 : 0) + (filters.sort !== "newest" ? 1 : 0)
+  const hasSecondaryFilters = secondaryFilterCount > 0
 
   const statusCounts: Record<MyCampaignStatusFilter, number> = {
     all: summary.totalCount,
@@ -109,6 +122,14 @@ export function CampaignFilterBar({
     current: filters.sort === sort,
   }))
 
+  const clearQueryHref = myCampaignsHref({
+    status: filters.status,
+    type: filters.type,
+    role: filters.role,
+    sort: filters.sort,
+  })
+  const searchFilterKey = [filters.status, filters.type, filters.role, filters.sort].join("\0")
+
   return (
     <div className="min-w-0 space-y-3 card p-4 sm:p-5">
       <div className="space-y-1">
@@ -116,24 +137,7 @@ export function CampaignFilterBar({
         <FilterNav label="Lọc theo trạng thái chiến dịch" items={statusItems} />
       </div>
 
-      <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-2">
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium text-muted">Loại chiến dịch</p>
-          <FilterNav label="Lọc theo loại chiến dịch" items={typeItems} />
-        </div>
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium text-muted">Vai trò của bạn</p>
-          <FilterNav label="Lọc theo vai trò" items={roleItems} />
-        </div>
-      </div>
-
-      <div className="space-y-1 border-t border-border pt-3">
-        <p className="text-sm font-medium text-muted">Sắp xếp</p>
-        <FilterNav label="Sắp xếp chiến dịch" items={sortItems} />
-      </div>
-
       <form
-        key={`${filters.status}:${filters.type}:${filters.role}:${filters.sort}:${filters.q}`}
         method="GET"
         action="/quan-ly/chien-dich"
         role="search"
@@ -145,33 +149,69 @@ export function CampaignFilterBar({
         {filters.role !== "all" && <input type="hidden" name="role" value={filters.role} />}
         {filters.sort !== "newest" && <input type="hidden" name="sort" value={filters.sort} />}
 
-        <div className="min-w-0 flex-1">
-          <label htmlFor="campaigns-search-q" className="label">
-            Tìm theo tên chiến dịch hoặc đường dẫn (slug)
-          </label>
-          <input
-            id="campaigns-search-q"
-            name="q"
-            type="search"
-            defaultValue={filters.q}
-            maxLength={MY_CAMPAIGNS_MAX_QUERY_LENGTH}
-            placeholder="Nhập tên chiến dịch hoặc slug…"
-            className="field"
-          />
-        </div>
+        <OrganizerPortfolioSearchInput
+          id="campaigns-search-q"
+          initialQuery={filters.q}
+          clearQueryHref={clearQueryHref}
+          filterKey={searchFilterKey}
+          maxLength={MY_CAMPAIGNS_MAX_QUERY_LENGTH}
+        />
 
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-          <button type="submit" className={buttonClass({ variant: "secondary" })}>
-            <SearchIcon aria-hidden />
+          <button type="submit" className={buttonClass({ variant: "secondary", className: "min-h-11" })}>
             <span>Tìm kiếm</span>
           </button>
           {showReset && (
-            <Link href="/quan-ly/chien-dich" className={buttonClass({ variant: "ghost" })}>
+            <Link href="/quan-ly/chien-dich" className={buttonClass({ variant: "ghost", className: "min-h-11" })}>
               Xóa bộ lọc
             </Link>
           )}
         </div>
       </form>
+
+      <details
+        key={hasSecondaryFilters ? "campaigns-filters-open" : "campaigns-filters-closed"}
+        open={hasSecondaryFilters}
+        data-campaigns-filters-disclosure
+        className="group/campaigns-filters min-w-0 border-t border-border pt-1"
+      >
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span>Lọc nâng cao &amp; sắp xếp</span>
+            {secondaryFilterCount > 0 ? (
+              <Badge tone="brand" wrap data-active-filter-count={secondaryFilterCount}>
+                {`Đang lọc (${COUNT.format(secondaryFilterCount)})`}
+              </Badge>
+            ) : (
+              <span className="hidden font-normal text-muted sm:inline">Loại chiến dịch, vai trò, sắp xếp</span>
+            )}
+          </span>
+          <ChevronDownIcon
+            width={16}
+            height={16}
+            aria-hidden
+            className="shrink-0 text-muted transition-transform duration-150 group-open/campaigns-filters:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+
+        <div className="space-y-3 border-t border-border pt-3 pb-1">
+          <div className="grid gap-3 lg:grid-cols-2">
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm font-medium text-muted">Loại chiến dịch</p>
+              <FilterNav label="Lọc theo loại chiến dịch" items={typeItems} />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm font-medium text-muted">Vai trò của bạn</p>
+              <FilterNav label="Lọc theo vai trò" items={roleItems} />
+            </div>
+          </div>
+
+          <div className="space-y-1 border-t border-border pt-3">
+            <p className="text-sm font-medium text-muted">Sắp xếp</p>
+            <FilterNav label="Sắp xếp chiến dịch" items={sortItems} />
+          </div>
+        </div>
+      </details>
     </div>
   )
 }
