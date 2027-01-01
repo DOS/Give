@@ -2475,4 +2475,250 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
     expect(requestSubmitSpy).toHaveBeenCalledTimes(1)
   })
+
+  it("renders 1-tap PII-safe /tao-chien-dich handoff CTA for low/medium/unknown verdicts and hides it for high-risk/scam verdicts", async () => {
+    const makeSafeVerifiedReport = (): ScreeningReport => {
+      const base = makeSampleReport({ overallScore: 12, riskLevel: "low", signals: [] })
+      return {
+        ...base,
+        dosafe: { status: "ok", verdicts: [], notesVi: [] },
+        pillars: {
+          phone: { pillar: "phone", labelVi: "SĐT", score: 0, level: "low", checked: true, signals: [] },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: "TK",
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "bank-db-verified-dedicated",
+                pillar: "bank_account",
+                severity: "pass",
+                titleVi: "Tài khoản chuyên biệt đã xác minh",
+                detailVi: "Hợp lệ",
+                source: "give_db",
+              },
+            ],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: "Người gây quỹ",
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-verified",
+                pillar: "organizer",
+                severity: "pass",
+                titleVi: "Đã xác minh danh tính",
+                detailVi: "Hợp lệ",
+                source: "give_db",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: "Nội dung",
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [],
+          },
+        },
+      }
+    }
+
+    const makeNeutralReport = (): ScreeningReport => {
+      const base = makeSampleReport({ overallScore: 18, riskLevel: "low", signals: [] })
+      return {
+        ...base,
+        dosafe: { status: "ok", verdicts: [], notesVi: [] },
+        pillars: {
+          phone: { pillar: "phone", labelVi: "SĐT", score: 10, level: "low", checked: true, signals: [] },
+          bank_account: { pillar: "bank_account", labelVi: "TK", score: 0, level: "low", checked: false, signals: [] },
+          organizer: {
+            pillar: "organizer",
+            labelVi: "Người gây quỹ",
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: "Nội dung",
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+      }
+    }
+
+    const makeMediumReport = (): ScreeningReport => {
+      const base = makeSampleReport({ overallScore: 48, riskLevel: "medium", signals: [] })
+      return {
+        ...base,
+        dosafe: { status: "ok", verdicts: [], notesVi: [] },
+        pillars: {
+          phone: { pillar: "phone", labelVi: "SĐT", score: 20, level: "low", checked: true, signals: [] },
+          bank_account: { pillar: "bank_account", labelVi: "TK", score: 0, level: "low", checked: false, signals: [] },
+          organizer: {
+            pillar: "organizer",
+            labelVi: "Người gây quỹ",
+            score: 45,
+            level: "medium",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-unverified",
+                pillar: "organizer",
+                severity: "warn",
+                titleVi: "Chưa xác minh danh tính",
+                detailVi: "Cần bổ sung",
+                source: "rules",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: "Nội dung",
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+      }
+    }
+
+    // 1. High-risk / critical verdict MUST hide the handoff CTA completely
+    const dangerAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeSampleReport({ overallScore: 88, riskLevel: "high" }),
+      submittedAt: 1735550020000,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: dangerAction }))
+    })
+    setControlValue(container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!, "0912345678")
+    await act(async () => {
+      container
+        .querySelector<HTMLFormElement>("[data-checker-form]")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(container.querySelector('[data-traffic-light-verdict="danger"]')).not.toBeNull()
+    expect(container.querySelector("[data-tao-chien-dich-handoff]")).toBeNull()
+
+    // 2. Neutral/unknown verdict with manual campaignTitle containing PII MUST scrub PII before href
+    const neutralAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeNeutralReport(),
+      submittedAt: 1735550021000,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: neutralAction }))
+    })
+    const toggleBtn = container.querySelector<HTMLButtonElement>("[data-toggle-advanced]")
+    if (toggleBtn) {
+      await act(async () => {
+        toggleBtn.click()
+      })
+    }
+    const titleInput = container.querySelector<HTMLInputElement>('input[name="campaignTitle"]')!
+    setControlValue(
+      titleInput,
+      "Học bổng vùng cao - SĐT 0912345678 - STK 19034567890123 - GV2A3B4C5 - test@example.com https://bit.ly/abc"
+    )
+    await act(async () => {
+      container
+        .querySelector<HTMLFormElement>("[data-checker-form]")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(container.querySelector('[data-traffic-light-verdict="neutral"]')).not.toBeNull()
+    const neutralLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
+    expect(neutralLink).not.toBeNull()
+    expect(neutralLink!.textContent).toContain("Tạo chiến dịch minh bạch trên Give")
+    expect(neutralLink!.className).toContain("min-h-11")
+    expect(neutralLink!.getAttribute("href")).toBe(
+      "/tao-chien-dich?kind=charity&title=H%E1%BB%8Dc%20b%E1%BB%95ng%20v%C3%B9ng%20cao"
+    )
+    expect(neutralLink!.getAttribute("href")).not.toMatch(/0912345678|19034567890123|GV2A3B4C5|example\.com|bit\.ly/)
+    expect(container.querySelector("[data-tao-chien-dich-handoff]")!.textContent).not.toContain("\u2014")
+
+    // 3. Organizer name alone MUST NOT be pre-filled into ?title=
+    setControlValue(titleInput, "")
+    setControlValue(container.querySelector<HTMLInputElement>('input[name="organizerName"]')!, "Nguyễn Văn A")
+    const neutralOrgAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeNeutralReport(),
+      submittedAt: 1735550022000,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: neutralOrgAction }))
+    })
+    await act(async () => {
+      container
+        .querySelector<HTMLFormElement>("[data-checker-form]")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    const orgLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
+    expect(orgLink).not.toBeNull()
+    expect(orgLink!.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+
+    // 4. Medium verdict renders CTA cleanly
+    const mediumAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeMediumReport(),
+      submittedAt: 1735550023000,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: mediumAction }))
+    })
+    await act(async () => {
+      container
+        .querySelector<HTMLFormElement>("[data-checker-form]")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(container.querySelector('[data-traffic-light-verdict="warning"]')).not.toBeNull()
+    expect(container.querySelector("[data-tao-chien-dich-handoff-link]")).not.toBeNull()
+
+    // 5. Safe verdict on an existing live Give.vn campaign MUST NOT clone that campaign's title
+    const liveGiveAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      campaign: {
+        slug: "hoc-bong-vung-cao-2026",
+        title: "Học bổng vùng cao 2026 của Quỹ A",
+        type: "give",
+        status: "live",
+        organizerVerified: true,
+      },
+      report: makeSafeVerifiedReport(),
+      submittedAt: 1735550024000,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: liveGiveAction }))
+    })
+    setControlValue(
+      container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!,
+      "https://give.vn/chien-dich/hoc-bong-vung-cao-2026"
+    )
+    await act(async () => {
+      container
+        .querySelector<HTMLFormElement>("[data-checker-form]")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(container.querySelector('[data-traffic-light-verdict="safe"]')).not.toBeNull()
+    const liveCampaignLink = container.querySelector<HTMLAnchorElement>("[data-tao-chien-dich-handoff-link]")
+    expect(liveCampaignLink).not.toBeNull()
+    expect(liveCampaignLink!.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+  })
 })

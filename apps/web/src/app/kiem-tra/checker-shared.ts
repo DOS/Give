@@ -8,6 +8,7 @@
  * server modules (`client-boundary.test.ts`).
  */
 
+import { MAX_LAUNCH_DRAFT_TITLE_LENGTH, sanitizeLaunchDraftTitle } from "@/app/tao-chien-dich/launch-draft"
 import { KIEM_TRA_FAQ_ITEMS, type KiemTraFaqItem } from "@/lib/ai-screening/checker-presets"
 import type { ImageScanConfidence, ImageScanSourceKind } from "@/lib/ai-screening/image-scanner-types"
 import {
@@ -29,6 +30,7 @@ import {
   type ScreeningReport,
 } from "@/lib/ai-screening/types"
 import { BANKS } from "@/lib/banks"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE, replaceBracketedVnMobiles } from "@/lib/pii-guard"
 
 export type PublicAiCheckMode = "scan" | "campaign" | "manual"
 
@@ -832,11 +834,204 @@ export function hasShareableCheckerTarget(rawInput: string): boolean {
 /* Accessible Traffic-Light Verdict Classifier (DOS/Give#1034 — UX Wave 2C)   */
 /* -------------------------------------------------------------------------- */
 
+import type { TrafficLightTone } from "@/lib/ai-screening/traffic-light"
+
 export {
   classifyTrafficLightVerdict,
   type TrafficLightTone,
   type TrafficLightVerdict,
 } from "@/lib/ai-screening/traffic-light"
+
+/* -------------------------------------------------------------------------- */
+/* 1-Tap Decree-13-Safe Handoff to `/tao-chien-dich` (Give v137C, #1797)      */
+/* -------------------------------------------------------------------------- */
+
+export const TAO_CHIEN_DICH_HANDOFF_BASE_HREF = "/tao-chien-dich?kind=charity"
+
+export interface TaoChienDichHandoffInput {
+  verdictTone: TrafficLightTone
+  riskLevel?: RiskLevel
+  title?: string | null
+  /** True when the check hit a severe warning outside `riskLevel` (e.g. forgery `REJECT`). */
+  isFlaggedOrRejected?: boolean
+}
+
+const HANDOFF_KNOWN_TLDS =
+  "vn|com|net|org|info|io|me|co|ly|xyz|top|vip|app|page|site|online|edu|gov|biz|club|shop|store|link|click|to|be|gl|gg|tv|cc|dev|ai|us|uk|jp|kr|sg|th|id|my|icu|buzz|live|pro|fun|cloud|tech|store|finance|bank"
+const HANDOFF_URL_SCHEME_RE = /(?:https?|ftp|mailto|javascript|data|vbscript):[^\s<>"{}|\\^`[\]]*/gi
+const HANDOFF_WWW_URL_RE = /(?:^|[\s([{"':;,.!?])www\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s)\]}"']*/gi
+const HANDOFF_BARE_DOMAIN_RE = new RegExp(
+  `(^|[\\s([{"':;,.!?])([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.(?:${HANDOFF_KNOWN_TLDS})(?:[/?#:][^\\s)\\]}"']*)?)(?=$|[\\s,.;:!?()[\\]{}"'])`,
+  "gi"
+)
+const HANDOFF_EMAIL_TOKEN_RE = /[^\s<>"'()[\]{}]*@[^\s<>"'()[\]{}]*/g
+const HANDOFF_GV_CODE_TOKEN_RE =
+  /(^|[\s([{"':;,.!?-])(GV-DEMO-[A-Z0-9-]+|GV-[A-Z0-9-]+|GV(?=[A-Z0-9]*\d)[A-Z0-9]{3,16}|GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7})(?=$|[\s)\]}"':;,.!?-])/gi
+const HANDOFF_LABELED_PHONE_RE =
+  /(^|[\s([{"':;,.!?-])(?:sđt|sdt|đtdđ|dtdd|đt|dt|hotline|zalo|tel|phone|liên\s*hệ|lh)\s*[:#.-]?\s*\+?\d[\d\s().-]{6,18}\d(?=$|[\s)\]}"':;,.!?-])/giu
+const HANDOFF_LABELED_BANK_RE =
+  /(^|[\s([{"':;,.!?-])(?:stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|acc)\s*[:#.-]?\s*\d[\d\s.-]{4,22}\d(?=$|[\s)\]}"':;,.!?-])/giu
+const HANDOFF_LABELED_CCCD_RE =
+  /(^|[\s([{"':;,.!?-])(?:cccd|cmnd|căn\s*cước(?:\s+công\s+dân)?)\s*(?:số\s*)?[:#.-]?\s*\d[\d\s.-]{6,16}\d(?=$|[\s)\]}"':;,.!?-])/giu
+const HANDOFF_INLINE_VN_PHONE_RE = /(^|[^\p{L}0-9*])(\+?84|0)(?:[\s.-]?\d){8,10}(?=$|[^\p{L}0-9])/gu
+const HANDOFF_GROUPED_DIGITS_RE = /(^|[^\p{L}0-9*])(\d{2,6}(?:[\s.-]\d{2,6}){1,4})(?=$|[^\p{L}0-9])/gu
+const HANDOFF_LONG_DIGIT_RUN_RE = /(^|[^\p{L}0-9])\d{6,20}(?=$|[^\p{L}0-9])/gu
+const HANDOFF_CURRENCY_SUFFIX_RE = /^\s*(?:vn[dđ]|đồng|dong|₫|đ)(?=$|[^\p{L}0-9])/iu
+const HANDOFF_THOUSANDS_AMOUNT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const HANDOFF_ORPHAN_LABEL_RE =
+  /(^|[\s([{"':;,.!?-])(?:sđt|sdt|đtdđ|dtdd|stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|cccd|cmnd|email|link|url|website|web|hotline|zalo|liên\s*hệ|lh)\s*[:#.-]*(?=$|[\s)\]}"':;,.!?-])/giu
+const HANDOFF_EMPTY_BRACKETS_RE = /\(\s*\)|\[\s*\]|\{\s*\}/g
+const HANDOFF_REPEATED_SEP_RE = /(?:\s*[-·•|/\\,;:]\s*){2,}/g
+const HANDOFF_EDGE_PUNCT_RE = /^[\s\-·•|/\\,;:._!?]+|[\s\-·•|/\\,;:._]+$/g
+
+function hasDangerousSchemeOrDomain(text: string): boolean {
+  if (text.includes("@") || text.includes("://")) return true
+  if (new RegExp(HANDOFF_URL_SCHEME_RE.source, "i").test(text)) return true
+  if (new RegExp(HANDOFF_WWW_URL_RE.source, "i").test(text)) return true
+  if (new RegExp(HANDOFF_BARE_DOMAIN_RE.source, "i").test(text)) return true
+  return false
+}
+
+function hasRemainingGvCode(text: string): boolean {
+  return new RegExp(HANDOFF_GV_CODE_TOKEN_RE.source, "i").test(text)
+}
+
+function safeTruncateAtCodeUnitBound(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text
+  const sliced = text.slice(0, maxChars)
+  const lastCode = sliced.charCodeAt(sliced.length - 1)
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    return sliced.slice(0, -1)
+  }
+  return sliced
+}
+
+/**
+ * Strictly scrubs a candidate campaign title for the `/tao-chien-dich?kind=charity&title=...`
+ * query parameter (Decree 13 zero-PII, Give v137C, `DOS/Give#1797`).
+ *
+ * Strips URLs, bare domains, emails, `GV...` reference codes, Vietnamese phone numbers,
+ * CCCD/CMND, bank account numbers (STK), standalone >=6-digit runs, and control/invisible
+ * characters. Fail-closed: if the scrubbed result is empty, has no letters, or still triggers
+ * `detectTextPiiKinds` / URL / `@` / `GV...` / `>=6`-digit checks, returns `""`.
+ *
+ * Uses zero regex lookbehinds so Safari `< 16.4` parses cleanly.
+ */
+function normalizeHandoffWhitespace(raw: string): string {
+  let out = ""
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    out += code <= 0x1f || code === 0x7f ? " " : raw[i]
+  }
+  return out.replace(/\s+/g, " ").trim()
+}
+
+export function scrubTaoChienDichHandoffTitle(raw: string | null | undefined): string {
+  if (!raw) return ""
+  let text = safeTruncateAtCodeUnitBound(raw.replace(INVISIBLE_CHARS_RE, ""), 2000)
+  text = normalizeHandoffWhitespace(text)
+  if (!text) return ""
+
+  // 1. Strip explicit URLs, dangerous schemes, www hosts, bare domains, and emails
+  text = text.replace(new RegExp(HANDOFF_URL_SCHEME_RE.source, "gi"), " ")
+  text = text.replace(new RegExp(HANDOFF_WWW_URL_RE.source, "gi"), " ")
+  text = text.replace(new RegExp(HANDOFF_BARE_DOMAIN_RE.source, "gi"), (_m, lead: string) => `${lead} `)
+  text = text.replace(HANDOFF_EMAIL_TOKEN_RE, " ")
+
+  // 2. Strip GV... reference codes
+  text = text.replace(new RegExp(HANDOFF_GV_CODE_TOKEN_RE.source, "gi"), (_m, lead: string) => `${lead} `)
+
+  // 3. Strip labeled contact/bank/ID phrases and bracketed VN mobile phones
+  text = text.replace(new RegExp(HANDOFF_LABELED_PHONE_RE.source, "giu"), (_m, lead: string) => `${lead} `)
+  text = text.replace(new RegExp(HANDOFF_LABELED_BANK_RE.source, "giu"), (_m, lead: string) => `${lead} `)
+  text = text.replace(new RegExp(HANDOFF_LABELED_CCCD_RE.source, "giu"), (_m, lead: string) => `${lead} `)
+  text = replaceBracketedVnMobiles(text, " ")
+
+  // 4. Strip inline VN phones (preserving explicit multi-million VND amounts like `84.000.000đ`)
+  const phoneSource = text
+  text = phoneSource.replace(
+    new RegExp(HANDOFF_INLINE_VN_PHONE_RE.source, "gu"),
+    (match, lead: string, prefix: string, offset: number) => {
+      const end = offset + match.length
+      const trailing = phoneSource.slice(end)
+      const body = match.slice(lead.length)
+      if (prefix === "84" && HANDOFF_CURRENCY_SUFFIX_RE.test(trailing) && HANDOFF_THOUSANDS_AMOUNT_RE.test(body)) {
+        return match
+      }
+      return `${lead} `
+    }
+  )
+
+  // 5. Strip grouped 8-20 digit bank accounts / CCCD (preserving valid formatted VND currency amounts)
+  const groupedSource = text
+  text = groupedSource.replace(
+    new RegExp(HANDOFF_GROUPED_DIGITS_RE.source, "gu"),
+    (match, lead: string, body: string, offset: number) => {
+      const digits = body.replace(/\D/g, "")
+      if (digits.length < 8 || digits.length > 20) return match
+      const end = offset + match.length
+      const trailing = groupedSource.slice(end)
+      if (HANDOFF_CURRENCY_SUFFIX_RE.test(trailing) && HANDOFF_THOUSANDS_AMOUNT_RE.test(body)) {
+        return match
+      }
+      return `${lead} `
+    }
+  )
+
+  // 6. Strip remaining standalone >=6-digit runs (short bank accounts, IDs, ungrouped phones)
+  text = text.replace(new RegExp(HANDOFF_LONG_DIGIT_RUN_RE.source, "gu"), (_m, lead: string) => `${lead} `)
+
+  // 7. Tidy orphaned labels, empty brackets, and dangling punctuation
+  let previous = ""
+  while (previous !== text) {
+    previous = text
+    text = text.replace(HANDOFF_EMPTY_BRACKETS_RE, " ")
+    text = text.replace(new RegExp(HANDOFF_ORPHAN_LABEL_RE.source, "giu"), (_m, lead: string) => `${lead} `)
+  }
+  text = text.replace(/\s+/g, " ").trim()
+  text = text.replace(HANDOFF_REPEATED_SEP_RE, " - ")
+  text = text.replace(HANDOFF_EDGE_PUNCT_RE, "").trim()
+
+  // 8. Enforce `parseLaunchDraftSearchParams` length & control-char rules cleanly
+  text = sanitizeLaunchDraftTitle(safeTruncateAtCodeUnitBound(text, MAX_LAUNCH_DRAFT_TITLE_LENGTH))
+  text = text.replace(HANDOFF_EDGE_PUNCT_RE, "").trim()
+
+  // 9. Fail-closed verification gate
+  if (!text || !/\p{L}/u.test(text)) return ""
+  if (hasDangerousSchemeOrDomain(text)) return ""
+  if (hasRemainingGvCode(text)) return ""
+  if (/\d{6,}/.test(text)) return ""
+  if (detectTextPiiKinds(text).length > 0) return ""
+
+  return text
+}
+
+/**
+ * Builds the 1-tap `/tao-chien-dich?kind=charity[&title=<scrubbed>]` handoff URL
+ * for `/kiem-tra` screening results (`Give v137C`, `DOS/Give#1797`).
+ *
+ * - Returns `null` for high-risk, critical, flagged (`danger`), or rejected-forgery
+ *   verdicts so Give never encourages cloning a flagged post.
+ * - Falls back cleanly to `/tao-chien-dich?kind=charity` when `title` is absent,
+ *   empty after scrubbing, or fails strict Decree 13 zero-PII checks.
+ */
+export function buildTaoChienDichHandoffHref(input: TaoChienDichHandoffInput): string | null {
+  if (
+    input.verdictTone === "danger" ||
+    input.riskLevel === "high" ||
+    input.riskLevel === "critical" ||
+    input.isFlaggedOrRejected === true
+  ) {
+    return null
+  }
+
+  const scrubbedTitle = scrubTaoChienDichHandoffTitle(input.title)
+  if (!scrubbedTitle) {
+    return TAO_CHIEN_DICH_HANDOFF_BASE_HREF
+  }
+
+  return `${TAO_CHIEN_DICH_HANDOFF_BASE_HREF}&title=${encodeURIComponent(scrubbedTitle)}`
+}
 
 export type AiCheckerFaqItem = KiemTraFaqItem
 

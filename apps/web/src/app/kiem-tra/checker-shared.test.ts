@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest"
 
+import { MAX_LAUNCH_DRAFT_TITLE_LENGTH, parseLaunchDraftSearchParams } from "@/app/tao-chien-dich/launch-draft"
 import { SCREENING_DISCLAIMER_VI, type ScreeningLinkInspectionSummary } from "@/lib/ai-screening/types"
 
 import {
   buildCheckerShareLink,
   buildSmartLinkPillMeta,
+  buildTaoChienDichHandoffHref,
   detectSmartCheckerInput,
   formatPlainDisclaimerVi,
   formatPlainDisplayCopyVi,
   getLinkFallbackNotice,
   hasShareableCheckerTarget,
   sanitizeDeepLinkUrl,
+  scrubTaoChienDichHandoffTitle,
+  TAO_CHIEN_DICH_HANDOFF_BASE_HREF,
 } from "./checker-shared"
 
 describe("formatPlainDisclaimerVi (DOS/Give#1140)", () => {
@@ -336,5 +340,112 @@ describe("SSRF-safe ?url= deep links & clean /kiem-tra?url=... share links (Give
       expect(buildCheckerShareLink(nonShareable), nonShareable).toBe("https://give.vn/kiem-tra")
       expect(hasShareableCheckerTarget(nonShareable), nonShareable).toBe(false)
     }
+  })
+})
+
+describe("buildTaoChienDichHandoffHref & scrubTaoChienDichHandoffTitle (Give v137C, DOS/Give#1797)", () => {
+  it("hides CTA (returns null) for high-risk, critical, danger, or rejected-forgery verdicts", () => {
+    expect(buildTaoChienDichHandoffHref({ verdictTone: "danger", riskLevel: "high", title: "Học bổng vùng cao" })).toBe(
+      null
+    )
+    expect(
+      buildTaoChienDichHandoffHref({ verdictTone: "danger", riskLevel: "critical", title: "Học bổng vùng cao" })
+    ).toBe(null)
+    expect(buildTaoChienDichHandoffHref({ verdictTone: "warning", riskLevel: "high", title: "Học bổng" })).toBe(null)
+    expect(buildTaoChienDichHandoffHref({ verdictTone: "neutral", riskLevel: "critical", title: "Học bổng" })).toBe(
+      null
+    )
+    expect(
+      buildTaoChienDichHandoffHref({
+        verdictTone: "safe",
+        riskLevel: "low",
+        title: "Học bổng",
+        isFlaggedOrRejected: true,
+      })
+    ).toBe(null)
+  })
+
+  it("returns pre-filled /tao-chien-dich?kind=charity&title=... for safe, warning, and neutral verdicts and round-trips with parseLaunchDraftSearchParams", () => {
+    for (const verdictTone of ["safe", "warning", "neutral"] as const) {
+      const href = buildTaoChienDichHandoffHref({
+        verdictTone,
+        riskLevel: verdictTone === "warning" ? "medium" : "low",
+        title: "Học bổng vùng cao năm 2026",
+      })
+      expect(href).toBe(
+        "/tao-chien-dich?kind=charity&title=H%E1%BB%8Dc%20b%E1%BB%95ng%20v%C3%B9ng%20cao%20n%C4%83m%202026"
+      )
+      const parsedUrl = new URL(href!, "https://give.vn")
+      expect(parsedUrl.pathname).toBe("/tao-chien-dich")
+      const draft = parseLaunchDraftSearchParams({
+        kind: parsedUrl.searchParams.get("kind") ?? undefined,
+        title: parsedUrl.searchParams.get("title") ?? undefined,
+      })
+      expect(draft.kind).toBe("charity")
+      expect(draft.campaignType).toBe("give")
+      expect(draft.title).toBe("Học bổng vùng cao năm 2026")
+      expect(draft.hasUserChoices).toBe(true)
+    }
+  })
+
+  it("strips phones, emails, CCCD, bank accounts, GV codes, raw URLs, bare domains, and invisible chars", () => {
+    expect(scrubTaoChienDichHandoffTitle("Học bổng vùng cao - SĐT 0912345678")).toBe("Học bổng vùng cao")
+    expect(scrubTaoChienDichHandoffTitle("Ủng hộ miền Trung (+84) 912 345 678")).toBe("Ủng hộ miền Trung")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ sách cho em - 0912.345.678")).toBe("Quỹ sách cho em")
+    expect(scrubTaoChienDichHandoffTitle("Bếp cơm 0 đồng - donor@example.com")).toBe("Bếp cơm 0 đồng")
+    expect(scrubTaoChienDichHandoffTitle("Xây cầu thôn Đông - CCCD 001203045678")).toBe("Xây cầu thôn Đông")
+    expect(scrubTaoChienDichHandoffTitle("Giúp bé An - 0012 0304 5678")).toBe("Giúp bé An")
+    expect(scrubTaoChienDichHandoffTitle("Nước sạch bản cao - STK 19034567890123")).toBe("Nước sạch bản cao")
+    expect(scrubTaoChienDichHandoffTitle("Nước sạch bản cao - STK 123456")).toBe("Nước sạch bản cao")
+    expect(scrubTaoChienDichHandoffTitle("Hỗ trợ mùa lũ - 1903 4567 8901 23")).toBe("Hỗ trợ mùa lũ")
+    expect(scrubTaoChienDichHandoffTitle("Áo ấm cho em mã GV2A3B4C5")).toBe("Áo ấm cho em mã")
+    expect(scrubTaoChienDichHandoffTitle("Áo ấm cho em GV-DEMO-01")).toBe("Áo ấm cho em")
+    expect(scrubTaoChienDichHandoffTitle("Học bổng GV1234567")).toBe("Học bổng")
+    expect(scrubTaoChienDichHandoffTitle("Áo ấm https://facebook.com/groups/abc/posts/123")).toBe("Áo ấm")
+    expect(scrubTaoChienDichHandoffTitle("Áo ấm bit.ly/quy-khan-cap")).toBe("Áo ấm")
+    expect(scrubTaoChienDichHandoffTitle("Áo ấm www.give.vn/chien-dich/test")).toBe("Áo ấm")
+    expect(scrubTaoChienDichHandoffTitle("Áo ấm give.vn/chien-dich/test")).toBe("Áo ấm")
+    expect(scrubTaoChienDichHandoffTitle("Áo ấm javascript:alert(1)")).toBe("Áo ấm")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ sách 50.000.000đ năm 2026")).toBe("Quỹ sách 50.000.000đ năm 2026")
+    expect(scrubTaoChienDichHandoffTitle("Quỹ sách 84.000.000đ năm 2026")).toBe("Quỹ sách 84.000.000đ năm 2026")
+    expect(scrubTaoChienDichHandoffTitle("Học\u200b bổng vùng cao")).toBe("Học bổng vùng cao")
+  })
+
+  it("falls back cleanly to /tao-chien-dich?kind=charity when title is empty, PII-only, or triggers fail-closed PII detection", () => {
+    for (const candidate of [
+      undefined,
+      null,
+      "",
+      "   ",
+      "0912345678",
+      "SĐT: 0912 345 678 - STK 19034567890123",
+      "donor@example.com",
+      "https://bit.ly/abc",
+      "GV2A3B4C5",
+      "001203045678",
+      "0912🌱345678",
+      "0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣",
+      "--- ··· ()",
+    ]) {
+      expect(
+        buildTaoChienDichHandoffHref({ verdictTone: "safe", riskLevel: "low", title: candidate }),
+        String(candidate)
+      ).toBe(TAO_CHIEN_DICH_HANDOFF_BASE_HREF)
+    }
+  })
+
+  it("respects MAX_LAUNCH_DRAFT_TITLE_LENGTH (120) without splitting UTF-16 surrogate pairs", () => {
+    const longTitle = `${"Học bổng vùng cao ".repeat(10)}🌱`
+    const scrubbed = scrubTaoChienDichHandoffTitle(longTitle)
+    expect(scrubbed.length).toBeGreaterThan(0)
+    expect(scrubbed.length).toBeLessThanOrEqual(MAX_LAUNCH_DRAFT_TITLE_LENGTH)
+
+    const href = buildTaoChienDichHandoffHref({ verdictTone: "neutral", title: `${"A".repeat(119)}🌱 extra` })
+    const parsedUrl = new URL(href!, "https://give.vn")
+    const titleParam = parsedUrl.searchParams.get("title") ?? ""
+    expect(titleParam.length).toBeLessThanOrEqual(MAX_LAUNCH_DRAFT_TITLE_LENGTH)
+    const lastCode = titleParam.charCodeAt(titleParam.length - 1)
+    expect(lastCode >= 0xd800 && lastCode <= 0xdbff).toBe(false)
+    expect(parseLaunchDraftSearchParams({ kind: "charity", title: titleParam }).title).toBe(titleParam)
   })
 })
