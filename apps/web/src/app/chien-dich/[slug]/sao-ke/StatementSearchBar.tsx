@@ -273,6 +273,8 @@ export function StatementSearchBar({
     q: null,
   })
   const timeRangeChips = buildStatementTimeRangeChips(todayGmt7)
+  // Deduplicate active highlighting when `ytd` equals `7d` (Jan 7) or `30d` (Jan 30) GMT+7.
+  const activeTimeRangeKey = timeRangeChips.find((chip) => from === chip.from && to === chip.to)?.key ?? null
 
   return (
     <div className="min-w-0">
@@ -366,7 +368,7 @@ export function StatementSearchBar({
               Thời gian:
             </li>
             {timeRangeChips.map((chip) => {
-              const active = from === chip.from && to === chip.to
+              const active = chip.key === activeTimeRangeKey
               const href = buildStatementSearchHref(slug, {
                 filter,
                 milestone,

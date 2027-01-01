@@ -361,7 +361,7 @@ export function PledgeReceiptCardExportButton({
             </label>
 
             {hideAmount && (
-              <p className="mt-2 text-xs text-muted" data-pledge-receipt-hide-amount-note="">
+              <p className="mt-2 text-sm text-muted" data-pledge-receipt-hide-amount-note="">
                 Số tiền cam kết, đã đối soát và hoàn tiền (nếu có) đã được ẩn khỏi ảnh.
               </p>
             )}
