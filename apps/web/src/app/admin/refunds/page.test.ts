@@ -329,4 +329,118 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
       expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
     }
   })
+
+  it("mounts PrintRefundsAdminButton beside Tải CSV and renders PII-masked data-print-active-filters across filtered, unfiltered, and empty states (Give v133D, DOS/Give#1752)", async () => {
+    const { ADMIN_REFUNDS_AGING_LABELS, ADMIN_REFUNDS_SORT_LABELS, ADMIN_REFUNDS_STATUS_LABELS } =
+      await import("@/lib/admin-refunds-workbench")
+
+    // 1. Filtered populated view (aging + status + q + sort)
+    const filteredHtml = renderToStaticMarkup(
+      await AdminRefundsPage({
+        searchParams: Promise.resolve({
+          aging: "overdue_7d",
+          status: "live",
+          q: "Miền Trung",
+          sort: "amount_desc",
+        }),
+      })
+    )
+    const filteredDoc = parseDoc(filteredHtml)
+
+    const printBtn = filteredDoc.querySelector("button[data-print-refunds-admin-button]")
+    expect(printBtn).not.toBeNull()
+    expect(printBtn?.getAttribute("type")).toBe("button")
+    expect(printBtn?.getAttribute("aria-label")).toBe("In / Lưu PDF danh sách hoàn tiền")
+    expect(printBtn?.className).toContain("min-h-11")
+    expect(printBtn?.className).toContain("print:hidden")
+    expect(printBtn?.textContent).toBe("In / Lưu PDF")
+    expect(printBtn?.nextElementSibling?.getAttribute("href")?.startsWith("/admin/refunds/export")).toBe(true)
+
+    const filteredSummary = filteredDoc.querySelector("p[data-print-active-filters]")
+    expect(filteredSummary).not.toBeNull()
+    expect(filteredSummary?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["hidden", "text-sm", "break-words", "text-muted", "tabular-nums", "print:block"])
+    )
+    expect(filteredSummary?.closest(".print\\:hidden")).toBeNull()
+    expect(filteredSummary?.closest('section[aria-label="Bộ lọc chiến dịch chờ giải trình hoàn tiền"]')).toBeNull()
+    expect(filteredSummary?.textContent).toBe(
+      `Đang lọc (3): Mức chờ: ${ADMIN_REFUNDS_AGING_LABELS.overdue_7d} · Trạng thái: ${ADMIN_REFUNDS_STATUS_LABELS.live} · Từ khóa: “Miền Trung” · Sắp xếp: ${ADMIN_REFUNDS_SORT_LABELS.amount_desc}`
+    )
+    const filteredCss = filteredDoc.querySelector("style[data-admin-refunds-print-css]")?.textContent ?? ""
+    expect(filteredCss).not.toContain("data-print-active-filters")
+    expect(filteredHtml).not.toContain("\u2014")
+
+    // 2. PII in query string is masked inside data-print-active-filters
+    const piiHtml = renderToStaticMarkup(
+      await AdminRefundsPage({
+        searchParams: Promise.resolve({
+          q: "0912345678 nguyen.van.a@example.com 079095001234 STK 1234567890",
+        }),
+      })
+    )
+    const piiDoc = parseDoc(piiHtml)
+    const piiSummaryText = piiDoc.querySelector("p[data-print-active-filters]")?.textContent ?? ""
+    expect(piiSummaryText).toContain("Đang lọc (1): Từ khóa:")
+    expect(piiSummaryText).not.toContain("0912345678")
+    expect(piiSummaryText).not.toContain("nguyen.van.a@example.com")
+    expect(piiSummaryText).not.toContain("079095001234")
+    expect(piiSummaryText).not.toContain("1234567890")
+    expect(piiSummaryText).toContain("09****678")
+    expect(piiSummaryText).toContain("[email đã ẩn]")
+    expect(piiSummaryText).toContain("0790****1234")
+    expect(piiSummaryText).toContain("****7890")
+
+    // 3. Sort-only view prints non-default sort order without fabricating a filter count
+    const sortOnlyDoc = parseDoc(
+      renderToStaticMarkup(
+        await AdminRefundsPage({
+          searchParams: Promise.resolve({ sort: "count_desc" }),
+        })
+      )
+    )
+    expect(sortOnlyDoc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+      `Sắp xếp: ${ADMIN_REFUNDS_SORT_LABELS.count_desc}`
+    )
+
+    // 4. Unfiltered view mounts PrintRefundsAdminButton and omits data-print-active-filters
+    const unfilteredDoc = parseDoc(renderToStaticMarkup(await AdminRefundsPage()))
+    expect(unfilteredDoc.querySelector("button[data-print-refunds-admin-button]")).not.toBeNull()
+    expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // 5. Whitespace-only q / invalid enum query params fall back cleanly and omit summary
+    const invalidDoc = parseDoc(
+      renderToStaticMarkup(
+        await AdminRefundsPage({
+          searchParams: Promise.resolve({
+            aging: "bogus",
+            status: "inject",
+            sort: "bogus",
+            q: "   \t\n  ",
+          }),
+        })
+      )
+    )
+    expect(invalidDoc.querySelector("button[data-print-refunds-admin-button]")).not.toBeNull()
+    expect(invalidDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    // 6. Filtered empty result still shows print summary and PrintRefundsAdminButton
+    const filteredEmptyDoc = parseDoc(
+      renderToStaticMarkup(
+        await AdminRefundsPage({
+          searchParams: Promise.resolve({ status: "failed" }),
+        })
+      )
+    )
+    expect(filteredEmptyDoc.querySelector("button[data-print-refunds-admin-button]")).not.toBeNull()
+    expect(filteredEmptyDoc.querySelector("p[data-print-active-filters]")?.textContent).toBe(
+      `Đang lọc (1): Trạng thái: ${ADMIN_REFUNDS_STATUS_LABELS.failed}`
+    )
+
+    // 7. Completely empty state mounts PrintRefundsAdminButton and omits data-print-active-filters
+    state.handler = (call) => (call.target === "rpc:is_admin" ? { data: true } : { data: [] })
+    const emptyDoc = parseDoc(renderToStaticMarkup(await AdminRefundsPage()))
+    expect(emptyDoc.querySelector("button[data-print-refunds-admin-button]")).not.toBeNull()
+    expect(emptyDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })
