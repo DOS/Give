@@ -97,6 +97,12 @@ describe("notices-workbench: filter parsing & canonical URLs", () => {
       page: 1,
     })
 
+    // Caps search length by Unicode code points without splitting surrogate pairs (no lone surrogates).
+    const emojiQuery = parseNoticeWorkbenchFilters({ q: "a" + "😀".repeat(NOTICE_MAX_QUERY_LENGTH + 5) }).q
+    expect(Array.from(emojiQuery)).toHaveLength(NOTICE_MAX_QUERY_LENGTH)
+    expect(emojiQuery).toBe("a" + "😀".repeat(NOTICE_MAX_QUERY_LENGTH - 1))
+    expect(emojiQuery.isWellFormed()).toBe(true)
+
     for (const w of NOTICE_WINDOW_FILTERS) expect(isNoticeWindowFilter(w)).toBe(true)
     expect(isNoticeWindowFilter("14d")).toBe(false)
   })
