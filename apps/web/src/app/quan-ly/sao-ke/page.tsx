@@ -482,6 +482,18 @@ export default async function StatementsPage({
               <div className="mb-6 space-y-4 print:hidden">{batchFilterControls}</div>
             ))}
 
+          {hasFilters && (
+            <p data-statement-hub-print-filters="" className="mb-4 hidden text-sm text-muted print:block">
+              Bộ lọc đang áp dụng:{" "}
+              {[
+                filters.account !== null ? `Tài khoản: ${selectedAccountLabel}` : null,
+                filters.state !== "all" ? `Trạng thái: ${BATCH_STATE_LABELS[filters.state]}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+
           {batches.length === 0 ? (
             <EmptyState title="Chưa có sao kê nào được tải lên." />
           ) : filteredBatches.length === 0 ? (

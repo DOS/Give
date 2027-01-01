@@ -581,6 +581,16 @@ describe("Statement BatchPage Give v94E route-scoped A4 @page print CSS & print:
     expect(doc.querySelector('[data-kpi="batch-in"] a')?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector('[data-kpi="batch-imported"] a')?.getAttribute("class")).toContain("print:hidden")
 
+    // Active filter & multi-page print honesty notes render hidden print:block (DOS/Give#1680)
+    const printNotes = doc.querySelector("[data-statement-batch-print-notes]")
+    expect(printNotes).not.toBeNull()
+    expect(printNotes?.className).toContain("hidden")
+    expect(printNotes?.className).toContain("print:block")
+    expect(printNotes?.textContent).toContain("Trạng thái: Đã nhập")
+    expect(printNotes?.textContent).toContain("Chiều: Tiền vào")
+    expect(printNotes?.textContent).toContain("Bản in chỉ gồm trang 1 / 2")
+    expect(printNotes?.textContent).toContain("tải CSV kiểm toán")
+
     // Empty state also emits static A4 print CSS cleanly
     loadBatchKpiSummaryMock.mockResolvedValue({
       totalRows: 0,

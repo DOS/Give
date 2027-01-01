@@ -337,6 +337,13 @@ describe("StatementsPage Give v95E route-scoped A4 @page print CSS & print:hidde
     // Table container preserves print:overflow-visible
     expect(doc.querySelector('[data-slot="table-container"]')?.className).toContain("print:overflow-visible")
 
+    // Active filter summary is printed via hidden print:block (DOS/Give#1680)
+    const printFilterNote = doc.querySelector("[data-statement-hub-print-filters]")
+    expect(printFilterNote).not.toBeNull()
+    expect(printFilterNote?.className).toContain("hidden")
+    expect(printFilterNote?.className).toContain("print:block")
+    expect(printFilterNote?.textContent).toContain("Trạng thái: Đã nhập")
+
     // Collapsed filter <details> (<= 3 batches, no filters) also carries print:hidden
     state.batches = state.batches.slice(0, 2)
     const collapsedHtml = renderToStaticMarkup(await StatementsPage())

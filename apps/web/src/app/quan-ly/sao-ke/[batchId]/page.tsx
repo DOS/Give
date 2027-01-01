@@ -371,6 +371,33 @@ export default async function BatchPage({
             </div>
           )}
 
+          {(hasFilters || (!pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.totalPages > 1)) && (
+            <div data-statement-batch-print-notes="" className="hidden space-y-1 text-sm text-muted print:block">
+              {hasFilters && (
+                <p className="tabular-nums">
+                  Bộ lọc đang áp dụng:{" "}
+                  {[
+                    filters.status !== "all" ? `Trạng thái: ${rowStatusLabel(filters.status)}` : null,
+                    filters.direction !== "all" ? `Chiều: ${BATCH_ROW_DIRECTION_LABELS[filters.direction]}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}{" "}
+                  (tổng quan ở trên tính trên{" "}
+                  {kpis.isTruncated
+                    ? `${COUNT.format(kpis.totalRows)}+ dòng đầu, không theo bộ lọc`
+                    : "toàn bộ file sao kê, không theo bộ lọc"}
+                  ).
+                </p>
+              )}
+              {!pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.totalPages > 1 && (
+                <p className="tabular-nums">
+                  Bản in chỉ gồm trang {COUNT.format(pageResult.page)} / {COUNT.format(pageResult.totalPages)} (
+                  {COUNT.format(pageResult.total)} dòng); tải CSV kiểm toán để có đầy đủ các dòng.
+                </p>
+              )}
+            </div>
+          )}
+
           {kpis.totalRows === 0 && !hasFilters ? (
             <EmptyState title="File này không có dòng giao dịch nào." />
           ) : pageResult.isOutOfRange ? (

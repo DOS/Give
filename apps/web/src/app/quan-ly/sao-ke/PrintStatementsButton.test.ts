@@ -14,9 +14,11 @@ const RAW_PALETTE_CLASS =
 
 let container: HTMLDivElement
 let root: Root
+let originalPrintDescriptor: PropertyDescriptor | undefined
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  originalPrintDescriptor = Object.getOwnPropertyDescriptor(window, "print")
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container)
@@ -25,6 +27,11 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  if (originalPrintDescriptor) {
+    Object.defineProperty(window, "print", originalPrintDescriptor)
+  } else {
+    delete (window as unknown as Record<string, unknown>).print
+  }
   vi.restoreAllMocks()
 })
 
