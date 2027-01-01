@@ -45,7 +45,7 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
       "0912\u00ad345\uFEFF678",
       "٠٩١٢٣٤٥٦٧٨",
       "0912 🌱 345 678",
-      "0912—345—678",
+      "0912\u2014345\u2014678",
       // Existing phone matrix from DOS/Give#1727 / #1744 / #1756 / #1758 / #1769 / #1771
       "0912345678",
       "lan0912345678",
@@ -215,6 +215,19 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
       "0790 03.04.56 12",
       "03-09-26 0912 03.04.56",
       "0912 03.04.56,200",
+      // Labelled 6-7 digit bank accounts and 7-digit phone numbers (P1 regression guard)
+      "STK 123456",
+      "stk 123 456",
+      "TK: 1234567",
+      "TK123456",
+      "SỐ TK 123456",
+      "ACC: 123456",
+      "SĐT 3825123",
+      "SDT 382-5123",
+      "phone 3825123",
+      "TEL 3825123",
+      "ĐT 3825123",
+      "CCCD 123456",
     ]
 
     for (const input of cases) {
@@ -238,6 +251,11 @@ describe("maskPrintableCampaignQuery (fail-closed, DOS/Give#1773)", () => {
     expect(maskPrintableCampaignQuery("GV8423458")).toBe("GV8423458")
     expect(maskPrintableCampaignQuery("GV-DEMO-AB12")).toBe("GV-DEMO-AB12")
     expect(maskPrintableCampaignQuery("  GV\u200b2K9M4XP  ")).toBe("GV2K9M4XP")
+    expect(maskPrintableCampaignQuery("\u202EBếp ăn 2026")).toBe("Bếp ăn 2026")
+    expect(maskPrintableCampaignQuery("hotel 123456")).toBe("hotel 123456")
+    expect(maskPrintableCampaignQuery("attack 123456")).toBe("attack 123456")
+    expect(maskPrintableCampaignQuery("HĐĐT 202601")).toBe("HĐĐT 202601")
+    expect(maskPrintableCampaignQuery("STK 2026")).toBe("STK 2026")
   })
 
   it("scans long malformed inputs in linear time without backtracking stalls", () => {
