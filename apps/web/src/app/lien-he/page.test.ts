@@ -237,6 +237,60 @@ describe("ContactPage (/lien-he, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =>
     expect(doc.querySelector("section#kenh-lien-he")?.textContent).toContain(GIVE_CONTACT_EMAIL)
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
   })
+
+  it("mounts 1-tap CopyButton for hi@give.vn in hero actions and abuse callout, plus PrintContactButton in hero actions (Give v130D, DOS/Give#1713)", () => {
+    const { html, doc } = renderContactPage()
+    const heroActions = doc.querySelector("[data-contact-hero-actions]")
+    const abuseCta = doc.querySelector("[data-contact-abuse-cta]")
+    expect(heroActions).not.toBeNull()
+    expect(abuseCta).not.toBeNull()
+
+    // Both CopyButton instances mount with min-h-11, print:hidden, and accessible sr-only name.
+    const findCopyButtons = (root: Element) =>
+      Array.from(root.querySelectorAll("button")).filter((btn) =>
+        btn.querySelector('[aria-live="polite"]')?.textContent?.includes("Sao chép")
+      )
+
+    const heroCopyButtons = findCopyButtons(heroActions!)
+    const abuseCopyButtons = findCopyButtons(abuseCta!)
+    expect(heroCopyButtons).toHaveLength(1)
+    expect(abuseCopyButtons).toHaveLength(1)
+    expect(findCopyButtons(doc.body)).toHaveLength(2)
+
+    for (const copyBtn of [heroCopyButtons[0], abuseCopyButtons[0]]) {
+      expect(copyBtn.getAttribute("type")).toBe("button")
+      expect(copyBtn.className).toContain("btn-secondary")
+      expect(copyBtn.className).toContain("min-h-11")
+      expect(copyBtn.className).toContain("print:hidden")
+      expect(copyBtn.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+      const live = copyBtn.querySelector('[aria-live="polite"]')
+      expect(live?.textContent).toBe("Sao chép email chính thức")
+      expect(live?.querySelector(".sr-only")?.textContent).toBe(" email chính thức")
+    }
+
+    // PrintContactButton mounts in hero actions with WCAG Label-in-Name and 16px PrinterIcon.
+    const printButtons = Array.from(doc.querySelectorAll("button")).filter((btn) =>
+      btn.textContent?.includes("In / Lưu PDF")
+    )
+    expect(printButtons).toHaveLength(1)
+    const printBtn = printButtons[0]
+    expect(heroActions!.contains(printBtn)).toBe(true)
+    expect(printBtn.getAttribute("type")).toBe("button")
+    expect(printBtn.className).toContain("btn-secondary")
+    expect(printBtn.className).toContain("min-h-11")
+    expect(printBtn.className).toContain("print:hidden")
+    expect(printBtn.className).toContain("[&_svg]:shrink-0")
+    expect(printBtn.getAttribute("aria-label")).toBe("In / Lưu PDF trang liên hệ")
+    expect(printBtn.textContent).toBe("In / Lưu PDF")
+    const printIcon = printBtn.querySelector("svg")
+    expect(printIcon).not.toBeNull()
+    expect(printIcon?.getAttribute("width")).toBe("16")
+    expect(printIcon?.getAttribute("height")).toBe("16")
+    expect(printIcon?.getAttribute("aria-hidden")).toBe("true")
+
+    expect(doc.body.textContent ?? "").not.toContain("\u2014")
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+  })
 })
 
 describe("ContactPage structured data (Give v114E, DOS/Give#1539)", () => {
