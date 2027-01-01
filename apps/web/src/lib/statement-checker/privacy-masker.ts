@@ -169,7 +169,7 @@ const PROTECTED_PATTERNS: readonly ProtectedPatternSpec[] = [
   },
 ]
 
-function collectProtectedSpans(input: string): Span[] {
+export function collectProtectedSpans(input: string): Span[] {
   const spans: Span[] = []
   for (let i = 0; i + 9 <= input.length; i += 1) {
     const c0 = input[i]

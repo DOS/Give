@@ -53,10 +53,22 @@ describe("maskPrintableCampaignQuery (Give v131A, DOS/Give#1727)", () => {
     expect(maskPrintableCampaignQuery("GV8423456")).toBe("GV8423456")
     expect(maskPrintableCampaignQuery("GV-DEMO-AB12")).toBe("GV-DEMO-AB12")
     expect(maskPrintableCampaignQuery("GV2K9M4XP 0912 345 678")).toBe("GV2K9M4XP 09****678")
+    expect(maskPrintableCampaignQuery("GV8423456 0912 345 678")).toBe("GV8423456 09****678")
+    expect(maskPrintableCampaignQuery("03-09-2026 12:30")).toBe("03-09-2026 12:30")
+    expect(maskPrintableCampaignQuery("84.500.000 200.000")).toBe("84.500.000 200.000")
     expect(maskPrintableCampaignQuery("1.500.000")).toBe("1.500.000")
     expect(maskPrintableCampaignQuery("84.900.000.000")).toBe("84.900.000.000")
     expect(maskPrintableCampaignQuery("02/09/2026")).toBe("02/09/2026")
+    expect(maskPrintableCampaignQuery("0912345678@a.co 0987654321@b.co")).toBe("[email đã ẩn] [email đã ẩn]")
+    expect(maskPrintableCampaignQuery("0912345678@localhost")).toBe("09****678@localhost")
     expect(maskPrintableCampaignQuery("")).toBe("")
+  })
+
+  it("scans long malformed email-like strings in linear time without backtracking stalls", () => {
+    const start = Date.now()
+    expect(maskPrintableCampaignQuery(`${"a".repeat(50_000)}@.`)).toHaveLength(50_002)
+    expect(maskPrintableCampaignQuery(`a@${"a.".repeat(25_000)}1`)).toContain("a@")
+    expect(Date.now() - start).toBeLessThan(200)
   })
 
   it("keeps print-query-mask.ts strictly client-safe with zero lookbehinds or U+2014 em-dashes", () => {
