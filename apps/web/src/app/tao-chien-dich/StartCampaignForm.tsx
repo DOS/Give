@@ -176,7 +176,7 @@ export function StartCampaignForm({
   const backRadioRef = useRef<HTMLInputElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const appliedHydrationRef = useRef(false)
-  const justSyncedHydrationRef = useRef(false)
+  const pendingHydrationSyncRef = useRef<{ title?: string; type?: CampaignType } | null>(null)
   const beforeUnloadHandlerRef = useRef<((event: BeforeUnloadEvent) => void) | null>(null)
   const suppressBeforeUnloadRef = useRef(false)
   const [submitSuppressed, setSubmitSuppressed] = useState(false)
@@ -188,6 +188,7 @@ export function StartCampaignForm({
   }, [isDirty])
 
   const clearSubmitSuppression = useCallback(() => {
+    pendingHydrationSyncRef.current = null
     if (!suppressBeforeUnloadRef.current) return
     suppressBeforeUnloadRef.current = false
     setSubmitSuppressed(false)
@@ -234,14 +235,14 @@ export function StartCampaignForm({
     const hasDiff = hydratedDraft.title !== ssrTitle || hydratedDraft.campaignType !== ssrType
     if (!hasDiff) return
     appliedHydrationRef.current = true
-    let queuedHydrationState = false
+    const pendingSync: { title?: string; type?: CampaignType } = {}
 
     const titleEl = titleInputRef.current
     if (titleEl && titleEl.value === ssrTitle && hydratedDraft.title !== ssrTitle) {
       titleEl.value = hydratedDraft.title
       titleEl.dispatchEvent(new Event("input", { bubbles: true }))
       setPreviewTitle(hydratedDraft.title)
-      queuedHydrationState = true
+      pendingSync.title = hydratedDraft.title
     }
 
     const giveEl = giveRadioRef.current
@@ -254,27 +255,30 @@ export function StartCampaignForm({
         const activeRadio = hydratedDraft.campaignType === "back" ? backEl : giveEl
         activeRadio.dispatchEvent(new Event("change", { bubbles: true }))
         setPreviewType(hydratedDraft.campaignType)
-        queuedHydrationState = true
+        pendingSync.type = hydratedDraft.campaignType
       }
     }
 
-    if (queuedHydrationState) {
-      justSyncedHydrationRef.current = true
+    if (pendingSync.title !== undefined || pendingSync.type !== undefined) {
+      pendingHydrationSyncRef.current = pendingSync
     }
   }, [hydratedDraft, ssrTitle, ssrType, isHydrated])
 
   useEffect(() => {
     if (!isHydrated) return
-    if (justSyncedHydrationRef.current) {
-      justSyncedHydrationRef.current = false
-      return
+    const pendingSync = pendingHydrationSyncRef.current
+    if (pendingSync) {
+      const titleSynced = pendingSync.title === undefined || previewTitle === pendingSync.title
+      const typeSynced = pendingSync.type === undefined || previewType === pendingSync.type
+      if (!titleSynced || !typeSynced) return
+      pendingHydrationSyncRef.current = null
     }
     if (isDirty && !submitSuppressed && !suppressBeforeUnloadRef.current) {
       attachBeforeUnload()
     } else {
       detachBeforeUnload()
     }
-  }, [attachBeforeUnload, detachBeforeUnload, isDirty, isHydrated, submitSuppressed])
+  }, [attachBeforeUnload, detachBeforeUnload, isDirty, isHydrated, previewTitle, previewType, submitSuppressed])
 
   useEffect(() => {
     isMountedRef.current = true
@@ -605,6 +609,7 @@ export function StartCampaignForm({
             <span data-title-min-hint className={clsx(isTitleBelowMin && "text-warning")}>
               {titleMinHintText}
             </span>
+            <span className="sr-only">. </span>
             <span
               data-title-counter
               className={clsx(

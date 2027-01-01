@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** StartCampaignForm template selection, keyboard navigation, and Step 1 preview pre-fill (DOS/Give#338 & #761). */
-import { act, Component, createElement, type ReactNode } from "react"
+import { act, Component, createElement, StrictMode, type ReactNode } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -1549,7 +1549,7 @@ describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
 
 describe("StartCampaignForm unsaved-draft beforeunload guard & live title counter (Give v126E, DOS/Give#1670)", () => {
   function countBeforeUnloadCalls(spy: ReturnType<typeof vi.spyOn>) {
-    return spy.mock.calls.filter((call) => call[0] === "beforeunload").length
+    return spy.mock.calls.filter((call: unknown[]) => call[0] === "beforeunload").length
   }
 
   function dispatchBeforeUnload() {
@@ -1673,7 +1673,7 @@ describe("StartCampaignForm unsaved-draft beforeunload guard & live title counte
     expect(countBeforeUnloadCalls(addSpy)).toBe(0)
     expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
 
-    // 3. Hydrated sessionStorage draft (even across SSR + hydrateRoot)
+    // 3. Hydrated sessionStorage draft (under React StrictMode double-effect SSR + hydrateRoot)
     act(() => root.unmount())
     addSpy.mockClear()
     writeLaunchDraftSession({
@@ -1687,7 +1687,10 @@ describe("StartCampaignForm unsaved-draft beforeunload guard & live title counte
     let hydratedRoot!: Root
     try {
       act(() => {
-        hydratedRoot = hydrateRoot(ssrDiv, createElement(StartCampaignForm, { action: async () => null }))
+        hydratedRoot = hydrateRoot(
+          ssrDiv,
+          createElement(StrictMode, null, createElement(StartCampaignForm, { action: async () => null }))
+        )
       })
       expect(countBeforeUnloadCalls(addSpy)).toBe(0)
       expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
@@ -1700,6 +1703,34 @@ describe("StartCampaignForm unsaved-draft beforeunload guard & live title counte
     } finally {
       act(() => hydratedRoot.unmount())
       ssrDiv.remove()
+      root = createRoot(container)
+    }
+
+    // 4. Pre-hydration edit on #goal_amount while sessionStorage restores #title still attaches beforeunload
+    act(() => root.unmount())
+    addSpy.mockClear()
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Nước sạch bản Mây",
+      goalVnd: null,
+    })
+    const preHydrationDiv = document.createElement("div")
+    preHydrationDiv.innerHTML = renderToString(createElement(StartCampaignForm, { action: async () => null }))
+    document.body.append(preHydrationDiv)
+    const preGoal = preHydrationDiv.querySelector<HTMLInputElement>("#goal_amount")!
+    preGoal.value = "90.000.000"
+    let preHydrationRoot!: Root
+    try {
+      act(() => {
+        preHydrationRoot = hydrateRoot(preHydrationDiv, createElement(StartCampaignForm, { action: async () => null }))
+      })
+      expect(preHydrationDiv.querySelector<HTMLInputElement>("#title")?.value).toBe("Nước sạch bản Mây")
+      expect(preHydrationDiv.querySelector<HTMLInputElement>("#goal_amount")?.value).toBe("90.000.000")
+      expect(countBeforeUnloadCalls(addSpy)).toBe(1)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
+    } finally {
+      act(() => preHydrationRoot.unmount())
+      preHydrationDiv.remove()
       root = createRoot(container)
     }
   })
