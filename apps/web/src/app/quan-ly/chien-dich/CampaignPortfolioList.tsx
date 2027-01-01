@@ -43,8 +43,9 @@ export function CampaignPortfolioList({
   const isFiltered = hasActiveMyCampaignsFilters(filters)
 
   if (items.length === 0) {
-    const emptyTitle = filters.q
-      ? `Không tìm thấy chiến dịch khớp “${maskPrintableCampaignQuery(filters.q)}”.`
+    const maskedQuery = filters.q ? maskPrintableCampaignQuery(filters.q).trim() : ""
+    const emptyTitle = maskedQuery
+      ? `Không tìm thấy chiến dịch khớp “${maskedQuery}”.`
       : "Không có chiến dịch nào khớp bộ lọc hiện tại."
 
     return (

@@ -866,6 +866,14 @@ describe("unmatched page: Give v129E 'In / Lưu PDF' print button (DOS/Give#1702
     expect(viChip?.textContent).toBe("Từ khóa: cứu trợ miền Trung")
     expect(viChip?.getAttribute("href")).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/chua-khop`)
     expect(viDoc.querySelector('input#unmatched-search[name="q"]')?.getAttribute("value")).toBe("cứu trợ miền Trung")
+
+    // Invisible-only query must omit the chip and print active-filters summary cleanly.
+    const invisibleHtml = await render({ q: "\u200b\u200c\uFEFF" })
+    const invisibleDoc = new Window().document
+    invisibleDoc.body.innerHTML = invisibleHtml
+    expect(invisibleDoc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)).toBeNull()
+    expect(invisibleDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+    expect(invisibleDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')).toBeNull()
     expect(state.dbServiceCalls).toBe(0)
   })
 })

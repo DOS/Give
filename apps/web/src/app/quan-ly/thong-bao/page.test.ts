@@ -1035,6 +1035,14 @@ describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#10
     viDoc.body.innerHTML = viHtml
     expect(viDoc.querySelector("h2")?.textContent?.trim()).toBe("Không tìm thấy thông báo khớp “cứu trợ miền Trung”.")
     expect(viDoc.querySelector('input[name="q"][type="search"]')?.getAttribute("value")).toBe("cứu trợ miền Trung")
+
+    // Invisible-only query must not render empty “” heading.
+    const invisibleHtml = await renderAsync(
+      await MyNoticesPage({ searchParams: Promise.resolve({ q: "\u200b\u200c\uFEFF" }) })
+    )
+    const invisibleDoc = new Window().document
+    invisibleDoc.body.innerHTML = invisibleHtml
+    expect(invisibleDoc.querySelector("h2")?.textContent?.trim() ?? "").not.toContain("“”")
     expect(state.serviceUsed).toBe(false)
   })
 })

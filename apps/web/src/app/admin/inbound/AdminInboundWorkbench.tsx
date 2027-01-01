@@ -222,7 +222,7 @@ export function AdminInboundWorkbench({
         </dl>
       </section>
 
-      <section aria-label="Bộ lọc sự kiện tiền vào" className="min-w-0 space-y-6">
+      <section aria-label="Bộ lọc sự kiện tiền vào" className="min-w-0 space-y-6 print:hidden">
         <div role="group" aria-label="Lọc nhanh theo kênh tiền vào" className="flex flex-wrap items-center gap-2">
           <TagLink href={resetHref} current={!hasFilters}>
             Tất cả kênh ({COUNT.format(summary.parkedTotal)})

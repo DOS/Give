@@ -207,9 +207,16 @@ export default async function CampaignSupportersPage({
   const tierTitle = new Map(tiers.map((tier) => [tier.id, tier.title]))
   const statusOptions = statusesForCampaignType(campaign.type)
   const trimmedQuery = filters.q?.trim() ?? ""
-  const maskedQuery = trimmedQuery ? maskPrintableCampaignQuery(trimmedQuery) : ""
+  const maskedQuery = trimmedQuery ? maskPrintableCampaignQuery(trimmedQuery).trim() : ""
   const normalizedFilters = { ...filters, q: trimmedQuery || null }
   const activeFilterCount = countActiveSupportersFilters(normalizedFilters)
+  const displayFilterParts = [
+    maskedQuery ? `Tìm: “${maskedQuery}”` : null,
+    filters.status ? `Trạng thái: ${rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}` : null,
+    isBack && filters.tier
+      ? `Phần thưởng: ${filters.tier === "none" ? "Không nhận quà" : (tierTitle.get(filters.tier) ?? "Phần thưởng đã chọn")}`
+      : null,
+  ].filter((part): part is string => part !== null)
   const hasFilters = hasActiveSupportersFilters(normalizedFilters)
   const totalPages = Math.max(1, Math.ceil(total / SUPPORTERS_ROSTER_PAGE_SIZE))
   const hasPrev = filters.page > 1
@@ -396,15 +403,15 @@ export default async function CampaignSupportersPage({
           </form>
         </details>
 
-        {activeFilterCount > 0 && (
+        {displayFilterParts.length > 0 && (
           <>
             <div
               role="group"
               aria-label="Bộ lọc đang áp dụng"
               className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm print:hidden"
             >
-              <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
-              {trimmedQuery && (
+              <span className="text-muted">Đang lọc ({displayFilterParts.length}):</span>
+              {maskedQuery && (
                 <TagLink
                   href={supportersRosterHref(campaign.id, { ...filters, q: null, page: 1 })}
                   aria-label={`Bỏ tìm kiếm ${maskedQuery}`}
@@ -443,18 +450,7 @@ export default async function CampaignSupportersPage({
               )}
             </div>
             <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
-              Đang lọc ({COUNT.format(activeFilterCount)}):{" "}
-              {[
-                trimmedQuery ? `Tìm: “${maskedQuery}”` : null,
-                filters.status
-                  ? `Trạng thái: ${rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}`
-                  : null,
-                isBack && filters.tier
-                  ? `Phần thưởng: ${filters.tier === "none" ? "Không nhận quà" : (tierTitle.get(filters.tier) ?? "Phần thưởng đã chọn")}`
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              Đang lọc ({COUNT.format(displayFilterParts.length)}): {displayFilterParts.join(" · ")}
             </p>
           </>
         )}

@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/Button"
 import { PrinterIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
+import { printWithoutQueryParam } from "../_components/print-without-query"
+
 /**
  * Triggers the browser A4 print/save-PDF dialog for `/admin/accounts`
  * using the route-scoped `ADMIN_ACCOUNTS_A4_PRINT_CSS` stylesheet
@@ -13,9 +15,7 @@ import { cn } from "@/lib/utils"
  */
 export function PrintAccountsButton({ className }: { className?: string }) {
   function handlePrint() {
-    if (typeof window !== "undefined" && typeof window.print === "function") {
-      window.print()
-    }
+    printWithoutQueryParam()
   }
 
   return (

@@ -1044,6 +1044,13 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(viChip?.textContent).toBe("Tìm: “Nguyễn Thị Hồng Nhung”")
       expect(viChip?.getAttribute("href")).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`)
       expect(viDoc.querySelector('input#roster_q[name="q"]')?.getAttribute("value")).toBe("Nguyễn Thị Hồng Nhung")
+
+      // Invisible-only query must omit the chip, chip group, and print summary cleanly.
+      const invisibleHtml = await renderPage(CAMPAIGN, { q: "\u200b\u200c\uFEFF" })
+      const invisibleDoc = new DOMParser().parseFromString(invisibleHtml, "text/html")
+      expect(invisibleDoc.querySelector(`[aria-label^="Bỏ tìm kiếm "]`)).toBeNull()
+      expect(invisibleDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')).toBeNull()
+      expect(invisibleDoc.querySelector("p[data-print-active-filters]")).toBeNull()
       expect(state.serviceUsed).toBe(false)
     })
   })

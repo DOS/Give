@@ -12,24 +12,60 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-01): Active Development (Give v133 LIVE → Give v134 on
-> `dev`).** **Give v133** is LIVE on Production (`https://give.vn`, `PR #1770`,
-> `main` `6f7594f62712305075382f7886f922adb41032b8`, `dev`
-> `24da61a192b9e694646019e697aa37124de63f50`, merged `2027-01-01T12:43:49Z`,
-> Vercel `dpl_YU5vAoygjX8NpTmUvJZgNgPKCyBG` /
-> `https://give-8h55bqb11-metados.vercel.app`, `● Ready`, build `1m31s`,
-> `17/17` live checks PASS (`0 Set-Cookie`, `err=False`, `/lien-he` Radix
-> Accordion + distinct `CopyButton`, `/du-toan` & `/de-xuat-csr` distinct
-> `CopyButton`, true `404` invariant); closed `#1749`–`#1753` `Done`; `0` DB
-> migrations, `0 đồng` AI Gateway spend). Rollback baseline: **Give v132**
-> (`PR #1757`, `f4d2bad996d36c63826795689e32e4e102fa3398`, Vercel
-> `dpl_54s9fQ69PR5LnuthLz5uN9HpuiRc`). Dependency upgrades included in v133:
-> `#1725` (`radix-ui 1.8.4 -> 1.10.1`, `9ffaf095`) and `PR #1768`
-> (`undici 7.30.5 -> 8.14.1` compat patching 13 CVEs, supersedes closed `#1722`,
-> `7b16e274`). Note: `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`)
-> remain merged on `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main`
-> before Phase 2 web PRs `#1639`/`#1640` hit Production.
+> **Status (2027-01-01): Active Development (Give v134 LIVE → Give v135 on
+> `dev`).** **Give v134** is LIVE on Production (`https://give.vn`, `PR #1786`,
+> `main` `6ee263bb0a5338682007b3ae658ab7f12955505b`, `dev`
+> `191c47e22c60f9dc56015ad58f4eadce89f3c419`, merged `2027-01-01T14:07:14Z`,
+> Vercel `dpl_GqLmxnnTNw79Scm9wToTnVbc5Eey`, `19/19` live checks PASS, `20/20`
+> JS chunk lazy PASS; closed `#1762`–`#1766` & `#1773` + CWE-359 hotfix
+> `PR #1787` `Done`; `0` DB migrations, `0 đồng` AI Gateway spend). Rollback
+> baseline: **Give v133** (`PR #1770`,
+> `6f7594f62712305075382f7886f922adb41032b8`, Vercel
+> `dpl_YU5vAoygjX8NpTmUvJZgNgPKCyBG`). Next release **Give v135** on `dev`
+> already includes `#1777` / `PR #1785` (`d0ccc32a`, OBS livestream donation
+> ticker overlay `/embed/[slug]/live`) and adds `Give v135A` (`#1788`, print/PII
+> hardening & docs sync). Cross-repo DB Phase 1 PRs handed off to `DOS.Me PO`:
+> `DOS/DOS.Me#3774` (`#1778`, Late Pledges / InDemand) and `DOS/DOS.Me#3775`
+> (`#1779`, Organization Hubs & P2P Team Fundraisers); `DOS/DOS.Me#3669`
+> (`bcaccf87`) & `#3670` (`c2519e28`) remain merged on `DOS/DOS.Me` `dev`,
+> awaiting `DOS.Me PO` `dev -> main` before Phase 2 web PRs `#1639`/`#1640` hit
+> Production.
 
+- Give v135A: Post-v134 print/PII hardening and Give v134 LIVE docs sync
+  (routed `q` through `maskPrintableCampaignQuery()` before building
+  `printFilterParts` / `PrintVerificationHeader` `contextNote` on
+  `/chien-dich/[slug]/sao-ke`; moved `PHONE` into
+  `UNBOUNDED_LEFT_PII_LABEL_RE`, allowed optional `[^\p{L}\p{Nd}]*`
+  inter-syllable separators for Vietnamese written-out labels, and added
+  `chứng minh nhân dân` / `chung minh nhan dan` in `print-query-mask.ts`;
+  guarded filter chips and empty states on `maskedQuery` across 6 `/quan-ly`
+  callers against invisible-only `?q=%E2%80%8B`; added `printWithoutQueryParam()`
+  on `/admin/{accounts,reports,refunds,unmatched}` print buttons to strip `?q=`
+  during `window.print()` and restore on `afterprint`, plus `print:hidden`
+  defense-in-depth on `/admin/{accounts,reports,unmatched,inbound,account-swaps}`
+  filter containers; synced verified Give v134 LIVE metadata in `CHANGELOG.md`
+  and `docs/Platform-Roadmap.md`) (`#1788`).
+- Added OBS livestream donation ticker overlay (`/embed/[slug]/live`)
+  (`#1777` / `#1785`, `d0ccc32a`).
+
+### Give v134 (2027-01-01)
+
+Promoted to Production via `PR #1786` (`main`
+`6ee263bb0a5338682007b3ae658ab7f12955505b`, `dev`
+`191c47e22c60f9dc56015ad58f4eadce89f3c419`, merged `2027-01-01T14:07:14Z`,
+Vercel `dpl_GqLmxnnTNw79Scm9wToTnVbc5Eey`). Verified `19/19` live checks PASS
+and `20/20` JS chunk lazy PASS on `https://give.vn`. Closed `#1762` (`PR #1784`,
+`44b8cef0`), `#1763` (`PR #1775`, `e8e1f7ee`), `#1764` (`PR #1776`,
+`9383088a`), `#1765` (`PR #1774`, `54d80e13`), `#1766` (`PR #1782`,
+`56a10872`), and `#1773` (`PR #1783`, `3bebef36` + CWE-359 hotfix `PR #1787`,
+`191c47e2`) `Done` (`0` DB migrations, `0 đồng` AI Gateway spend). Rollback
+baseline: Give v133 (`PR #1770`, `6f7594f62712305075382f7886f922adb41032b8`,
+Vercel `dpl_YU5vAoygjX8NpTmUvJZgNgPKCyBG`).
+
+- Redacted glued-left and Vietnamese full-word PII labels in print query masker
+  (`#1773` / `#1787`, `191c47e2`).
+- Replaced print query regex matcher with fail-closed rule (`#1773` / `#1783`,
+  `3bebef36`).
 - Give v134A: Post-v133 hardening, `plain-language-guard.test.ts`
   registrations, non-masker deferred review follow-ups, `giao-qua` chip mask &
   Give v133 LIVE docs sync (registered
@@ -44,12 +80,14 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `maskPrintableCampaignQuery()` in `/quan-ly/chien-dich/[id]/giao-qua` screen
   chip and `aria-label`; fixed `Give v133D` label and synced Give v133 LIVE
   metadata, `#1753` (`v133E`), `#1725`, and `PR #1768` in `CHANGELOG.md` and
-  `docs/Platform-Roadmap.md`) (`#1762`).
-- Added `/admin/accounts` A4 `'In / Lưu PDF'` button and PII-safe print
-  summary (`#1775`, `e8e1f7ee`).
+  `docs/Platform-Roadmap.md`) (`#1762` / `#1784`, `44b8cef0`).
+- Lazy-loaded canvas export modules on `/tao-poster-qr` (`#1766` / `#1782`,
+  `56a10872`).
+- Give v134B: Added `/admin/accounts` A4 `'In / Lưu PDF'` button and PII-safe
+  print summary (`#1763` / `#1775`, `e8e1f7ee`).
 - Give v134C: Added `/admin/reports` A4 `'In / Lưu PDF'` button and PII-safe
-  active-filters summary (`#1776`, `9383088a`).
-- Give v134B: Masked raw `filters.q` in `/quan-ly` chips and empty states
+  active-filters summary (`#1764` / `#1776`, `9383088a`).
+- Give v134D: Masked raw `filters.q` in `/quan-ly` chips and empty states
   (`#1765` / `#1774`, `54d80e13`).
 
 ### Give v133 (2027-01-01)

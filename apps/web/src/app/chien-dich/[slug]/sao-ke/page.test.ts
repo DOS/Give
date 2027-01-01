@@ -837,6 +837,49 @@ describe("StatementPage Decree 93 A4 print upgrade & QR verification letterhead 
       "print:break-inside-avoid"
     )
   })
+
+  it("masks PII and omits invisible-only ?q= in PrintVerificationHeader contextNote (DOS/Give#1788)", async () => {
+    const piiCases = [
+      { query: "0912345678", forbidden: ["0912345678", "678"] },
+      { query: "lan.nguyen@example.vn", forbidden: ["lan.nguyen@example.vn", "example.vn"] },
+      { query: "STK 123456", forbidden: ["123456"] },
+      { query: "chứng-minh-nhân-dân 123456", forbidden: ["123456"] },
+    ]
+    for (const c of piiCases) {
+      const html = renderToStaticMarkup(
+        await StatementPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({ q: c.query }),
+        })
+      )
+      const doc = parseDoc(html)
+      const letterheadText = doc.querySelector('[data-print-verification-header="statement"]')?.textContent ?? ""
+      expect(letterheadText, c.query).toContain("(đã ẩn vì có thể chứa thông tin cá nhân)")
+      for (const secret of c.forbidden) {
+        expect(letterheadText, `${c.query} leaked ${secret}`).not.toContain(secret)
+      }
+    }
+
+    const invisibleHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ q: "\u200b\u200c\uFEFF" }),
+      })
+    )
+    const invisibleDoc = parseDoc(invisibleHtml)
+    const invisibleText = invisibleDoc.querySelector('[data-print-verification-header="statement"]')?.textContent ?? ""
+    expect(invisibleText).not.toContain("Từ khoá:")
+
+    const safeHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ q: "GV2K9M4XP" }),
+      })
+    )
+    const safeDoc = parseDoc(safeHtml)
+    const safeText = safeDoc.querySelector('[data-print-verification-header="statement"]')?.textContent ?? ""
+    expect(safeText).toContain("Từ khoá: “GV2K9M4XP”")
+  })
 })
 
 describe("StatementPage realtime (<60s) reconciliation badge (DOS/Give#879)", () => {

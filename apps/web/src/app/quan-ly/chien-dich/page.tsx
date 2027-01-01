@@ -216,11 +216,12 @@ async function CampaignPortfolio({
   }
 
   const hasActiveFilters = hasActiveMyCampaignsFilters(filters)
+  const maskedQuery = filters.q !== "" ? maskPrintableCampaignQuery(filters.q).trim() : ""
   const activeFilterParts = [
     filters.status !== "all" ? `Trạng thái: ${MY_CAMPAIGN_STATUS_FILTER_LABELS[filters.status]}` : null,
     filters.type !== "all" ? `Loại: ${MY_CAMPAIGN_TYPE_FILTER_LABELS[filters.type]}` : null,
     filters.role !== "all" ? `Vai trò: ${MY_CAMPAIGN_ROLE_FILTER_LABELS[filters.role]}` : null,
-    filters.q !== "" ? `Từ khóa: ${maskPrintableCampaignQuery(filters.q)}` : null,
+    maskedQuery !== "" ? `Từ khóa: ${maskedQuery}` : null,
     filters.sort !== "newest" ? `Sắp xếp: ${MY_CAMPAIGN_SORT_LABELS[filters.sort]}` : null,
   ].filter((part): part is string => part !== null)
 
