@@ -77,7 +77,21 @@ const SPOOFED_TAX_CLAIM_RE =
 // Lookbehind-free detection of money-like tokens in creator-typed reward tier titles
 // so `hideAmount: true` never leaks an implied pledge price (Safari < 16.4 safe).
 const REWARD_TIER_MONEY_RE =
-  /(?:₫|(?:^|[^\p{L}0-9])VN[DĐ](?![\p{L}0-9])|\d+\s*đồng(?![\p{L}0-9])|\d{1,3}(?:[., ]\d{3})+(?!\d)|\d{5,}|\d+(?:[.,]\d+)?\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tỷ|ty|tr)(?![\p{L}0-9])|\d+\s*đ(?![\p{L}0-9]))/iu
+  /(?:₫|(?:^|[^\p{L}0-9])VN[DĐ](?![\p{L}0-9])|\d+\s*đồng(?![\p{L}0-9])|\d{1,3}(?:[., ]\d{3})+(?!\d)|\d{5,}|\d+(?:[.,]\d+)?\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tỷ|ty|tr)\d*(?![\p{L}0-9])|\d+\s*đ(?![\p{L}0-9]))/iu
+
+/** Combining marks immediately following a digit (lookbehind-free capture). */
+const DIGIT_COMBINING_RE = /(\d)[\u0300-\u036f\u20e3]+/g
+
+/** Glued letter-adjacent phone & account matchers (e.g. `Lan0912345678`, `VCB19034567890123`, `Lan0912 345 678`). */
+const GLUED_VN_PHONE_TOKEN_RE =
+  /(^|[^\d])((?:\+?84|0)(?:[35789]|2\d)(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]{0,3}\d){8})(?!\d)/gu
+const GLUED_GENERIC_INTL_PHONE_TOKEN_RE =
+  /(^|[^\d])(\+\d{1,3}[\s._\-/\u2022\u00b7()]*(?:\(\d{1,4}\)[\s._\-/\u2022\u00b7()]*)?\d(?:[\s._\-/\u2022\u00b7()]?\d){6,13})(?!\d)/gu
+const GLUED_GROUPED_DIGITS_RE =
+  /(^|[^\d])(\d{2,6}(?:[\s._\-/\u2022\u00b7\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d]+\d{2,6}){2,6})(?!\d)/gu
+const GLUED_LONG_DIGIT_RUN_RE = /(^|[^\d])(\d{9,})(?!\d)/gu
+const DATE_TOKEN_RE =
+  /(^|[^\p{L}\d])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?=$|[^\p{L}\d])/gu
 
 /** DESIGN.md semantic light palette aligned with `canvas-cards.ts`. */
 const CARD_COLORS = {
@@ -186,10 +200,92 @@ function stripGvCodesSafe(text: string): string {
   return text.replace(GV_DEMO_CODE_STRIP_RE, "$1").replace(GV_RECEIPT_CODE_STRIP_RE, "$1").replace(/\s+/g, " ").trim()
 }
 
+function countDigits(value: string): number {
+  let count = 0
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code >= 48 && code <= 57) count += 1
+  }
+  return count
+}
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
+function isSafeDateOrRangeCluster(raw: string): boolean {
+  const compact = raw.replace(/\s+/g, "")
+  const dmy = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|(?:19|20)\d{2})$/.exec(compact)
+  if (dmy) {
+    const day = Number(dmy[1])
+    const month = Number(dmy[3])
+    const yearRaw = dmy[4]
+    const year = yearRaw.length === 2 ? 2000 + Number(yearRaw) : Number(yearRaw)
+    return isValidCalendarDate(year, month, day)
+  }
+  const ymd = /^((?:19|20)\d{2})([/.-])(\d{1,2})\2(\d{1,2})$/.exec(compact)
+  if (ymd) {
+    return isValidCalendarDate(Number(ymd[1]), Number(ymd[3]), Number(ymd[4]))
+  }
+  const yearRange = /^((?:19|20)\d{2})-((?:19|20)\d{2})$/.exec(compact)
+  if (yearRange) return Number(yearRange[1]) <= Number(yearRange[2])
+  return false
+}
+
+function hasCohortWordBefore(text: string, digitStartOffset: number): boolean {
+  if (digitStartOffset <= 0) return false
+  const prev = text[digitStartOffset - 1]
+  if (!/^[kKtT]$/.test(prev)) return false
+  return digitStartOffset === 1 || !/[\p{L}\d]/u.test(text[digitStartOffset - 2])
+}
+
+function isLetterGluedCohortDateOrYearRange(text: string, digitStartOffset: number, body: string): boolean {
+  if (!hasCohortWordBefore(text, digitStartOffset)) return false
+  const match = /^0\d(?:\s*-\s*|\s+)([\s\S]+)$/.exec(body)
+  if (!match) return false
+  const rest = match[1].trim()
+  const yearRange = /^((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(rest)
+  if (yearRange) return Number(yearRange[1]) <= Number(yearRange[2])
+  return isSafeDateOrRangeCluster(rest)
+}
+
+function isLetterGluedCohortGroupedPattern(text: string, digitStartOffset: number, body: string): boolean {
+  if (!hasCohortWordBefore(text, digitStartOffset)) return false
+  const cohortYear = /^\d{1,2}(?:\s*-\s*|\s+)((?:19|20)\d{2})\s*-\s*((?:19|20)\d{2})$/.exec(body)
+  if (cohortYear && Number(cohortYear[1]) <= Number(cohortYear[2])) return true
+  if (/^(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}\s+\d{1,5}$/.test(body)) return true
+  const cohortDate = /^\d{1,2}(?:\s*-\s*|\s+)([\s\S]+)$/.exec(body)
+  if (cohortDate && isSafeDateOrRangeCluster(cohortDate[1].trim())) return true
+  return false
+}
+
+function containsGluedPhoneOrAccount(raw: string): boolean {
+  const text = raw.replace(DIGIT_COMBINING_RE, "$1")
+  if (new RegExp(GLUED_GENERIC_INTL_PHONE_TOKEN_RE.source, "u").test(text)) return true
+  for (const match of text.matchAll(new RegExp(GLUED_VN_PHONE_TOKEN_RE.source, "gu"))) {
+    const digitStart = (match.index ?? 0) + (match[1] ?? "").length
+    if (!isLetterGluedCohortDateOrYearRange(text, digitStart, match[2] ?? "")) return true
+  }
+  if (new RegExp(GLUED_LONG_DIGIT_RUN_RE.source, "u").test(text)) return true
+  const withoutValidDates = text.replace(new RegExp(DATE_TOKEN_RE.source, "gu"), (full, lead: string) =>
+    isSafeDateOrRangeCluster(full.slice(lead.length)) ? `${lead} ` : full
+  )
+  for (const match of withoutValidDates.matchAll(new RegExp(GLUED_GROUPED_DIGITS_RE.source, "gu"))) {
+    const digitStart = (match.index ?? 0) + (match[1] ?? "").length
+    const candidate = match[2] ?? ""
+    if (!candidate || isLetterGluedCohortGroupedPattern(withoutValidDates, digitStart, candidate)) continue
+    if (countDigits(candidate) >= 9) return true
+  }
+  return false
+}
+
 function isSafeDisplayText(text: string): boolean {
   if (!text || text.includes("\u2014")) return false
   if (containsGvCodeSafe(text)) return false
   if (detectTextPiiKinds(text).length > 0) return false
+  if (containsGluedPhoneOrAccount(text)) return false
   if (SPOOFED_TAX_CLAIM_RE.test(text)) return false
   return true
 }

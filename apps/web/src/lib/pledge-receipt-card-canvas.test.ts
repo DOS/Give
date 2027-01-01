@@ -217,6 +217,11 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
       "Gói 350000",
       "Gói 350 000",
       "Gói 350k",
+      "Gói 1k5",
+      "Gói 2tr5",
+      "Gói 1tr2",
+      "Ủng hộ 1triệu5",
+      "Gói 3tỷ2",
       "Ủng hộ 1 triệu",
       "Gói 500 VND",
       "Gói 500₫",
@@ -295,6 +300,28 @@ describe("pledge-receipt-card-canvas (Give v125B, DOS/Give#1658)", () => {
     for (const spoof of ["hóa đơn đỏ", "biên lai thuế", "hóa đơn GTGT", "hóa đơn điện tử"]) {
       const m = buildPledgeReceiptCardModel(makeInput({ campaignTitle: `Dự án ${spoof}` }))!
       expect(m.campaignTitle).toBe(PLEDGE_RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE)
+    }
+
+    // Glued letter-adjacent phone & bank account numbers must be scrubbed (Give v126A parity)
+    for (const glued of [
+      "Lan0912345678",
+      "VCB19034567890123",
+      "Lan0912 345 678",
+      "VCB1903 4567 8901 23",
+      "Tel+84912345678",
+    ]) {
+      const m = buildPledgeReceiptCardModel(
+        makeInput({ campaignTitle: glued, rewardTierLabel: glued, organizerName: glued })
+      )!
+      expect(m.campaignTitle).toBe(PLEDGE_RECEIPT_CARD_DEFAULT_CAMPAIGN_TITLE)
+      expect(m.rewardTierLabel).toBe(DEFAULT_REWARD_RECEIPT_LABEL)
+      expect(m.organizerLabel).toBeNull()
+    }
+
+    // Safe cohort date/year patterns remain intact
+    for (const safeCohort of ["Dự án K65 2025-2026", "Xưởng T01 01/05/2026"]) {
+      const m = buildPledgeReceiptCardModel(makeInput({ campaignTitle: safeCohort }))!
+      expect(m.campaignTitle).toBe(safeCohort)
     }
   })
 

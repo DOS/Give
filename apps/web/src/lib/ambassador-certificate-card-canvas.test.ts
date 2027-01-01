@@ -177,9 +177,20 @@ describe("ambassador-certificate-card-canvas (Give v125D, DOS/Give#1660)", () =>
       "https://give.vn/chien-dich/abc?ref%3Dxyz",
       "Chứng từ khấu trừ thuế CIT",
       "Hóa đơn đỏ xuất VAT GTGT",
+      "Lan0912345678",
+      "VCB19034567890123",
+      "Lan0912 345 678",
+      "VCB1903 4567 8901 23",
+      "Tel+84912345678",
     ]) {
       const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: unsafeName }))!
       expect(model.holderDisplayName).toBe(AMBASSADOR_CERT_CARD_FALLBACK_NAME)
+    }
+
+    // Safe cohort date/year patterns remain intact
+    for (const safeCohort of ["CLB K65 2025-2026", "Nhóm T01 01/05/2026"]) {
+      const model = buildAmbassadorCertificateCardModel(makeInput({ holderDisplayName: safeCohort }))!
+      expect(model.holderDisplayName).toBe(safeCohort)
     }
 
     const withUnsafeCampaign = buildAmbassadorCertificateCardModel(

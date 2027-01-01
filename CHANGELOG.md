@@ -12,21 +12,56 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-31): Active Development (Give v124 LIVE → Give v125 on
-> `dev`).** **Give v124** is LIVE on Production (`https://give.vn`, `PR #1662`,
-> `main` `7f137b889cb0b9c9194060cffb59d9fe24ae4c07`, `dev`
-> `6aa72f658aa5937e1b348ec1173ed8112e930d4e`, merged `2026-12-31T19:07:42Z`,
-> Vercel `dpl_3au1i1atbdYngMsrGPLnwmmnwN19` /
-> `https://give-7ctur8myc-metados.vercel.app`, `● Ready`, build `1m32s`,
+> **Status (2027-01-01): Active Development (Give v125 LIVE → Give v126 on
+> `dev`).** **Give v125** is LIVE on Production (`https://give.vn`, `PR #1672`,
+> `main` `232202644403902a90d77e2dcca58b65ca0916bb`, `dev`
+> `6f73336aceb09ab78638a474bc35ffee2407da9b`, merged `2026-12-31T23:54:57Z`,
+> Vercel `dpl_DXTDAweyqvXpdV5zrYXpK6rXGxDZ` /
+> `https://give-95lwu96iu-metados.vercel.app`, `● Ready`, build `1m35s`,
 > `12/12` live checks PASS with `0 Set-Cookie`, `cache-control: no-store` on
 > missing `feed.xml`/`feed.json`, and true `404` on invalid campaign slugs;
-> closed `#1647`–`#1651` `Done` plus hotfix `PR #1655`; `0` DB migrations,
-> `0 đồng` AI Gateway spend). Rollback baseline: **Give v123** (`PR #1646`,
-> `6df3e51bea74e09b8176192b119b35003acd57a9`, Vercel
-> `dpl_Ags58PUXZJhu1sfo8vCoCNWg3aTU`). Note: `DOS/DOS.Me#3669` (`#1639`) and
+> closed `#1657`–`#1660` `Done`; `0` DB migrations, `0 đồng` AI Gateway
+> spend). Rollback baseline: **Give v124** (`PR #1662`,
+> `7f137b889cb0b9c9194060cffb59d9fe24ae4c07`, Vercel
+> `dpl_3au1i1atbdYngMsrGPLnwmmnwN19`). Note: `DOS/DOS.Me#3669` (`#1639`) and
 > `DOS/DOS.Me#3670` (`#1640`) are merged on `DOS/DOS.Me` `dev` (`bcaccf87` &
 > `c2519e28`), awaiting `DOS.Me PO` `dev -> main` promotion before Phase 2 web
 > ships to Production.
+
+- Give v126A: Post-v125 hardening, guard registrations & Give v125 LIVE docs
+  sync (`pledge-receipt-card-canvas.ts`: allow optional trailing digits `\d*`
+  after compact Vietnamese money units such as `2tr5`, `1tr2`, `1triệu5`, `1k5`
+  in `REWARD_TIER_MONEY_RE`, and port glued letter-adjacent phone/account PII
+  regexes with cohort-safe guards; `ambassador-certificate-card-canvas.ts`:
+  port glued letter-adjacent phone/account PII regexes with cohort-safe guards;
+  `StatementSearchBar.tsx`: deduplicate active chip highlighting on Jan 7 /
+  Jan 30 GMT+7 when `ytd` equals `7d`/`30d`;
+  `AmbassadorCertificateCardExportButton.tsx` &
+  `PledgeReceiptCardExportButton.tsx`: bump secondary modal copy from `text-xs`
+  to `text-sm` for `data-ambassador-cert-card-disclaimer` and
+  `data-pledge-receipt-hide-amount-note`; register
+  `ambassador-certificate-card-canvas.ts`,
+  `AmbassadorCertificateCardExportButton.tsx`, `pledge-receipt-card-canvas.ts`,
+  `PledgeReceiptCardExportButton.tsx`, and `StatementSearchBar.tsx` in
+  `client-boundary.test.ts` / `plain-language-guard.test.ts`; sync Give v125
+  LIVE details in `CHANGELOG.md` and `docs/Platform-Roadmap.md`; pre-existing
+  79 Safari `< 16.4` lookbehinds across legacy modules and non-`K`/`T` class
+  prefixes remain documented as separate follow-ups) (`#1666`).
+
+### Give v125 (2026-12-31)
+
+Promoted to Production via `PR #1672` (`main`
+`232202644403902a90d77e2dcca58b65ca0916bb`, `dev`
+`6f73336aceb09ab78638a474bc35ffee2407da9b`, merged `2026-12-31T23:54:57Z`,
+Vercel `dpl_DXTDAweyqvXpdV5zrYXpK6rXGxDZ` /
+`https://give-95lwu96iu-metados.vercel.app`, `● Ready`, build `1m35s`, aliased
+to `https://give.vn`). Verified `12/12` live checks PASS on `https://give.vn`
+(`0 Set-Cookie`, `cache-control: no-store` on missing `feed.xml`/`feed.json`,
+true `404` on invalid campaign slugs). Closed `#1657` (`PR #1671`), `#1658`
+(`PR #1665`), `#1659` (`PR #1664`), `#1660` (`PR #1663`) `Done` (`0` DB
+migrations, `0 đồng` AI Gateway spend). Rollback baseline: Give v124
+(`PR #1662`, `7f137b889cb0b9c9194060cffb59d9fe24ae4c07`, Vercel
+`dpl_3au1i1atbdYngMsrGPLnwmmnwN19`).
 
 - Give v125A: Post-v124 hardening, guard registrations & Give v124 LIVE docs
   sync (`annual-giving-card-canvas.ts`: port glued phone/account PII regexes
@@ -38,7 +73,15 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `AnnualGivingCardExportButton.tsx`, `receipt-card-canvas.ts`, and
   `ReceiptCardExportButton.tsx` in `client-boundary.test.ts` /
   `plain-language-guard.test.ts`; sync Give v124 LIVE details in
-  `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1657`).
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md`) (`#1657` / `#1671`,
+  `6f73336a`).
+- Give v125B: 1-tap `1080x1080` PNG verified pledge receipt export card on
+  `/quan-ly/ung-ho/[code]` (`pledge-receipt-card-canvas.ts`,
+  `PledgeReceiptCardExportButton.tsx`) (`#1658` / `#1665`, `9d0035ed`).
+- Give v125C: `/` keyboard shortcut, IME-safe `Escape` clear, and deterministic
+  GMT+7 time-range chips (`7 ngày`, `30 ngày`, `Năm nay`) on
+  `/chien-dich/[slug]/sao-ke` (`StatementSearchBar.tsx`) (`#1659` / `#1664`,
+  `cdaa05f9`).
 - Give v125D: 1-tap `1080x1080` PNG ambassador certificate card on
   `/quan-ly/dai-su/chung-nhan` (`ambassador-certificate-card-canvas.ts`,
   `AmbassadorCertificateCardExportButton.tsx`) (`#1660` / `#1663`,

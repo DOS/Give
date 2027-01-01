@@ -234,6 +234,30 @@ describe("StatementSearchBar (/chien-dich/[slug]/sao-ke, Give v125C, DOS/Give#16
     )
   })
 
+  it("deduplicates active time-range chip highlighting on Jan 7 and Jan 30 GMT+7 when ytd equals 7d or 30d", () => {
+    // On Jan 7, 7d and ytd share 2027-01-01..2027-01-07 -> highlight ONLY 7d
+    renderSearchBar({
+      todayGmt7: "2027-01-07",
+      from: "2027-01-01",
+      to: "2027-01-07",
+    })
+    const jan7Current = Array.from(
+      container.querySelectorAll("li[data-statement-time-chip] a[aria-current='page']")
+    ).map((el) => el.closest("li")?.getAttribute("data-statement-time-chip"))
+    expect(jan7Current).toEqual(["7d"])
+
+    // On Jan 30, 30d and ytd share 2027-01-01..2027-01-30 -> highlight ONLY 30d
+    renderSearchBar({
+      todayGmt7: "2027-01-30",
+      from: "2027-01-01",
+      to: "2027-01-30",
+    })
+    const jan30Current = Array.from(
+      container.querySelectorAll("li[data-statement-time-chip] a[aria-current='page']")
+    ).map((el) => el.closest("li")?.getAttribute("data-statement-time-chip"))
+    expect(jan30Current).toEqual(["30d"])
+  })
+
   it("supports global '/' focus shortcut while ignoring modals, dropdowns, editable elements, modifiers, and IME", () => {
     renderSearchBar()
 
