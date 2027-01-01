@@ -51,6 +51,7 @@ export interface OrganizerLaunchKitCampaignInput {
   readonly title: string
   readonly type: CampaignType
   readonly status: CampaignStatus
+  readonly asset?: string | null
   readonly goal_amount: number
   readonly starts_at: string | null
   readonly ends_at: string | null
@@ -66,6 +67,7 @@ export interface OrganizerLaunchKitCampaignInput {
 }
 
 export interface OrganizerLaunchKitTotalsInput {
+  readonly asset?: string | null
   readonly raisedVnd?: number | null
   readonly supportersCount?: number | null
   readonly payments_stopped_at: string | null

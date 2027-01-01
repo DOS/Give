@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/campaigns"
 import { buildCsv, csvFilenameSlug, type CsvCell } from "@/lib/csv"
 import { formatDateTime } from "@/lib/format"
+import { INVISIBLE_CHARS_RE } from "@/lib/pii-guard"
 import {
   applyNoticeTopicFilter,
   countFilteredUnreadNotices,
@@ -176,9 +177,14 @@ function firstParam(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? ""
 }
 
-/** Trims, strips control chars, collapses whitespace, and caps keyword length. */
+/** Trims, strips control & invisible format chars, collapses whitespace, and caps keyword length. */
 export function normalizeNoticeQuery(raw: string): string {
-  return raw.replace(CONTROL_CHARS, " ").trim().replace(/\s+/g, " ").slice(0, NOTICE_MAX_QUERY_LENGTH)
+  return raw
+    .replace(CONTROL_CHARS, " ")
+    .replace(INVISIBLE_CHARS_RE, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, NOTICE_MAX_QUERY_LENGTH)
 }
 
 /**
@@ -202,7 +208,7 @@ export function parseNoticeWorkbenchFilters(
 export function hasActiveNoticeWorkbenchFilters(
   filters: Pick<NoticeWorkbenchFilters, "status" | "topic" | "window" | "q">
 ): boolean {
-  return hasActiveNoticeFilters(filters) || filters.window !== "all" || filters.q.length > 0
+  return hasActiveNoticeFilters(filters) || filters.window !== "all" || normalizeNoticeQuery(filters.q).length > 0
 }
 
 function buildWorkbenchSearchParams(filters: Partial<NoticeWorkbenchFilters>, includePage: boolean): URLSearchParams {
@@ -357,6 +363,7 @@ export function foldVietnameseSearchText(input: string): string {
   return input
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(INVISIBLE_CHARS_RE, "")
     .replace(/[đĐ]/g, "d")
     .toLowerCase()
     .replace(/\s+/g, " ")
@@ -692,7 +699,8 @@ export async function loadNoticeWorkbenchPage(
 ): Promise<NoticeWorkbenchPageData> {
   const pageSize = clampPageSize(options.pageSize ?? NOTICE_INBOX_PAGE_SIZE)
   const now = options.now ?? new Date()
-  const hasKeyword = filters.q.length > 0
+  const searchQuery = normalizeNoticeQuery(filters.q)
+  const hasKeyword = searchQuery.length > 0
   const isClassicUnfilteredScope = filters.window === "all" && !hasKeyword
 
   // 1. Fetch primary notice rows + parallel per-topic unread counts + urgent candidates.
@@ -781,7 +789,7 @@ export async function loadNoticeWorkbenchPage(
 
   const matched = scanned.rows
     .map((notice) => renderNoticeItem(notice, stoppedCampaigns))
-    .filter((item) => matchesRenderedNoticeQuery(item.view, filters.q))
+    .filter((item) => matchesRenderedNoticeQuery(item.view, searchQuery))
 
   const matchedUnread = matched.filter((item) => !item.notice.read_at).length
   const effectiveScopeUnread = Math.max(scopeUnread, matchedUnread)
@@ -839,7 +847,8 @@ export async function loadNoticesForExport(
     Math.min(NOTICE_SCAN_BATCH_SIZE, Math.trunc(options.batchSize ?? NOTICE_SCAN_BATCH_SIZE))
   )
 
-  if (!filters.q) {
+  const searchQuery = normalizeNoticeQuery(filters.q)
+  if (!searchQuery) {
     const { rows, isTruncated } = await scanFilteredNoticesBounded(db, userId, filters, {
       maxRows,
       batchSize,
@@ -907,7 +916,7 @@ export async function loadNoticesForExport(
     const stoppedCampaigns = await stoppedNoticeCampaigns(db, freshBatch)
     for (const notice of freshBatch) {
       const item = renderNoticeItem(notice, stoppedCampaigns)
-      if (!matchesRenderedNoticeQuery(item.view, filters.q)) continue
+      if (!matchesRenderedNoticeQuery(item.view, searchQuery)) continue
       if (matched.length < maxRows) {
         matched.push(item)
       } else {

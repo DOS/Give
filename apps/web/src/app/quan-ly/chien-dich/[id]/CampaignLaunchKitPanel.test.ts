@@ -530,5 +530,32 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
       )
     })
     expect(container.querySelector("[data-launch-kit-obs]")).toBeNull()
+
+    // Non-VND campaigns (campaign.asset or totals.asset) hide the OBS overlay generator.
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ status: "live", asset: "USD" }),
+          totals: { asset: "VND", raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-launch-kit-obs]")).toBeNull()
+
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ status: "live", asset: "VND" }),
+          totals: { asset: "USD", raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-launch-kit-obs]")).toBeNull()
   })
 })

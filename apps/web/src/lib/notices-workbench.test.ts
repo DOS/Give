@@ -118,6 +118,12 @@ describe("notices-workbench: filter parsing & canonical URLs", () => {
 
   it("detects active filters and generates safe ASCII export filenames", () => {
     expect(hasActiveNoticeWorkbenchFilters({ status: "all", topic: "all", window: "all", q: "" })).toBe(false)
+    expect(
+      hasActiveNoticeWorkbenchFilters({ status: "all", topic: "all", window: "all", q: "\u200b\u200c\uFEFF" })
+    ).toBe(false)
+    expect(parseNoticeWorkbenchFilters({ q: "\u200b\u200c\uFEFF" }).q).toBe("")
+    expect(parseNoticeWorkbenchFilters({ q: "0912\u200b345678" }).q).toBe("0912345678")
+    expect(matchesRenderedNoticeQuery({ title: "Thông báo mới", body: "Nội dung" }, "\u200b\u200c\uFEFF")).toBe(true)
     expect(hasActiveNoticeWorkbenchFilters({ status: "all", topic: "all", window: "7d", q: "" })).toBe(true)
     expect(hasActiveNoticeWorkbenchFilters({ status: "all", topic: "all", window: "all", q: "khảo sát" })).toBe(true)
 

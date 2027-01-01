@@ -869,6 +869,9 @@ describe("StatementPage Decree 93 A4 print upgrade & QR verification letterhead 
     const invisibleDoc = parseDoc(invisibleHtml)
     const invisibleText = invisibleDoc.querySelector('[data-print-verification-header="statement"]')?.textContent ?? ""
     expect(invisibleText).not.toContain("Từ khoá:")
+    const invisibleChip = invisibleDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"] a[aria-label*="Bỏ tìm"]')
+    expect(invisibleChip?.getAttribute("aria-label")).toBe("Bỏ tìm kiếm")
+    expect(invisibleChip?.textContent?.trim()).toBe("Tìm kiếm")
 
     const safeHtml = renderToStaticMarkup(
       await StatementPage({

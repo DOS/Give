@@ -203,8 +203,18 @@ export function sanitizePublicDonorName(rawName: string | null | undefined, anon
     .replace(/\s+/g, " ")
     .trim()
   if (!cleaned) return LIVE_OVERLAY_ANONYMOUS_LABEL
-  if (GV_REFERENCE_CODE_RE.test(cleaned)) return LIVE_OVERLAY_ANONYMOUS_LABEL
-  if (detectTextPiiKinds(cleaned).length > 0) return LIVE_OVERLAY_ANONYMOUS_LABEL
+  const checkText = cleaned.normalize("NFKC").replace(INVISIBLE_CHARS_RE, "")
+  const widthFolded = cleaned
+    .replace(/[\uFF01-\uFF5E\u3000]|\p{Nd}/gu, (ch) => ch.normalize("NFKC"))
+    .replace(INVISIBLE_CHARS_RE, "")
+  if (!checkText.trim()) return LIVE_OVERLAY_ANONYMOUS_LABEL
+  if (
+    [cleaned, checkText, widthFolded].some(
+      (candidate) => GV_REFERENCE_CODE_RE.test(candidate) || detectTextPiiKinds(candidate).length > 0
+    )
+  ) {
+    return LIVE_OVERLAY_ANONYMOUS_LABEL
+  }
 
   const chars = Array.from(cleaned)
   if (chars.length > MAX_DONOR_NAME_LENGTH) {
@@ -364,7 +374,7 @@ export function isValidLiveOverlayPayload(value: unknown): value is LiveOverlayP
   if (typeof record.title !== "string") return false
   if (record.type !== "give" && record.type !== "back") return false
   if (typeof record.status !== "string") return false
-  if (typeof record.asset !== "string") return false
+  if (record.asset !== "VND") return false
   if (typeof record.acceptingDonations !== "boolean") return false
   if (typeof record.showProgressBar !== "boolean") return false
   if (typeof record.showBackersCount !== "boolean") return false
