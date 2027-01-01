@@ -219,6 +219,11 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(containsAmbassadorCardPii("K65 5000000đ")).toBe(false)
     expect(containsAmbassadorCardPii("Covid19 5000000đ")).toBe(false)
     expect(containsAmbassadorCardPii("Quỹ2026 500000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Tết2026 20/12/2026")).toBe(false)
+    expect(containsAmbassadorCardPii("Tết2026 - 50.000.000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Covid19 50.000.000 - 100.000.000đ")).toBe(false)
+    const tetDateModel = buildAmbassadorShareCardModel(baseInput({ campaign_title: "Tết2026 20/12/2026" }))!
+    expect(tetDateModel.campaignTitle).toBe("Tết2026 20/12/2026")
 
     // Cohort + school year ranges and letter-glued currency amounts stay intact (DOS/Give#1647 Opus P2 fixes)
     expect(containsAmbassadorCardPii("Học bổng K65 2025-2026")).toBe(false)

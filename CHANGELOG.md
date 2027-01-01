@@ -34,19 +34,24 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   `CampaignCalendarReminderButton.tsx`, `PrintUpdatesButton.tsx`,
   `PrintStatementsButton.tsx`, and `FollowingSearchEnhancer.tsx` in
   `plain-language-guard.test.ts`; hardened `canvas-glued-pii.ts` so the 3+
-  group strip branch preserves dotted VND currency amounts such as
-  `Tết2026 50.000.000đ` and `Covid19 50.000.000đ`, allowed 6-digit counts after
-  glued years only when followed by a count noun such as `suất`/`phần`/`cây`,
-  accepted standalone `20XX ` without dash before currency-suffixed ranges, and
-  switched `containsGluedTwoGroupAccount` to `GLUED_MULTI_GROUP_STRIP_RE`
-  (first group up to 16 digits) so 7-digit tails such as
-  `VCB190 3456 7890123` are caught; matched `PrintStatementsButton.tsx` to
-  `PrintUpdatesButton.tsx` with `[&_svg]:shrink-0`, explicit icon dimensions,
-  and descriptive `aria-label`; tightened `monthly-plan-ics.ts` scrubbing with
-  `GV_GLUED_WITH_DIGIT_RE` for letter-glued `GV` codes such as `abcGV123456`;
-  synced Give v127 LIVE details in `CHANGELOG.md` and
-  `docs/Platform-Roadmap.md`; pre-existing 79 Safari `< 16.4` lookbehinds in
-  legacy files and `pii-guard` import split remain out of scope) (`#1688`).
+  group allowlist preserves legitimate dotted/space-grouped VND amounts, dotted
+  VND ranges, 1-2 digit label unsuffixed dotted amounts, VND-prefixed dotted
+  amounts/ranges, and date/range clusters (such as `Tết2026 - 50.000.000đ`,
+  `Covid19 50.000.000 - 100.000.000đ`, `Covid19 50 000 000 đ`,
+  `Tết2026 20/12/2026`, `K65 50.000.000`, and `VND500.000.000 - 900.000.000đ`),
+  allowed 6-digit counts after glued years only when followed by a count noun
+  such as `suất`/`phần`/`cây`, accepted standalone `20XX ` without dash before
+  currency-suffixed ranges, and switched `containsGluedTwoGroupAccount` to
+  `GLUED_MULTI_GROUP_STRIP_RE` (up to 16 digits per group) so 7-digit+ tails
+  such as `VCB190 3456 7890123` and `VCB1903 45678 901234567` are caught;
+  matched `PrintStatementsButton.tsx` to `PrintUpdatesButton.tsx` with
+  `[&_svg]:shrink-0`, explicit icon dimensions, and descriptive `aria-label`;
+  tightened `monthly-plan-ics.ts` scrubbing with linear-time
+  `GV_GLUED_CANDIDATE_RE` and `GV_GLUED_SPACED_CANDIDATE_RE` for letter-glued
+  `GV` codes such as `abcGV123456` and `donorGV 7K2M9Q5`; synced Give v127 LIVE
+  details in `CHANGELOG.md` and `docs/Platform-Roadmap.md`; pre-existing 79
+  Safari `< 16.4` lookbehinds in legacy files and `pii-guard` import split
+  remain out of scope) (`#1688`).
 - Give v128B: Added `/` shortcut, IME-safe `Escape` and hydration-safe clear
   control to `/quan-ly/thong-bao` search (`NoticeSearchInput.tsx`,
   `NoticeFilterBar.tsx`) (`#1689` / `#1696`, `9d1651f2`).
