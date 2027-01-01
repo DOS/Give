@@ -148,6 +148,14 @@ describe("GET / HEAD /api/embed/[slug]/live (DOS/Give#1777)", () => {
     const selectOp = statementCall?.ops.find((op) => op[0] === "select")
     const columns = String(selectOp?.[1] ?? "")
     expect(columns).not.toMatch(/counterparty_name|counterparty_account|purpose|recipient|description|email|phone/)
+    expect(statementCall?.ops).toEqual(
+      expect.arrayContaining([
+        ["eq", "asset", "VND"],
+        ["is", "in_explanation", null],
+        ["is", "own_transfer_label", null],
+        ["is", "return_of", null],
+      ])
+    )
 
     const body = await res.json()
     expect(body.slug).toBe(SLUG)
@@ -199,6 +207,35 @@ describe("GET / HEAD /api/embed/[slug]/live (DOS/Give#1777)", () => {
     expect(res.status).toBe(404)
     expect(res.headers.get("cache-control")).toBe("no-store")
     expect(state.anonCalls).toEqual([])
+  })
+
+  it("returns 404 for non-VND campaigns and hides donorCount when backers_count is false", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture({ asset: "USD" as unknown as "VND" }) }
+      return undefined
+    }
+    const usdRes = await GET(req(SLUG), { params: Promise.resolve({ slug: SLUG }) })
+    expect(usdRes.status).toBe(404)
+
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: campaignFixture({
+            display_options: { progress_bar: false, backers_count: false, time_remaining: true },
+          }),
+        }
+      }
+      if (call.target === "public_campaigns") return { data: totalsFixture() }
+      if (call.target === "public_statement") return { data: [] }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [] }
+      return undefined
+    }
+    const hiddenRes = await GET(req(SLUG), { params: Promise.resolve({ slug: SLUG }) })
+    expect(hiddenRes.status).toBe(200)
+    const body = await hiddenRes.json()
+    expect(body.showProgressBar).toBe(false)
+    expect(body.showBackersCount).toBe(false)
+    expect(body.donorCount).toBeNull()
   })
 
   it("fails closed with 503 and no raw error message on DB failure", async () => {

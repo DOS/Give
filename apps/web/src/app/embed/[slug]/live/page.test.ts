@@ -11,6 +11,7 @@ import type { CampaignStatus, PublicCampaign } from "@/lib/campaigns"
 import { buildLiveOverlayPayload } from "@/lib/live-overlay"
 import { fakeDb, type Call, type Handler } from "@/test/fake-db"
 
+import EmbedLiveOverlayError from "./error"
 import { LiveOverlayClient } from "./LiveOverlayClient"
 
 declare global {
@@ -174,9 +175,11 @@ afterEach(() => {
 })
 
 describe("/embed/[slug]/live page & invariants (DOS/Give#1777)", () => {
-  it("has NO loading.tsx in /embed/[slug]/live/, zero raw palette classes, zero em-dashes, and zero lookbehinds", () => {
+  it("has NO loading.tsx at or above /embed/[slug]/live/ (#1547), zero raw palette classes, zero em-dashes, and zero lookbehinds", () => {
     expect(existsSync(resolve(__dirname, "./loading.tsx"))).toBe(false)
-    for (const file of ["page.tsx", "LiveOverlayClient.tsx"]) {
+    expect(existsSync(resolve(__dirname, "../loading.tsx"))).toBe(false)
+    expect(existsSync(resolve(__dirname, "../../loading.tsx"))).toBe(false)
+    for (const file of ["page.tsx", "LiveOverlayClient.tsx", "error.tsx"]) {
       const src = readFileSync(resolve(__dirname, file), "utf8")
       expect(src, file).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
       expect(src, file).not.toContain("\u2014")
@@ -359,16 +362,99 @@ describe("LiveOverlayClient polling, visibility, errors, and reduced motion", ()
       })
       expect(container.textContent).toContain("Lan")
 
-      // Hidden document skips polling.
+      // Hidden document skips polling; resuming after >= pollIntervalMs fetches immediately.
       hidden = true
       await act(async () => {
         document.dispatchEvent(new Event("visibilitychange"))
         await vi.advanceTimersByTimeAsync(30_000)
       })
       expect(fetchSpy).not.toHaveBeenCalled()
+
+      hidden = false
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"))
+      })
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
     } finally {
       if (originalHidden) Object.defineProperty(document, "hidden", originalHidden)
       vi.unstubAllGlobals()
     }
+  })
+
+  it("clears overlay on authoritative 404, recovers on 200, and resets ticker label on new donation", async () => {
+    vi.useFakeTimers()
+    const newerPayload = {
+      ...initialPayload,
+      totalRaisedVnd: 15_000_000,
+      recentDonations: [
+        {
+          id: "tx-3",
+          displayName: "Thảo",
+          amountVnd: 5_000_000,
+          bookedAt: "2027-01-01T12:01:00.000Z",
+          bookedDateOnly: false,
+        },
+        ...initialPayload.recentDonations,
+      ],
+    }
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "not_found" }), { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(newerPayload), { status: 200 }))
+
+    await act(async () => {
+      root.render(
+        createElement(LiveOverlayClient, {
+          initialPayload,
+          options: { theme: "transparent", layout: "bar", poll: 15, showGoal: true },
+        })
+      )
+    })
+
+    expect(container.textContent).toContain("Mới nhất:")
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(container.textContent).toContain("Gần đây:")
+    expect(container.textContent).toContain("Hùng")
+
+    // 404 clears totals, donor names, and TRỰC TIẾP badge immediately.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("[data-live-overlay-unavailable]")).not.toBeNull()
+    expect(container.textContent).not.toContain("10.000.000")
+    expect(container.textContent).not.toContain("TRỰC TIẾP")
+
+    // Subsequent 200 restores overlay and resets ticker to newest donation.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(container.querySelector("[data-live-overlay-unavailable]")).toBeNull()
+    expect(container.textContent).toContain("Mới nhất:")
+    expect(container.textContent).toContain("Thảo")
+    expect(container.textContent).toContain("15.000.000")
+  })
+
+  it("renders transparent auto-retrying error.tsx without leaking error details", async () => {
+    vi.useFakeTimers()
+    const retry = vi.fn()
+    const reset = vi.fn()
+    const secret = Object.assign(new Error("SECRET_LIVE_ERR"), { digest: "DIGEST_SECRET" })
+
+    await act(async () => {
+      root.render(createElement(EmbedLiveOverlayError, { error: secret, retry, reset }))
+    })
+    expect(container.querySelector("[data-live-overlay-error]")?.getAttribute("data-embed-theme")).toBe("transparent")
+    expect(container.textContent).not.toContain("SECRET_LIVE_ERR")
+    expect(container.textContent).not.toContain("DIGEST_SECRET")
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(retry).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,4 +1,4 @@
-import { getCampaignBySlug, isPublicStatus, type Db } from "./campaigns"
+import { getCampaignBySlug, isPublicStatus, type Db, type DisplayOptions } from "./campaigns"
 import { daysLeft } from "./format"
 import {
   buildLiveOverlayPayload,
@@ -24,10 +24,14 @@ const LIVE_OVERLAY_STATEMENT_COLUMNS =
   "id, direction, asset, amount, booked_at, booked_date_only, matched, " +
   "donor_name, donor_anonymous, in_explanation, own_transfer_label, return_of"
 
+function isVndAsset(asset: string | null | undefined): boolean {
+  return (asset ?? "VND").trim().toUpperCase() === "VND"
+}
+
 /**
- * Loads the Decree 13 zero-PII `LiveOverlayPayload` for a public-status
+ * Loads the Decree 13 zero-PII `LiveOverlayPayload` for a public-status VND
  * campaign using strictly anonymous `dbAs()`. Returns `null` for invalid,
- * unknown, private, or pre-launch (`approved`) campaigns.
+ * unknown, private, pre-launch (`approved`), or non-VND campaigns.
  */
 export async function loadLiveOverlayPayload(
   db: Db,
@@ -37,7 +41,7 @@ export async function loadLiveOverlayPayload(
   if (!isValidLiveOverlaySlug(slug)) return null
 
   const campaign = await getCampaignBySlug(db, slug)
-  if (!campaign || !isPublicStatus(campaign.status)) return null
+  if (!campaign || !isPublicStatus(campaign.status) || !isVndAsset(campaign.asset)) return null
 
   const isGive = campaign.type === "give"
   const [totals, donationsResult, sponsorMatches] = await Promise.all([
@@ -48,6 +52,10 @@ export async function loadLiveOverlayPayload(
       .eq("campaign_id", campaign.id)
       .eq("direction", "in")
       .eq("matched", true)
+      .eq("asset", "VND")
+      .is("in_explanation", null)
+      .is("own_transfer_label", null)
+      .is("return_of", null)
       .order("booked_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(LIVE_OVERLAY_QUERY_LIMIT),
@@ -56,8 +64,12 @@ export async function loadLiveOverlayPayload(
       : Promise.resolve([] as PublicCampaignSponsorMatch[]),
   ])
 
-  if (!totals) return null
+  if (!totals || !isVndAsset(totals.asset)) return null
   if (donationsResult.error) throw donationsResult.error
+
+  const displayOptions: Partial<DisplayOptions> = campaign.display_options ?? {}
+  const showProgressBar = displayOptions.progress_bar !== false
+  const showBackersCount = displayOptions.backers_count !== false
 
   const days = daysLeft(campaign.ends_at, now)
   const notStarted =
@@ -76,9 +88,12 @@ export async function loadLiveOverlayPayload(
     type: campaign.type,
     status: campaign.status,
     asset: totals.asset,
+    acceptingDonations: canSupportNow,
+    showProgressBar,
+    showBackersCount,
     totalRaisedVnd: raisedAmount(totals, campaign.type),
     goalAmountVnd: campaign.goal_amount,
-    donorCount: isGive ? totals.supporters_count : totals.backers_count,
+    donorCount: showBackersCount ? (isGive ? totals.supporters_count : totals.backers_count) : null,
     matchingActive: activeMatch !== null,
     matchingRatioLabel: activeMatch ? formatSponsorMatchRatio(activeMatch.ratio_num, activeMatch.ratio_den) : null,
     updatedAt: now,

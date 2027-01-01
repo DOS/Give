@@ -163,6 +163,7 @@
 /* Transparent OBS Browser Source override for /embed/[slug]/live (DOS/Give#1777). */
 :root:has([data-embed-theme="transparent"]),
 :root:has([data-embed-theme="transparent"]) body {
+  color-scheme: dark;
   background: transparent;
   background-color: transparent;
 }

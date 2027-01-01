@@ -17,6 +17,7 @@ import {
 } from "@/lib/live-overlay"
 
 const ROTATE_INTERVAL_MS = 5000
+const FETCH_TIMEOUT_MS = 10_000
 
 export interface LiveOverlayClientProps {
   initialPayload: LiveOverlayPayload
@@ -48,19 +49,29 @@ function usePrefersReducedMotion(): boolean {
  *
  * Runtime invariants:
  * - Polls `/api/embed/[slug]/live` via a single chained `setTimeout` bounded
- *   strictly to `options.poll` seconds (15 | 30 | 60).
+ *   strictly to `options.poll` seconds (15 | 30 | 60), with a 10s request timeout.
  * - Immediately aborts in-flight requests and stops polling while
- *   `document.hidden` is true; resumes when the tab/source becomes visible.
- * - Fails silently on network/parse/non-200 errors, keeping the last valid
- *   snapshot on screen so a livestream overlay never crashes.
- * - Respects `prefers-reduced-motion` (stops ticker cycling/transitions).
+ *   `document.hidden` is true; refreshes right away on resume if stale.
+ * - Authoritative `404` clears the overlay immediately (never leaves stale totals
+ *   or a live badge on screen for a suspended/cancelled campaign) and keeps
+ *   polling so it can recover if restored. Network/5xx/429 errors fail silently
+ *   and keep the last valid snapshot visible.
+ * - Respects `prefers-reduced-motion` and organizer `display_options`.
  * - Zero cookies, zero forms, zero PII, zero raw Tailwind palette classes.
  */
 export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClientProps) {
   const [payload, setPayload] = useState<LiveOverlayPayload>(initialPayload)
+  const [unavailable, setUnavailable] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [trackedHeadId, setTrackedHeadId] = useState<string | null>(initialPayload.recentDonations[0]?.id ?? null)
   const reducedMotion = usePrefersReducedMotion()
   const mountedRef = useRef(true)
+
+  const latestHeadId = payload.recentDonations[0]?.id ?? null
+  if (latestHeadId !== trackedHeadId) {
+    setTrackedHeadId(latestHeadId)
+    setActiveIndex(0)
+  }
 
   const apiUrl = useMemo(() => buildLiveOverlayApiPath(initialPayload.slug), [initialPayload.slug])
   const pollIntervalMs = options.poll * 1000
@@ -76,27 +87,40 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
     mountedRef.current = true
     let timer: ReturnType<typeof setTimeout> | null = null
     let controller: AbortController | null = null
+    let timeoutId: ReturnType<typeof setTimeout> | null = null
+    let lastAttemptAt = Date.now()
 
-    const clearTimer = () => {
+    const clearPollTimer = () => {
       if (timer !== null) {
         clearTimeout(timer)
         timer = null
       }
     }
 
+    const clearFetchTimeout = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId)
+        timeoutId = null
+      }
+    }
+
     const abortInFlight = () => {
+      clearFetchTimeout()
       if (controller) {
         controller.abort()
         controller = null
       }
     }
 
-    const scheduleNext = () => {
-      clearTimer()
+    const scheduleNext = (delayMs = pollIntervalMs) => {
+      clearPollTimer()
       if (!mountedRef.current || document.hidden) return
-      timer = setTimeout(() => {
-        void fetchUpdate()
-      }, pollIntervalMs)
+      timer = setTimeout(
+        () => {
+          void fetchUpdate()
+        },
+        Math.max(0, delayMs)
+      )
     }
 
     const fetchUpdate = async () => {
@@ -104,6 +128,12 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
       abortInFlight()
       const currentController = new AbortController()
       controller = currentController
+      lastAttemptAt = Date.now()
+      timeoutId = setTimeout(() => {
+        currentController.abort()
+      }, FETCH_TIMEOUT_MS)
+
+      let timedOut = false
       try {
         const response = await fetch(apiUrl, {
           method: "GET",
@@ -111,46 +141,61 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
           cache: "default",
           signal: currentController.signal,
         })
+        if (!mountedRef.current || currentController.signal.aborted) return
+
+        if (response.status === 404) {
+          setUnavailable(true)
+          return
+        }
         if (!response.ok) return
+
         const data: unknown = await response.json()
         if (!mountedRef.current || currentController.signal.aborted) return
         if (isValidLiveOverlayPayload(data) && data.slug === initialPayload.slug) {
+          setUnavailable(false)
           setPayload(data)
         }
       } catch {
-        // Silent failure keeps the last good snapshot visible during live streams.
+        timedOut = currentController.signal.aborted && mountedRef.current && !document.hidden
+        // Silent failure keeps the last valid snapshot visible during live streams.
       } finally {
+        clearFetchTimeout()
         if (controller === currentController) {
           controller = null
         }
-        if (mountedRef.current && !document.hidden) {
-          scheduleNext()
+        if (mountedRef.current && !document.hidden && (!currentController.signal.aborted || timedOut)) {
+          scheduleNext(pollIntervalMs)
         }
       }
     }
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        clearTimer()
+        clearPollTimer()
         abortInFlight()
       } else {
-        scheduleNext()
+        const elapsed = Date.now() - lastAttemptAt
+        if (elapsed >= pollIntervalMs) {
+          void fetchUpdate()
+        } else {
+          scheduleNext(pollIntervalMs - elapsed)
+        }
       }
     }
 
     document.addEventListener("visibilitychange", handleVisibilityChange)
-    scheduleNext()
+    scheduleNext(pollIntervalMs)
 
     return () => {
       mountedRef.current = false
       document.removeEventListener("visibilitychange", handleVisibilityChange)
-      clearTimer()
+      clearPollTimer()
       abortInFlight()
     }
   }, [apiUrl, initialPayload.slug, pollIntervalMs])
 
   useEffect(() => {
-    if (reducedMotion || donations.length <= 1) return
+    if (unavailable || reducedMotion || donations.length <= 1) return
     let rotateTimer: ReturnType<typeof setInterval> | null = null
 
     const stop = () => {
@@ -180,14 +225,33 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
       document.removeEventListener("visibilitychange", onVisibility)
       stop()
     }
-  }, [donations.length, reducedMotion])
+  }, [donations.length, reducedMotion, unavailable])
 
   const isTransparent = options.theme === "transparent"
+  const outerStyle = isTransparent ? { backgroundColor: "transparent" } : undefined
+
+  if (unavailable) {
+    return (
+      <div
+        role="status"
+        aria-live="off"
+        data-embed-theme={options.theme}
+        data-live-overlay-unavailable
+        style={outerStyle}
+        className={clsx("min-h-dvh w-full", !isTransparent && "bg-bg")}
+      >
+        <span className="sr-only">Chiến dịch hiện không công khai</span>
+      </div>
+    )
+  }
+
   const isGive = payload.type === "give"
-  const isLive = payload.status === "live"
   const supporterLabel = isGive ? "người ủng hộ" : "người đồng hành"
   const raisedLabel = isGive ? "đã nhận" : "đã cam kết"
-  const showGoal = options.showGoal && payload.goalAmountVnd > 0
+  const showProgress = options.showGoal && payload.showProgressBar && payload.goalAmountVnd > 0
+  const showGoalNumbers = options.showGoal && payload.goalAmountVnd > 0
+  const showSupporters = payload.showBackersCount && payload.donorCount !== null
+  const showLiveBadge = payload.acceptingDonations
 
   const matchBadge =
     payload.matching.active && payload.matching.ratioLabel ? (
@@ -201,14 +265,13 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
       </Badge>
     ) : null
 
+  const donationLabelPrefix = safeIndex === 0 ? "Mới nhất:" : "Gần đây:"
   const donationText = currentDonation
     ? `${currentDonation.displayName} +${formatVnd(currentDonation.amountVnd)}`
     : "Chưa có lượt ủng hộ nào được ghi nhận"
   const donationTime = currentDonation
     ? formatDonationRelativeTime(currentDonation.bookedAt, currentDonation.bookedDateOnly, clockDate)
     : ""
-
-  const outerStyle = isTransparent ? { backgroundColor: "transparent" } : undefined
 
   if (options.layout === "toast") {
     return (
@@ -221,6 +284,7 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
         style={outerStyle}
         className={clsx("flex min-h-dvh w-full items-center justify-center p-2", !isTransparent && "bg-bg")}
       >
+        <h1 className="sr-only">{payload.title}</h1>
         <div
           data-live-overlay-card
           className={clsx(
@@ -230,7 +294,7 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              {isLive && (
+              {showLiveBadge && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded bg-danger-soft px-1.5 py-0.5 text-xs font-semibold text-danger">
                   <span aria-hidden className="inline-block size-1.5 rounded-sm bg-danger" />
                   TRỰC TIẾP
@@ -254,9 +318,10 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
             )}
             <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted tabular-nums">
               <span>{donationTime || "Sao kê công khai"}</span>
-              {showGoal && (
+              {showGoalNumbers && (
                 <span>
-                  {formatVnd(payload.totalRaisedVnd)} / {formatVnd(payload.goalAmountVnd)} ({payload.progressPercent}%)
+                  {formatVnd(payload.totalRaisedVnd)} / {formatVnd(payload.goalAmountVnd)}
+                  {payload.showProgressBar ? ` (${payload.progressPercent}%)` : ""}
                 </span>
               )}
             </div>
@@ -286,7 +351,7 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {isLive && (
+              {showLiveBadge && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded bg-danger-soft px-1.5 py-0.5 text-xs font-semibold text-danger">
                   <span aria-hidden className="inline-block size-1.5 rounded-sm bg-danger" />
                   TRỰC TIẾP
@@ -304,22 +369,20 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
               <span className="text-xl figure text-fg tabular-nums">{formatVnd(payload.totalRaisedVnd)}</span>{" "}
               <span className="text-xs text-muted">{raisedLabel}</span>
             </p>
-            {showGoal && (
+            {showProgress && (
               <span className="shrink-0 text-sm font-bold text-primary tabular-nums">{payload.progressPercent}%</span>
             )}
           </div>
 
-          {showGoal && (
+          {showProgress && (
             <div className="mt-2">
               <ProgressBar percent={payload.progressPercent} size="sm" />
             </div>
           )}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
-            <span>{showGoal ? `Mục tiêu ${formatVnd(payload.goalAmountVnd)}` : "Sao kê công khai"}</span>
-            <span>
-              {payload.donorCount} {supporterLabel} · 0% phí nền tảng
-            </span>
+            <span>{showGoalNumbers ? `Mục tiêu ${formatVnd(payload.goalAmountVnd)}` : "Sao kê công khai"}</span>
+            <span>{showSupporters ? `${payload.donorCount} ${supporterLabel} · ` : ""}0% phí nền tảng</span>
           </div>
         </div>
       </div>
@@ -345,7 +408,7 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            {isLive && (
+            {showLiveBadge && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded bg-danger-soft px-1.5 py-0.5 text-xs font-semibold text-danger">
                 <span aria-hidden className="inline-block size-1.5 rounded-sm bg-danger" />
                 TRỰC TIẾP
@@ -362,15 +425,18 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
             <span className="text-lg figure text-fg tabular-nums">{formatVnd(payload.totalRaisedVnd)}</span>{" "}
             <span className="text-xs text-muted tabular-nums">
               {raisedLabel}
-              {showGoal ? ` / ${formatVnd(payload.goalAmountVnd)} (${payload.progressPercent}%)` : ""}
+              {showGoalNumbers ? ` / ${formatVnd(payload.goalAmountVnd)}` : ""}
+              {showProgress ? ` (${payload.progressPercent}%)` : ""}
             </span>
           </p>
-          <span className="shrink-0 text-xs text-muted tabular-nums">
-            {payload.donorCount} {supporterLabel}
-          </span>
+          {showSupporters && (
+            <span className="shrink-0 text-xs text-muted tabular-nums">
+              {payload.donorCount} {supporterLabel}
+            </span>
+          )}
         </div>
 
-        {showGoal && (
+        {showProgress && (
           <div className="mt-1.5">
             <ProgressBar percent={payload.progressPercent} size="sm" />
           </div>
@@ -382,7 +448,7 @@ export function LiveOverlayClient({ initialPayload, options }: LiveOverlayClient
           className="mt-2 flex items-center justify-between gap-3 border-t border-border pt-2 text-xs"
         >
           <p className="min-w-0 truncate text-fg tabular-nums">
-            <span className="font-semibold text-primary">Mới nhất:</span> {donationText}
+            <span className="font-semibold text-primary">{donationLabelPrefix}</span> {donationText}
           </p>
           {donationTime && <span className="shrink-0 text-muted tabular-nums">{donationTime}</span>}
         </div>

@@ -114,11 +114,18 @@ describe("live-overlay pure helpers (DOS/Give#1777)", () => {
     expect(sanitizePublicDonorName("001203045678", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("STK 19034567890123", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("GV7K3M9PQ", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("MinhGV7K3M9PQ", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("abcGV1234", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("GV1234567890123", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("GV-A-1", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("Ung ho GV-DEMO-123", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("GV DEMO 1234", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
+    expect(sanitizePublicDonorName("GV_DEMO_AB12", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
     expect(sanitizePublicDonorName("Minh GV1234", false)).toBe(LIVE_OVERLAY_ANONYMOUS_LABEL)
 
-    // Normal Vietnamese names starting with GV are kept intact.
+    // Normal Vietnamese teacher names starting with GV are kept intact.
     expect(sanitizePublicDonorName("GV Hương Lan", false)).toBe("GV Hương Lan")
+    expect(sanitizePublicDonorName("GV-Hoa", false)).toBe("GV-Hoa")
 
     // Long names are truncated cleanly.
     const longName = "A".repeat(60)
@@ -209,7 +216,13 @@ describe("live-overlay pure helpers (DOS/Give#1777)", () => {
     })
     expect(payload.progressPercent).toBe(45)
     expect(payload.matching).toEqual({ active: true, ratioLabel: "1:1" })
+    expect(payload.showProgressBar).toBe(true)
+    expect(payload.showBackersCount).toBe(true)
+    expect(payload.acceptingDonations).toBe(true)
     expect(isValidLiveOverlayPayload(payload)).toBe(true)
+    expect(isValidLiveOverlayPayload({ ...payload, donorCount: null, showBackersCount: false })).toBe(true)
+    expect(isValidLiveOverlayPayload({ ...payload, totalRaisedVnd: -1 })).toBe(false)
+    expect(isValidLiveOverlayPayload({ ...payload, progressPercent: 101 })).toBe(false)
     expect(isValidLiveOverlayPayload({ ...payload, slug: "BAD" })).toBe(false)
     expect(isValidLiveOverlayPayload(null)).toBe(false)
   })

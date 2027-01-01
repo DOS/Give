@@ -22,7 +22,7 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const GLOBALS_CSS = readFileSync(resolve(HERE, "../../app/globals.css"), "utf8")
 const READING_PROGRESS_SRC = readFileSync(resolve(HERE, "ReadingProgress.tsx"), "utf8")
 const SITE_HEADER_SRC = readFileSync(resolve(HERE, "SiteHeader.tsx"), "utf8")
-const EMBED_PAGE_SRC = readFileSync(resolve(HERE, "../../app/embed/[slug]/page.tsx"), "utf8")
+const EMBED_PAGE_SRC = readFileSync(resolve(HERE, "../../app/embed/[slug]/(widget)/page.tsx"), "utf8")
 
 describe("ReadingProgress Server Component & pure-CSS hairline (DOS/Give#759)", () => {
   it("renders a decorative 2px print-hidden primary hairline with zero client JS", () => {

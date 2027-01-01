@@ -82,10 +82,14 @@ export interface LiveOverlayPayload {
   type: CampaignType
   status: CampaignStatus
   asset: string
+  acceptingDonations: boolean
+  showProgressBar: boolean
+  showBackersCount: boolean
   totalRaisedVnd: number
   goalAmountVnd: number
   progressPercent: number
-  donorCount: number
+  /** Null when the organizer turned off supporter count visibility (`display_options.backers_count === false`). */
+  donorCount: number | null
   matching: LiveOverlayMatchingInfo
   updatedAt: string
   recentDonations: LiveOverlayDonation[]
@@ -110,9 +114,11 @@ export type LiveOverlayStatementRowInput = Pick<
 const MAX_TITLE_LENGTH = 120
 const MAX_DONOR_NAME_LENGTH = 40
 const MAX_SLUG_LENGTH = 80
-// Matches Give payment reference codes (e.g. GV7K3M9PQ, GV-DEMO-1234) without lookbehinds.
+// Matches Give payment reference codes (e.g. GV7K3M9PQ, GV-DEMO-1234, GV DEMO 1234,
+// GV_DEMO_1234, GV1234, GV-A-1) including ASCII-glued forms, with zero lookbehind assertions.
+// Leaves plain Vietnamese teacher names like "GV Hương Lan" or "GV-Hoa" untouched.
 const GV_REFERENCE_CODE_RE =
-  /(?:^|[^A-Za-z0-9])GV(?:-[A-Z0-9]{2,8}){1,3}(?![A-Za-z0-9])|(?:^|[^A-Za-z0-9])GV(?=[A-Z0-9]*\d)[A-Z0-9]{4,12}(?![A-Za-z0-9])|(?:^|[^A-Za-z0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?![A-Za-z0-9])/i
+  /GV[-\s_]+DEMO[-\s_]+[A-Z0-9]{2,12}(?![A-Za-z0-9])|GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?![A-Za-z0-9])|GV(?=[A-Z0-9]*\d)[A-Z0-9]{4,}(?![A-Za-z0-9])|GV-[A-Z0-9-]*\d[A-Z0-9-]*(?![A-Za-z0-9])/i
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]+/g
 
 function firstParam(value: string | string[] | undefined): string {
@@ -265,9 +271,12 @@ export function buildLiveOverlayPayload(input: {
   type: CampaignType
   status: CampaignStatus
   asset: string
+  acceptingDonations?: boolean
+  showProgressBar?: boolean
+  showBackersCount?: boolean
   totalRaisedVnd: number
   goalAmountVnd: number
-  donorCount: number
+  donorCount: number | null
   matchingActive?: boolean
   matchingRatioLabel?: string | null
   updatedAt?: string | Date
@@ -275,7 +284,10 @@ export function buildLiveOverlayPayload(input: {
 }): LiveOverlayPayload {
   const totalRaisedVnd = safeNonNegativeInt(input.totalRaisedVnd)
   const goalAmountVnd = safeNonNegativeInt(input.goalAmountVnd)
-  const donorCount = safeNonNegativeInt(input.donorCount)
+  const showProgressBar = input.showProgressBar !== false
+  const showBackersCount = input.showBackersCount !== false
+  const donorCount = showBackersCount && input.donorCount !== null ? safeNonNegativeInt(input.donorCount) : null
+  const acceptingDonations = input.acceptingDonations ?? input.status === "live"
   const asset = typeof input.asset === "string" && input.asset.trim() ? input.asset.trim().toUpperCase() : "VND"
   const matchingActive = Boolean(input.matchingActive && input.matchingRatioLabel)
   const updatedAtDate =
@@ -291,6 +303,9 @@ export function buildLiveOverlayPayload(input: {
     type: input.type === "back" ? "back" : "give",
     status: input.status,
     asset,
+    acceptingDonations,
+    showProgressBar,
+    showBackersCount,
     totalRaisedVnd,
     goalAmountVnd,
     progressPercent: progressPercent(totalRaisedVnd, goalAmountVnd),
@@ -350,10 +365,25 @@ export function isValidLiveOverlayPayload(value: unknown): value is LiveOverlayP
   if (record.type !== "give" && record.type !== "back") return false
   if (typeof record.status !== "string") return false
   if (typeof record.asset !== "string") return false
-  if (typeof record.totalRaisedVnd !== "number" || !Number.isFinite(record.totalRaisedVnd)) return false
-  if (typeof record.goalAmountVnd !== "number" || !Number.isFinite(record.goalAmountVnd)) return false
-  if (typeof record.progressPercent !== "number" || !Number.isFinite(record.progressPercent)) return false
-  if (typeof record.donorCount !== "number" || !Number.isFinite(record.donorCount)) return false
+  if (typeof record.acceptingDonations !== "boolean") return false
+  if (typeof record.showProgressBar !== "boolean") return false
+  if (typeof record.showBackersCount !== "boolean") return false
+  if (typeof record.totalRaisedVnd !== "number" || !Number.isFinite(record.totalRaisedVnd) || record.totalRaisedVnd < 0)
+    return false
+  if (typeof record.goalAmountVnd !== "number" || !Number.isFinite(record.goalAmountVnd) || record.goalAmountVnd < 0)
+    return false
+  if (
+    typeof record.progressPercent !== "number" ||
+    !Number.isFinite(record.progressPercent) ||
+    record.progressPercent < 0 ||
+    record.progressPercent > 100
+  )
+    return false
+  if (
+    record.donorCount !== null &&
+    (typeof record.donorCount !== "number" || !Number.isFinite(record.donorCount) || record.donorCount < 0)
+  )
+    return false
   if (typeof record.updatedAt !== "string") return false
   if (!record.matching || typeof record.matching !== "object") return false
   const matching = record.matching as Record<string, unknown>
@@ -368,6 +398,7 @@ export function isValidLiveOverlayPayload(value: unknown): value is LiveOverlayP
       typeof d.displayName === "string" &&
       typeof d.amountVnd === "number" &&
       Number.isFinite(d.amountVnd) &&
+      d.amountVnd > 0 &&
       typeof d.bookedAt === "string" &&
       typeof d.bookedDateOnly === "boolean"
     )
