@@ -795,7 +795,7 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                   <CopyButton
                     value={executivePitch}
                     label={CSR_EXECUTIVE_PITCH_COPY_LABEL}
-                    name="bản tóm tắt 6 dòng gửi Sếp và Ban CSR"
+                    name="bản tóm tắt 6 dòng gửi Sếp và Ban CSR (thanh công cụ)"
                     toastLabel={CSR_EXECUTIVE_PITCH_TOAST_LABEL}
                     className="min-h-11 min-w-0 shrink print:hidden"
                   />
@@ -1125,7 +1125,7 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                     <CopyButton
                       value={executivePitch}
                       label="Sao chép bản 6 dòng"
-                      name="bản tóm tắt 6 dòng gửi Sếp và Ban CSR"
+                      name="bản tóm tắt 6 dòng gửi Sếp và Ban CSR (bản xem trước)"
                       toastLabel={CSR_EXECUTIVE_PITCH_TOAST_LABEL}
                       className="min-h-11 print:hidden"
                     />

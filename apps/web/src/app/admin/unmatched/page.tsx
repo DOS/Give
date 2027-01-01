@@ -19,10 +19,13 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
+  ADMIN_UNMATCHED_SORT_LABELS,
+  ADMIN_UNMATCHED_STATUS_LABELS,
   adminUnmatchedExportFilename,
   adminUnmatchedExportHref,
   adminUnmatchedHref,
   computeAdminUnmatchedSummary,
+  countActiveAdminUnmatchedFilters,
   fetchAdminRecentClearingActivity,
   fetchAdminUnmatchedWorkbench,
   fetchCampaignOrganizersStrict,
@@ -37,6 +40,8 @@ import {
   type AdminUnmatchedWorkbenchData,
 } from "@/lib/admin-unmatched-workbench"
 import { requireSession } from "@/lib/auth/session"
+import { bankLabel } from "@/lib/banks"
+import { formatVnd } from "@/lib/format"
 import { OWN_CONTRIBUTION_SCOPE, type Viewer } from "@/lib/own-contribution"
 import type { CampaignRef } from "@/lib/receiving-accounts"
 import {
@@ -57,6 +62,7 @@ import { isSessionRejected } from "@/server/contributions"
 import { AdminPage } from "../_components/ui"
 
 import { AdminUnmatchedWorkbench } from "./AdminUnmatchedWorkbench"
+import { PrintUnmatchedAdminButton } from "./PrintUnmatchedAdminButton"
 import { UnmatchedMetricsSummary } from "./UnmatchedMetricsSummary"
 
 export const metadata: Metadata = {
@@ -254,6 +260,26 @@ export default async function AdminUnmatchedPage({
   const titles = new Map([...allCampaignsById].map(([id, ref]) => [id, ref.title]))
 
   const hasFilters = hasActiveAdminUnmatchedFilters(filters)
+  const activeFilterCount = countActiveAdminUnmatchedFilters(filters)
+  const selectedAccountMeta = filters.account !== "all" ? workbench.accountsById.get(filters.account) : undefined
+  const printFilterParts = [
+    filters.status !== "all" ? `Trạng thái: ${ADMIN_UNMATCHED_STATUS_LABELS[filters.status]}` : null,
+    filters.bank !== "all" ? `Ngân hàng: ${bankLabel(filters.bank)}` : null,
+    filters.account !== "all" ? `Tài khoản: ${selectedAccountMeta?.maskedLabel ?? filters.account.slice(0, 8)}` : null,
+    filters.minAmount !== null ? `Từ: ${formatVnd(filters.minAmount)}` : null,
+    filters.maxAmount !== null ? `Đến: ${formatVnd(filters.maxAmount)}` : null,
+    filters.dateFrom !== "" ? `Từ ngày: ${filters.dateFrom}` : null,
+    filters.dateTo !== "" ? `Đến ngày: ${filters.dateTo}` : null,
+  ].filter((part): part is string => part !== null)
+  const printSortPart = filters.sort !== "newest" ? `Sắp xếp: ${ADMIN_UNMATCHED_SORT_LABELS[filters.sort]}` : null
+  const printSummaryText = [
+    activeFilterCount > 0
+      ? `Đang lọc (${activeFilterCount.toLocaleString("vi-VN")}): ${printFilterParts.join(" · ")}`
+      : null,
+    printSortPart,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ")
   const exportHref = adminUnmatchedExportHref(filters)
   const exportFilename = adminUnmatchedExportFilename(filters)
 
@@ -264,6 +290,7 @@ export default async function AdminUnmatchedPage({
         title="Giao dịch chưa khớp"
         action={
           <>
+            <PrintUnmatchedAdminButton />
             <a
               href={exportHref}
               download={exportFilename}
@@ -320,6 +347,19 @@ export default async function AdminUnmatchedPage({
         }
       >
         <UnmatchedMetricsSummary summary={summary} />
+
+        {printSummaryText !== "" && (
+          <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+            {printSummaryText}
+          </p>
+        )}
+
+        {!pageSlice.isOutOfRange && pageSlice.totalPages > 1 && (
+          <p data-admin-unmatched-print-range="" className="hidden text-sm text-muted tabular-nums print:block">
+            Trang {pageSlice.page.toLocaleString("vi-VN")} / {pageSlice.totalPages.toLocaleString("vi-VN")} ·{" "}
+            {pageSlice.total.toLocaleString("vi-VN")} giao dịch
+          </p>
+        )}
 
         <AdminUnmatchedWorkbench
           summary={summary}

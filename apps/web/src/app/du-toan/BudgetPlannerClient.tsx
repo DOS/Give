@@ -603,8 +603,18 @@ export function BudgetPlannerClient() {
 
         {/* Quick Export, Print & Reset Toolbar */}
         <div className="mt-6 flex flex-wrap items-center gap-3 print:hidden">
-          <CopyButton value={plainSummary} label="Sao chép cho Zalo / Facebook" name="bản dự toán văn bản thuần" />
-          <CopyButton value={markdownSummary} label="Sao chép Markdown" name="bản dự toán Markdown" />
+          <CopyButton
+            value={plainSummary}
+            label="Sao chép cho Zalo / Facebook"
+            name="bản dự toán văn bản thuần (thanh công cụ)"
+            toastLabel="bản dự toán văn bản thuần"
+          />
+          <CopyButton
+            value={markdownSummary}
+            label="Sao chép Markdown"
+            name="bản dự toán Markdown (thanh công cụ)"
+            toastLabel="bản dự toán Markdown"
+          />
           <BudgetCardExportButton draft={draft} evaluation={evaluation} />
           <Button variant="secondary" onClick={handleDownloadCsv} data-download-csv className="min-h-11">
             <DownloadIcon width={20} height={20} />
@@ -1025,7 +1035,12 @@ export function BudgetPlannerClient() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
-                  <CopyButton value={plainSummary} label="Sao chép văn bản" name="bản dự toán văn bản thuần" />
+                  <CopyButton
+                    value={plainSummary}
+                    label="Sao chép văn bản"
+                    name="bản dự toán văn bản thuần (bản xem trước)"
+                    toastLabel="bản dự toán văn bản thuần"
+                  />
                   <Button variant="secondary" onClick={handlePrint} className="min-h-11">
                     <PrinterIcon width={20} height={20} />
                     In A4 / PDF
@@ -1057,7 +1072,12 @@ export function BudgetPlannerClient() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
-                  <CopyButton value={markdownSummary} label="Sao chép Markdown" name="bản dự toán Markdown" />
+                  <CopyButton
+                    value={markdownSummary}
+                    label="Sao chép Markdown"
+                    name="bản dự toán Markdown (bản xem trước)"
+                    toastLabel="bản dự toán Markdown"
+                  />
                 </div>
               </div>
 
