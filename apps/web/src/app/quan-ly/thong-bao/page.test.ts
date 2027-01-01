@@ -6,7 +6,7 @@ import { renderToPipeableStream } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { NOTICE_TOPIC_KINDS } from "@/lib/notice-filters"
-import { NOTICE_SEARCH_SCAN_CAP, URGENT_NOTICE_KINDS } from "@/lib/notices-workbench"
+import { NOTICE_MAX_QUERY_LENGTH, NOTICE_SEARCH_SCAN_CAP, URGENT_NOTICE_KINDS } from "@/lib/notices-workbench"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -832,13 +832,22 @@ describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#10
     expect(html).toContain("Đang lọc (3)")
 
     // Zero-JS GET search form preserves status, topic, window hidden inputs and q value
-    expect(html).toContain('method="GET"')
-    expect(html).toContain('action="/quan-ly/thong-bao"')
-    expect(html).toContain('name="status" value="unread"')
-    expect(html).toContain('name="topic" value="donations"')
-    expect(html).toContain('name="window" value="7d"')
-    expect(html).toContain('name="q"')
-    expect(html).toContain('value="GV123"')
+    const doc = new Window().document
+    doc.body.innerHTML = html
+    const form = doc.querySelector('form[action="/quan-ly/thong-bao"][method="GET"]')
+    expect(form).not.toBeNull()
+    expect(form!.querySelector('input[name="status"]')?.getAttribute("value")).toBe("unread")
+    expect(form!.querySelector('input[name="topic"]')?.getAttribute("value")).toBe("donations")
+    expect(form!.querySelector('input[name="window"]')?.getAttribute("value")).toBe("7d")
+    const searchInput = form!.querySelector('input#notices-search-q[name="q"][type="search"]')
+    expect(searchInput?.getAttribute("value")).toBe("GV123")
+    expect(searchInput?.getAttribute("maxlength")).toBe(String(NOTICE_MAX_QUERY_LENGTH))
+    expect(form!.querySelector('label[for="notices-search-q"]')).not.toBeNull()
+    expect(form!.querySelector("kbd[data-notices-search-shortcut-hint]")?.textContent).toBe("/")
+    const clearQueryLink = form!.querySelector("a[data-notices-search-clear]")
+    expect(clearQueryLink?.getAttribute("href")).toBe("/quan-ly/thong-bao?status=unread&topic=donations&window=7d")
+    expect(clearQueryLink?.getAttribute("aria-label")).toBe("Xóa từ khóa tìm kiếm")
+    expect(form!.querySelector('button[type="submit"]')).not.toBeNull()
     expect(html).toContain("Xóa bộ lọc")
   })
 
