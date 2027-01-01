@@ -1,13 +1,23 @@
 "use client"
 
 import clsx from "clsx"
-import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon, SearchIcon } from "@/components/ui/icons"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { normalizeVietnameseSearch } from "@/lib/demo-campaign-shared"
+import { hasOpenModal, isEditableElement, isImeEvent } from "@/lib/keyboard-shortcuts"
 
 /** Fewer public campaigns than this fit on one screen, so the page shows no search or filters. */
 export const ORGANIZER_CAMPAIGNS_FILTER_MIN = 3
@@ -35,7 +45,9 @@ export interface OrganizerCampaignsSection {
 export function OrganizerCampaignsFilter({ sections }: { sections: readonly OrganizerCampaignsSection[] }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
+  const shortcutHintId = useId()
   const [query, setQuery] = useState("")
+  const [isFocused, setIsFocused] = useState(false)
   const [status, setStatus] = useState<OrganizerCampaignsSectionStatus | "all">("all")
 
   // Keep what the visitor typed before hydration: React would reset the field to "".
@@ -47,6 +59,25 @@ export function OrganizerCampaignsFilter({ sections }: { sections: readonly Orga
   const filled = sections.filter((section) => section.items.length > 0)
   const total = filled.reduce((sum, section) => sum + section.items.length, 0)
   const showControls = total >= ORGANIZER_CAMPAIGNS_FILTER_MIN
+
+  useEffect(() => {
+    if (!showControls) return
+    function handleWindowKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== "/") return
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (isImeEvent(event)) return
+      if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return
+      if (hasOpenModal()) return
+
+      const input = inputRef.current
+      if (!input || input.closest("details:not([open])")) return
+      event.preventDefault()
+      input.focus()
+    }
+
+    window.addEventListener("keydown", handleWindowKeyDown)
+    return () => window.removeEventListener("keydown", handleWindowKeyDown)
+  }, [showControls])
 
   const needle = normalizeVietnameseSearch(query)
   // A refresh can empty the selected section, which also removes its filter button.
@@ -70,7 +101,7 @@ export function OrganizerCampaignsFilter({ sections }: { sections: readonly Orga
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     // A key that ends an input-method composition is not ours; Safari reports it as keyCode 229.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (isImeEvent(event.nativeEvent)) return
     // Results are already filtered: the phone keyboard's search key only has to uncover them.
     if (event.key === "Enter") event.currentTarget.blur()
     if (event.key !== "Escape" || query === "") return
@@ -100,9 +131,15 @@ export function OrganizerCampaignsFilter({ sections }: { sections: readonly Orga
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
               onKeyDown={handleKeyDown}
               placeholder="Tìm chiến dịch theo tên"
-              className="field min-h-11 pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+              aria-describedby={shortcutHintId}
+              className={clsx(
+                "field min-h-11 pl-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
+                query !== "" ? "pr-11" : "sm:pr-11"
+              )}
               maxLength={80}
               enterKeyHint="search"
               autoComplete="off"
@@ -110,6 +147,18 @@ export function OrganizerCampaignsFilter({ sections }: { sections: readonly Orga
               autoCapitalize="none"
               spellCheck={false}
             />
+            <span id={shortcutHintId} className="sr-only">
+              Nhấn phím gạch chéo để đặt con trỏ vào ô tìm kiếm. Nhấn Escape để xoá từ khoá đang nhập.
+            </span>
+            {query === "" && !isFocused && (
+              <kbd
+                aria-hidden="true"
+                data-organizer-campaigns-shortcut-hint=""
+                className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-border bg-raised px-1.5 py-0.5 font-mono text-sm leading-none text-muted sm:inline-flex"
+              >
+                /
+              </kbd>
+            )}
             {query !== "" && (
               <button
                 type="button"

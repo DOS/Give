@@ -50,6 +50,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/don-vi-to-chuc/page.tsx",
   "app/don-vi-to-chuc/opengraph-image.tsx",
   "app/don-vi-to-chuc/OrganizerCommitteePitchCard.tsx",
+  "app/doanh-nghiep/page.tsx",
   "app/doanh-nghiep/opengraph-image.tsx",
   "lib/organizer-committee-pitch.ts",
   "app/de-xuat-csr/page.tsx",
@@ -248,6 +249,13 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/quan-ly/chien-dich/OrganizerPortfolioSearchInput.tsx",
   "app/quan-ly/chien-dich/CampaignFilterBar.tsx",
   "app/tao-chien-dich/StartCampaignForm.tsx",
+  "app/huong-dan/[slug]/PrintGuideButton.tsx",
+  "app/quan-ly/chien-dich/PrintMyCampaignsButton.tsx",
+  "app/quan-ly/chien-dich/[id]/chua-khop/PrintUnmatchedButton.tsx",
+  "app/quan-ly/ung-ho/PrintBackerPledgesButton.tsx",
+  "app/quan-ly/chien-dich/[id]/nguoi-ung-ho/PrintSupportersButton.tsx",
+  "app/quan-ly/chien-dich/[id]/giao-qua/PrintFulfillmentButton.tsx",
+  "app/lien-he/PrintContactButton.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

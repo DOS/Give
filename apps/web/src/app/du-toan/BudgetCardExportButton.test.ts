@@ -402,24 +402,6 @@ describe("BudgetCardExportButton (Give v113D, DOS/Give#1527)", () => {
     }
   })
 
-  it("preloads card renderer cleanly on pointerenter, focus, and touchstart without throwing", async () => {
-    const draft = createDraftFromPreset("scholarship")
-    const evaluation = evaluateBudgetPlan(draft)
-    act(() => {
-      root.render(createElement(BudgetCardExportButton, { draft, evaluation }))
-    })
-    const button = container.querySelector<HTMLButtonElement>("[data-export-budget-card]")!
-
-    await act(async () => {
-      button.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }))
-      button.focus()
-      button.dispatchEvent(new Event("touchstart", { bubbles: true }))
-    })
-
-    expect(button.disabled).toBe(false)
-    expect(container.querySelector("[data-budget-card-status]")?.textContent).toBe("")
-  })
-
   it("does not emit GA4 events or throw if unmounted while async export is pending", async () => {
     const gtagSpy = vi.fn()
     window.gtag = gtagSpy
@@ -444,6 +426,8 @@ describe("BudgetCardExportButton (Give v113D, DOS/Give#1527)", () => {
       button.click()
     })
 
+    expect(resolveFonts).not.toBeNull()
+
     act(() => {
       root.unmount()
     })
@@ -456,6 +440,47 @@ describe("BudgetCardExportButton (Give v113D, DOS/Give#1527)", () => {
     expect(shareSpy).not.toHaveBeenCalled()
     expect(gtagSpy).not.toHaveBeenCalled()
     root = createRoot(container)
+  })
+
+  it("preloads card renderer cleanly on pointerover, focus, and touchstart without throwing", async () => {
+    const triggers = [
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })),
+      (btn: HTMLButtonElement) => btn.focus(),
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new Event("touchstart", { bubbles: true })),
+    ]
+
+    for (const trigger of triggers) {
+      let importAttempts = 0
+      vi.resetModules()
+      vi.doMock("@/lib/budget-card-canvas", () => {
+        importAttempts += 1
+        return budgetCardCanvas
+      })
+      vi.doMock("@/lib/canvas-cards", () => canvasCards)
+
+      try {
+        const { BudgetCardExportButton: FreshButton } = await import("./BudgetCardExportButton")
+        const draft = createDraftFromPreset("scholarship")
+        const evaluation = evaluateBudgetPlan(draft)
+        act(() => {
+          root.render(createElement(FreshButton, { draft, evaluation }))
+        })
+        const button = container.querySelector<HTMLButtonElement>("[data-export-budget-card]")!
+
+        await act(async () => {
+          trigger(button)
+          await Promise.resolve()
+        })
+
+        expect(importAttempts).toBe(1)
+        expect(button.disabled).toBe(false)
+        expect(container.querySelector("[data-budget-card-status]")?.textContent).toBe("")
+      } finally {
+        vi.doUnmock("@/lib/budget-card-canvas")
+        vi.doUnmock("@/lib/canvas-cards")
+        vi.resetModules()
+      }
+    }
   })
 
   it("shows error status on click when dynamic import fails and resets cached promise so retry succeeds", async () => {

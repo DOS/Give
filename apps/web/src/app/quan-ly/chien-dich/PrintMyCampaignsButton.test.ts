@@ -94,19 +94,26 @@ describe("PrintMyCampaignsButton (DOS/Give#1700)", () => {
   })
 
   it("does not throw if window.print is unavailable or not a function", async () => {
-    for (const invalidValue of [undefined, null, "not-a-fn"]) {
-      Object.defineProperty(window, "print", { value: invalidValue, configurable: true, writable: true })
+    const onError = vi.fn()
+    window.addEventListener("error", onError)
+    try {
+      for (const invalidValue of [undefined, null, "not-a-fn"]) {
+        Object.defineProperty(window, "print", { value: invalidValue, configurable: true, writable: true })
 
-      await act(async () => {
-        root.render(createElement(PrintMyCampaignsButton))
-      })
-
-      const button = container.querySelector<HTMLButtonElement>("button[data-print-my-campaigns-button]")!
-      await expect(
-        act(async () => {
-          button.click()
+        await act(async () => {
+          root.render(createElement(PrintMyCampaignsButton))
         })
-      ).resolves.not.toThrow()
+
+        const button = container.querySelector<HTMLButtonElement>("button[data-print-my-campaigns-button]")!
+        await expect(
+          act(async () => {
+            button.click()
+          })
+        ).resolves.not.toThrow()
+      }
+      expect(onError).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener("error", onError)
     }
   })
 
