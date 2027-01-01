@@ -4,6 +4,7 @@ import type { MouseEvent } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { PrinterIcon } from "@/components/ui/icons"
+import { printWithoutQueryParam } from "@/lib/print-without-query"
 import { cn } from "@/lib/utils"
 
 /** Triggers the browser A4 print/save-PDF dialog for `/chien-dich/[slug]/sao-ke` (DOS/Give#336, #768, #1052). */
@@ -14,9 +15,7 @@ export function PrintStatementButton({ className, menuItem = false }: { classNam
       dropdown.open = false
       if (event.detail === 0) dropdown.querySelector("summary")?.focus()
     }
-    if (typeof window !== "undefined" && typeof window.print === "function") {
-      window.print()
-    }
+    printWithoutQueryParam()
   }
 
   if (menuItem) {

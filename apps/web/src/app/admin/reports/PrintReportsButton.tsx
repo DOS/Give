@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button"
 import { PrinterIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
-import { printWithoutQueryParam } from "../_components/print-without-query"
+import { printWithoutQueryParam } from "@/lib/print-without-query"
 
 /**
  * Triggers the browser A4 print/save-PDF dialog for `/admin/reports`
