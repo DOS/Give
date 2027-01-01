@@ -50,6 +50,7 @@ import {
   fulfillmentWorkbenchHref,
   getFulfillmentStatusCounts,
   hasActiveWorkbenchFilters,
+  isSurveyFilter,
   listFulfillmentWorkbenchPledges,
   packingSlipsHref,
   parseFulfillmentWorkbenchFilters,
@@ -61,6 +62,7 @@ import {
 } from "@/lib/fulfillment-workbench"
 import { isUuid } from "@/lib/ids"
 import { listCampaignTiers, sortTiers } from "@/lib/reward-tiers"
+import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import { dbAs } from "@/lib/supabase"
 import {
   countCampaignSurveyResponses,
@@ -291,6 +293,31 @@ export default async function FulfillmentPage({
         safeSlug,
       })
     : null
+
+  const printFilterLabels: string[] = []
+  if (open && activeFilterCount > 0) {
+    if (effectiveFilters.q) {
+      const maskedQuery = maskStatementDescription(effectiveFilters.q).masked.trim()
+      if (maskedQuery.length > 0) printFilterLabels.push(`Tìm: “${maskedQuery}”`)
+    }
+    if (effectiveFilters.tier) {
+      const tierLabel =
+        effectiveFilters.tier === "none"
+          ? "Không nhận quà"
+          : (tierTitle.get(effectiveFilters.tier) ?? "Phần thưởng đã chọn")
+      printFilterLabels.push(`Phần thưởng: ${tierLabel}`)
+    }
+    if (effectiveFilters.status) {
+      if (effectiveFilters.status === "none") {
+        printFilterLabels.push("Tình trạng: Chưa cập nhật")
+      } else if (isFulfillmentStatus(effectiveFilters.status)) {
+        printFilterLabels.push(`Tình trạng: ${FULFILLMENT_LABELS[effectiveFilters.status]}`)
+      }
+    }
+    if (effectiveFilters.survey && isSurveyFilter(effectiveFilters.survey)) {
+      printFilterLabels.push(SURVEY_FILTER_LABELS[effectiveFilters.survey])
+    }
+  }
 
   return (
     <MeDetail>
@@ -601,6 +628,15 @@ export default async function FulfillmentPage({
                   hơn.
                 </p>
               </Callout>
+            )}
+
+            {printFilterLabels.length > 0 && (
+              <p
+                data-print-active-filters=""
+                className="hidden text-sm break-words text-muted tabular-nums print:block"
+              >
+                Đang lọc ({COUNT.format(printFilterLabels.length)}): {printFilterLabels.join(" · ")}
+              </p>
             )}
 
             <div id="fulfillment-list" className="scroll-mt-24 space-y-6">
