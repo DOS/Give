@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { PrintAccountsButton } from "./PrintAccountsButton"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+const RAW_PALETTE_CLASS =
+  /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+let container: HTMLDivElement
+let root: Root
+let originalPrintDescriptor: PropertyDescriptor | undefined
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  originalPrintDescriptor = Object.getOwnPropertyDescriptor(window, "print")
+  container = document.createElement("div")
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  if (originalPrintDescriptor) {
+    Object.defineProperty(window, "print", originalPrintDescriptor)
+  } else {
+    delete (window as unknown as Record<string, unknown>).print
+  }
+  vi.restoreAllMocks()
+})
+
+describe("PrintAccountsButton (DOS/Give#1690)", () => {
+  it("renders a print:hidden secondary button with min-h-11 touch target and PrinterIcon, and calls window.print on click", async () => {
+    const printSpy = vi.fn()
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true })
+
+    await act(async () => {
+      root.render(createElement(PrintAccountsButton))
+    })
+
+    const button = container.querySelector("button")!
+    expect(button).not.toBeNull()
+    expect(button.getAttribute("type")).toBe("button")
+    expect(button.className).toContain("btn-secondary")
+    expect(button.className).toContain("min-h-11")
+    expect(button.className).toContain("print:hidden")
+    expect(button.textContent).toBe("In / Lưu PDF")
+    // The accessible name starts with the visible label (WCAG 2.5.3)
+    expect(button.getAttribute("aria-label")).toBe("In / Lưu PDF danh sách tài khoản nhận tiền")
+    expect(button.textContent).not.toContain("\u2014")
+    expect(button.className).not.toMatch(RAW_PALETTE_CLASS)
+
+    const icon = button.querySelector("svg")
+    expect(icon).not.toBeNull()
+    expect(icon?.getAttribute("aria-hidden")).toBe("true")
+
+    await act(async () => {
+      button.click()
+    })
+
+    expect(printSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not throw if window.print is unavailable", async () => {
+    Object.defineProperty(window, "print", { value: undefined, configurable: true })
+
+    await act(async () => {
+      root.render(createElement(PrintAccountsButton))
+    })
+
+    const button = container.querySelector("button")!
+    await expect(
+      act(async () => {
+        button.click()
+      })
+    ).resolves.not.toThrow()
+  })
+
+  it("does not touch storage, analytics globals, or network when clicked", async () => {
+    const printSpy = vi.fn()
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true })
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const localSetSpy = vi.spyOn(Storage.prototype, "setItem")
+    const gtagSpy = vi.fn()
+    ;(window as unknown as Record<string, unknown>).gtag = gtagSpy
+
+    try {
+      await act(async () => {
+        root.render(createElement(PrintAccountsButton))
+      })
+      const button = container.querySelector("button")!
+      await act(async () => {
+        button.click()
+      })
+
+      expect(printSpy).toHaveBeenCalledTimes(1)
+      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(localSetSpy).not.toHaveBeenCalled()
+      expect(gtagSpy).not.toHaveBeenCalled()
+    } finally {
+      delete (window as unknown as Record<string, unknown>).gtag
+    }
+  })
+
+  it("supports merging an optional className while preserving min-h-11 and print:hidden", async () => {
+    await act(async () => {
+      root.render(createElement(PrintAccountsButton, { className: "shrink-0" }))
+    })
+
+    const button = container.querySelector("button")!
+    expect(button.className).toContain("shrink-0")
+    expect(button.className).toContain("min-h-11")
+    expect(button.className).toContain("print:hidden")
+  })
+})
