@@ -215,8 +215,9 @@ export function scrubIcsFreeText(raw: string | null | undefined, fallback = DEFA
     .replace(INVISIBLE_AND_CONTROL_RE, "")
     .replace(DASH_VARIANTS_RE, "-")
   // Use \x00 (already stripped above) so scrubbed tokens cannot bridge adjacent digits or words.
-  // Skip the email regex when there is no '@' to avoid O(n^2) backtracking on long alphanumeric runs.
-  if (cleaned.includes("@")) {
+  // Skip the email regex when there is no '@' or no dot after it to avoid O(n^2) backtracking on long runs.
+  const firstAt = cleaned.indexOf("@")
+  if (firstAt !== -1 && cleaned.indexOf(".", firstAt + 1) !== -1) {
     cleaned = cleaned.replace(EMAIL_RE, "\x00")
   }
   cleaned = cleaned.replace(GV_CONTIGUOUS_RE, "$1\x00")

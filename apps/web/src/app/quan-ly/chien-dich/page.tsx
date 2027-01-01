@@ -13,8 +13,13 @@ import { requireSession, type Session } from "@/lib/auth/session"
 import { formatVnd } from "@/lib/format"
 import {
   filterAndSortMyCampaigns,
+  hasActiveMyCampaignsFilters,
   hasNonDefaultMyCampaignsParams,
   loadMyCampaignsWorkbench,
+  MY_CAMPAIGN_ROLE_FILTER_LABELS,
+  MY_CAMPAIGN_SORT_LABELS,
+  MY_CAMPAIGN_STATUS_FILTER_LABELS,
+  MY_CAMPAIGN_TYPE_FILTER_LABELS,
   myCampaignsHref,
   parseMyCampaignsFilters,
   type MyCampaignPortfolioItem,
@@ -22,6 +27,7 @@ import {
   type MyCampaignsPortfolioSummary,
   type MyCampaignsWorkbenchData,
 } from "@/lib/my-campaigns-workbench"
+import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -33,6 +39,8 @@ import { PortfolioKpiStrip } from "./PortfolioKpiStrip"
 import { PrintMyCampaignsButton } from "./PrintMyCampaignsButton"
 
 export const dynamic = "force-dynamic"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
 
 export const metadata: Metadata = {
   title: "Chiến dịch của tôi",
@@ -207,6 +215,15 @@ async function CampaignPortfolio({
     )
   }
 
+  const hasActiveFilters = hasActiveMyCampaignsFilters(filters)
+  const activeFilterParts = [
+    filters.status !== "all" ? `Trạng thái: ${MY_CAMPAIGN_STATUS_FILTER_LABELS[filters.status]}` : null,
+    filters.type !== "all" ? `Loại: ${MY_CAMPAIGN_TYPE_FILTER_LABELS[filters.type]}` : null,
+    filters.role !== "all" ? `Vai trò: ${MY_CAMPAIGN_ROLE_FILTER_LABELS[filters.role]}` : null,
+    filters.q !== "" ? `Từ khóa: ${maskStatementDescription(filters.q).masked}` : null,
+    filters.sort !== "newest" ? `Sắp xếp: ${MY_CAMPAIGN_SORT_LABELS[filters.sort]}` : null,
+  ].filter((part): part is string => part !== null)
+
   return (
     <div className="space-y-6">
       {dashboard.summary.totalActionCount > 0 && (
@@ -230,6 +247,13 @@ async function CampaignPortfolio({
       <div className="print:hidden" data-campaigns-filter-bar="">
         <CampaignFilterBar filters={filters} summary={summary} />
       </div>
+
+      {activeFilterParts.length > 0 && (
+        <p data-print-active-filters="" className="hidden text-sm break-words text-muted tabular-nums print:block">
+          Đang lọc ({COUNT.format(activeFilterParts.length)}): {activeFilterParts.join(" · ")}
+          {hasActiveFilters ? " (chỉ số tổng quan phía trên tính trên toàn bộ danh mục)." : "."}
+        </p>
+      )}
 
       <CampaignPortfolioList items={visibleItems} totalCount={items.length} filters={filters} />
     </div>

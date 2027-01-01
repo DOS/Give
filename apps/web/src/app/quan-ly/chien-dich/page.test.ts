@@ -1363,4 +1363,98 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
       expect(state.serviceUsed).toBe(false)
     }
   })
+
+  it("renders print-only active filter disclosure with PII-masked q before CampaignPortfolioList (Give v130A, DOS/Give#1710)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+            { campaign_id: CAMPAIGN_C, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-a",
+              title: "Bếp ấm A",
+              type: "give",
+              status: "live",
+              created_at: "2026-11-16T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "bep-am-b",
+              title: "Bếp ấm B",
+              type: "give",
+              status: "draft",
+              created_at: "2026-11-15T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "bep-am-c",
+              title: "Bếp ấm C",
+              type: "back",
+              status: "live",
+              created_at: "2026-11-14T00:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") return { data: [] }
+      if (call.target === "campaign_impact_reports") return { data: [] }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+
+    const unfilteredHtml = await renderAsync(await MyCampaignsPage())
+    const unfilteredDoc = new Window().document
+    unfilteredDoc.body.innerHTML = unfilteredHtml
+    expect(unfilteredDoc.querySelector("p[data-print-active-filters]")).toBeNull()
+
+    const filteredHtml = await renderAsync(
+      await MyCampaignsPage({
+        searchParams: Promise.resolve({
+          status: "live",
+          type: "give",
+          role: "owner",
+          q: "0912345678",
+          sort: "raised_desc",
+        }),
+      })
+    )
+    const filteredDoc = new Window().document
+    filteredDoc.body.innerHTML = filteredHtml
+    const styleEl = filteredDoc.querySelector("style[data-organizer-campaigns-print-css]")
+    expect(styleEl?.textContent).not.toContain("data-print-active-filters")
+
+    const summary = filteredDoc.querySelector("p[data-print-active-filters]")
+    expect(summary).not.toBeNull()
+    expect(summary?.className).toContain("hidden")
+    expect(summary?.className).toContain("print:block")
+    expect(summary?.textContent).toContain("Đang lọc (5):")
+    expect(summary?.textContent).toContain("Trạng thái: Đang gây quỹ")
+    expect(summary?.textContent).toContain("Loại: Từ thiện")
+    expect(summary?.textContent).toContain("Vai trò: Chủ chiến dịch")
+    expect(summary?.textContent).toContain("Sắp xếp: Gây quỹ nhiều nhất")
+    expect(summary?.textContent).toContain("chỉ số tổng quan phía trên tính trên toàn bộ danh mục")
+    expect(summary?.textContent).not.toContain("0912345678")
+    expect(summary?.textContent).toContain("09****678")
+
+    const sortOnlyHtml = await renderAsync(
+      await MyCampaignsPage({
+        searchParams: Promise.resolve({ sort: "progress_desc" }),
+      })
+    )
+    const sortOnlyDoc = new Window().document
+    sortOnlyDoc.body.innerHTML = sortOnlyHtml
+    const sortSummary = sortOnlyDoc.querySelector("p[data-print-active-filters]")
+    expect(sortSummary).not.toBeNull()
+    expect(sortSummary?.textContent).toContain("Đang lọc (1): Sắp xếp: Tiến độ cao nhất.")
+    expect(sortSummary?.textContent).not.toContain("chỉ số tổng quan phía trên")
+  })
 })

@@ -463,20 +463,43 @@ describe("GuideChecklistCardExportButton (Give v115E, DOS/Give#1550)", () => {
     }
   })
 
-  it("preloads card renderer cleanly on pointerenter, focus, and touchstart without throwing", async () => {
-    act(() => {
-      root.render(createElement(GuideChecklistCardExportButton, { guide: pickGuideCardInput("kiem-tra-tu-thien") }))
-    })
-    const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
+  it("preloads card renderer cleanly on pointerover, focus, and touchstart without throwing", async () => {
+    const triggers = [
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })),
+      (btn: HTMLButtonElement) => btn.focus(),
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new Event("touchstart", { bubbles: true })),
+    ]
 
-    await act(async () => {
-      button.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }))
-      button.focus()
-      button.dispatchEvent(new Event("touchstart", { bubbles: true }))
-    })
+    for (const trigger of triggers) {
+      let importAttempts = 0
+      vi.resetModules()
+      vi.doMock("@/lib/guide-card-canvas", () => {
+        importAttempts += 1
+        return guideCardCanvas
+      })
+      vi.doMock("@/lib/canvas-cards", () => canvasCards)
 
-    expect(button.disabled).toBe(false)
-    expect(container.querySelector("[data-guide-card-status]")?.textContent).toBe("")
+      try {
+        const { GuideChecklistCardExportButton: FreshButton } = await import("./GuideChecklistCardExportButton")
+        act(() => {
+          root.render(createElement(FreshButton, { guide: pickGuideCardInput("kiem-tra-tu-thien") }))
+        })
+        const button = container.querySelector<HTMLButtonElement>("[data-export-guide-card]")!
+
+        await act(async () => {
+          trigger(button)
+          await Promise.resolve()
+        })
+
+        expect(importAttempts).toBe(1)
+        expect(button.disabled).toBe(false)
+        expect(container.querySelector("[data-guide-card-status]")?.textContent).toBe("")
+      } finally {
+        vi.doUnmock("@/lib/guide-card-canvas")
+        vi.doUnmock("@/lib/canvas-cards")
+        vi.resetModules()
+      }
+    }
   })
 
   it("shows error status on click when dynamic import fails and resets cached promise so retry succeeds", async () => {

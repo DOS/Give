@@ -440,20 +440,43 @@ describe("CsrCardExportButton (Give v114C, DOS/Give#1537)", () => {
     }
   })
 
-  it("preloads card renderer cleanly on pointerenter, focus, and touchstart without throwing", async () => {
-    act(() => {
-      root.render(createElement(CsrCardExportButton, { input: SAMPLE_INPUT }))
-    })
-    const button = container.querySelector<HTMLButtonElement>("[data-export-csr-card]")!
+  it("preloads card renderer cleanly on pointerover, focus, and touchstart without throwing", async () => {
+    const triggers = [
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })),
+      (btn: HTMLButtonElement) => btn.focus(),
+      (btn: HTMLButtonElement) => btn.dispatchEvent(new Event("touchstart", { bubbles: true })),
+    ]
 
-    await act(async () => {
-      button.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }))
-      button.focus()
-      button.dispatchEvent(new Event("touchstart", { bubbles: true }))
-    })
+    for (const trigger of triggers) {
+      let importAttempts = 0
+      vi.resetModules()
+      vi.doMock("@/lib/csr-card-canvas", () => {
+        importAttempts += 1
+        return csrCardCanvas
+      })
+      vi.doMock("@/lib/canvas-cards", () => canvasCards)
 
-    expect(button.disabled).toBe(false)
-    expect(container.querySelector("[data-csr-card-status]")?.textContent).toBe("")
+      try {
+        const { CsrCardExportButton: FreshButton } = await import("./CsrCardExportButton")
+        act(() => {
+          root.render(createElement(FreshButton, { input: SAMPLE_INPUT }))
+        })
+        const button = container.querySelector<HTMLButtonElement>("[data-export-csr-card]")!
+
+        await act(async () => {
+          trigger(button)
+          await Promise.resolve()
+        })
+
+        expect(importAttempts).toBe(1)
+        expect(button.disabled).toBe(false)
+        expect(container.querySelector("[data-csr-card-status]")?.textContent).toBe("")
+      } finally {
+        vi.doUnmock("@/lib/csr-card-canvas")
+        vi.doUnmock("@/lib/canvas-cards")
+        vi.resetModules()
+      }
+    }
   })
 
   it("shows error message on failed dynamic import and resets cached promise so retry succeeds", async () => {
