@@ -7,6 +7,7 @@ import { renderToPipeableStream } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { publicCoverUrl } from "@/lib/cover-urls"
+import { FOLLOWING_MAX_QUERY_LENGTH } from "@/lib/following-workbench"
 import { formatVnd } from "@/lib/format"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
@@ -971,7 +972,11 @@ describe("MyFollowingPage — UX Wave 5D mobile-first watchlist declutter (DOS/G
     expect(form.querySelector('input[name="type"]')?.getAttribute("value")).toBe("give")
     expect(form.querySelector('input[name="supported"]')?.getAttribute("value")).toBe("yes")
     expect(form.querySelector('input[name="sort"]')?.getAttribute("value")).toBe("progress_desc")
-    expect(form.querySelector('input[name="q"]')?.getAttribute("value")).toBe("bep")
+    const searchInput = form.querySelector('input#following-search-q[name="q"][type="search"]')
+    expect(searchInput?.getAttribute("value")).toBe("bep")
+    expect(searchInput?.getAttribute("maxlength")).toBe(String(FOLLOWING_MAX_QUERY_LENGTH))
+    expect(form.querySelector('label[for="following-search-q"]')).not.toBeNull()
+    expect(form.querySelector('button[type="submit"]')).not.toBeNull()
     expect(form.querySelector('a[href="/quan-ly/theo-doi"]')?.textContent).toBe("Xóa bộ lọc")
   })
 

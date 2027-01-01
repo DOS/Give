@@ -6,6 +6,7 @@ import { notFound } from "next/navigation"
 import { cache, Suspense, ViewTransition, type ReactNode } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
+import { CampaignCalendarReminderButton } from "@/components/campaign/CampaignCalendarReminderButton"
 import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
 import { CampaignEmailAlertBox } from "@/components/campaign/CampaignEmailAlertBox"
 import { CampaignGallery } from "@/components/campaign/CampaignGallery"
@@ -42,6 +43,7 @@ import {
 } from "@/lib/ambassadors"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
+import { resolveCampaignCalendarEvent } from "@/lib/campaign-calendar-ics"
 import { parseCommentsPage, parseShowHiddenComments } from "@/lib/campaign-comments"
 import { canSubscribeCampaignEmail } from "@/lib/campaign-email-alerts"
 import { listCampaignGallery, type CampaignGalleryPhoto } from "@/lib/campaign-gallery"
@@ -407,6 +409,21 @@ export default async function CampaignPage({
     realtimeSummary.isRealtimeEnabled &&
     accountBankBin !== "" &&
     enabledRealtimeBins.has(accountBankBin)
+  const paymentsStopped = Boolean(campaign.payments_stopped_at || totals?.payments_stopped_at)
+  const calendarReminderEvent = resolveCampaignCalendarEvent(
+    {
+      slug: campaign.slug,
+      title: campaign.title,
+      type: campaign.type,
+      status: campaign.status,
+      startsAt: campaign.starts_at,
+      endsAt: campaign.ends_at,
+      prelaunchPublic: publicPrelaunch,
+      paymentsStopped,
+      preview,
+    },
+    now
+  )
   const ownProject = pledgesOpen && ownCampaign
   const canPledge = pledgesOpen && !ownProject
   // create_donation_plan also needs an end date and the usable account canDonate checked.
@@ -761,6 +778,20 @@ export default async function CampaignPage({
                       isPrelaunch
                       className="mt-3"
                     />
+                    {calendarReminderEvent && (
+                      <CampaignCalendarReminderButton
+                        slug={campaign.slug}
+                        title={campaign.title}
+                        type={campaign.type}
+                        status={campaign.status}
+                        kind={calendarReminderEvent.kind}
+                        startsAt={campaign.starts_at}
+                        endsAt={campaign.ends_at}
+                        prelaunchPublic={publicPrelaunch}
+                        paymentsStopped={paymentsStopped}
+                        className="mt-2"
+                      />
+                    )}
                     {showStretchGoalCard && (
                       <StretchGoalProgressCard
                         goalAmount={campaign.goal_amount}
@@ -877,10 +908,23 @@ export default async function CampaignPage({
                       showProgress={options.progress_bar !== false && totals !== null}
                       showTimeRemaining={options.time_remaining !== false}
                       isPrelaunch={preLaunch}
-                      paymentsStopped={Boolean(campaign.payments_stopped_at || totals?.payments_stopped_at)}
+                      paymentsStopped={paymentsStopped}
                       isAccepting={isGive ? canDonate : pledgesOpen}
                       className="mt-3"
                     />
+                    {calendarReminderEvent && (
+                      <CampaignCalendarReminderButton
+                        slug={campaign.slug}
+                        title={campaign.title}
+                        type={campaign.type}
+                        status={campaign.status}
+                        kind={calendarReminderEvent.kind}
+                        startsAt={campaign.starts_at}
+                        endsAt={campaign.ends_at}
+                        paymentsStopped={paymentsStopped}
+                        className="mt-2"
+                      />
+                    )}
                     {showStretchGoalCard ? (
                       <StretchGoalProgressCard
                         goalAmount={campaign.goal_amount}

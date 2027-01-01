@@ -163,6 +163,8 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
       "Lan150000000 đồng hành",
       "VCB 1903-2045 6789 0123",
       "VCB 1903-2045 67 89 01 23",
+      "VCB19034567 890123",
+      "VCB190345 678901",
       "1234 5678 1903-2045",
       "0912\u0300345\u0300678",
       "0912\u206a345\u206a678",
@@ -195,6 +197,28 @@ describe("ambassador-share-card (Give v123C, #1637)", () => {
     expect(wideCurrencyModel!.campaignTitle).toContain("150000000")
     expect(wideCurrencyModel!.campaignTitle).not.toContain("0912345678")
     expect(wideCurrencyModel!.campaignTitle).toContain("Lan")
+
+    // Two-group and 3-group glued accounts are stripped completely while safe words survive (DOS/Give#1676)
+    const twoGroupModel = buildAmbassadorShareCardModel(
+      baseInput({ campaign_title: "Ủng hộ trẻ em VCB19034567 890123" })
+    )
+    expect(twoGroupModel!.campaignTitle).toContain("Ủng hộ trẻ em")
+    expect(twoGroupModel!.campaignTitle).not.toContain("19034567")
+    expect(twoGroupModel!.campaignTitle).not.toContain("890123")
+    const threeGroupTail1 = buildAmbassadorShareCardModel(baseInput({ campaign_title: "Ủng hộ VCB190345 678901 2345" }))
+    expect(threeGroupTail1!.campaignTitle).toContain("Ủng hộ")
+    expect(threeGroupTail1!.campaignTitle).not.toMatch(/\d/)
+    const threeGroupTail2 = buildAmbassadorShareCardModel(
+      baseInput({ campaign_title: "Ủng hộ VCB19034567 8901 234567" })
+    )
+    expect(threeGroupTail2!.campaignTitle).toContain("Ủng hộ")
+    expect(threeGroupTail2!.campaignTitle).not.toMatch(/\d/)
+    expect(containsAmbassadorCardPii("VCB19034567 890.000đ")).toBe(true)
+    expect(containsAmbassadorCardPii("Tết2026 - 50000 suất quà")).toBe(false)
+    expect(containsAmbassadorCardPii("VND500000 - 1000000")).toBe(false)
+    expect(containsAmbassadorCardPii("K65 5000000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Covid19 5000000đ")).toBe(false)
+    expect(containsAmbassadorCardPii("Quỹ2026 500000đ")).toBe(false)
 
     // Cohort + school year ranges and letter-glued currency amounts stay intact (DOS/Give#1647 Opus P2 fixes)
     expect(containsAmbassadorCardPii("Học bổng K65 2025-2026")).toBe(false)

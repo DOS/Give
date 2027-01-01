@@ -49,6 +49,7 @@ import { statementParsers } from "@/server/statement-parsers"
 
 import { MeDetail } from "../../_components/MePage"
 import { ROW_TONES } from "../../_components/tones"
+import { PrintStatementsButton } from "../PrintStatementsButton"
 
 export const metadata: Metadata = { title: "Sao kê đã tải", robots: { index: false, follow: false } }
 
@@ -202,14 +203,17 @@ export default async function BatchPage({
           back={{ href: "/quan-ly/sao-ke", label: "Tải sao kê" }}
           title={`Sao kê lần #${batch.batch_no}`}
           actions={
-            <a
-              href={fullExportHref}
-              download={fullExportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
-            >
-              <DownloadIcon aria-hidden />
-              <span>Tải CSV kiểm toán</span>
-            </a>
+            <>
+              <PrintStatementsButton />
+              <a
+                href={fullExportHref}
+                download={fullExportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV kiểm toán</span>
+              </a>
+            </>
           }
         />
 
@@ -363,6 +367,36 @@ export default async function BatchPage({
                     <span>Tải CSV theo bộ lọc</span>
                   </a>
                 </div>
+              )}
+            </div>
+          )}
+
+          {(hasFilters || (!pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.totalPages > 1)) && (
+            <div data-statement-batch-print-notes="" className="hidden space-y-1 text-sm text-muted print:block">
+              {hasFilters && (
+                <p className="tabular-nums">
+                  Bộ lọc đang áp dụng:{" "}
+                  {[
+                    filters.status !== "all" ? `Trạng thái: ${rowStatusLabel(filters.status)}` : null,
+                    filters.direction !== "all" ? `Chiều: ${BATCH_ROW_DIRECTION_LABELS[filters.direction]}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}{" "}
+                  (tổng quan ở trên tính trên{" "}
+                  {kpis.isTruncated
+                    ? `${COUNT.format(kpis.totalRows)}+ dòng đầu, không theo bộ lọc`
+                    : "toàn bộ file sao kê, không theo bộ lọc"}
+                  ).
+                </p>
+              )}
+              {!pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.totalPages > 1 && (
+                <p className="tabular-nums">
+                  Bản in chỉ gồm trang {COUNT.format(pageResult.page)} / {COUNT.format(pageResult.totalPages)} (
+                  {COUNT.format(pageResult.total)} dòng);{" "}
+                  {kpis.isTruncated
+                    ? `CSV kiểm toán chỉ gồm ${COUNT.format(kpis.totalRows)} dòng đầu của file; in từng trang để có các dòng còn lại.`
+                    : "tải CSV kiểm toán để có đầy đủ các dòng."}
+                </p>
               )}
             </div>
           )}

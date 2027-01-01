@@ -20,6 +20,8 @@ import {
   type FollowingWorkbenchStatusCounts,
 } from "@/lib/following-workbench"
 
+import { FollowingSearchEnhancer } from "./FollowingSearchEnhancer"
+
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 /**
@@ -30,6 +32,7 @@ const COUNT = new Intl.NumberFormat("vi-VN")
  * - Secondary filters (`Loại chiến dịch`, `Trạng thái ủng hộ`, `Sắp xếp`, zero-JS GET `Tìm kiếm`)
  *   collapsed inside a native `<details>` toggle with an active-filter count badge,
  *   auto-opening whenever any secondary filter, non-default sort, or query is active.
+ * - `FollowingSearchEnhancer` adds the `/` shortcut (opens the `<details>`) and IME-safe `Escape`.
  */
 export function FollowingFilterBar({
   filters,
@@ -168,20 +171,7 @@ export function FollowingFilterBar({
               {filters.supported !== "all" && <input type="hidden" name="supported" value={filters.supported} />}
               {filters.sort !== "recent" && <input type="hidden" name="sort" value={filters.sort} />}
 
-              <div className="min-w-0 flex-1">
-                <label htmlFor="following-search-q" className="label">
-                  Tìm kiếm chiến dịch và người tổ chức
-                </label>
-                <input
-                  id="following-search-q"
-                  name="q"
-                  type="search"
-                  defaultValue={filters.q}
-                  maxLength={FOLLOWING_MAX_QUERY_LENGTH}
-                  placeholder="Tên chiến dịch, người tổ chức hoặc @handle…"
-                  className="field"
-                />
-              </div>
+              <FollowingSearchEnhancer initialQuery={filters.q} maxLength={FOLLOWING_MAX_QUERY_LENGTH} />
 
               <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                 <button type="submit" className={buttonClass({ variant: "secondary" })}>
