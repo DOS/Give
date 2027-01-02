@@ -73,6 +73,12 @@ import {
   type CampaignSurvey,
   type PledgeSurveyResponse,
 } from "@/lib/surveys"
+import {
+  evaluateCarrierRow,
+  MISSING_FIELD_LABELS,
+  type CarrierExportRowInput,
+  type EvaluatedCarrierRow,
+} from "@/lib/vietnam-carrier-export"
 import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
@@ -80,6 +86,7 @@ import { checkInputClass } from "../../../_components/Panel"
 import { FULFILLMENT_TONES } from "../../../_components/tones"
 
 import { setFulfillment } from "./actions"
+import { CarrierExportPanel } from "./CarrierExportPanel"
 import { PrintFulfillmentButton } from "./PrintFulfillmentButton"
 
 export const metadata: Metadata = {
@@ -119,6 +126,7 @@ const ORGANIZER_FULFILLMENT_A4_PRINT_CSS = [
   "  [data-organizer-fulfillment-root] fieldset,",
   "  [data-organizer-fulfillment-root] nav,",
   "  [data-organizer-fulfillment-root] [data-fulfillment-filters-disclosure],",
+  "  [data-organizer-fulfillment-root] [data-fulfillment-carrier-export],",
   "  [data-organizer-fulfillment-root] [data-fulfillment-row-controls] {",
   "    display: none !important;",
   "  }",
@@ -261,7 +269,43 @@ export default async function FulfillmentPage({
     ...filters,
     survey: surveyPublished ? filters.survey : null,
   }
+  const tierById = new Map(tiers.map((t) => [t.id, t]))
   const tierTitle = new Map(tiers.map((t) => [t.id, t.title]))
+  const carrierExportRows: CarrierExportRowInput[] = open
+    ? pledges.map((pledge) => {
+        const tier = pledge.reward_tier_id ? (tierById.get(pledge.reward_tier_id) ?? null) : null
+        // If a pledge's tier row is missing from the loaded list (e.g. deleted/archived),
+        // default to requiring shipping so neither valid addresses nor missing ones are hidden.
+        const requiresShipping = tier ? tier.requires_shipping : Boolean(pledge.reward_tier_id)
+        const response = surveyPublished ? (surveyResponses.get(pledge.id) ?? null) : null
+        const surveyParts: string[] = []
+        if (surveyPublished && survey && response) {
+          for (const q of survey.questions) {
+            const answer = response.answers[q.id]
+            if (typeof answer === "string" && answer.trim().length > 0) {
+              surveyParts.push(`${q.label}: ${answer.trim()}`)
+            }
+          }
+        }
+        return {
+          id: pledge.id,
+          referenceCode: pledge.reference_code,
+          backerName: pledge.public_name ?? "Người ủng hộ",
+          tierTitle: pledge.reward_tier_id ? (tier?.title ?? "Phần thưởng") : "Không nhận quà",
+          requiresShipping,
+          intendedAmount: pledge.intended_amount,
+          declaredValue: tier?.min_amount ?? pledge.intended_amount,
+          shippingAddress: pledge.shipping_address,
+          fulfillmentStatus: isFulfillmentStatus(pledge.fulfillment_status) ? pledge.fulfillment_status : null,
+          fulfillmentNote: pledge.fulfillment_note,
+          surveySummary: surveyParts.length > 0 ? surveyParts.join("; ") : null,
+        }
+      })
+    : []
+  const rowReadinessById = new Map<string, EvaluatedCarrierRow>()
+  for (const input of carrierExportRows) {
+    rowReadinessById.set(input.id, evaluateCarrierRow(input))
+  }
   const counts = countByStatus(pledges)
   const activeFilterCount = countActiveWorkbenchFilters(effectiveFilters, surveyPublished)
   const filtered = hasActiveWorkbenchFilters(effectiveFilters, surveyPublished)
@@ -430,6 +474,14 @@ export default async function FulfillmentPage({
                 </a>
               </div>
             </section>
+
+            <CarrierExportPanel
+              key={`${formKey}\0${effectiveFilters.page}`}
+              campaignSlug={campaign.slug}
+              rows={carrierExportRows}
+              totalInQuery={total}
+              scanTruncated={scanTruncated}
+            />
 
             <details
               key={filtered ? `fulfillment-filters-open-${formKey}` : "fulfillment-filters-closed"}
@@ -663,6 +715,7 @@ export default async function FulfillmentPage({
                   scanTruncated={scanTruncated}
                   survey={surveyPublished ? survey : null}
                   surveyResponses={surveyResponses}
+                  rowReadinessById={rowReadinessById}
                 />
               )}
 
@@ -1131,6 +1184,7 @@ function FulfillmentForm({
   scanTruncated,
   survey,
   surveyResponses,
+  rowReadinessById,
 }: {
   campaignId: string
   pledges: FulfillmentPledge[]
@@ -1142,6 +1196,7 @@ function FulfillmentForm({
   scanTruncated: boolean
   survey: CampaignSurvey | null
   surveyResponses: Map<string, PledgeSurveyResponse>
+  rowReadinessById: ReadonlyMap<string, EvaluatedCarrierRow>
 }) {
   const rangeStart = (filters.page - 1) * FULFILLMENT_BATCH_MAX + 1
   const rangeEnd = rangeStart + pledges.length - 1
@@ -1211,11 +1266,14 @@ function FulfillmentForm({
           const rowStateKey = `${pledge.fulfillment_status ?? "none"}:${pledge.fulfillment_updated_at ?? ""}:${pledge.fulfillment_note ?? ""}`
           const surveyResponse = survey ? (surveyResponses.get(pledge.id) ?? null) : null
           const referenceCode = pledge.reference_code
+          const rowReadiness = rowReadinessById.get(pledge.id)
           return (
             <li
               key={pledge.id}
+              id={`pledge-row-${pledge.id}`}
               data-fulfillment-row=""
-              className="grid gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_24rem] print:block"
+              data-shipping-readiness={rowReadiness?.readiness}
+              className="grid scroll-mt-24 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_24rem] print:block"
             >
               <div className="flex min-w-0 gap-1">
                 {/* The box sits in a 44px hit area; its name stays the aria-label. */}
@@ -1238,6 +1296,11 @@ function FulfillmentForm({
                     <Badge tone={status ? FULFILLMENT_TONES[status] : "warning"} wrap>
                       {fulfillmentLabel(status)}
                     </Badge>
+                    {rowReadiness?.readiness === "missing_address" && (
+                      <Badge tone="warning" wrap>
+                        {rowReadiness.missingFields.map((field) => MISSING_FIELD_LABELS[field]).join(", ")}
+                      </Badge>
+                    )}
                     {survey && (
                       <Badge tone={surveyResponse ? "info" : "neutral"} wrap>
                         {surveyResponse ? "Đã trả lời khảo sát" : "Chưa trả lời khảo sát"}
