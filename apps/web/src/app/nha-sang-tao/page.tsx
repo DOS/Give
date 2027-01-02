@@ -6,18 +6,11 @@ import { PartnerFaqAccordion, type PartnerFaqItem } from "@/components/partners/
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-import {
-  CheckBadgeIcon,
-  EyeIcon,
-  LedgerIcon,
-  QrCodeIcon,
-  ShieldIcon,
-  SparkIcon,
-  UsersIcon,
-} from "@/components/ui/icons"
+import { CheckIcon, EyeIcon, LedgerIcon, QrCodeIcon, ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { siteOrigin } from "@/lib/auth/origin"
+import { COHORT_1_COMPARISON_ROWS, COHORT_1_QUALIFICATION_CHECKLIST } from "@/lib/founding-creator-verticals"
 import {
   buildBreadcrumbListJsonLd,
   buildFaqPageJsonLd,
@@ -25,6 +18,8 @@ import {
   canonicalJsonLdOrigin,
   safeJsonLd,
 } from "@/lib/jsonld"
+
+import { FoundingCreatorPlaybookSwitcher } from "./FoundingCreatorPlaybookSwitcher"
 
 const PAGE_TITLE = "Chương trình Nhà sáng tạo tiên phong (Founding Creators)"
 const PAGE_DESCRIPTION =
@@ -57,109 +52,6 @@ export const metadata: Metadata = {
     images: ["/opengraph-image"],
   },
 }
-
-interface TargetGroup {
-  readonly id: string
-  readonly icon: ReactNode
-  readonly title: string
-  readonly description: string
-  readonly examples: readonly string[]
-  readonly href: string
-  readonly linkLabel: string
-}
-
-const TARGET_GROUPS: readonly TargetGroup[] = [
-  {
-    id: "indie-game-board-game",
-    icon: <SparkIcon width={24} height={24} />,
-    title: "Indie Game & Board Game",
-    description:
-      "Nhóm phát triển trò chơi độc lập và xưởng board game Việt cần gọi vốn in ấn, sản xuất thành phần hoặc hoàn thiện bản phát hành đầu tiên.",
-    examples: [
-      "Board game gốc Việt, bản mở rộng hoặc hộp sưu tầm",
-      "Indie game cần hoàn thiện mỹ thuật, âm thanh hoặc phát hành sớm",
-      "Gói quà tặng Early Bird, bản chữ ký và bảng tên người đồng hành",
-    ],
-    href: "/tao-chien-dich?template=vn_indie_game_saas",
-    linkLabel: "Bắt đầu với mẫu Indie Game →",
-  },
-  {
-    id: "books-comics-publishing",
-    icon: <LedgerIcon width={24} height={24} />,
-    title: "Sách, truyện tranh & xuất bản độc lập",
-    description:
-      "Tác giả, họa sĩ truyện tranh và đơn vị xuất bản độc lập chuẩn bị in ấn sách ảnh, artbook, tiểu thuyết hoặc tuyển tập tranh minh họa.",
-    examples: [
-      "Truyện tranh dài tập, artbook hoặc ấn phẩm in bìa cứng",
-      "Sách nghiên cứu, zine và ấn phẩm văn hóa phát hành giới hạn",
-      "Hộp combo kèm bookmark, bản in nghệ thuật hoặc chữ ký tác giả",
-    ],
-    href: "/tao-chien-dich?template=vn_boardgame_book",
-    linkLabel: "Bắt đầu với mẫu Sách & Board Game →",
-  },
-  {
-    id: "art-limited-products",
-    icon: <CheckBadgeIcon width={24} height={24} />,
-    title: "Nghệ thuật & sản phẩm sáng tạo giới hạn",
-    description:
-      "Nghệ sĩ, nhà thiết kế và xưởng thủ công ra mắt lô sản xuất đầu tiên theo đơn đặt trước minh bạch về nguyên liệu, tiến độ và chi phí.",
-    examples: [
-      "Bản in nghệ thuật đánh số, gốm thủ công và đồ trang trí sáng tạo",
-      "Phụ kiện thiết kế hoặc thiết bị sáng tạo sản xuất theo lô nhỏ",
-      "Ấn phẩm kỷ niệm cho triển lãm, đêm nhạc hoặc cộng đồng người hâm mộ",
-    ],
-    href: "/tao-chien-dich?template=vn_hardware_craft",
-    linkLabel: "Bắt đầu với mẫu Sản phẩm sáng tạo →",
-  },
-] as const
-
-interface ComparisonRow {
-  readonly id: string
-  readonly criterion: string
-  readonly give: string
-  readonly international: string
-}
-
-const COMPARISON_ROWS: readonly ComparisonRow[] = [
-  {
-    id: "vietnam-eligibility",
-    criterion: "Đăng ký trực tiếp tại Việt Nam",
-    give: "Hỗ trợ đăng ký và vận hành trực tiếp cho nhà sáng tạo tại Việt Nam",
-    international:
-      "Nhiều nền tảng lớn chưa hỗ trợ đăng ký trực tiếp từ Việt Nam (ví dụ: Kickstarter hỗ trợ 25 quốc gia/vùng lãnh thổ, chưa có Việt Nam)",
-  },
-  {
-    id: "platform-fee",
-    criterion: "Phí nền tảng",
-    give: "0% phí nền tảng",
-    international:
-      "Áp dụng biểu phí nền tảng và phí xử lý thanh toán riêng tùy quốc gia (nên tự kiểm tra trước khi đăng ký)",
-  },
-  {
-    id: "payment-method",
-    criterion: "Phương thức ủng hộ & nhận tiền",
-    give: "Chuyển khoản VietQR trực tiếp về tài khoản ngân hàng nội địa đã xác minh, không yêu cầu thẻ quốc tế",
-    international: "Thường yêu cầu thẻ thanh toán quốc tế và tài khoản nhận tiền tại quốc gia được hỗ trợ",
-  },
-  {
-    id: "production-ledger",
-    criterion: "Minh bạch chi phí sản xuất",
-    give: "Sổ cái sản xuất và sao kê giao dịch công khai gắn trực tiếp trên trang dự án",
-    international: "Chủ yếu dựa vào bài cập nhật tiến độ thủ công của chủ dự án",
-  },
-  {
-    id: "custody-model",
-    criterion: "Cơ chế dòng tiền",
-    give: "Không giữ tiền hộ: người ủng hộ chỉ cam kết trong thời gian gọi vốn; khi dự án đạt 100% mục tiêu, hệ thống mới mở thanh toán VietQR trực tiếp về tài khoản dự án (nếu không đạt, cam kết tự động hủy)",
-    international: "Thường thu hộ qua cổng thanh toán quốc tế rồi giải ngân theo kỳ sau khi kết thúc đợt gọi vốn",
-  },
-  {
-    id: "local-onboarding",
-    criterion: "Đồng hành chuẩn bị ra mắt",
-    give: "Hỗ trợ chuẩn bị hoàn toàn miễn phí bằng tiếng Việt cho 5-10 dự án đầu tiên",
-    international: "Tự triển khai theo tài liệu tiếng Anh, không có gói hỗ trợ bản địa hóa riêng cho Việt Nam",
-  },
-] as const
 
 interface SupportPackageItem {
   readonly id: string
@@ -249,13 +141,14 @@ const CREATOR_FAQS: readonly PartnerFaqItem[] = [
 ] as const
 
 /**
- * Give Founding Creators Program landing page (`/nha-sang-tao`, Give v140D,
- * DOS/Give#1827).
+ * Give Founding Creators Program interactive onboarding hub (`/nha-sang-tao`,
+ * Give v140D DOS/Give#1827, upgraded with 3-Vertical Starter Playbooks &
+ * Deep-Link Presets in Give v142D DOS/Give#1851).
  *
  * Strict invariants:
- * - Zero DB calls, zero `Set-Cookie`, zero AI spend, zero client JS state.
+ * - Zero DB calls, zero `Set-Cookie`, zero AI spend (`0 đồng`).
  * - Single `container-page`, vertical rhythm 64px phone / 96px desktop.
- * - One primary CTA per screen region; zero nested bordered cards.
+ * - Strictly `<= 1 .btn-primary` per `<section>`; zero nested `.card .card`.
  * - Semantic tokens only, 44px touch targets (`min-h-11`), zero U+2014 em-dashes.
  * - Strictly separates creative crowdfunding from charity CSR / Decree 93 and
  *   preserves `#1208` zero-custody / no-grant / tax neutrality.
@@ -332,50 +225,24 @@ export default function FoundingCreatorsPage() {
         </div>
       </section>
 
-      {/* Section 1: 3 Target Creator Verticals */}
+      {/* Section 1: Interactive 3-Vertical Starter Playbook Switcher */}
       <section
         id="nhom-du-an"
         aria-labelledby="nhom-du-an-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="nhom-du-an-heading" className="text-h2 text-balance">
-          Ba nhóm dự án trọng tâm trong đợt đầu
+          Cẩm nang khởi động cho 3 nhóm dự án trọng tâm
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Tập trung vào ba lĩnh vực có cộng đồng ủng hộ thực chất và nhu cầu gọi vốn sản xuất nội địa rõ ràng tại Việt
-          Nam.
+          Chọn lĩnh vực của bạn để xem bối cảnh gọi vốn tại Việt Nam, gợi ý 3 bậc quà, checklist 4 tuần trước ngày mở
+          bán và nạp sẵn thông số vào công cụ dự toán hoặc bản nháp chiến dịch.
         </p>
 
-        <ul data-founding-target-groups="" className="mt-6 grid gap-6 md:grid-cols-3">
-          {TARGET_GROUPS.map((group) => (
-            <li
-              key={group.id}
-              data-target-group={group.id}
-              className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6"
-            >
-              <span className="inline-flex size-11 items-center justify-center justify-self-start rounded bg-accent-soft text-accent">
-                {group.icon}
-              </span>
-              <h3 className="mt-4 text-h3 text-balance">{group.title}</h3>
-              <div className="mt-2 min-w-0 space-y-3">
-                <p className="max-w-[68ch] min-w-0 text-muted">{group.description}</p>
-                <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg">
-                  {group.examples.map((example) => (
-                    <li key={example} className="break-words">
-                      {example}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <Link href={group.href} className="mt-4 inline-flex min-h-11 items-center justify-self-start link">
-                {group.linkLabel}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <FoundingCreatorPlaybookSwitcher />
       </section>
 
-      {/* Section 2: Honest Vietnam Differentiation Table */}
+      {/* Section 2: Honest 3-Way Cohort 1 Comparison Strip */}
       <section
         id="khac-biet"
         aria-labelledby="khac-biet-heading"
@@ -383,40 +250,44 @@ export default function FoundingCreatorsPage() {
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="khac-biet-heading" className="text-h2 text-balance">
-            Khác biệt thực tế cho nhà sáng tạo tại Việt Nam
+            Gọi vốn quốc tế vs Tự gom đơn thủ công vs Give Back 0% phí
           </h2>
           <InfoTip
             id="founding-comparison-scope-info"
-            label="Giải thích phạm vi bảng so sánh với nền tảng gọi vốn quốc tế"
+            label="Giải thích phạm vi bảng so sánh với nền tảng gọi vốn quốc tế và tự gom đơn"
           >
-            Bảng so sánh tập trung vào khả năng tiếp cận thực tế tại Việt Nam và cơ chế minh bạch dòng tiền. Give.vn
-            không đưa ra tỷ lệ phí chưa kiểm chứng của bên thứ ba; bạn nên xem biểu phí chính thức trước khi lựa chọn.
+            Bảng so sánh tập trung vào khả năng tiếp cận thực tế tại Việt Nam, quy trình vận hành và cơ chế minh bạch
+            dòng tiền. Give.vn không đưa ra tỷ lệ phí chưa kiểm chứng của bên thứ ba; bạn nên xem biểu phí chính thức
+            trước khi lựa chọn.
           </InfoTip>
         </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Đối chiếu trung thực các điểm khác biệt về đăng ký, thanh toán nội địa và minh bạch sản xuất.
+          Đối chiếu trung thực các điểm khác biệt về đăng ký, thanh toán nội địa, quản lý đơn đặt trước và minh bạch sản
+          xuất.
         </p>
 
         <div data-founding-comparison="" className="mt-6 card">
           <Table regionLabelledBy="khac-biet-caption" scrollHint>
             <TableCaption id="khac-biet-caption" className="sr-only">
-              So sánh Give.vn và các nền tảng gọi vốn quốc tế cho nhà sáng tạo tại Việt Nam
+              So sánh Give Back 0% phí, nền tảng gọi vốn quốc tế và tự gom đơn thủ công cho nhà sáng tạo tại Việt Nam
             </TableCaption>
             <TableHeader>
               <TableRow>
                 <TableHead className="min-w-44 text-fg">Tiêu chí</TableHead>
-                <TableHead className="min-w-60 text-primary">Give.vn</TableHead>
-                <TableHead className="min-w-60 text-fg">Nền tảng gọi vốn quốc tế</TableHead>
+                <TableHead className="min-w-60 text-primary">Give Back (0% phí)</TableHead>
+                <TableHead className="min-w-60 text-fg">Gọi vốn quốc tế</TableHead>
+                <TableHead className="min-w-60 text-fg">Tự gom đơn thủ công</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {COMPARISON_ROWS.map((row) => (
+              {COHORT_1_COMPARISON_ROWS.map((row) => (
                 <TableRow key={row.id} data-comparison-row={row.id}>
                   <TableHead scope="row" className="align-top font-semibold text-fg">
                     {row.criterion}
                   </TableHead>
-                  <TableCell className="text-fg">{row.give}</TableCell>
+                  <TableCell className="text-fg">{row.giveBack}</TableCell>
                   <TableCell className="text-muted">{row.international}</TableCell>
+                  <TableCell className="text-muted">{row.manualPreorder}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -435,7 +306,7 @@ export default function FoundingCreatorsPage() {
         </div>
       </section>
 
-      {/* Section 3: Free Launch-Prep Support Package */}
+      {/* Section 3: Free Launch-Prep Support Package & Cohort 1 Qualification Checklist */}
       <section
         id="goi-ho-tro"
         aria-labelledby="goi-ho-tro-heading"
@@ -465,6 +336,30 @@ export default function FoundingCreatorsPage() {
             </li>
           ))}
         </ul>
+
+        <div data-founding-qualification-checklist="" className="mt-8 rounded-md bg-surface p-6">
+          <h3 className="text-h3 text-balance text-fg">Checklist sẵn sàng tham gia Đợt 1 (Founding Creators)</h3>
+          <p className="mt-2 max-w-[68ch] text-sm text-muted">
+            Đội ngũ Give.vn đồng hành miễn phí khâu rà soát chiến dịch, kiểm tra thang giá và chuẩn bị bộ tư liệu ra mắt
+            cộng đồng cho các dự án đáp ứng 4 tiêu chí cơ bản sau:
+          </p>
+          <ul className="mt-4 grid gap-4 md:grid-cols-2">
+            {COHORT_1_QUALIFICATION_CHECKLIST.map((item) => (
+              <li key={item.id} data-qualification-item={item.id} className="flex min-w-0 items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary-soft text-primary"
+                >
+                  <CheckIcon width={16} height={16} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-fg">{item.title}</p>
+                  <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
 
         <Callout tone="neutral" title="Tiêu chí lựa chọn & phạm vi chương trình" className="mt-8">
           <p className="max-w-[68ch] text-sm text-fg">

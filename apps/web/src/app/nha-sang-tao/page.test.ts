@@ -13,9 +13,16 @@ vi.mock("next/link", () => ({
 }))
 
 import { getCampaignStarterTemplate, parseStarterTemplateParam } from "@/lib/campaign-starter-templates"
+import {
+  buildVerticalCalculatorHref,
+  buildVerticalDraftHref,
+  FOUNDING_CREATOR_VERTICALS,
+} from "@/lib/founding-creator-verticals"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { mergeLaunchDraftSnapshot, parseLaunchDraftSearchParams } from "../tao-chien-dich/launch-draft"
 import FoundingCreatorsErrorPage from "./error"
+import { FoundingCreatorPlaybookSwitcher } from "./FoundingCreatorPlaybookSwitcher"
 import FoundingCreatorsLoading from "./loading"
 import FoundingCreatorsPage, { metadata } from "./page"
 
@@ -78,10 +85,22 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
     // Zero nested bordered cards
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
 
-    // Single H1
+    // Single H1 & sequential heading hierarchy
     const h1s = doc.querySelectorAll("h1")
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("0% phí nền tảng")
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    expect(headingLevels[0]).toBe(1)
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+
+    // Strictly <= 1 .btn-primary per <section>
+    for (const section of doc.querySelectorAll("section")) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
 
     // Hero section: strictly 1 primary CTA + required secondary links with min-h-11
     const hero = doc.querySelector("section")!
@@ -90,26 +109,47 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
     expect(hero.querySelector('a[href="/du-toan-goi-von"]')?.className).toContain("min-h-11")
     expect(hero.querySelector('a[href="/lien-he"]')?.className).toContain("min-h-11")
 
-    // 3 Target creator verticals
-    const groups = Array.from(doc.querySelectorAll("[data-target-group]"))
-    expect(groups).toHaveLength(3)
-    expect(groups.map((g) => g.querySelector("h3")?.textContent?.trim())).toEqual([
+    // Section 1: Interactive 3-Vertical Starter Playbook Switcher (Give v142D, DOS/Give#1851)
+    const switcher = doc.querySelector("[data-founding-playbook-switcher]")
+    expect(switcher).not.toBeNull()
+    const tabs = Array.from(switcher!.querySelectorAll('[role="tab"]'))
+    expect(tabs).toHaveLength(3)
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
       "Indie Game & Board Game",
-      "Sách, truyện tranh & xuất bản độc lập",
-      "Nghệ thuật & sản phẩm sáng tạo giới hạn",
+      "Sách, Truyện tranh & Xuất bản độc lập",
+      "Nghệ thuật & Sản phẩm sáng tạo giới hạn",
     ])
-    const templateHrefs = groups.map((g) => g.querySelector("a")?.getAttribute("href") ?? "")
-    expect(templateHrefs).toEqual([
-      "/tao-chien-dich?template=vn_indie_game_saas",
-      "/tao-chien-dich?template=vn_boardgame_book",
-      "/tao-chien-dich?template=vn_hardware_craft",
-    ])
-    // Ensure each starter link prefills the matching creative template instead of being disabled by explicit kind=creative
-    for (const href of templateHrefs) {
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+    expect(tabs[1].getAttribute("aria-selected")).toBe("false")
+    expect(tabs[2].getAttribute("aria-selected")).toBe("false")
+
+    const initialPanel = switcher!.querySelector('[data-vertical-panel="indie-game"]')
+    expect(initialPanel).not.toBeNull()
+    expect(initialPanel!.getAttribute("data-state")).toBe("active")
+    expect(initialPanel!.querySelectorAll("[data-vertical-examples] li")).toHaveLength(3)
+    expect(initialPanel!.querySelectorAll("[data-vertical-tier]")).toHaveLength(3)
+    expect(initialPanel!.querySelectorAll("[data-vertical-week]")).toHaveLength(4)
+    // All 3 verticals stay present in SSR HTML via forceMount (inactive panels hidden)
+    expect(switcher!.querySelectorAll("[data-vertical-panel]")).toHaveLength(3)
+    expect(switcher!.querySelector('[data-vertical-panel="sach-truyen"]')?.getAttribute("data-state")).toBe("inactive")
+    expect(switcher!.querySelector('[data-vertical-panel="san-pham-sang-tao"]')?.getAttribute("data-state")).toBe(
+      "inactive"
+    )
+    expect(switcher!.querySelector('[data-vertical-draft-link="indie-game"]')?.getAttribute("href")).toBe(
+      "/tao-chien-dich?kind=creative&template=vn_indie_game_saas"
+    )
+    expect(switcher!.querySelector('[data-vertical-calculator-link="indie-game"]')?.getAttribute("href")).toBe(
+      "/du-toan-goi-von?vertical=indie-game"
+    )
+
+    // Ensure every vertical's deep link prefills the matching creative template cleanly on /tao-chien-dich
+    for (const vertical of FOUNDING_CREATOR_VERTICALS) {
+      const href = buildVerticalDraftHref(vertical.slug)
       const url = new URL(href, "https://give.vn")
+      expect(url.searchParams.get("kind")).toBe("creative")
       const templateParam = url.searchParams.get("template") ?? undefined
       const initialTemplateId = parseStarterTemplateParam(templateParam)
-      expect(initialTemplateId).toBeTruthy()
+      expect(initialTemplateId).toBe(vertical.calculatorDefaults.targetTemplate)
       const expectedStarter = getCampaignStarterTemplate(initialTemplateId!)
       expect(expectedStarter?.type).toBe("back")
       const initialDraft = parseLaunchDraftSearchParams(Object.fromEntries(url.searchParams.entries()))
@@ -117,9 +157,10 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
       expect(merged.kind).toBe("creative")
       expect(merged.starterTemplateId).toBe(initialTemplateId)
       expect(merged.title).toBe(expectedStarter?.title)
+      expect(buildVerticalCalculatorHref(vertical.slug)).toBe(`/du-toan-goi-von?vertical=${vertical.slug}`)
     }
 
-    // Honest Vietnam differentiation table (no unverified competitor fee percentages, borders intact, unclipped note)
+    // Honest 3-way Cohort 1 comparison table (Give Back 0% vs International vs Manual Pre-order)
     const comparisonTable = doc.querySelector("[data-founding-comparison] table")
     expect(comparisonTable).not.toBeNull()
     expect(comparisonTable!.getAttribute("data-sticky-header")).toBeNull()
@@ -130,24 +171,31 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
     expect(wrapper?.getAttribute("aria-labelledby")).toBe("khac-biet-caption")
     expect(comparisonTable!.querySelector("#khac-biet-caption")?.className).toContain("sr-only")
 
+    const headerTexts = Array.from(comparisonTable!.querySelectorAll("thead th")).map((th) => th.textContent?.trim())
+    expect(headerTexts).toEqual(["Tiêu chí", "Give Back (0% phí)", "Gọi vốn quốc tế", "Tự gom đơn thủ công"])
+
     const tableText = comparisonTable!.textContent ?? ""
     expect(tableText).toContain("0% phí nền tảng")
     expect(tableText).toContain("VietQR")
     expect(tableText).toContain("Kickstarter")
     expect(tableText).toContain("25 quốc gia")
     expect(tableText).toContain("100% mục tiêu")
+    expect(tableText).toContain("0 đồng phí nền tảng")
     expect(tableText).not.toMatch(/\b(?:5%|8%|10%|3-5%|8-10%)\b/)
 
     const comparisonNote = doc.querySelector("[data-founding-comparison-note]")
     expect(comparisonNote?.textContent).toContain("không trích dẫn phần trăm phí chưa kiểm chứng")
     expect(comparisonNote?.closest('[data-slot="table-container"]')).toBeNull()
 
-    // Free launch-prep package for 5-10 creators + zero promised grants disclaimer
+    // Free launch-prep package for 5-10 creators + honest Cohort 1 qualification checklist + zero promised grants
     const supportSection = doc.querySelector("#goi-ho-tro")!
     expect(supportSection.textContent).toContain("5-10 dự án đầu tiên")
     expect(supportSection.textContent).toContain("không lấy cổ phần")
     expect(supportSection.textContent).toContain("không cam kết hay cung cấp khoản tài trợ (grant)")
-    expect(supportSection.querySelectorAll("li")).toHaveLength(4)
+    expect(supportSection.querySelectorAll("[data-founding-support-package] > li")).toHaveLength(4)
+    const qualificationChecklist = supportSection.querySelector("[data-founding-qualification-checklist]")
+    expect(qualificationChecklist).not.toBeNull()
+    expect(qualificationChecklist!.querySelectorAll("[data-qualification-item]")).toHaveLength(4)
 
     // Strict separation from charity CSR and #1208 zero-custody neutrality
     const principlesSection = doc.querySelector("#nguyen-tac")!
@@ -169,7 +217,10 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
     for (const anchor of doc.querySelectorAll("a")) {
       const classes = anchor.className.split(/\s+/)
       const has44pxTarget =
-        classes.includes("min-h-11") || classes.includes("btn-lg") || classes.includes("btn-primary")
+        classes.includes("min-h-11") ||
+        classes.includes("min-h-13") ||
+        classes.includes("btn-lg") ||
+        classes.includes("btn-primary")
       expect(has44pxTarget, `Link missing >=44px target: ${anchor.outerHTML}`).toBe(true)
     }
 
@@ -220,11 +271,84 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
   })
 
   it("keeps zero DB calls, zero cookie/header reads, zero AI spend, and zero Safari <16.4 regex lookbehinds", () => {
-    const pageSrc = readFileSync(resolve(__dirname, "page.tsx"), "utf8")
-    const codeOnly = pageSrc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
-    expect(codeOnly).not.toMatch(/\bdbAs\b|\bdbService\b|\bcookies\(|\bheaders\(|Set-Cookie|\bfetch\(/)
-    expect(pageSrc).not.toMatch(/\(\?<[=!]/)
-    expect(pageSrc).not.toContain("\u2014")
+    for (const fileName of ["page.tsx", "FoundingCreatorPlaybookSwitcher.tsx"]) {
+      const src = readFileSync(resolve(__dirname, fileName), "utf8")
+      const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
+      expect(codeOnly, fileName).not.toMatch(/\bdbAs\b|\bdbService\b|\bcookies\(|\bheaders\(|Set-Cookie|\bfetch\(/)
+      expect(src, fileName).not.toMatch(/\(\?<[=!]/)
+      expect(src, fileName).not.toContain("\u2014")
+    }
+  })
+
+  it("switches live between the 3 verticals via click and ArrowRight/ArrowLeft keyboard navigation with matching deep links", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const restorePolyfills = installRadixDomPolyfills()
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+
+    try {
+      act(() => {
+        root.render(createElement(FoundingCreatorPlaybookSwitcher))
+      })
+
+      const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      expect(tabs).toHaveLength(3)
+      expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+      expect(host.querySelector('[data-vertical-draft-link="indie-game"]')?.getAttribute("href")).toBe(
+        "/tao-chien-dich?kind=creative&template=vn_indie_game_saas"
+      )
+      expect(host.querySelector('[data-vertical-calculator-link="indie-game"]')?.getAttribute("href")).toBe(
+        "/du-toan-goi-von?vertical=indie-game"
+      )
+
+      // Click second tab -> sach-truyen
+      act(() => {
+        tabs[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+        tabs[1].click()
+      })
+      expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+      expect(tabs[0].getAttribute("aria-selected")).toBe("false")
+      expect(host.querySelector('[data-vertical-panel="sach-truyen"]')?.getAttribute("data-state")).toBe("active")
+      expect(host.querySelector('[data-vertical-draft-link="sach-truyen"]')?.getAttribute("href")).toBe(
+        "/tao-chien-dich?kind=creative&template=vn_boardgame_book"
+      )
+      expect(host.querySelector('[data-vertical-calculator-link="sach-truyen"]')?.getAttribute("href")).toBe(
+        "/du-toan-goi-von?vertical=sach-truyen"
+      )
+      expect(host.querySelectorAll(".btn-primary")).toHaveLength(1)
+
+      // Keyboard ArrowRight -> san-pham-sang-tao
+      await act(async () => {
+        tabs[1].focus()
+        tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
+        await new Promise((done) => setTimeout(done, 0))
+      })
+      expect(document.activeElement).toBe(tabs[2])
+      expect(tabs[2].getAttribute("aria-selected")).toBe("true")
+      expect(host.querySelector('[data-vertical-panel="san-pham-sang-tao"]')?.getAttribute("data-state")).toBe("active")
+      expect(host.querySelector('[data-vertical-draft-link="san-pham-sang-tao"]')?.getAttribute("href")).toBe(
+        "/tao-chien-dich?kind=creative&template=vn_hardware_craft"
+      )
+      expect(host.querySelector('[data-vertical-calculator-link="san-pham-sang-tao"]')?.getAttribute("href")).toBe(
+        "/du-toan-goi-von?vertical=san-pham-sang-tao"
+      )
+
+      // Keyboard ArrowLeft -> back to sach-truyen
+      await act(async () => {
+        tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))
+        await new Promise((done) => setTimeout(done, 0))
+      })
+      expect(document.activeElement).toBe(tabs[1])
+      expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+      expect(host.querySelector('[data-vertical-panel="sach-truyen"]')?.getAttribute("data-state")).toBe("active")
+      expect(host.innerHTML).not.toContain("\u2014")
+      expect(host.innerHTML).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+      restorePolyfills()
+    }
   })
 })
 

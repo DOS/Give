@@ -70,8 +70,8 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     })
   })
 
-  it("renders valid SEO JSON-LD (WebApplication + HowTo + BreadcrumbList + FAQPage), single H1, sequential headings, semantic tokens, and zero U+2014 em-dashes", () => {
-    const html = renderToStaticMarkup(createElement(CrowdfundingCalculatorPage)).replace(/\u00a0/g, " ")
+  it("renders valid SEO JSON-LD (WebApplication + HowTo + BreadcrumbList + FAQPage), single H1, sequential headings, semantic tokens, and zero U+2014 em-dashes", async () => {
+    const html = renderToStaticMarkup(await CrowdfundingCalculatorPage()).replace(/\u00a0/g, " ")
     const doc = new DOMParser().parseFromString(html, "text/html")
 
     // Single H1 & sequential heading hierarchy
@@ -123,6 +123,105 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     // Bare CWE-598 handoff link (zero query params!)
     const cta = doc.querySelector("[data-cf-launch-cta]")
     expect(cta?.getAttribute("href")).toBe("/tao-chien-dich")
+    expect(doc.querySelector("[data-cf-vertical-banner]")).toBeNull()
+  })
+
+  it("preloads matching vertical defaults from ?vertical= and fails closed to standard defaults on invalid/XSS query params (Give v142D, DOS/Give#1851)", async () => {
+    // 1. sach-truyen -> art-book preset (MOQ 300, unit 85.000, avg pledge 350.000)
+    const booksHtml = renderToStaticMarkup(
+      await CrowdfundingCalculatorPage({
+        searchParams: Promise.resolve({ vertical: "sach-truyen" }),
+      })
+    ).replace(/\u00a0/g, " ")
+    const booksDoc = new DOMParser().parseFromString(booksHtml, "text/html")
+    expect(booksDoc.querySelector("[data-crowdfunding-calculator]")?.getAttribute("data-cf-initial-vertical")).toBe(
+      "sach-truyen"
+    )
+    expect(booksDoc.querySelector('[data-crowdfunding-preset="art-book"]')?.getAttribute("aria-pressed")).toBe("true")
+    expect(booksDoc.querySelector<HTMLInputElement>("#cf-moq")?.getAttribute("value")).toBe("300")
+    expect(booksDoc.querySelector<HTMLInputElement>("#cf-unit-cost")?.getAttribute("value")).toBe("85.000")
+    expect(booksDoc.querySelector<HTMLInputElement>("#cf-readiness-avg-pledge")?.getAttribute("value")).toBe("350.000")
+    expect(booksDoc.querySelector("[data-cf-vertical-banner]")?.textContent).toContain("Sách, Truyện tranh")
+    expect(booksHtml).not.toContain("\u2014")
+    expect(booksHtml).not.toMatch(RAW_PALETTE_REGEX)
+
+    // 2. san-pham-sang-tao -> handmade-craft preset (MOQ 200, unit 160.000, avg pledge 450.000)
+    const craftHtml = renderToStaticMarkup(
+      await CrowdfundingCalculatorPage({
+        searchParams: Promise.resolve({ vertical: "san-pham-sang-tao" }),
+      })
+    ).replace(/\u00a0/g, " ")
+    const craftDoc = new DOMParser().parseFromString(craftHtml, "text/html")
+    expect(craftDoc.querySelector('[data-crowdfunding-preset="handmade-craft"]')?.getAttribute("aria-pressed")).toBe(
+      "true"
+    )
+    expect(craftDoc.querySelector<HTMLInputElement>("#cf-moq")?.getAttribute("value")).toBe("200")
+    expect(craftDoc.querySelector<HTMLInputElement>("#cf-unit-cost")?.getAttribute("value")).toBe("160.000")
+    expect(craftDoc.querySelector<HTMLInputElement>("#cf-readiness-avg-pledge")?.getAttribute("value")).toBe("450.000")
+
+    // 3. indie-game -> board-game preset (MOQ 500, unit 120.000, avg pledge 500.000)
+    const indieHtml = renderToStaticMarkup(
+      await CrowdfundingCalculatorPage({
+        searchParams: Promise.resolve({ vertical: "indie-game" }),
+      })
+    ).replace(/\u00a0/g, " ")
+    const indieDoc = new DOMParser().parseFromString(indieHtml, "text/html")
+    expect(indieDoc.querySelector('[data-crowdfunding-preset="board-game"]')?.getAttribute("aria-pressed")).toBe("true")
+    expect(indieDoc.querySelector("[data-cf-min-goal]")?.textContent).toBe("125.631.000 ₫")
+    expect(indieDoc.querySelector("[data-cf-vertical-banner]")?.textContent).toContain("Indie Game & Board Game")
+
+    // 4. Invalid / XSS / prototype key -> fails closed to standard defaults with zero vertical banner
+    for (const bad of ["<script>alert(1)</script>", "__proto__", "unknown-vertical", ""]) {
+      const badHtml = renderToStaticMarkup(
+        await CrowdfundingCalculatorPage({
+          searchParams: Promise.resolve({ vertical: bad }),
+        })
+      ).replace(/\u00a0/g, " ")
+      const badDoc = new DOMParser().parseFromString(badHtml, "text/html")
+      expect(
+        badDoc.querySelector("[data-crowdfunding-calculator]")?.getAttribute("data-cf-initial-vertical")
+      ).toBeNull()
+      expect(badDoc.querySelector("[data-cf-vertical-banner]")).toBeNull()
+      expect(badDoc.querySelector('[data-crowdfunding-preset="board-game"]')?.getAttribute("aria-pressed")).toBe("true")
+      expect(badDoc.querySelector("[data-cf-min-goal]")?.textContent).toBe("125.631.000 ₫")
+    }
+
+    // 5. Readiness panel vertical syncs & switching presets clears banner + resets unedited vertical avg pledge
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient, { initialVertical: "sach-truyen" }))
+    })
+    expect(container.querySelector("[data-cf-vertical-banner]")).not.toBeNull()
+    expect(container.querySelector<HTMLInputElement>("#cf-moq")?.value).toBe("300")
+    expect(container.querySelector<HTMLInputElement>("#cf-readiness-avg-pledge")?.value).toBe("350.000")
+    expect(container.querySelector<HTMLInputElement>('input[name="cfTeaserVertical"]:checked')?.value).toBe(
+      "books_comics"
+    )
+
+    // Clicking another preset ("board-game") clears the vertical banner and resets unedited avg pledge back to 500.000
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="board-game"]')?.click()
+    })
+    expect(container.querySelector("[data-cf-vertical-banner]")).toBeNull()
+    expect(container.querySelector<HTMLInputElement>("#cf-moq")?.value).toBe("500")
+    expect(container.querySelector<HTMLInputElement>("#cf-readiness-avg-pledge")?.value).toBe("500.000")
+
+    // 6. Clicking "Khôi phục mặc định" after san-pham-sang-tao clears the vertical banner and restores defaults
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient, { key: "craft", initialVertical: "san-pham-sang-tao" }))
+    })
+    expect(container.querySelector("[data-cf-vertical-banner]")).not.toBeNull()
+    expect(container.querySelector<HTMLInputElement>('input[name="cfTeaserVertical"]:checked')?.value).toBe(
+      "creative_product"
+    )
+    const resetBtn = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((btn) =>
+      btn.textContent?.includes("Khôi phục mặc định")
+    )
+    act(() => {
+      resetBtn?.click()
+    })
+    expect(container.querySelector("[data-cf-vertical-banner]")).toBeNull()
+    expect(container.querySelector<HTMLInputElement>("#cf-moq")?.value).toBe("500")
+    expect(container.querySelector<HTMLInputElement>("#cf-readiness-avg-pledge")?.value).toBe("500.000")
   })
 
   it("switches presets, recalculates live, handles CSV export, and preserves existing sessionStorage drafts on handoff", () => {

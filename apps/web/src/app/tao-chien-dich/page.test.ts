@@ -531,6 +531,52 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       "/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative%26goal%3D60000000"
     )
 
+    // 1b2. Anonymous visitor with explicit ?kind=creative&template=vn_indie_game_saas -> hydrates matching creative template,
+    // while conflicting ?kind=charity&template=vn_indie_game_saas fails closed without overwriting kind=charity (Give v142D, #1851)
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const matchingKindHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ kind: "creative", template: "vn_indie_game_saas" }),
+      })
+    )
+    const matchingKindDoc = new Window().document
+    matchingKindDoc.body.innerHTML = matchingKindHtml
+    expect(
+      matchingKindDoc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")
+    ).toBe(true)
+    expect(
+      matchingKindDoc
+        .querySelector('button[data-starter-template-id="vn_indie_game_saas"]')
+        ?.getAttribute("aria-pressed")
+    ).toBe("true")
+    expect(matchingKindDoc.querySelector("#preview_goal")?.getAttribute("value")).toBe("100.000.000")
+
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const conflictKindHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ kind: "charity", template: "vn_indie_game_saas" }),
+      })
+    )
+    const conflictKindDoc = new Window().document
+    conflictKindDoc.body.innerHTML = conflictKindHtml
+    expect(
+      conflictKindDoc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")
+    ).toBe(true)
+    expect(conflictKindDoc.querySelector("#preview_title")?.getAttribute("value")).toBe("")
+    expect(conflictKindDoc.querySelectorAll('button[data-starter-template-id][aria-pressed="true"]')).toHaveLength(0)
+
+    // Explicit ?goal= still overrides template prefill when combined with ?kind=creative&template=
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const explicitGoalHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ kind: "creative", template: "vn_indie_game_saas", goal: "250000000" }),
+      })
+    )
+    const explicitGoalDoc = new Window().document
+    explicitGoalDoc.body.innerHTML = explicitGoalHtml
+    expect(explicitGoalDoc.querySelector("#preview_goal")?.getAttribute("value")).toBe("250.000.000")
+    expect(explicitGoalDoc.querySelector("#preview_title")?.getAttribute("value")).toBe("")
+
     // 1c. Explicit ?type=give or ?kind=charity switches Step 1 preview and template tab to charity
     for (const params of [{ type: "give" }, { kind: "charity" }] as const) {
       vi.mocked(getSession).mockResolvedValueOnce(null)

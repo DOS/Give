@@ -29,7 +29,6 @@ import {
   CROWDFUNDING_PROJECT_PRESETS,
   type CrowdfundingCalculatorInput,
   type CrowdfundingProjectPresetId,
-  DEFAULT_CROWDFUNDING_INPUT,
   DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND,
   DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT,
   DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE,
@@ -62,6 +61,11 @@ import {
   STEP_LAUNCH_READINESS_CONVERSION_PERCENT,
 } from "@/lib/crowdfunding-calculator"
 import { formatVnd } from "@/lib/format"
+import {
+  getFoundingCreatorVertical,
+  parseOptionalFoundingCreatorVertical,
+  type FoundingCreatorVerticalSlug,
+} from "@/lib/founding-creator-verticals"
 import { cn } from "@/lib/utils"
 
 import { CrowdfundingReadinessPanel } from "./CrowdfundingReadinessPanel"
@@ -141,19 +145,32 @@ function inputToDraftStrings(input: CrowdfundingCalculatorInput): FieldDraftStri
   }
 }
 
-export function CrowdfundingCalculatorClient() {
-  const [activePresetId, setActivePresetId] = useState<CrowdfundingProjectPresetId | null>(
-    CROWDFUNDING_PROJECT_PRESETS[0].id
-  )
-  const [lastPresetId, setLastPresetId] = useState<CrowdfundingProjectPresetId>(CROWDFUNDING_PROJECT_PRESETS[0].id)
-  const [calcInput, setCalcInput] = useState<CrowdfundingCalculatorInput>(DEFAULT_CROWDFUNDING_INPUT)
-  const [drafts, setDrafts] = useState<FieldDraftStrings>(() => inputToDraftStrings(DEFAULT_CROWDFUNDING_INPUT))
+export interface CrowdfundingCalculatorClientProps {
+  readonly initialVertical?: FoundingCreatorVerticalSlug | null
+}
+
+export function CrowdfundingCalculatorClient({ initialVertical = null }: CrowdfundingCalculatorClientProps) {
+  const validatedVertical = parseOptionalFoundingCreatorVertical(initialVertical)
+  const initialVerticalConfig = validatedVertical ? getFoundingCreatorVertical(validatedVertical) : null
+  const initialPreset =
+    (initialVerticalConfig
+      ? CROWDFUNDING_PROJECT_PRESETS.find((item) => item.id === initialVerticalConfig.calculatorPresetId)
+      : undefined) ?? CROWDFUNDING_PROJECT_PRESETS[0]
+  const initialCalcInput = initialPreset.input
+  const initialAvgPledgeVnd =
+    initialVerticalConfig?.calculatorDefaults.avgPledgeVnd ?? DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND
+
+  const [activePresetId, setActivePresetId] = useState<CrowdfundingProjectPresetId | null>(initialPreset.id)
+  const [lastPresetId, setLastPresetId] = useState<CrowdfundingProjectPresetId>(initialPreset.id)
+  const [showVerticalBanner, setShowVerticalBanner] = useState<boolean>(initialVerticalConfig !== null)
+  const [calcInput, setCalcInput] = useState<CrowdfundingCalculatorInput>(initialCalcInput)
+  const [drafts, setDrafts] = useState<FieldDraftStrings>(() => inputToDraftStrings(initialCalcInput))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [readinessGoalOverrideVnd, setReadinessGoalOverrideVnd] = useState<number | null>(null)
   const [readinessGoalDraft, setReadinessGoalDraft] = useState<string | null>(null)
-  const [readinessAvgPledgeVnd, setReadinessAvgPledgeVnd] = useState<number>(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
+  const [readinessAvgPledgeVnd, setReadinessAvgPledgeVnd] = useState<number>(initialAvgPledgeVnd)
   const [readinessAvgPledgeDraft, setReadinessAvgPledgeDraft] = useState<string>(() =>
-    formatGroupedInteger(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
+    formatGroupedInteger(initialAvgPledgeVnd)
   )
   const [readinessWaitlistSize, setReadinessWaitlistSize] = useState<number>(DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE)
   const [readinessWaitlistDraft, setReadinessWaitlistDraft] = useState<string>(() =>
@@ -197,6 +214,7 @@ export function CrowdfundingCalculatorClient() {
   const applyPreset = (presetId: CrowdfundingProjectPresetId) => {
     const preset = CROWDFUNDING_PROJECT_PRESETS.find((item) => item.id === presetId)
     if (!preset) return
+    setShowVerticalBanner(false)
     setActivePresetId(preset.id)
     setLastPresetId(preset.id)
     setCalcInput(preset.input)
@@ -204,10 +222,21 @@ export function CrowdfundingCalculatorClient() {
     setErrors({})
     setReadinessGoalOverrideVnd(null)
     setReadinessGoalDraft(null)
+    const shouldResetVerticalAvgPledge =
+      initialVerticalConfig !== null &&
+      initialAvgPledgeVnd !== DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND &&
+      readinessAvgPledgeVnd === initialAvgPledgeVnd
+    if (shouldResetVerticalAvgPledge) {
+      setReadinessAvgPledgeVnd(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
+      setReadinessAvgPledgeDraft(formatGroupedInteger(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND))
+    }
     setReadinessErrors((prev) => {
-      if (!prev.goalVnd) return prev
+      if (!prev.goalVnd && !(shouldResetVerticalAvgPledge && prev.avgPledgeVnd)) return prev
       const next = { ...prev }
       delete next.goalVnd
+      if (shouldResetVerticalAvgPledge) {
+        delete next.avgPledgeVnd
+      }
       return next
     })
     setStatusIsError(false)
@@ -216,6 +245,7 @@ export function CrowdfundingCalculatorClient() {
 
   const resetDefaults = () => {
     const preset = CROWDFUNDING_PROJECT_PRESETS[0]
+    setShowVerticalBanner(false)
     setActivePresetId(preset.id)
     setLastPresetId(preset.id)
     setCalcInput(preset.input)
@@ -465,9 +495,19 @@ export function CrowdfundingCalculatorClient() {
     result.minimumGoalVnd > 0 ? Math.max(0, Math.round(100 - result.comparison.intlTotalFeePercent)) : 0
 
   return (
-    <div data-crowdfunding-calculator className="space-y-6">
+    <div data-crowdfunding-calculator data-cf-initial-vertical={initialVerticalConfig?.slug} className="space-y-6">
       {/* Starter presets */}
       <div className="space-y-2 print:hidden">
+        {initialVerticalConfig &&
+          showVerticalBanner &&
+          activePresetId === initialPreset.id &&
+          readinessAvgPledgeVnd === initialAvgPledgeVnd && (
+            <p data-cf-vertical-banner className="text-sm text-primary tabular-nums">
+              Đang nạp sẵn thông số tham khảo cho nhóm {initialVerticalConfig.label} (MOQ{" "}
+              {formatGroupedInteger(initialVerticalConfig.calculatorDefaults.moq)} · ủng hộ bình quân{" "}
+              {formatVnd(initialVerticalConfig.calculatorDefaults.avgPledgeVnd)}).
+            </p>
+          )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-muted">Chọn nhanh mẫu dự án sáng tạo:</p>
           <Button type="button" variant="ghost" size="sm" onClick={resetDefaults} className="min-h-11">
