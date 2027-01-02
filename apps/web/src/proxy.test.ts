@@ -376,6 +376,10 @@ describe("proxy session refresh", () => {
       "/danh-muc/giao-duc/feed.xml/",
       "/danh-muc/giao-duc/feed.json",
       "/danh-muc/giao-duc/feed.json/",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml/",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.json",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.json/",
       "/manifest.webmanifest",
       "/manifest.webmanifest/",
       "/icon",
@@ -579,6 +583,14 @@ describe("proxy session refresh", () => {
       "/danh-muc/giao-duc/feed.json-other",
       "/danh-muc/giao-duc/feedxjson",
       "/danh-muc/giao-duc/sub/feed.json",
+      "/chien-dich/Xay-Truong/cap-nhat/feed.xml",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml/extra",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml-other",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/sub/feed.xml",
+      "/chien-dich/Xay-Truong/cap-nhat/feed.json",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.json/extra",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/feed.json-other",
+      "/chien-dich/xay-truong-ban-may/cap-nhat/sub/feed.json",
       "/quan-ly/feed.json",
       "/admin/feed.json",
       "/MANIFEST.WEBMANIFEST",
@@ -1810,6 +1822,48 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/api/embed/Xay-Truong/live",
       "https://give.example/api/embed/xay-truong/live/extra",
       "https://give.example/api/embed/live",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /chien-dich/[slug]/cap-nhat/feed.(xml|json) routes while keeping wildcards, mixed-case, suffixes, and nested paths matched (DOS/Give#1803)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml/",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml?v=1",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml/?v=1",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.json",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.json/",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.json?v=1",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.json/?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/chien-dich/cap-nhat/feed.xml",
+      "https://give.example/chien-dich/cap-nhat/feed.json",
+      "https://give.example/chien-dich/*/cap-nhat/feed.xml",
+      "https://give.example/chien-dich/%2A/cap-nhat/feed.json",
+      "https://give.example/chien-dich/%252A/cap-nhat/feed.xml",
+      "https://give.example/chien-dich/Xay-Truong/cap-nhat/feed.xml",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/FEED.XML",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml/extra",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml-other",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feedxxml",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/sub/feed.xml",
+      "https://give.example/chien-dich/Xay-Truong/cap-nhat/feed.json",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/FEED.JSON",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.json/extra",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feed.json-other",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/feedxjson",
+      "https://give.example/chien-dich/xay-truong-ban-may/cap-nhat/sub/feed.json",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }
