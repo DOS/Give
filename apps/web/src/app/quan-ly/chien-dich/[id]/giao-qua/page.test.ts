@@ -1019,7 +1019,7 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
           const selectArg = op(call, "select")
           if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) return { count: 1, data: null }
           return {
-            count: 1,
+            count: 2,
             data: [
               makePledge({
                 id: PLEDGE_1,
@@ -1031,6 +1031,12 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
                   address: "12 Lê Lợi, Quận 1, TP.HCM",
                 },
               }),
+              makePledge({
+                id: PLEDGE_2,
+                reference_code: "GVBKORMISS",
+                reward_tier_id: TIER_DELUXE,
+                shipping_address: null,
+              }),
             ],
           }
         }
@@ -1038,6 +1044,7 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       }
       const orphanTierHtml = await renderPage()
       expect(orphanTierHtml).toContain('data-shipping-readiness="ready"')
+      expect(orphanTierHtml).toContain('data-shipping-readiness="missing_address"')
     })
   })
 })

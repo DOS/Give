@@ -274,14 +274,9 @@ export default async function FulfillmentPage({
   const carrierExportRows: CarrierExportRowInput[] = open
     ? pledges.map((pledge) => {
         const tier = pledge.reward_tier_id ? (tierById.get(pledge.reward_tier_id) ?? null) : null
-        const hasAddressObject =
-          pledge.shipping_address !== null &&
-          typeof pledge.shipping_address === "object" &&
-          !Array.isArray(pledge.shipping_address) &&
-          Object.keys(pledge.shipping_address).length > 0
         // If a pledge's tier row is missing from the loaded list (e.g. deleted/archived),
-        // preserve shipping eligibility whenever a shipping address was recorded.
-        const requiresShipping = tier ? tier.requires_shipping : Boolean(pledge.reward_tier_id && hasAddressObject)
+        // default to requiring shipping so neither valid addresses nor missing ones are hidden.
+        const requiresShipping = tier ? tier.requires_shipping : Boolean(pledge.reward_tier_id)
         const response = surveyPublished ? (surveyResponses.get(pledge.id) ?? null) : null
         const surveyParts: string[] = []
         if (surveyPublished && survey && response) {
