@@ -201,6 +201,12 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
     // Multi-page scope note appends '+' when scanTruncated is true
     expect(container.textContent).toContain("Phạm vi: 5 lượt của trang hiện tại (trong tổng 12+ lượt khớp bộ lọc).")
 
+    // Survey opt-in defaults unchecked (privacy default: omit survey answers from carrier CSV)
+    const surveyOptIn = container.querySelector<HTMLInputElement>("[data-include-survey-checkbox]")!
+    expect(surveyOptIn.checked).toBe(false)
+    const weightInput = container.querySelector<HTMLInputElement>("#carrier_weight_grams")!
+    expect(weightInput.value).toBe("500")
+
     for (const [carrier, label] of [
       ["ghtk", "GHTK"],
       ["ghn", "GHN"],
@@ -226,6 +232,7 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
       expect(bytes[2]).toBe(0xbf)
       expect(content).toContain("GVBK1001")
       expect(content).toContain("GVBK1002")
+      expect(content).not.toContain("Màu: Ấm")
       expect(content).not.toContain("GVBK1003")
       expect(content).not.toContain("GVBK1004")
       expect(content).not.toContain("GVBK1005")

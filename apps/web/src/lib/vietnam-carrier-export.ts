@@ -31,7 +31,7 @@ export const SHIPPING_READINESS_FILTER_LABELS: Record<ShippingReadinessFilter, s
   missing_address: "Thiếu địa chỉ giao hàng",
 }
 
-export type ShippingReadinessStatus = "ready" | "missing_address" | "already_shipped" | "no_shipping"
+export type ShippingReadinessStatus = "ready" | "missing_address" | "already_shipped" | "has_issue" | "no_shipping"
 export type ShippingMissingField = "recipient" | "phone" | "address"
 
 export const MISSING_FIELD_LABELS: Record<ShippingMissingField, string> = {
@@ -134,6 +134,8 @@ export interface CarrierExportRowInput {
   tierTitle: string
   requiresShipping: boolean
   intendedAmount: number
+  /** Reward tier base price used as declared goods value (falls back to `intendedAmount`). */
+  declaredValue?: number
   shippingAddress: Record<string, unknown> | null
   fulfillmentStatus: FulfillmentStatus | null
   fulfillmentNote: string | null
@@ -174,6 +176,7 @@ export interface FulfillmentReadinessSummary {
   readyCount: number
   missingAddressCount: number
   alreadyShippedCount: number
+  issueCount: number
   noShippingCount: number
   regions: RegionBreakdownItem[]
   provinces: ProvinceBreakdownItem[]
@@ -186,6 +189,7 @@ export interface CarrierExportResult {
   exportedCount: number
   skippedIncompleteCount: number
   skippedAlreadyShippedCount: number
+  skippedIssueCount: number
   skippedNoShippingCount: number
   skippedTotalCount: number
   skippedReferenceCodes: string[]
@@ -195,12 +199,31 @@ export interface CarrierExportOptions {
   campaignSlug: string
   dateStamp?: string
   defaultWeightGrams?: number
+  /** Privacy default false: only attach backer survey answers when organizer explicitly opts in. */
+  includeSurveySummary?: boolean
 }
 
 const UNKNOWN_PROVINCE = "Chưa rõ tỉnh/thành"
 const PHONE_FORMAT = /^\+?[0-9][0-9 .-]{7,18}[0-9]$/
-const VN_DOMESTIC_PHONE = /^0[1-9][0-9]{7,9}$/
-const STREET_PREFIX_GUARD = /(?:^|\s)(?:duong|pho|ngo|hem|ngach|dai lo|quoc lo|tinh lo|cau)$/
+// Strictly 10 digits for Vietnam mobile prefixes (03/05/07/08/09) or 11 digits for landlines (02x).
+const VN_DOMESTIC_PHONE = /^(?:0[35789][0-9]{8}|02[0-9]{9})$/
+const STREET_OR_WARD_PREFIX = /(?:^|\s)(?:duong|pho|ngo|hem|ngach|dai lo|quoc lo|tinh lo|cau|phuong|xa|ap|thon|khu)$/
+const STREET_SEGMENT_START =
+  /^(?:so\s+\d+|duong|pho|ngo|hem|ngach|dai lo|quoc lo|tinh lo|cau|phuong|p\s*\d+|xa|ap|thon|khu)\b/
+const NON_PROVINCE_SEGMENT = /^(?:viet nam|vn|\d{5,6})$/
+const HOUSE_NUMBER_ONLY = /^\d+[a-z0-9/-]*$/
+/** Aliases that collide with common Vietnamese street/ward names (never used in trailing fallback). */
+const AMBIGUOUS_TRAILING_ALIASES = new Set([
+  "hue",
+  "vinh",
+  "dien bien phu",
+  "ba ria",
+  "hai phong",
+  "thai binh",
+  "nam dinh",
+])
+/** Aliases requiring an explicit city/province prefix (tp/thanh pho/tinh) when appearing alone. */
+const PREFIX_REQUIRED_SEGMENT_ALIASES = new Set(["dien bien phu"])
 
 interface ProvinceEntry {
   canonical: string
@@ -292,9 +315,9 @@ const SORTED_TRAILING_ALIASES: { alias: string; entry: ProvinceEntry }[] = []
 for (const entry of VIETNAM_PROVINCES) {
   for (const alias of entry.aliases) {
     ALIAS_TO_PROVINCE.set(alias, entry)
-    // Only multi-word aliases and unambiguous >= 3-char postal tokens (e.g. tphcm, hcm, hanoi, hue)
+    // Only multi-word or >= 3-char aliases that do not collide with common street/ward names
     // are eligible for end-of-string matching when no comma/newline separates the city.
-    if (alias.includes(" ") || alias.length >= 3) {
+    if ((alias.includes(" ") || alias.length >= 3) && !AMBIGUOUS_TRAILING_ALIASES.has(alias)) {
       SORTED_TRAILING_ALIASES.push({ alias, entry })
     }
   }
@@ -321,19 +344,54 @@ function stripAdminPrefix(segment: string): string {
     .trim()
 }
 
-function matchProvinceToken(raw: string): ProvinceEntry | null {
+function matchProvinceToken(raw: string, allowPrefixRequired = false): ProvinceEntry | null {
   const normalized = normalizePlain(raw)
   if (!normalized) return null
 
-  const exactDirect = ALIAS_TO_PROVINCE.get(normalized)
-  if (exactDirect) return exactDirect
-
   const stripped = stripAdminPrefix(normalized)
-  if (stripped && stripped !== normalized) {
+  const hasExplicitAdminPrefix = stripped !== normalized && /^(?:thanh pho|tp|tinh)\s+/.test(normalized)
+
+  if (hasExplicitAdminPrefix && stripped) {
     const exactStripped = ALIAS_TO_PROVINCE.get(stripped)
     if (exactStripped) return exactStripped
   }
 
+  const exactDirect = ALIAS_TO_PROVINCE.get(normalized)
+  if (exactDirect && (allowPrefixRequired || !PREFIX_REQUIRED_SEGMENT_ALIASES.has(normalized))) {
+    return exactDirect
+  }
+
+  if (stripped && stripped !== normalized) {
+    const exactStripped = ALIAS_TO_PROVINCE.get(stripped)
+    if (exactStripped && (allowPrefixRequired || !PREFIX_REQUIRED_SEGMENT_ALIASES.has(stripped))) {
+      return exactStripped
+    }
+  }
+
+  return null
+}
+
+function matchTrailingAlias(raw: string): ProvinceEntry | null {
+  const whole = stripAdminPrefix(normalizePlain(raw))
+  if (!whole) return null
+  for (const candidate of SORTED_TRAILING_ALIASES) {
+    if (whole === candidate.alias) {
+      return candidate.entry
+    }
+    const suffix = ` ${candidate.alias}`
+    if (whole.endsWith(suffix)) {
+      const before = stripAdminPrefix(whole.slice(0, whole.length - suffix.length))
+      if (!before || HOUSE_NUMBER_ONLY.test(before) || STREET_OR_WARD_PREFIX.test(before)) {
+        continue
+      }
+      // Reject street-name patterns like "123 Nguyen Hue" or "12 Le Loi Quang Vinh"
+      const lastTwoWords = before.split(" ").slice(-2).join(" ")
+      if (STREET_OR_WARD_PREFIX.test(lastTwoWords)) {
+        continue
+      }
+      return candidate.entry
+    }
+  }
   return null
 }
 
@@ -347,7 +405,7 @@ export function extractVietnamProvinceAndRegion(
   explicitProvince?: string | null
 ): { province: string; region: VietnamRegion; hasKnownProvince: boolean } {
   if (explicitProvince) {
-    const direct = matchProvinceToken(explicitProvince)
+    const direct = matchProvinceToken(explicitProvince, true)
     if (direct) {
       return { province: direct.canonical, region: direct.region, hasKnownProvince: true }
     }
@@ -363,37 +421,34 @@ export function extractVietnamProvinceAndRegion(
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
 
-  // Check segments right-to-left (Vietnamese addresses place province/city last).
-  for (let i = segments.length - 1; i >= 0; i -= 1) {
-    const segment = segments[i]
-    const matched = matchProvinceToken(segment)
-    if (matched) {
-      return { province: matched.canonical, region: matched.region, hasKnownProvince: true }
-    }
+  // Drop trailing country/postcode-only segments (e.g. "Việt Nam", "700000").
+  while (segments.length > 0 && NON_PROVINCE_SEGMENT.test(normalizePlain(segments.at(-1)!))) {
+    segments.pop()
+  }
+  if (segments.length === 0) {
+    return { province: UNKNOWN_PROVINCE, region: "Khác", hasKnownProvince: false }
   }
 
-  // Fallback: match only unambiguous trailing aliases at the very end of the last segment
-  // (never match arbitrary street names in the middle of the address).
-  const lastSegment = segments.at(-1) ?? trimmed
-  const whole = stripAdminPrefix(normalizePlain(lastSegment))
-  for (const candidate of SORTED_TRAILING_ALIASES) {
-    if (whole === candidate.alias) {
-      return {
-        province: candidate.entry.canonical,
-        region: candidate.entry.region,
-        hasKnownProvince: true,
-      }
-    }
-    const suffix = ` ${candidate.alias}`
-    if (whole.endsWith(suffix)) {
-      const before = stripAdminPrefix(whole.slice(0, whole.length - suffix.length))
-      if (!STREET_PREFIX_GUARD.test(before)) {
-        return {
-          province: candidate.entry.canonical,
-          region: candidate.entry.region,
-          hasKnownProvince: true,
-        }
-      }
+  // First evaluate the last segment with BOTH exact and trailing-alias matching,
+  // so "Số 12, Điện Biên Phủ, Quận 1 TPHCM" resolves to TPHCM instead of scanning left.
+  const lastSegment = segments.at(-1)!
+  const lastExact = matchProvinceToken(lastSegment, false)
+  if (lastExact) {
+    return { province: lastExact.canonical, region: lastExact.region, hasKnownProvince: true }
+  }
+  const lastTrailing = matchTrailingAlias(lastSegment)
+  if (lastTrailing) {
+    return { province: lastTrailing.canonical, region: lastTrailing.region, hasKnownProvince: true }
+  }
+
+  // Only then check earlier segments right-to-left using exact matches, skipping street/ward segments.
+  for (let i = segments.length - 2; i >= 0; i -= 1) {
+    const segment = segments[i]
+    const norm = normalizePlain(segment)
+    if (!norm || STREET_SEGMENT_START.test(norm)) continue
+    const matched = matchProvinceToken(segment, false)
+    if (matched) {
+      return { province: matched.canonical, region: matched.region, hasKnownProvince: true }
     }
   }
 
@@ -445,7 +500,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
 }
 
-function extractNormalizedShipping(input: CarrierExportRowInput): NormalizedShippingDetails {
+function extractNormalizedShipping(
+  input: CarrierExportRowInput,
+  includeSurveySummary = false
+): NormalizedShippingDetails {
   const addrObj = isPlainObject(input.shippingAddress) ? input.shippingAddress : null
   const recipient = addrObj ? readText(addrObj.recipient) : ""
   const rawPhone = addrObj ? readText(addrObj.phone) : ""
@@ -479,7 +537,7 @@ function extractNormalizedShipping(input: CarrierExportRowInput): NormalizedShip
 
   const noteParts: string[] = []
   if (addressNote) noteParts.push(addressNote)
-  if (input.surveySummary && input.surveySummary.trim().length > 0) {
+  if (includeSurveySummary && input.surveySummary && input.surveySummary.trim().length > 0) {
     noteParts.push(input.surveySummary.trim())
   }
   if (input.fulfillmentNote && input.fulfillmentNote.trim().length > 0) {
@@ -503,16 +561,22 @@ function extractNormalizedShipping(input: CarrierExportRowInput): NormalizedShip
 
 /**
  * Classifies one paid pledge row for carrier bulk export readiness without
- * mutating or leaking PII. Rows already marked `shipped` or `delivered` are
- * excluded from `ready` so organizers shipping in waves never duplicate waybills.
+ * mutating or leaking PII. Rows already marked `shipped`, `delivered`, or
+ * `issue` are excluded from `ready` so organizers never duplicate waybills.
  */
-export function evaluateCarrierRow(input: CarrierExportRowInput): EvaluatedCarrierRow {
-  const shipping = extractNormalizedShipping(input)
+export function evaluateCarrierRow(
+  input: CarrierExportRowInput,
+  options?: { includeSurveySummary?: boolean }
+): EvaluatedCarrierRow {
+  const shipping = extractNormalizedShipping(input, Boolean(options?.includeSurveySummary))
   if (!input.requiresShipping) {
     return { input, readiness: "no_shipping", missingFields: [], shipping }
   }
   if (input.fulfillmentStatus === "shipped" || input.fulfillmentStatus === "delivered") {
     return { input, readiness: "already_shipped", missingFields: [], shipping }
+  }
+  if (input.fulfillmentStatus === "issue") {
+    return { input, readiness: "has_issue", missingFields: [], shipping }
   }
 
   const missingFields: ShippingMissingField[] = []
@@ -529,8 +593,11 @@ export function evaluateCarrierRow(input: CarrierExportRowInput): EvaluatedCarri
 }
 
 /** Evaluates a batch of pledge rows for export readiness and province/region breakdown. */
-export function evaluateCarrierRows(inputs: readonly CarrierExportRowInput[]): EvaluatedCarrierRow[] {
-  return inputs.map(evaluateCarrierRow)
+export function evaluateCarrierRows(
+  inputs: readonly CarrierExportRowInput[],
+  options?: { includeSurveySummary?: boolean }
+): EvaluatedCarrierRow[] {
+  return inputs.map((input) => evaluateCarrierRow(input, options))
 }
 
 /** Filters evaluated rows by the zero-query readiness quick filter chip. */
@@ -547,6 +614,7 @@ export function summarizeFulfillmentReadiness(rows: readonly EvaluatedCarrierRow
   let readyCount = 0
   let missingAddressCount = 0
   let alreadyShippedCount = 0
+  let issueCount = 0
   let noShippingCount = 0
 
   const regionCounts = new Map<VietnamRegion, number>()
@@ -566,6 +634,8 @@ export function summarizeFulfillmentReadiness(rows: readonly EvaluatedCarrierRow
       missingAddressCount += 1
     } else if (row.readiness === "already_shipped") {
       alreadyShippedCount += 1
+    } else if (row.readiness === "has_issue") {
+      issueCount += 1
     } else {
       noShippingCount += 1
     }
@@ -585,6 +655,7 @@ export function summarizeFulfillmentReadiness(rows: readonly EvaluatedCarrierRow
     readyCount,
     missingAddressCount,
     alreadyShippedCount,
+    issueCount,
     noShippingCount,
     regions,
     provinces,
@@ -618,7 +689,7 @@ function formatDateStamp(dateStamp?: string): string {
 
 function buildRowForCarrier(row: EvaluatedCarrierRow, carrier: VietnamCarrierId, weightGrams: number): CsvCell[] {
   const { input, shipping } = row
-  const declaredValue = safeNonNegativeInt(input.intendedAmount, 0)
+  const declaredValue = safeNonNegativeInt(input.declaredValue ?? input.intendedAmount, 0)
   const provinceCell = shipping.hasKnownProvince ? shipping.province : ""
   const itemName = input.tierTitle.trim() || "Phần thưởng dự án"
   const codAmount = 0
@@ -688,7 +759,7 @@ export function buildVietnamCarrierCsv(
   options: CarrierExportOptions
 ): CarrierExportResult {
   const preset = VIETNAM_CARRIER_PRESETS[carrier]
-  const evaluated = evaluateCarrierRows(inputs)
+  const evaluated = evaluateCarrierRows(inputs, { includeSurveySummary: Boolean(options.includeSurveySummary) })
   const weightGrams = safeNonNegativeInt(
     options.defaultWeightGrams ?? DEFAULT_CARRIER_WEIGHT_GRAMS,
     DEFAULT_CARRIER_WEIGHT_GRAMS
@@ -697,6 +768,7 @@ export function buildVietnamCarrierCsv(
   const dataRows: CsvCell[][] = []
   let skippedIncompleteCount = 0
   let skippedAlreadyShippedCount = 0
+  let skippedIssueCount = 0
   let skippedNoShippingCount = 0
   const skippedReferenceCodes: string[] = []
 
@@ -712,6 +784,8 @@ export function buildVietnamCarrierCsv(
       }
     } else if (row.readiness === "already_shipped") {
       skippedAlreadyShippedCount += 1
+    } else if (row.readiness === "has_issue") {
+      skippedIssueCount += 1
     } else {
       skippedNoShippingCount += 1
     }
@@ -729,8 +803,9 @@ export function buildVietnamCarrierCsv(
     exportedCount: dataRows.length,
     skippedIncompleteCount,
     skippedAlreadyShippedCount,
+    skippedIssueCount,
     skippedNoShippingCount,
-    skippedTotalCount: skippedIncompleteCount + skippedAlreadyShippedCount + skippedNoShippingCount,
+    skippedTotalCount: skippedIncompleteCount + skippedAlreadyShippedCount + skippedIssueCount + skippedNoShippingCount,
     skippedReferenceCodes,
   }
 }

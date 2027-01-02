@@ -287,6 +287,7 @@ export default async function FulfillmentPage({
           tierTitle: pledge.reward_tier_id ? (tier?.title ?? "Phần thưởng") : "Không nhận quà",
           requiresShipping,
           intendedAmount: pledge.intended_amount,
+          declaredValue: tier?.min_amount ?? pledge.intended_amount,
           shippingAddress: pledge.shipping_address,
           fulfillmentStatus: isFulfillmentStatus(pledge.fulfillment_status) ? pledge.fulfillment_status : null,
           fulfillmentNote: pledge.fulfillment_note,

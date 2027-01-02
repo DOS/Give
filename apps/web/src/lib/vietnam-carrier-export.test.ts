@@ -99,6 +99,7 @@ describe("extractVietnamProvinceAndRegion", () => {
     ["77 Đường 30/4, Vũng Tàu, BR-VT", "Bà Rịa - Vũng Tàu", "Miền Nam"],
     ["77 Đường 30/4, Phường 1, BR-VT", "Bà Rịa - Vũng Tàu", "Miền Nam"],
     ["12 Điện Biên Phủ, Quận 1 TPHCM", "TP. Hồ Chí Minh", "Miền Nam"],
+    ["Số 12, Điện Biên Phủ, Quận 1 TPHCM", "TP. Hồ Chí Minh", "Miền Nam"],
     ["12 Lê Lợi\nQuận 1\nTP.HCM", "TP. Hồ Chí Minh", "Miền Nam"],
     ["15 Nguyễn Trãi, Biên Hòa, Đồng Nai", "Đồng Nai", "Miền Nam"],
     ["123 Đường ABC, Khu phố 2, Đà Lạt, Lâm Đồng", "Lâm Đồng", "Miền Trung"],
@@ -121,26 +122,22 @@ describe("extractVietnamProvinceAndRegion", () => {
   })
 
   it("returns unknown fallback when no Vietnam province matches and avoids street-name false positives", () => {
-    expect(extractVietnamProvinceAndRegion("Số 5 ngõ 12 đường An Dương Vương")).toEqual({
-      province: "Chưa rõ tỉnh/thành",
-      region: "Khác",
-      hasKnownProvince: false,
-    })
-    expect(extractVietnamProvinceAndRegion("123 Điện Biên Phủ, Phường 15, Quận Bình Thạnh")).toEqual({
-      province: "Chưa rõ tỉnh/thành",
-      region: "Khác",
-      hasKnownProvince: false,
-    })
-    expect(extractVietnamProvinceAndRegion("55 Đường Hà Nội")).toEqual({
-      province: "Chưa rõ tỉnh/thành",
-      region: "Khác",
-      hasKnownProvince: false,
-    })
-    expect(extractVietnamProvinceAndRegion("")).toEqual({
-      province: "Chưa rõ tỉnh/thành",
-      region: "Khác",
-      hasKnownProvince: false,
-    })
+    for (const ambiguous of [
+      "Số 5 ngõ 12 đường An Dương Vương",
+      "88 Nguyễn Huệ",
+      "12 Lê Lợi, Phường Quang Vinh",
+      "123 Điện Biên Phủ",
+      "Số 12, Điện Biên Phủ, Quận Bình Thạnh",
+      "123 Điện Biên Phủ, Phường 15, Quận Bình Thạnh",
+      "55 Đường Hà Nội",
+      "",
+    ]) {
+      expect(extractVietnamProvinceAndRegion(ambiguous)).toEqual({
+        province: "Chưa rõ tỉnh/thành",
+        region: "Khác",
+        hasKnownProvince: false,
+      })
+    }
   })
 
   it("scans segments right-to-left so destination city wins over street name", () => {
@@ -207,6 +204,10 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
     expect(delivered.readiness).toBe("already_shipped")
     expect(delivered.missingFields).toEqual([])
 
+    const issue = evaluateCarrierRow(makeRow({ id: "7b", fulfillmentStatus: "issue" }))
+    expect(issue.readiness).toBe("has_issue")
+    expect(issue.missingFields).toEqual([])
+
     const emptyStreet = evaluateCarrierRow(
       makeRow({
         id: "8",
@@ -243,30 +244,34 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
     expect(normalizeVietnamCarrierPhone("+84 90 123 4567")).toBe("0901234567")
     expect(normalizeVietnamCarrierPhone("84901234567")).toBe("0901234567")
     expect(normalizeVietnamCarrierPhone("028-3823-4567")).toBe("02838234567")
+    expect(normalizeVietnamCarrierPhone("090123456")).toBeNull()
+    expect(normalizeVietnamCarrierPhone("0283823456")).toBeNull()
     expect(normalizeVietnamCarrierPhone("+14155551234")).toBeNull()
     expect(normalizeVietnamCarrierPhone("+SUM(1,2)")).toBeNull()
     expect(normalizeVietnamCarrierPhone("12345")).toBeNull()
   })
 
-  it("merges structured ward/district/province using token-boundary dedup (Phường 1 vs Phường 15) and combines delivery notes", () => {
-    const row = evaluateCarrierRow(
-      makeRow({
-        shippingAddress: {
-          recipient: "Phạm Lan",
-          phone: "0912345678",
-          address: "42 Đường Phường 15",
-          ward: "Phường 1",
-          district: "Quận 5",
-          province: "TP. Hồ Chí Minh",
-          note: "Gọi trước khi giao",
-        },
-        surveySummary: "Kích cỡ: L",
-        fulfillmentNote: "Đóng gói kỹ",
-      })
-    )
-    expect(row.readiness).toBe("ready")
-    expect(row.shipping.fullAddress).toBe("42 Đường Phường 15, Phường 1, Quận 5, TP. Hồ Chí Minh")
-    expect(row.shipping.deliveryNote).toBe("Gọi trước khi giao | Kích cỡ: L | Đóng gói kỹ")
+  it("merges structured ward/district/province using token-boundary dedup (Phường 1 vs Phường 15) and gates survey summary behind opt-in", () => {
+    const input = makeRow({
+      shippingAddress: {
+        recipient: "Phạm Lan",
+        phone: "0912345678",
+        address: "42 Đường Phường 15",
+        ward: "Phường 1",
+        district: "Quận 5",
+        province: "TP. Hồ Chí Minh",
+        note: "Gọi trước khi giao",
+      },
+      surveySummary: "Kích cỡ: L",
+      fulfillmentNote: "Đóng gói kỹ",
+    })
+    const defaultRow = evaluateCarrierRow(input)
+    expect(defaultRow.readiness).toBe("ready")
+    expect(defaultRow.shipping.fullAddress).toBe("42 Đường Phường 15, Phường 1, Quận 5, TP. Hồ Chí Minh")
+    expect(defaultRow.shipping.deliveryNote).toBe("Gọi trước khi giao | Đóng gói kỹ")
+
+    const optInRow = evaluateCarrierRow(input, { includeSurveySummary: true })
+    expect(optInRow.shipping.deliveryNote).toBe("Gọi trước khi giao | Kích cỡ: L | Đóng gói kỹ")
   })
 
   it("filters rows and aggregates regions/provinces only for shippable ready rows", () => {
@@ -291,9 +296,10 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
       makeRow({ id: "6", referenceCode: "GV6", requiresShipping: false, shippingAddress: null }),
       makeRow({ id: "7", referenceCode: "GV7", fulfillmentStatus: "shipped" }),
       makeRow({ id: "8", referenceCode: "GV8", fulfillmentStatus: "delivered" }),
+      makeRow({ id: "9", referenceCode: "GV9", fulfillmentStatus: "issue" }),
     ])
 
-    expect(filterEvaluatedCarrierRows(evaluated, "all")).toHaveLength(8)
+    expect(filterEvaluatedCarrierRows(evaluated, "all")).toHaveLength(9)
     expect(filterEvaluatedCarrierRows(evaluated, "ready").map((r) => r.input.referenceCode)).toEqual([
       "GV1",
       "GV3",
@@ -305,10 +311,11 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
     ])
 
     const summary = summarizeFulfillmentReadiness(evaluated)
-    expect(summary.total).toBe(8)
+    expect(summary.total).toBe(9)
     expect(summary.readyCount).toBe(3)
     expect(summary.missingAddressCount).toBe(2)
     expect(summary.alreadyShippedCount).toBe(2)
+    expect(summary.issueCount).toBe(1)
     expect(summary.noShippingCount).toBe(1)
     expect(summary.regions).toEqual([
       { region: "Miền Bắc", count: 1 },
@@ -336,7 +343,8 @@ describe("buildVietnamCarrierCsv", () => {
           id: "r1",
           referenceCode: "GVBK1001",
           tierTitle: "Đèn gỗ bản chuẩn",
-          intendedAmount: 490_000,
+          intendedAmount: 5_000_000,
+          declaredValue: 350_000,
           surveySummary: "Màu: Vàng ấm",
         }),
         makeRow({
@@ -355,11 +363,17 @@ describe("buildVietnamCarrierCsv", () => {
           referenceCode: "GVBK1004",
           fulfillmentStatus: "shipped",
         }),
+        makeRow({
+          id: "r5",
+          referenceCode: "GVBK1005",
+          fulfillmentStatus: "issue",
+        }),
       ]
 
       const result = buildVietnamCarrierCsv(inputs, carrier, {
         campaignSlug: "Đèn gỗ thủ công!",
         dateStamp: "2027-01-02",
+        includeSurveySummary: true,
       })
 
       expect(result.carrier).toBe(carrier)
@@ -368,8 +382,9 @@ describe("buildVietnamCarrierCsv", () => {
       expect(result.exportedCount).toBe(1)
       expect(result.skippedIncompleteCount).toBe(1)
       expect(result.skippedAlreadyShippedCount).toBe(1)
+      expect(result.skippedIssueCount).toBe(1)
       expect(result.skippedNoShippingCount).toBe(1)
-      expect(result.skippedTotalCount).toBe(3)
+      expect(result.skippedTotalCount).toBe(4)
       expect(result.skippedReferenceCodes).toEqual(["GVBK1002"])
 
       const parsed = parseCsvLines(result.csv)
@@ -388,13 +403,13 @@ describe("buildVietnamCarrierCsv", () => {
       if (carrier === "ghtk") {
         expect(parsed[1][6]).toBe("1")
         expect(parsed[1][7]).toBe(String(DEFAULT_CARRIER_WEIGHT_GRAMS))
-        expect(parsed[1][8]).toBe("490000")
+        expect(parsed[1][8]).toBe("350000")
         expect(parsed[1][9]).toBe("0")
         expect(parsed[1][10]).toBe("Màu: Vàng ấm")
       } else if (carrier === "ghn") {
         expect(parsed[1][6]).toBe("1")
         expect(parsed[1][7]).toBe(String(DEFAULT_CARRIER_WEIGHT_GRAMS))
-        expect(parsed[1][8]).toBe("490000")
+        expect(parsed[1][8]).toBe("350000")
         expect(parsed[1][9]).toBe("0")
         expect(parsed[1][10]).toBe("Cho xem hàng, không cho thử")
         expect(parsed[1][11]).toBe("Màu: Vàng ấm")
@@ -403,7 +418,7 @@ describe("buildVietnamCarrierCsv", () => {
         expect(parsed[1][7]).toBe("VCN")
         expect(parsed[1][8]).toBe("1")
         expect(parsed[1][9]).toBe(String(DEFAULT_CARRIER_WEIGHT_GRAMS))
-        expect(parsed[1][10]).toBe("490000")
+        expect(parsed[1][10]).toBe("350000")
         expect(parsed[1][11]).toBe("0")
         expect(parsed[1][12]).toBe("Cả ngày")
         expect(parsed[1][13]).toBe("Màu: Vàng ấm")
@@ -428,6 +443,7 @@ describe("buildVietnamCarrierCsv", () => {
     const result = buildVietnamCarrierCsv([poisoned], "ghtk", {
       campaignSlug: "test",
       dateStamp: "2027-01-02",
+      includeSurveySummary: true,
     })
     const parsed = parseCsvLines(result.csv)
     expect(parsed).toHaveLength(2)

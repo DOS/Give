@@ -56,14 +56,24 @@ export function CarrierExportPanel({
 }) {
   const [readinessFilter, setReadinessFilter] = useState<ShippingReadinessFilter>("all")
   const [visiblePreviewCount, setVisiblePreviewCount] = useState(PREVIEW_ROWS_STEP)
+  const [weightGramsInput, setWeightGramsInput] = useState(String(DEFAULT_CARRIER_WEIGHT_GRAMS))
+  const [includeSurveySummary, setIncludeSurveySummary] = useState(false)
   const [exportStatus, setExportStatus] = useState<{
     carrier: VietnamCarrierId
     exportedCount: number
     skippedIncompleteCount: number
     skippedAlreadyShippedCount: number
+    skippedIssueCount: number
     skippedNoShippingCount: number
     filename: string
   } | null>(null)
+
+  const hasAnySurveySummary = useMemo(() => rows.some((row) => Boolean(row.surveySummary?.trim())), [rows])
+  const effectiveWeightGrams = useMemo(() => {
+    const parsed = Number(weightGramsInput)
+    if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_CARRIER_WEIGHT_GRAMS
+    return Math.min(50_000, Math.trunc(parsed))
+  }, [weightGramsInput])
 
   const evaluated = useMemo(() => evaluateCarrierRows(rows), [rows])
   const summary = useMemo(() => summarizeFulfillmentReadiness(evaluated), [evaluated])
@@ -95,7 +105,8 @@ export function CarrierExportPanel({
     if (summary.readyCount === 0) return
     const result = buildVietnamCarrierCsv(rows, carrier, {
       campaignSlug,
-      defaultWeightGrams: DEFAULT_CARRIER_WEIGHT_GRAMS,
+      defaultWeightGrams: effectiveWeightGrams,
+      includeSurveySummary: includeSurveySummary && hasAnySurveySummary,
     })
     const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8" })
     triggerBlobDownload(blob, result.filename)
@@ -104,6 +115,7 @@ export function CarrierExportPanel({
       exportedCount: result.exportedCount,
       skippedIncompleteCount: result.skippedIncompleteCount,
       skippedAlreadyShippedCount: result.skippedAlreadyShippedCount,
+      skippedIssueCount: result.skippedIssueCount,
       skippedNoShippingCount: result.skippedNoShippingCount,
       filename: result.filename,
     })
@@ -122,11 +134,11 @@ export function CarrierExportPanel({
               Xuất vận đơn hàng loạt &amp; phân vùng giao hàng
             </h2>
             <InfoTip variant="info" label="Cách tạo file CSV vận đơn GHTK, GHN và Viettel Post">
-              File CSV được tạo trực tiếp trên trình duyệt theo định dạng UTF-8 BOM để mở đúng tiếng Việt trong Excel,
-              không gửi thông tin người nhận qua URL hay máy chủ trung gian. Các đơn thiếu tên người nhận, số điện thoại
-              hợp lệ hoặc địa chỉ giao hàng sẽ tự động được bỏ qua và tiền thu hộ COD luôn đặt bằng 0 đồng. Hãy đối
-              chiếu file mẫu mới nhất trên cổng GHTK, GHN hoặc Viettel Post và cập nhật khối lượng thực tế (mặc định{" "}
-              {DEFAULT_CARRIER_WEIGHT_GRAMS}g) trước khi đẩy đơn.
+              File CSV được tạo trực tiếp trên trình duyệt theo định dạng UTF-8 BOM, không gửi thông tin người nhận qua
+              URL hay máy chủ trung gian. Các đơn thiếu địa chỉ, đã gửi/giao hoặc đang có vấn đề sẽ tự động được bỏ qua,
+              COD luôn đặt bằng 0 đồng và giá trị khai báo lấy theo mức giá phần thưởng. Mẹo mở bằng Excel không mất số
+              0 đầu số điện thoại: tải thẳng file lên cổng GHTK/GHN/Viettel Post, hoặc mở qua Data &gt; From Text/CSV và
+              đặt cột số điện thoại ở định dạng Text.
             </InfoTip>
           </div>
           <p className="text-sm text-muted tabular-nums">
@@ -173,6 +185,11 @@ export function CarrierExportPanel({
           {summary.alreadyShippedCount > 0 && (
             <span className="px-1 text-sm text-muted tabular-nums">
               Đã gửi/giao: {COUNT.format(summary.alreadyShippedCount)} lượt
+            </span>
+          )}
+          {summary.issueCount > 0 && (
+            <span className="px-1 text-sm text-muted tabular-nums">
+              Có vấn đề: {COUNT.format(summary.issueCount)} lượt
             </span>
           )}
           {summary.noShippingCount > 0 && (
@@ -307,12 +324,43 @@ export function CarrierExportPanel({
 
       {/* 1-click GHTK / GHN / Viettel Post CSV export buttons */}
       <div className="space-y-3 border-t border-border pt-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="w-44 min-w-0">
+            <label htmlFor="carrier_weight_grams" className="label">
+              Khối lượng mặc định (gram)
+            </label>
+            <input
+              id="carrier_weight_grams"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={50000}
+              step={50}
+              value={weightGramsInput}
+              onChange={(event) => setWeightGramsInput(event.target.value)}
+              className="field min-h-11 tabular-nums"
+            />
+          </div>
+          {hasAnySurveySummary && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-fg">
+              <input
+                type="checkbox"
+                data-include-survey-checkbox=""
+                checked={includeSurveySummary}
+                onChange={(event) => setIncludeSurveySummary(event.target.checked)}
+                className="size-4 shrink-0 rounded accent-primary"
+              />
+              <span>Gửi kèm tóm tắt khảo sát cho đơn vị vận chuyển</span>
+            </label>
+          )}
+        </div>
+
         <p className="text-sm text-muted tabular-nums">
           {summary.readyCount === 0
             ? "Cần ít nhất 1 lượt đủ tên, số điện thoại và địa chỉ giao hàng để xuất file vận đơn."
             : summary.missingAddressCount > 0
-              ? `Sẽ xuất ${COUNT.format(summary.readyCount)} đơn sẵn sàng giao và tự động bỏ qua ${COUNT.format(summary.missingAddressCount)} lượt thiếu địa chỉ giao hàng.`
-              : `Sẵn sàng xuất ${COUNT.format(summary.readyCount)} đơn vận chuyển với tiền thu hộ COD = 0 đồng.`}
+              ? `Sẽ xuất ${COUNT.format(summary.readyCount)} đơn sẵn sàng giao (${COUNT.format(effectiveWeightGrams)}g/đơn) và tự động bỏ qua ${COUNT.format(summary.missingAddressCount)} lượt thiếu địa chỉ giao hàng.`
+              : `Sẵn sàng xuất ${COUNT.format(summary.readyCount)} đơn vận chuyển (${COUNT.format(effectiveWeightGrams)}g/đơn) với tiền thu hộ COD = 0 đồng.`}
         </p>
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -350,6 +398,9 @@ export function CarrierExportPanel({
                 : ""}
               {exportStatus.skippedAlreadyShippedCount > 0
                 ? `, ${COUNT.format(exportStatus.skippedAlreadyShippedCount)} lượt đã gửi/giao`
+                : ""}
+              {exportStatus.skippedIssueCount > 0
+                ? `, ${COUNT.format(exportStatus.skippedIssueCount)} lượt có vấn đề`
                 : ""}
               {exportStatus.skippedNoShippingCount > 0
                 ? ` và ${COUNT.format(exportStatus.skippedNoShippingCount)} lượt không cần vận chuyển`
