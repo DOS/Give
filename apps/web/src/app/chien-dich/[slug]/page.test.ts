@@ -5789,3 +5789,117 @@ describe("CampaignPage Crowdfunding Pro blocks gating (DOS/Give#1809)", () => {
     expect(liveGiveDoc.querySelector("[data-transparent-production-trust]")).toBeNull()
   })
 })
+
+describe("CampaignPage pre-launch VIP panel & live group-buy share booster (DOS/Give#1812, Give v139E)", () => {
+  const findSharePropsDeep = (node: ReactNode): CampaignShareSheetProps | null => {
+    if (!node || typeof node !== "object") return null
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const hit = findSharePropsDeep(child)
+        if (hit) return hit
+      }
+      return null
+    }
+    if (isValidElement(node)) {
+      if (node.type === CampaignShareSheet) return node.props as CampaignShareSheetProps
+      const props = node.props as { children?: ReactNode; secondaryActions?: ReactNode }
+      if (props?.secondaryActions !== undefined) {
+        const hit = findSharePropsDeep(props.secondaryActions)
+        if (hit) return hit
+      }
+      if (props?.children !== undefined) return findSharePropsDeep(props.children)
+    }
+    return null
+  }
+
+  it("renders CampaignPrelaunchVipPanel with Early Bird tier preview for pre-launch back campaigns and wires groupBuy only for live back campaigns", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+      const earlyBirdRow = {
+        id: "eb-tier-1",
+        campaign_id: CAMPAIGN,
+        title: "Super Early Bird",
+        description: "Ưu đãi mở bán",
+        min_amount: 399_000,
+        quantity_limit: 25,
+        quantity_claimed: 0,
+        quantity_remaining: 25,
+        estimated_delivery: "2027-06-01",
+        requires_shipping: true,
+        shipping_note: null,
+        sort_order: 0,
+        is_early_bird: true,
+        available_until: "2027-01-15T16:59:00.000Z",
+      }
+
+      // 1. Public pre-launch `back` campaign -> VIP panel + read-only Early Bird preview, NO groupBuy
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("approved"),
+              type: "back",
+              prelaunch_public: true,
+              starts_at: "2027-01-03T03:00:00.000Z",
+              ends_at: "2027-02-02T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "public_reward_tiers") return { data: [earlyBirdRow] }
+        if (call.target === "rpc:campaign_follower_count") return { data: 9 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const prelaunchBackTree = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+      const prelaunchBackDoc = parseDoc(await renderPageHtml(prelaunchBackTree))
+      expect(prelaunchBackDoc.querySelector('[data-slot="campaign-prelaunch-vip-panel"]')).not.toBeNull()
+      expect(prelaunchBackDoc.querySelector('[data-slot="prelaunch-vip-countdown"]')?.textContent).toContain(
+        "Mở sau 4 ngày"
+      )
+      expect(prelaunchBackDoc.body.textContent).toContain("Đặt gạch nhận thông báo mở suất Early Bird")
+      expect(prelaunchBackDoc.querySelector('[data-slot="prelaunch-vip-tiers"]')?.textContent).toContain(
+        "Super Early Bird"
+      )
+      expect(prelaunchBackDoc.querySelector('[data-slot="campaign-calendar-reminder-button"]')).not.toBeNull()
+      expect(prelaunchBackDoc.querySelector(`a[href="/chien-dich/${SLUG}/dong-hanh"]`)).toBeNull()
+      const prelaunchShareProps = findSharePropsDeep(prelaunchBackTree)
+      expect(prelaunchShareProps).not.toBeNull()
+      expect(prelaunchShareProps?.groupBuy).toBeNull()
+
+      // 2. Live `back` campaign -> wires groupBuy with earlyBirdAvailable=true
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              type: "back",
+              ends_at: "2027-02-02T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "public_reward_tiers") return { data: [earlyBirdRow] }
+        return baseAnon(call)
+      }
+      const liveBackShareProps = findSharePropsDeep(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(liveBackShareProps?.groupBuy).toMatchObject({
+        slug: SLUG,
+        campaignType: "back",
+        earlyBirdAvailable: true,
+      })
+
+      // 3. Live `give` campaign -> groupBuy is null
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return { data: { ...campaignFixture("live"), type: "give" } }
+        }
+        return baseAnon(call)
+      }
+      const liveGiveShareProps = findSharePropsDeep(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(liveGiveShareProps?.groupBuy).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

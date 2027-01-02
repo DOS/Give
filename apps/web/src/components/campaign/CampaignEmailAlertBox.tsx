@@ -34,6 +34,18 @@ export interface CampaignEmailAlertBoxProps {
   campaignSlug?: string
   /** Canonical public site origin (defaults to `https://give.vn`). */
   origin?: string
+  /** Optional custom heading override (e.g. Early Bird VIP pre-launch panel). */
+  heading?: string
+  /** Optional custom description override. */
+  description?: string
+  /** Optional custom submit button label override. */
+  submitLabel?: string
+  /** Optional submit button emphasis (`"secondary"` by default). */
+  submitVariant?: "primary" | "secondary"
+  /** Hide the internal countdown badge when the parent panel already shows a live countdown. */
+  hideCountdownBadge?: boolean
+  /** Hide the pre-launch invite share button when the parent panel already provides sharing. */
+  hideInviteShare?: boolean
   className?: string
 }
 
@@ -83,6 +95,12 @@ export function CampaignEmailAlertBox({
   campaignTitle,
   campaignSlug,
   origin,
+  heading,
+  description,
+  submitLabel,
+  submitVariant = "secondary",
+  hideCountdownBadge = false,
+  hideInviteShare = false,
   className,
 }: CampaignEmailAlertBoxProps) {
   const [serverState, setServerState] = useState<CampaignEmailAlertActionState>(INITIAL_STATE)
@@ -106,9 +124,10 @@ export function CampaignEmailAlertBox({
   const showingSuccess = serverState.status === "success"
   const activeError = clientError ?? (serverState.status === "error" ? serverState.message : null)
   const hasServerClock = typeof nowMs === "number" && Number.isFinite(nowMs)
-  const countdownLabel = isPrelaunch && hasServerClock ? formatPrelaunchCountdownLabel(startsAt, nowMs) : null
+  const countdownLabel =
+    isPrelaunch && hasServerClock && !hideCountdownBadge ? formatPrelaunchCountdownLabel(startsAt, nowMs) : null
   const invitePayload = useMemo(() => {
-    if (!isPrelaunch || !isSafeCampaignSlug(campaignSlug)) return null
+    if (!isPrelaunch || hideInviteShare || !isSafeCampaignSlug(campaignSlug)) return null
     return buildPrelaunchInviteSharePayload({
       campaignTitle: campaignTitle ?? "",
       campaignSlug,
@@ -116,7 +135,7 @@ export function CampaignEmailAlertBox({
       now: hasServerClock ? nowMs : undefined,
       origin,
     })
-  }, [isPrelaunch, campaignTitle, campaignSlug, startsAt, hasServerClock, nowMs, origin])
+  }, [isPrelaunch, hideInviteShare, campaignTitle, campaignSlug, startsAt, hasServerClock, nowMs, origin])
 
   useEffect(() => {
     mountedRef.current = true
@@ -277,12 +296,14 @@ export function CampaignEmailAlertBox({
         </span>
         <div className="min-w-0">
           <h2 id={headingId} className="text-sm font-semibold text-fg">
-            {isPrelaunch ? "Nhận email khi mở gây quỹ (không cần tài khoản)" : "Nhận cập nhật chiến dịch qua email"}
+            {heading ??
+              (isPrelaunch ? "Nhận email khi mở gây quỹ (không cần tài khoản)" : "Nhận cập nhật chiến dịch qua email")}
           </h2>
           <p className="mt-0.5 text-sm text-muted">
-            {isPrelaunch
-              ? "Báo ngay khi chiến dịch mở nhận ủng hộ và khi có cập nhật giải ngân."
-              : "Không cần đăng nhập. Nhận tin khi có cập nhật mới hoặc báo cáo tổng kết."}
+            {description ??
+              (isPrelaunch
+                ? "Báo ngay khi chiến dịch mở nhận ủng hộ và khi có cập nhật giải ngân."
+                : "Không cần đăng nhập. Nhận tin khi có cập nhật mới hoặc báo cáo tổng kết.")}
           </p>
         </div>
       </div>
@@ -341,12 +362,10 @@ export function CampaignEmailAlertBox({
             />
           </Field>
 
-          <Button type="submit" variant="secondary" full disabled={isPending}>
+          <Button type="submit" variant={submitVariant} full disabled={isPending}>
             {isPending
               ? "Đang gửi liên kết xác nhận…"
-              : isPrelaunch
-                ? "Đăng ký nhận email khi mở"
-                : "Nhận thông báo qua email"}
+              : (submitLabel ?? (isPrelaunch ? "Đăng ký nhận email khi mở" : "Nhận thông báo qua email"))}
           </Button>
         </form>
       )}

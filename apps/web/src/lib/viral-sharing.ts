@@ -1,5 +1,6 @@
 import { encode } from "uqr"
 
+import { sanitizeAmbassadorRef } from "./ambassadors"
 import { bankLabel } from "./banks"
 import {
   isPublicCampaignVisible,
@@ -12,7 +13,10 @@ import {
   type PublicOrganizer,
 } from "./campaigns"
 import { formatDate, formatVnd, progressPercent } from "./format"
+import { containsGvCode, replaceGvCodes, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { maskedAccountLast4 } from "./notices"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
+import { SLUG_PATTERN } from "./slug"
 import { raisedAmount, type MoneyTotals } from "./statement"
 
 /**
@@ -405,4 +409,211 @@ export function buildThankYouCardModel(input: ThankYouCardInput, options: { hide
     statementUrlText: displayShortUrl(input.origin, `/chien-dich/${input.campaignSlug}/sao-ke`),
     footerText: "give.vn · Minh bạch từng đồng · Đối chiếu sao kê ngân hàng",
   }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Group-Buy Share Booster ("Rủ bạn góp chung / Gom đơn nhóm", DOS/Give#1812)
+// ---------------------------------------------------------------------------
+
+export type GroupBuyShareChannel = "zalo" | "telegram" | "messenger"
+
+export const GROUP_BUY_CHANNEL_LABELS: Record<GroupBuyShareChannel, string> = {
+  zalo: "Zalo",
+  telegram: "Telegram",
+  messenger: "Messenger",
+}
+
+export const GROUP_BUY_CHANNELS: readonly GroupBuyShareChannel[] = ["zalo", "telegram", "messenger"]
+
+export interface GroupBuyShareInput {
+  readonly title: string
+  readonly slug: string
+  readonly campaignType: CampaignType
+  readonly ambassadorRef?: string | null
+  readonly origin?: string | null
+  /** True when the project currently has at least one available Early Bird tier. */
+  readonly earlyBirdAvailable?: boolean
+}
+
+export interface GroupBuySharePack {
+  readonly url: string
+  readonly title: string
+  readonly earlyBirdAvailable: boolean
+  readonly zalo: string
+  readonly telegram: string
+  readonly messenger: string
+}
+
+const GROUP_BUY_TITLE_MAX_CHARS = 120
+const GROUP_BUY_SLUG_MAX_CHARS = 80
+const GROUP_BUY_RAW_TITLE_MAX_CHARS = 1_000
+const GROUP_BUY_URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
+const GROUP_BUY_EMAIL_RE = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const GROUP_BUY_DIGITS_RUN_RE = /(?:[(\[]\s*)?\+?\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d){7,}(?:\s*[)\]])?/g
+const GROUP_BUY_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/g
+const GROUP_BUY_EMPTY_PARENS_RE = /\([\s:.,\-\u2013\u2014·|/]*\)|\[[\s:.,\-\u2013\u2014·|/]*\]/g
+const GROUP_BUY_SLUG_8_PLUS_RE = /\d{8,}/
+const GROUP_BUY_BENIGN_DATE_RE = /^(?:\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-]\d{1,2}[./-]\d{1,2})$/
+const GROUP_BUY_BENIGN_VND_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const GROUP_BUY_BENIGN_YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*[-\u2010-\u2015\u2212/]\s*(?:19|20)\d{2}$/
+const GROUP_BUY_FALLBACK_SUBJECT = "một dự án sáng tạo"
+
+function isBenignNumericToken(token: string): boolean {
+  const trimmed = token.trim()
+  const unwrapped =
+    (trimmed.startsWith("(") && trimmed.endsWith(")")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))
+      ? trimmed.slice(1, -1).trim()
+      : trimmed
+  return (
+    GROUP_BUY_BENIGN_DATE_RE.test(unwrapped) ||
+    GROUP_BUY_BENIGN_VND_RE.test(unwrapped) ||
+    GROUP_BUY_BENIGN_YEAR_RANGE_RE.test(unwrapped)
+  )
+}
+
+function cleanGroupBuyTitlePunctuation(raw: string): string {
+  return raw
+    .replace(GROUP_BUY_EMPTY_PARENS_RE, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-\u2013\u2014·|,:;]+|[\s\-\u2013\u2014·|,:;]+$/g, "")
+    .trim()
+}
+
+/**
+ * Lookbehind-free, Decree-13 zero-PII title scrubber for group-buy share copy.
+ * Returns "" (fail-closed) when nothing clean remains.
+ */
+export function scrubGroupBuyTitle(rawTitle: string, maxChars = GROUP_BUY_TITLE_MAX_CHARS): string {
+  if (typeof rawTitle !== "string") return ""
+  let cleaned = rawTitle
+    .slice(0, GROUP_BUY_RAW_TITLE_MAX_CHARS)
+    .normalize("NFKC")
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(GROUP_BUY_CONTROL_RE, " ")
+    .replace(/["“”]/g, "")
+    .replace(GROUP_BUY_URL_RE, " ")
+    .replace(GROUP_BUY_EMAIL_RE, " ")
+
+  cleaned = replaceGvCodes(cleaned, " ")
+  cleaned = cleaned.replace(GROUP_BUY_DIGITS_RUN_RE, (match) => (isBenignNumericToken(match) ? match : " "))
+  cleaned = cleanGroupBuyTitlePunctuation(cleaned)
+  if (!cleaned) return ""
+
+  if (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned)) {
+    return ""
+  }
+  const truncated = cleanGroupBuyTitlePunctuation(truncateCodePoints(cleaned, maxChars))
+  if (!truncated || detectTextPiiKinds(truncated).length > 0 || containsGvCode(truncated)) {
+    return ""
+  }
+  return truncated
+}
+
+function isSafeGroupBuySlug(slug: string | null | undefined): slug is string {
+  if (typeof slug !== "string") return false
+  if (slug.length === 0 || slug.length > GROUP_BUY_SLUG_MAX_CHARS) return false
+  if (!SLUG_PATTERN.test(slug)) return false
+  if (GROUP_BUY_SLUG_8_PLUS_RE.test(slug)) return false
+  if (containsGvCode(slug)) return false
+  const probeUrl = `https://give.vn/chien-dich/${slug}`
+  return detectTextPiiKinds(slug).length === 0 && detectTextPiiKinds(probeUrl).length === 0
+}
+
+/**
+ * Builds a canonical safe campaign or ambassador URL for group-buy invites.
+ * Drops malformed, PII-bearing, or `GV...`-matching ambassador refs cleanly
+ * while keeping the canonical campaign URL.
+ */
+export function buildGroupBuyShareUrl({
+  slug,
+  origin,
+  ambassadorRef,
+}: {
+  slug: string
+  origin?: string | null
+  ambassadorRef?: string | null
+}): string | null {
+  if (!isSafeGroupBuySlug(slug)) return null
+  const safeOrigin = sanitizeGiveShareOrigin(origin)
+  const baseUrl = `${safeOrigin}/chien-dich/${slug}`
+  const cleanRef = sanitizeAmbassadorRef(ambassadorRef)
+  if (!cleanRef) return baseUrl
+  if (containsGvCode(cleanRef) || /\d{8,}/.test(cleanRef)) return baseUrl
+  const refUrl = `${baseUrl}?ref=${encodeURIComponent(cleanRef)}`
+  if (detectTextPiiKinds(refUrl).length > 0 || containsGvCode(refUrl)) {
+    return baseUrl
+  }
+  return refUrl
+}
+
+function assembleGroupBuyMessages(title: string, url: string, earlyBirdAvailable: boolean) {
+  const quotedSubject = title ? `dự án "${title}"` : GROUP_BUY_FALLBACK_SUBJECT
+  const bracketTitle = title || "Dự án sáng tạo trên Give"
+  const perkPhrase = earlyBirdAvailable ? "giữ suất Early Bird / chia phí ship" : "đồng hành cùng nhau / chia phí ship"
+  const telegramPerk = earlyBirdAvailable
+    ? "giữ suất Early Bird và chia phí ship"
+    : "đồng hành cùng nhau và chia phí ship"
+
+  const zalo = [
+    `Rủ mọi người góp chung ${quotedSubject} trên Give nhé!`,
+    `Gom đơn cùng nhau để ${perkPhrase} khi dự án đạt 100% mục tiêu.`,
+    "Cam kết all-or-nothing: chỉ chuyển tiền khi đạt mục tiêu (0% phí nền tảng).",
+    `Xem chi tiết: ${url}`,
+  ].join("\n")
+
+  const telegram = [
+    `[Gom đơn nhóm] ${bracketTitle}`,
+    `Rủ anh em góp chung để ${telegramPerk}. Chỉ chuyển tiền khi dự án đạt mục tiêu, 0% phí nền tảng.`,
+    `Link dự án: ${url}`,
+  ].join("\n")
+
+  const messenger = [
+    `Mọi người ơi, có ${quotedSubject} trên Give hay lắm nè!`,
+    `Ai muốn góp chung / gom đơn nhóm để ${perkPhrase} thì nhắn mình nha.`,
+    `Xem chi tiết tại đây: ${url}`,
+  ].join("\n")
+
+  return { zalo, telegram, messenger }
+}
+
+/**
+ * Generates ready-to-paste Vietnamese group-buy invite copy for Zalo,
+ * Telegram, and Facebook Messenger on live `back` campaigns (DOS/Give#1812).
+ *
+ * Strictly zero-PII (Decree 13), zero `GV...` codes, zero AI spend.
+ * Returns `null` for `give` campaigns or invalid slugs.
+ */
+export function buildGroupBuySharePack(input: GroupBuyShareInput): GroupBuySharePack | null {
+  if (input.campaignType !== "back") return null
+  const url = buildGroupBuyShareUrl({
+    slug: input.slug,
+    origin: input.origin,
+    ambassadorRef: input.ambassadorRef,
+  })
+  if (!url) return null
+
+  const earlyBirdAvailable = input.earlyBirdAvailable === true
+  const cleanTitle = scrubGroupBuyTitle(input.title)
+
+  const checkClean = (pack: { zalo: string; telegram: string; messenger: string }) => {
+    for (const body of [pack.zalo, pack.telegram, pack.messenger]) {
+      const withoutUrl = body.replaceAll(url, "")
+      if (detectTextPiiKinds(withoutUrl).length > 0 || containsGvCode(withoutUrl)) {
+        return false
+      }
+    }
+    return true
+  }
+
+  const primary = assembleGroupBuyMessages(cleanTitle, url, earlyBirdAvailable)
+  if (checkClean(primary)) {
+    return { url, title: cleanTitle, earlyBirdAvailable, ...primary }
+  }
+
+  const fallback = assembleGroupBuyMessages("", url, earlyBirdAvailable)
+  if (checkClean(fallback)) {
+    return { url, title: "", earlyBirdAvailable, ...fallback }
+  }
+  return null
 }

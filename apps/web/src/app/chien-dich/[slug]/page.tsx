@@ -11,6 +11,7 @@ import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
 import { CampaignEmailAlertBox } from "@/components/campaign/CampaignEmailAlertBox"
 import { CampaignGallery } from "@/components/campaign/CampaignGallery"
 import { CampaignMomentumStrip } from "@/components/campaign/CampaignMomentumStrip"
+import { CampaignPrelaunchVipPanel } from "@/components/campaign/CampaignPrelaunchVipPanel"
 import { CampaignShareSheet, CampaignShareSheetTrigger } from "@/components/campaign/CampaignShareSheet"
 import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignVideo"
 import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
@@ -69,7 +70,7 @@ import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { buildCampaignJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
 import { buildCampaignCsrProposalHref } from "@/lib/organizer-launch-kit"
-import { acceptsPledges } from "@/lib/pledges"
+import { acceptsPledges, isSoldOut, isTierExpired } from "@/lib/pledges"
 import { parsePreviewQueryParam, shouldShowRelatedCampaigns } from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
@@ -352,9 +353,9 @@ export default async function CampaignPage({
     ownCampaignPromise,
     // Public views only: a preview or pre-launch teaser has no public money totals yet.
     totalsPromise,
-    // Reward tiers (DOS/Give#83): the public view (live/ended), or the organizer's own active tiers in a preview.
-    // Pre-launch teasers show no pledge/tier CTAs.
-    isGive || publicPrelaunch
+    // Reward tiers (DOS/Give#83): the public view (live/ended or pre-launch `back` read-only preview),
+    // or the organizer's own active tiers in a preview. Pre-launch `give` campaigns never query tiers.
+    isGive
       ? Promise.resolve([])
       : (preview ? listCampaignTiers(db, campaign.id).then(previewTiers) : listPublicTiers(dbAs(), campaign.id)).catch(
           (error: unknown) => {
@@ -570,6 +571,17 @@ export default async function CampaignPage({
           origin,
         }
       : null
+  const shareSheetGroupBuy =
+    !isGive && pledgesOpen && !campaign.payments_stopped_at && !totals?.payments_stopped_at
+      ? {
+          title: campaign.title,
+          slug: campaign.slug,
+          campaignType: campaign.type,
+          ambassadorRef: validAmbassadorRef,
+          origin,
+          earlyBirdAvailable: tiers.some((tier) => tier.is_early_bird && !isSoldOut(tier) && !isTierExpired(tier, now)),
+        }
+      : null
   const prefilledDonateAmount = canDonate
     ? parseDonateAmountParam(queryParams.amount, { minAmount: campaign.min_contribution, maxAmount: MAX_DONATION })
     : undefined
@@ -762,109 +774,176 @@ export default async function CampaignPage({
                 className="min-w-0 card p-4 max-lg:order-3 sm:p-6 lg:shadow-float"
               >
                 {publicPrelaunch ? (
-                  <>
-                    <Badge tone="info">Sắp ra mắt</Badge>
-                    {activeAmbassadorRef && (
-                      <p className="mt-3 rounded-md bg-primary-soft px-3 py-2 text-sm text-fg">
-                        Bạn đang xem chiến dịch qua lời kêu gọi của{" "}
-                        <span className="font-semibold">{activeAmbassadorRef.display_name}</span>.
-                      </p>
-                    )}
-                    <p className="mt-3 text-sm text-muted">Mục tiêu gây quỹ</p>
-                    <p className="mt-1">
-                      <Money amount={campaign.goal_amount} size="xl" />
-                    </p>
-                    <CampaignMomentumStrip
+                  !isGive ? (
+                    <CampaignPrelaunchVipPanel
+                      slug={campaign.slug}
+                      title={campaign.title}
                       status={campaign.status}
-                      type={campaign.type}
-                      raisedAmount={0}
                       goalAmount={campaign.goal_amount}
                       startsAt={campaign.starts_at}
                       endsAt={campaign.ends_at}
-                      nowIso={now.toISOString()}
-                      showProgress={false}
+                      nowMs={now.getTime()}
+                      origin={origin}
                       showTimeRemaining={options.time_remaining !== false}
-                      isPrelaunch
-                      className="mt-3"
+                      ambassadorDisplayName={activeAmbassadorRef?.display_name ?? null}
+                      tiers={tiers}
+                      showCalendarReminder={Boolean(calendarReminderEvent && calendarReminderEvent.kind === "launch")}
+                      emailAlertAction={emailAlertEligible ? subscribeCampaignEmailAlert.bind(null, campaign.id) : null}
+                      stretchGoalCard={
+                        showStretchGoalCard ? (
+                          <StretchGoalProgressCard
+                            goalAmount={campaign.goal_amount}
+                            stretchGoalAmount={stretchGoalAmount}
+                            committedAmount={0}
+                            className="mt-3"
+                          />
+                        ) : undefined
+                      }
+                      secondaryActions={
+                        <>
+                          <FollowButton
+                            following={following}
+                            count={followerCount}
+                            signedIn={!!session}
+                            loginHref={loginHref}
+                            action={toggleCampaignFollow.bind(null, campaign.id, campaign.slug)}
+                            followLabel="Nhận thông báo khi mở"
+                            followingLabel="Đã đăng ký nhận thông báo"
+                            countNoun="người đang chờ"
+                            full
+                          />
+                          <CampaignShareSheet
+                            slug={campaign.slug}
+                            title={campaign.title}
+                            path={`/chien-dich/${campaign.slug}`}
+                            origin={origin}
+                            ambassadorRef={validAmbassadorRef}
+                            campaignCaption={null}
+                            groupBuy={null}
+                            showEmbed={true}
+                            showBadge={false}
+                            ambassador={
+                              ambassadorLinkEligible
+                                ? {
+                                    eligible: true,
+                                    signedIn: !!session,
+                                    loginHref,
+                                    defaultName: session?.user.name ?? "",
+                                    initialAmbassador: myAmbassador,
+                                    action: session
+                                      ? saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)
+                                      : undefined,
+                                  }
+                                : undefined
+                            }
+                          />
+                        </>
+                      }
                     />
-                    {calendarReminderEvent && (
-                      <CampaignCalendarReminderButton
-                        slug={campaign.slug}
-                        title={campaign.title}
-                        type={campaign.type}
+                  ) : (
+                    <>
+                      <Badge tone="info">Sắp ra mắt</Badge>
+                      {activeAmbassadorRef && (
+                        <p className="mt-3 rounded-md bg-primary-soft px-3 py-2 text-sm text-fg">
+                          Bạn đang xem chiến dịch qua lời kêu gọi của{" "}
+                          <span className="font-semibold">{activeAmbassadorRef.display_name}</span>.
+                        </p>
+                      )}
+                      <p className="mt-3 text-sm text-muted">Mục tiêu gây quỹ</p>
+                      <p className="mt-1">
+                        <Money amount={campaign.goal_amount} size="xl" />
+                      </p>
+                      <CampaignMomentumStrip
                         status={campaign.status}
-                        kind={calendarReminderEvent.kind}
+                        type={campaign.type}
+                        raisedAmount={0}
+                        goalAmount={campaign.goal_amount}
                         startsAt={campaign.starts_at}
                         endsAt={campaign.ends_at}
-                        prelaunchPublic={publicPrelaunch}
-                        paymentsStopped={paymentsStopped}
-                        className="mt-2"
-                      />
-                    )}
-                    {showStretchGoalCard && (
-                      <StretchGoalProgressCard
-                        goalAmount={campaign.goal_amount}
-                        stretchGoalAmount={stretchGoalAmount}
-                        committedAmount={0}
+                        nowIso={now.toISOString()}
+                        showProgress={false}
+                        showTimeRemaining={options.time_remaining !== false}
+                        isPrelaunch
                         className="mt-3"
                       />
-                    )}
-                    <p className="mt-3 text-sm text-muted">
-                      {isGive
-                        ? "Chiến dịch đã được duyệt và sắp mở nhận ủng hộ. Đăng ký để nhận thông báo ngay khi mở."
-                        : "Dự án đã được duyệt và sắp mở nhận cam kết. Đăng ký để nhận thông báo ngay khi mở."}
-                    </p>
-                    <div className="mt-6 space-y-3">
-                      <FollowButton
-                        following={following}
-                        count={followerCount}
-                        signedIn={!!session}
-                        loginHref={loginHref}
-                        action={toggleCampaignFollow.bind(null, campaign.id, campaign.slug)}
-                        followLabel="Nhận thông báo khi mở"
-                        followingLabel="Đã đăng ký nhận thông báo"
-                        countNoun="người đang chờ"
-                        primary
-                        full
-                        size="lg"
-                      />
-                      <CampaignShareSheet
-                        slug={campaign.slug}
-                        title={campaign.title}
-                        path={`/chien-dich/${campaign.slug}`}
-                        origin={origin}
-                        ambassadorRef={validAmbassadorRef}
-                        campaignCaption={null}
-                        showEmbed={true}
-                        showBadge={false}
-                        ambassador={
-                          ambassadorLinkEligible
-                            ? {
-                                eligible: true,
-                                signedIn: !!session,
-                                loginHref,
-                                defaultName: session?.user.name ?? "",
-                                initialAmbassador: myAmbassador,
-                                action: session
-                                  ? saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)
-                                  : undefined,
-                              }
-                            : undefined
-                        }
-                      />
-                    </div>
-                    {emailAlertEligible && (
-                      <CampaignEmailAlertBox
-                        variant="prelaunch"
-                        action={subscribeCampaignEmailAlert.bind(null, campaign.id)}
-                        startsAt={campaign.starts_at}
-                        nowMs={now.getTime()}
-                        campaignTitle={campaign.title}
-                        campaignSlug={campaign.slug}
-                        origin={origin}
-                      />
-                    )}
-                  </>
+                      {calendarReminderEvent && (
+                        <CampaignCalendarReminderButton
+                          slug={campaign.slug}
+                          title={campaign.title}
+                          type={campaign.type}
+                          status={campaign.status}
+                          kind={calendarReminderEvent.kind}
+                          startsAt={campaign.starts_at}
+                          endsAt={campaign.ends_at}
+                          prelaunchPublic={publicPrelaunch}
+                          paymentsStopped={paymentsStopped}
+                          className="mt-2"
+                        />
+                      )}
+                      {showStretchGoalCard && (
+                        <StretchGoalProgressCard
+                          goalAmount={campaign.goal_amount}
+                          stretchGoalAmount={stretchGoalAmount}
+                          committedAmount={0}
+                          className="mt-3"
+                        />
+                      )}
+                      <p className="mt-3 text-sm text-muted">
+                        Chiến dịch đã được duyệt và sắp mở nhận ủng hộ. Đăng ký để nhận thông báo ngay khi mở.
+                      </p>
+                      <div className="mt-6 space-y-3">
+                        <FollowButton
+                          following={following}
+                          count={followerCount}
+                          signedIn={!!session}
+                          loginHref={loginHref}
+                          action={toggleCampaignFollow.bind(null, campaign.id, campaign.slug)}
+                          followLabel="Nhận thông báo khi mở"
+                          followingLabel="Đã đăng ký nhận thông báo"
+                          countNoun="người đang chờ"
+                          primary
+                          full
+                          size="lg"
+                        />
+                        <CampaignShareSheet
+                          slug={campaign.slug}
+                          title={campaign.title}
+                          path={`/chien-dich/${campaign.slug}`}
+                          origin={origin}
+                          ambassadorRef={validAmbassadorRef}
+                          campaignCaption={null}
+                          groupBuy={null}
+                          showEmbed={true}
+                          showBadge={false}
+                          ambassador={
+                            ambassadorLinkEligible
+                              ? {
+                                  eligible: true,
+                                  signedIn: !!session,
+                                  loginHref,
+                                  defaultName: session?.user.name ?? "",
+                                  initialAmbassador: myAmbassador,
+                                  action: session
+                                    ? saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)
+                                    : undefined,
+                                }
+                              : undefined
+                          }
+                        />
+                      </div>
+                      {emailAlertEligible && (
+                        <CampaignEmailAlertBox
+                          variant="prelaunch"
+                          action={subscribeCampaignEmailAlert.bind(null, campaign.id)}
+                          startsAt={campaign.starts_at}
+                          nowMs={now.getTime()}
+                          campaignTitle={campaign.title}
+                          campaignSlug={campaign.slug}
+                          origin={origin}
+                        />
+                      )}
+                    </>
+                  )
                 ) : (
                   <>
                     {!preview && activeAmbassadorRef && (
@@ -999,6 +1078,7 @@ export default async function CampaignPage({
                               ambassadorRef={validAmbassadorRef}
                               posterData={posterData}
                               campaignCaption={shareSheetCampaignCaption}
+                              groupBuy={shareSheetGroupBuy}
                               showEmbed={true}
                               showBadge={
                                 isPublicStatus(campaign.status) &&
