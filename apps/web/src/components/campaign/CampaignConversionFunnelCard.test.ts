@@ -104,7 +104,8 @@ describe("buildConversionFunnelModel", () => {
       verifiedCount: 4,
     })
     expect(back.hasAnyData).toBe(true)
-    expect(back.steps.map((s) => s.label)).toEqual(["Người theo dõi", "Lượt cam kết", "Đã xác minh thanh toán"])
+    expect(back.steps.map((s) => s.label)).toEqual(["Người theo dõi", "Lượt cam kết", "Đã thanh toán (chưa hoàn)"])
+    expect(back.intentToVerifiedLabel).toBe("Cam kết → Đã thanh toán")
     expect(back.steps.map((s) => s.barPercent)).toEqual([100, 25, 10])
     expect(back.audienceToIntent?.label).toBe("25%")
     expect(back.intentToVerified?.label).toBe("40%")
@@ -160,7 +161,11 @@ describe("CampaignConversionFunnelCard", () => {
     expect(card.querySelector('[data-funnel-count="verified"]')?.textContent).toContain("18")
     expect(card.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("25%")
     expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe("60%")
-    expect(card.querySelectorAll('[data-slot="progress"]')).toHaveLength(3)
+    const progressBars = card.querySelectorAll('[data-slot="progress"]')
+    expect(progressBars).toHaveLength(3)
+    expect(progressBars[0]?.getAttribute("aria-valuenow")).toBe("100")
+    expect(progressBars[1]?.getAttribute("aria-valuenow")).toBe("25")
+    expect(progressBars[2]?.getAttribute("aria-valuenow")).toBe("15")
     expect(card.querySelector("[data-funnel-empty]")).toBeNull()
     expect(card.textContent).not.toContain("NaN")
     expect(card.textContent).not.toContain("Infinity")
@@ -193,6 +198,16 @@ describe("CampaignConversionFunnelCard", () => {
     expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe(FUNNEL_EMPTY_LABEL)
     expect(card.querySelector("[data-funnel-empty]")?.textContent).toContain("Chưa có dữ liệu chuyển đổi")
     expect(card.textContent).not.toContain("NaN%")
+    // Missing steps must pass null to Progress so screen readers do not announce misleading 0%.
+    expect(
+      card.querySelector('[data-funnel-step="audience"] [data-slot="progress"]')?.getAttribute("aria-valuenow")
+    ).toBe("0")
+    expect(
+      card.querySelector('[data-funnel-step="intent"] [data-slot="progress"]')?.getAttribute("aria-valuenow")
+    ).toBeNull()
+    expect(
+      card.querySelector('[data-funnel-step="verified"] [data-slot="progress"]')?.getAttribute("aria-valuenow")
+    ).toBeNull()
   })
 
   it("renders real 0% conversion when denominator is positive and numerator is zero", () => {
@@ -215,30 +230,42 @@ describe("CampaignConversionFunnelCard", () => {
     expect(card.querySelector("[data-funnel-empty]")).toBeNull()
   })
 
-  it("shows Chưa đến bước thanh toán on live back campaigns instead of misleading 0% payment conversion", () => {
-    act(() => {
-      root.render(
-        createElement(CampaignConversionFunnelCard, {
-          campaignId: CAMPAIGN_ID,
-          campaignType: "back",
-          campaignStatus: "live",
-          audienceCount: 40,
-          intentCount: 10,
-          verifiedCount: 0,
-        })
-      )
-    })
+  it.each(["live", "settling"] as const)(
+    "shows Chưa đến bước thanh toán and omits aria-valuenow on %s back campaigns instead of misleading 0%% payment conversion",
+    (campaignStatus) => {
+      act(() => {
+        root.render(
+          createElement(CampaignConversionFunnelCard, {
+            campaignId: CAMPAIGN_ID,
+            campaignType: "back",
+            campaignStatus,
+            audienceCount: 40,
+            intentCount: 10,
+            verifiedCount: 0,
+          })
+        )
+      })
 
-    const card = container.querySelector<HTMLElement>("article[data-conversion-funnel]")!
-    expect(card.querySelector('[data-funnel-count="audience"]')?.textContent).toContain("40")
-    expect(card.querySelector('[data-funnel-count="intent"]')?.textContent).toContain("10")
-    expect(card.querySelector('[data-funnel-count="verified"]')?.textContent).toBe(FUNNEL_PAYMENT_NOT_OPEN_LABEL)
-    expect(card.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("25%")
-    expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe(
-      FUNNEL_PAYMENT_NOT_OPEN_LABEL
-    )
-    expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).not.toBe("0%")
-  })
+      const card = container.querySelector<HTMLElement>("article[data-conversion-funnel]")!
+      expect(card.querySelector('[data-funnel-count="audience"]')?.textContent).toContain("40")
+      expect(card.querySelector('[data-funnel-count="intent"]')?.textContent).toContain("10")
+      expect(card.querySelector('[data-funnel-count="verified"]')?.textContent).toBe(FUNNEL_PAYMENT_NOT_OPEN_LABEL)
+      expect(card.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("25%")
+      expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe(
+        FUNNEL_PAYMENT_NOT_OPEN_LABEL
+      )
+      expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).not.toBe("0%")
+      expect(
+        card.querySelector('[data-funnel-step="audience"] [data-slot="progress"]')?.getAttribute("aria-valuenow")
+      ).toBe("100")
+      expect(
+        card.querySelector('[data-funnel-step="intent"] [data-slot="progress"]')?.getAttribute("aria-valuenow")
+      ).toBe("25")
+      expect(
+        card.querySelector('[data-funnel-step="verified"] [data-slot="progress"]')?.getAttribute("aria-valuenow")
+      ).toBeNull()
+    }
+  )
 
   it("uses semantic tokens only, zero U+2014 em-dashes, and zero Safari <16.4 lookbehind regexes", () => {
     const source = readFileSync(resolve(__dirname, "CampaignConversionFunnelCard.tsx"), "utf8")

@@ -748,8 +748,7 @@ export function calculateLaunchReadiness(rawInput: Partial<LaunchReadinessInput>
   const coverageBarPercent = Math.min(100, Math.max(0, coveragePercent))
 
   const remainingBackersBig = neededBackersBig > estimatedBackersBig ? neededBackersBig - estimatedBackersBig : 0n
-  const rawRemainingGoalBig =
-    !isZeroGoal && !isZeroAvgPledge && goalBig > rawEstimatedPledgedBig ? goalBig - rawEstimatedPledgedBig : 0n
+  const rawRemainingGoalBig = !isZeroGoal && goalBig > rawEstimatedPledgedBig ? goalBig - rawEstimatedPledgedBig : 0n
   const clampedRemainingGoal = clampBigVnd(rawRemainingGoalBig)
   if (clampedRemainingGoal.capped) overflowCapped = true
 

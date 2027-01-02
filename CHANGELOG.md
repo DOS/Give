@@ -12,17 +12,18 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-02): Active Development (Give v137 LIVE -> Give v138 on
-> `dev`).** **Give v137** is LIVE on Production (`https://give.vn`, `PR #1801`,
-> `dev` `5a4c6fe64e7daf4eb9ce478146f09435716a345a` -> `main`
-> `99a880a365efe69c9b0263f653a86377150957b9`, merged `2027-01-02T00:52:51Z`,
-> Vercel `dpl_G2dNNza8pT8hBKwAinbMsByQooAd`, Node `24.x`, `20/20` PASS, `0/22`
-> `/kiem-tra` initial chunks with `canvas-cards`; closed `#1795`–`#1797`; `0`
-> DB migrations, `0 đồng` AI Gateway spend). Rollback baseline: **Give v136**
-> (`PR #1794`, `0d888539ff027d1a645c0c341b35a29953c97ebc`, Vercel
-> `dpl_DJQYz3VrAroPqtFppTCD16EAyfZz`). Next release **Give v138** on `dev`
-> includes `Give v138C` (`#1805`: rich `DonateAction` JSON-LD, `/trai-nghiem`
-> sitemap & Give v137 LIVE docs sync). Cross-repo DB Phase 1 PRs:
+> **Status (2027-01-02): Active Development (Give v140 LIVE -> Give v141 on
+> `dev`).** **Give v140** is LIVE on Production (`https://give.vn`, `PR #1833`,
+> `dev` `34fe511e662a618b0baa4d88048dfd618d37f9a5` -> `main`
+> `776a429a2e05370a6f80350eab6c2337a0cfbed5`, merged `2027-01-02T05:11:07Z`,
+> Vercel `dpl_FDBPuyTrLjuaActZBgqf3vTPZiQA`, Node `24.x`, `12/12` smoke PASS +
+> browser dogfood PASS; closed `#1826`–`#1828`; `0` DB migrations, `0 đồng` AI
+> Gateway spend, `0` public `Set-Cookie`). Rollback baseline: **Give v139**
+> (`PR #1825`, `main` `a486c33ba32f53713a9089c1f3dc8e53a5dd4cc7`, Vercel
+> `dpl_4PrEM441hhWiey7W38uGGXPL1vmK`, Node `24.x`). Next release **Give v141**
+> on `dev` starts with `Give v141A` (`#1834`: post-v140 precision polish,
+> `/nha-sang-tao` & `/du-toan-goi-von` `speculation-rules.ts` / `llms-txt.ts`
+> sync & Give v139–v140 LIVE docs sync). Cross-repo DB Phase 1 PRs:
 > `DOS/DOS.Me#3774` (`#1778`, Late Pledges / InDemand, `2f3622d1`) and
 > `DOS/DOS.Me#3778` (`#1780`, Fulfillment automation: bulk tracking, auto-emails
 > & digital rewards, `b40b08af`) are **MERGED** on `DOS/DOS.Me` `dev`;
@@ -32,13 +33,95 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > remain merged on `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before
 > Phase 2 web PRs `#1639`/`#1640` hit Production.
 
+- Give v141A: Post-v140 precision polish, `/nha-sang-tao` & `/du-toan-goi-von`
+  `speculation-rules.ts` / `llms-txt.ts` sync & Give v139–v140 LIVE docs sync
+  (included `settling` in `isBackPaymentPending` on
+  `CampaignConversionFunnelCard.tsx` and `/quan-ly/chien-dich/[id]/page.tsx`,
+  passed `null` to `<Progress value={...} />` when a step is missing or
+  awaiting payment so ARIA omits misleading `0%`, and clarified `back` step 3
+  wording for currently-paid vs refunded pledges; removed the `!isZeroAvgPledge`
+  guard on `remainingGoalVnd` in `crowdfunding-calculator.ts` so `avgPledgeVnd = 0`
+  retains the full VND funding gap including in CSV export; aligned
+  `/du-toan-goi-von/loading.tsx` KPI skeleton grid to `sm:grid-cols-2` with
+  `sm:col-span-2` on card 1; registered `/nha-sang-tao` and `/du-toan-goi-von`
+  in `speculation-rules.ts` and `llms-txt.ts`; synced verified Give v139 (incl.
+  v138) & Give v140 LIVE metadata in `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md`) (`#1834`).
+
+### Give v140 (2027-01-02)
+
+Promoted to Production via `PR #1833` (`dev`
+`34fe511e662a618b0baa4d88048dfd618d37f9a5` -> `main`
+`776a429a2e05370a6f80350eab6c2337a0cfbed5`, merged `2027-01-02T05:11:07Z`,
+Vercel `dpl_FDBPuyTrLjuaActZBgqf3vTPZiQA`, Node `24.x`). Verified `12/12` smoke
+PASS + browser dogfood PASS on `https://give.vn`. Closed `#1826` (`PR #1831`,
+`cfb5e368`), `#1827` (`PR #1830`, `850095df`), and `#1828` (`PR #1832`,
+`34fe511e`) `Done` (`0` DB migrations, `0` env var changes, `0 đồng` AI Gateway
+spend, `0` public `Set-Cookie`). Rollback baseline: Give v139 (`PR #1825`,
+`main` `a486c33ba32f53713a9089c1f3dc8e53a5dd4cc7`, Vercel
+`dpl_4PrEM441hhWiey7W38uGGXPL1vmK`, Node `24.x`).
+
+- Give v140E: Owner-only 3-step Conversion Funnel card (`#conversion-funnel`) on
+  `/quan-ly/chien-dich/[id]` using zero-PII `dbAs()` aggregate counts,
+  preserving `#264` co-organizer isolation and honest `live`/`failed` `back`
+  states (`#1828` / `#1832`, `34fe511e`).
+- Give v140C: Creator Launch Readiness Simulator (`0.5%`–`5.0%`, deterministic
+  `BigInt` math), `30–40 ngày` duration guidance, neutral `#1208` disclaimer,
+  CSV snapshot rows, and KPI `whitespace-nowrap` polish on `/du-toan-goi-von`
+  (`#1826` / `#1831`, `cfb5e368`).
+- Give v140D: Give Founding Creators Program landing page (`/nha-sang-tao`)
+  targeting Indie Game & Board Game, Sách, truyện tranh & xuất bản độc lập, and
+  Nghệ thuật & sản phẩm sáng tạo giới hạn, with
+  `WebPage`/`FAQPage`/`BreadcrumbList` JSON-LD, `sitemap.ts` entry (`36` static
+  URLs), and `loading.tsx`/`error.tsx` (`#1827` / `#1830`, `850095df`).
+
+### Give v139 (incl. v138) (2027-01-02)
+
+Promoted to Production via `PR #1825` (`dev`
+`3eb6a45bbc1265af41b5e931ea8944543bbb50a0` incl. hotfix `PR #1829` -> `main`
+`a486c33ba32f53713a9089c1f3dc8e53a5dd4cc7`, merged `2027-01-02T04:21:35Z`,
+Vercel `dpl_4PrEM441hhWiey7W38uGGXPL1vmK`, Node `24.x`). Verified `28/28` smoke
+PASS + `3/3` browser dogfood PASS on `https://give.vn`. Closed `#1803`–`#1812`
+`Done` + hotfix `PR #1829` (`3eb6a45b`) (`0` DB migrations, `0` env var
+changes, `0 đồng` AI Gateway spend, `0` public `Set-Cookie`). Rollback baseline:
+Give v137 (`PR #1801`, `main` `99a880a365efe69c9b0263f653a86377150957b9`, Vercel
+`dpl_G2dNNza8pT8hBKwAinbMsByQooAd`, Node `24.x`).
+
+- Post-v139 hotfix: Clarified carrier CSV manual mapping, fixed `Số` prefix,
+  tightened draft stage guard, and added `Speculation-Rules` exclusions on
+  per-campaign update feeds (`#1829`, `3eb6a45b`).
+- Give v139D: 1-click Vietnam carrier bulk CSV export (`GHTK`, `GHN`, `Viettel
+Post`) with formula-injection neutralization, readiness chips, and province
+  breakdown on `/quan-ly/chien-dich/[id]/giao-qua` (`#1811` / `#1823`,
+  `872d8f08`).
+- Give v138D: Telegram, Threads, and LinkedIn share targets with HTTPS-only
+  sanitization and GA4 allowlist (`#1806` / `#1824`, `e0b6ddfa`).
+- Give v139E: Pre-launch Early Bird VIP waitlist panel (`approved` `back`
+  campaigns) and Group-Buy share booster (`#1812` / `#1822`, `df7801b2`).
+- Give v138A: Per-campaign updates RSS 2.0 (`feed.xml`) & JSON Feed 1.1
+  (`feed.json`), `proxy.ts` bypass, and `<link rel="alternate">` discovery
+  (`#1803` / `#1821`, `767ce469`).
+- Give v139A: Crowdfunding-First homepage repositioning and 5 authentic
+  Vietnamese starter templates (`#1808` / `#1819`, `2f81df86`).
+- Give v139B: True HTTP `200` `/trai-nghiem` demo hub, flagship `ky-su-dai-viet`
+  demo, and Crowdfunding Pro campaign page (Production Timeline, Reward Tier
+  Comparison Matrix, Transparent Production Trust block) (`#1809` / `#1820`,
+  `710b9d0b`).
+- Give v139C: Browser-local Creator Crowdfunding Budget, Shipping & Break-Even
+  Calculator (`/du-toan-goi-von`, CSV export, CWE-598-safe `sessionStorage`
+  launch handoff) (`#1810` / `#1818`, `73994d8e`).
+- Give v138B: `/kiem-tra-sao-ke` direct paste-from-Excel/Sheets/Zalo (TSV/CSV,
+  100% browser-local) (`#1804` / `#1816`, `b455b67c`).
+- Give v138E: Dynamic SVG transparency badge (`/embed/[slug]/badge.svg`,
+  CSP-locked, zero-PII) and copyable Markdown/HTML snippets (`#1807` / `#1817`,
+  `fc771010`).
 - Give v138C: Enriched `buildCampaignJsonLd()` with `DonateAction`
   (`potentialAction` on `give` campaigns, canonical HTTPS `EntryPoint`,
   `startTime`/`endTime`, `priceCurrency: "VND"`), public `startDate`/`endDate`,
   explicitly labelled `funding` (`MonetaryGrant` `"Mục tiêu gây quỹ"` in
   `VND`), Decree-13 & `GV…` scrubbing; added `/trai-nghiem` entry to
   `sitemap.ts`; synced verified Give v137 LIVE metadata in `CHANGELOG.md` and
-  `docs/Platform-Roadmap.md` (`#1805`).
+  `docs/Platform-Roadmap.md` (`#1805` / `#1815`, `13f8ec2a`).
 
 ### Give v137 (2027-01-02)
 

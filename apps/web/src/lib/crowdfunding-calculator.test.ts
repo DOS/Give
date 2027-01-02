@@ -438,6 +438,7 @@ describe("Creator Launch Readiness Simulator (Give v140C, #1826)", () => {
     expect(zeroGoal.neededBackers).toBe(0)
     expect(zeroGoal.coveragePercent).toBe(0)
     expect(zeroGoal.coverageBarPercent).toBe(0)
+    expect(zeroGoal.remainingGoalVnd).toBe(0)
     expect(zeroGoal.readinessLabel).toBe("Chưa đủ đà")
 
     const zeroPledge = calculateLaunchReadiness({
@@ -450,6 +451,7 @@ describe("Creator Launch Readiness Simulator (Give v140C, #1826)", () => {
     expect(zeroPledge.neededBackers).toBe(0)
     expect(zeroPledge.estimatedCommittedPledgeVnd).toBe(0)
     expect(zeroPledge.coveragePercent).toBe(0)
+    expect(zeroPledge.remainingGoalVnd).toBe(100_000_000)
     expect(Number.isFinite(zeroPledge.coveragePercent)).toBe(true)
 
     const zeroWaitlist = calculateLaunchReadiness({
@@ -533,5 +535,15 @@ describe("Creator Launch Readiness Simulator (Give v140C, #1826)", () => {
       conversionRatePercent: 5,
     })
     expect(buildCrowdfundingCsv(budget, overflowReadiness)).toContain("Cảnh báo giới hạn số tiền")
+
+    const zeroAvgPledgeReadiness = calculateLaunchReadiness({
+      goalVnd: 100_000_000,
+      avgPledgeVnd: 0,
+      waitlistSize: 2_000,
+      conversionRatePercent: 2,
+    })
+    expect(buildCrowdfundingCsv(budget, zeroAvgPledgeReadiness)).toContain(
+      "Số tiền còn thiếu từ kênh khác (VND),100000000"
+    )
   })
 })

@@ -27,8 +27,8 @@ export interface ConversionFunnelInput {
    */
   readonly intentCount: number | null
   /**
-   * Verified paid pledges (`back`) or bank-matched donations (`give`), or
-   * `null` when unavailable.
+   * Currently paid pledges (`back`, excluding refunded pledges) or
+   * bank-matched donations (`give`), or `null` when unavailable.
    */
   readonly verifiedCount: number | null
 }
@@ -161,7 +161,7 @@ export function buildConversionFunnelModel(input: ConversionFunnelInput): Conver
     {
       key: "verified",
       stepNumber: 3,
-      label: isGive ? "Đã xác minh chuyển khoản" : "Đã xác minh thanh toán",
+      label: isGive ? "Đã xác minh chuyển khoản" : "Đã thanh toán (chưa hoàn)",
       unit: isGive ? "đã khớp" : "đã trả",
       count: verifiedCount,
       formattedCount: verifiedCount === null ? FUNNEL_EMPTY_LABEL : COUNT_FORMAT.format(verifiedCount),
@@ -174,7 +174,7 @@ export function buildConversionFunnelModel(input: ConversionFunnelInput): Conver
     campaignType: input.campaignType,
     steps,
     audienceToIntentLabel: isGive ? "Theo dõi → Ý định ủng hộ" : "Theo dõi → Cam kết",
-    intentToVerifiedLabel: isGive ? "Ý định → Đã xác minh" : "Cam kết → Đã xác minh",
+    intentToVerifiedLabel: isGive ? "Ý định → Đã xác minh" : "Cam kết → Đã thanh toán",
     audienceToIntent: computeConversionRate(intentCount, audienceCount),
     intentToVerified: computeConversionRate(verifiedCount, intentCount),
     hasAnyData,
@@ -215,7 +215,7 @@ export function CampaignConversionFunnelCard({
   const tipId = `conversion-funnel-tip-${rawTipId.replace(/[^a-zA-Z0-9_-]/g, "")}`
   const isGive = campaignType === "give"
   const isPrelaunch = campaignStatus === "approved"
-  const isBackPaymentPending = !isGive && campaignStatus === "live"
+  const isBackPaymentPending = !isGive && (campaignStatus === "live" || campaignStatus === "settling")
 
   const model = buildConversionFunnelModel({
     campaignType,
@@ -261,9 +261,11 @@ export function CampaignConversionFunnelCard({
           )}
           <InfoTip id={tipId} variant="help" label="Giải thích nguồn số liệu và nguyên tắc ẩn thông tin cá nhân">
             Chỉ hiển thị số lượng tổng hợp dành riêng cho chủ chiến dịch (không có email, tên hay mã người dùng). Bước 1
-            đếm tài khoản đang theo dõi chiến dịch; người đăng ký email ẩn danh chưa được mở thống kê tổng hợp. Bước 2
-            và 3 lấy trực tiếp từ dữ liệu ủng hộ hoặc cam kết đã ghi nhận. Nếu có người ủng hộ trực tiếp mà không theo
-            dõi trước, tỉ lệ bước đầu có thể hiển thị &gt; 100%.
+            đếm tài khoản đang theo dõi chiến dịch; người đăng ký email ẩn danh chưa được mở thống kê tổng hợp.{" "}
+            {isGive
+              ? "Bước 2 đếm lượt tạo mã ủng hộ; bước 3 đếm khoản đã xác minh chuyển khoản trên sao kê."
+              : "Bước 2 đếm cam kết chưa hủy; bước 3 chỉ đếm cam kết hiện đang ở trạng thái đã thanh toán (không tính các cam kết đã hoàn tiền sau đó)."}{" "}
+            Nếu có người ủng hộ trực tiếp mà không theo dõi trước, tỉ lệ bước đầu có thể hiển thị &gt; 100%.
           </InfoTip>
         </div>
         <Badge tone="neutral" wrap>
@@ -277,6 +279,7 @@ export function CampaignConversionFunnelCard({
             const isPaymentNotOpen = isBackPaymentPending && step.key === "verified"
             const isMissing = step.count === null
             const stepDisplayText = isPaymentNotOpen ? FUNNEL_PAYMENT_NOT_OPEN_LABEL : step.formattedCount
+            const progressValue = isMissing || isPaymentNotOpen ? null : step.barPercent
             return (
               <li
                 key={step.key}
@@ -298,7 +301,7 @@ export function CampaignConversionFunnelCard({
                   {!isMissing && <span className="ml-1.5 text-sm font-normal text-muted">{step.unit}</span>}
                 </p>
                 <Progress
-                  value={step.barPercent}
+                  value={progressValue}
                   max={100}
                   size="md"
                   track="border"

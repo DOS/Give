@@ -45,9 +45,16 @@ export default function CrowdfundingCalculatorLoading() {
           </div>
 
           <div className="min-w-0 space-y-6 lg:col-span-7">
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="min-w-0 space-y-2 rounded-md bg-surface p-5">
+                <div
+                  key={i}
+                  className={
+                    i === 0
+                      ? "min-w-0 space-y-2 rounded-md bg-surface p-4 sm:col-span-2 sm:p-5"
+                      : "min-w-0 space-y-2 rounded-md bg-surface p-4 sm:p-5"
+                  }
+                >
                   <Skeleton className="h-4 w-32 max-w-full" />
                   <Skeleton className="h-8 w-36 max-w-full" />
                   <Skeleton className="h-4 w-40 max-w-full" />
