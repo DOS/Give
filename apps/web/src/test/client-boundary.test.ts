@@ -128,6 +128,7 @@ const CLIENT_SAFE_SHARED_MODULES = [
   "lib/print-without-query.ts",
   "lib/crowdfunding-readiness.ts",
   "lib/crowdfunding-readiness-card-canvas.ts",
+  "lib/founding-creator-verticals.ts",
 ] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep

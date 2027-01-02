@@ -8,6 +8,7 @@ import { LedgerIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import { buildCrowdfundingHowToJsonLd, CROWDFUNDING_CALCULATOR_FAQS } from "@/lib/crowdfunding-calculator"
+import { parseFoundingCreatorVertical, parseOptionalFoundingCreatorVertical } from "@/lib/founding-creator-verticals"
 import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
 import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, buildWebApplicationJsonLd, safeJsonLd } from "@/lib/jsonld"
 
@@ -45,16 +46,24 @@ export const metadata: Metadata = {
   },
 }
 
+export interface CrowdfundingCalculatorPageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}
+
 /**
  * Browser-local Creator Crowdfunding Budget, Shipping & Break-Even Calculator
- * (`/du-toan-goi-von`, Give v139C, DOS/Give#1810).
+ * (`/du-toan-goi-von`, Give v139C, DOS/Give#1810; `?vertical=` preset hydration
+ * in Give v142D, DOS/Give#1851).
  *
  * Strict invariants:
  * - Zero DB calls, zero network calls, zero `Set-Cookie`, 0 đồng AI spend.
  * - Single `container-page`, Give semantic tokens only, zero nested bordered cards,
  *   zero U+2014 em-dashes in rendered copy, neutral tax disclaimer per #1208.
  */
-export default function CrowdfundingCalculatorPage() {
+export default async function CrowdfundingCalculatorPage({ searchParams }: CrowdfundingCalculatorPageProps = {}) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined
+  const matchedVertical = parseOptionalFoundingCreatorVertical(resolvedSearchParams?.vertical)
+  const initialVertical = matchedVertical ? parseFoundingCreatorVertical(matchedVertical) : null
   const canonicalOrigin = sanitizeGiveShareOrigin(siteOrigin())
   const webAppJsonLd = buildWebApplicationJsonLd({
     origin: canonicalOrigin,
@@ -137,7 +146,7 @@ export default function CrowdfundingCalculatorPage() {
         </div>
 
         <div className="mt-4 sm:mt-6">
-          <CrowdfundingCalculatorClient />
+          <CrowdfundingCalculatorClient initialVertical={initialVertical} />
         </div>
       </section>
 

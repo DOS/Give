@@ -422,21 +422,31 @@ export function mergeLaunchDraftSnapshot(
   const locationGoal = searchParams ? parseLaunchDraftGoal(searchParams.get("goal")) : null
   const locationTemplateId = searchParams ? parseStarterTemplateParam(searchParams.get("template") ?? undefined) : null
 
-  const hasExplicitDraftChoices =
-    Boolean(initialDraft.hasExplicitKind) ||
-    initialDraft.kind === "creative" ||
+  const resolvedTemplateId = initialTemplateId ?? locationTemplateId ?? null
+  const candidateStarter = resolvedTemplateId ? getCampaignStarterTemplate(resolvedTemplateId) : null
+
+  const hasExplicitContentChoices =
     initialDraft.title.length > 0 ||
     initialDraft.goalVnd !== null ||
     Boolean(initialDraft.starterTemplateId) ||
     Boolean(initialDraft.summary?.trim()) ||
     Boolean(initialDraft.story?.trim()) ||
-    hasLocationKind ||
     locationTitle.length > 0 ||
     locationGoal !== null
 
-  const resolvedTemplateId = initialTemplateId ?? locationTemplateId ?? null
+  const explicitKind: LaunchDraftKind | null =
+    initialDraft.hasExplicitKind || initialDraft.kind === "creative"
+      ? initialDraft.kind
+      : hasLocationKind
+        ? parseLaunchDraftKind(locationKindRaw)
+        : null
+  const explicitKindConflictsWithStarter =
+    explicitKind !== null &&
+    candidateStarter !== null &&
+    launchKindToCampaignType(explicitKind) !== candidateStarter.type
+
   const initialStarter =
-    !session && !hasExplicitDraftChoices && resolvedTemplateId ? getCampaignStarterTemplate(resolvedTemplateId) : null
+    !session && !hasExplicitContentChoices && !explicitKindConflictsWithStarter ? candidateStarter : null
 
   if (initialStarter) {
     const kind: LaunchDraftKind = initialStarter.type === "back" ? "creative" : "charity"
