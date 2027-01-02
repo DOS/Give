@@ -398,13 +398,16 @@ export function CrowdfundingTierPlannerPanel({
 
   const handleTierNumericBlur = (tierId: string, field: TierNumericKey, label: string, min: number, max: number) => {
     const domId = `cf-tp-tier-${tierId}-${field}`
-    const raw = tierDrafts[tierId]?.[field] ?? ""
+    const currentTier = tiers.find((t) => t.id === tierId)
+    if (!currentTier) return
+    const currentDraft = tierDrafts[tierId] ?? tierToDraftStrings(currentTier)
+    const raw = currentDraft[field]
 
     if (field === "quantityCap" && raw.trim() === "") {
       setTiers((prev) => prev.map((t) => (t.id === tierId ? { ...t, quantityCap: null } : t)))
       setTierDrafts((prev) => ({
         ...prev,
-        [tierId]: { ...prev[tierId], quantityCap: "" },
+        [tierId]: { ...(prev[tierId] ?? currentDraft), quantityCap: "" },
       }))
       clearTierError(domId)
       return
@@ -431,7 +434,7 @@ export function CrowdfundingTierPlannerPanel({
     setTierDrafts((prev) => ({
       ...prev,
       [tierId]: {
-        ...prev[tierId],
+        ...(prev[tierId] ?? currentDraft),
         [field]:
           field === "quantityCap" && parsed === 0
             ? ""
@@ -444,48 +447,35 @@ export function CrowdfundingTierPlannerPanel({
   }
 
   const handleAddTier = () => {
+    if (tiers.length >= MAX_REWARD_TIERS) return
+    const created = createAdditionalRewardTier(tiers, verticalId)
     setHasManualCustomizations(true)
     setPendingOverwritePrompt(false)
-    let addedTier: RewardTierDraftInput | null = null
-    setTiers((prev) => {
-      if (prev.length >= MAX_REWARD_TIERS) return prev
-      const nextTier = createAdditionalRewardTier(prev, verticalId)
-      addedTier = nextTier
-      return [...prev, nextTier]
-    })
-    if (addedTier) {
-      const created: RewardTierDraftInput = addedTier
-      setTierDrafts((prev) => ({ ...prev, [created.id]: tierToDraftStrings(created) }))
-      setStatusIsError(false)
-      setStatusMessage(`Đã thêm bậc quà "${created.name}".`)
-    }
+    setTiers((prev) => (prev.length >= MAX_REWARD_TIERS ? prev : [...prev, created]))
+    setTierDrafts((prev) => ({ ...prev, [created.id]: tierToDraftStrings(created) }))
+    setStatusIsError(false)
+    setStatusMessage(`Đã thêm bậc quà "${created.name}".`)
   }
 
   const handleRemoveTier = (tierId: string) => {
+    if (tiers.length <= MIN_REWARD_TIERS) return
+    if (!tiers.some((t) => t.id === tierId)) return
     setHasManualCustomizations(true)
     setPendingOverwritePrompt(false)
-    let removed = false
-    setTiers((prev) => {
-      if (prev.length <= MIN_REWARD_TIERS) return prev
-      const next = prev.filter((t) => t.id !== tierId)
-      removed = next.length < prev.length
+    setTiers((prev) => (prev.length <= MIN_REWARD_TIERS ? prev : prev.filter((t) => t.id !== tierId)))
+    setTierDrafts((prev) => {
+      const next = { ...prev }
+      delete next[tierId]
       return next
     })
-    if (removed) {
-      setTierDrafts((prev) => {
-        const next = { ...prev }
-        delete next[tierId]
-        return next
-      })
-      setTierErrors((prev) => {
-        const next: Record<string, string> = {}
-        const prefix = `cf-tp-tier-${tierId}-`
-        for (const [k, v] of Object.entries(prev)) {
-          if (!k.startsWith(prefix)) next[k] = v
-        }
-        return next
-      })
-    }
+    setTierErrors((prev) => {
+      const next: Record<string, string> = {}
+      const prefix = `cf-tp-tier-${tierId}-`
+      for (const [k, v] of Object.entries(prev)) {
+        if (!k.startsWith(prefix)) next[k] = v
+      }
+      return next
+    })
   }
 
   const handleStretchTitleChange = (goalId: string, raw: string) => {
@@ -527,7 +517,10 @@ export function CrowdfundingTierPlannerPanel({
     max: number
   ) => {
     const domId = `cf-tp-sg-${goalId}-${field}`
-    const raw = stretchDrafts[goalId]?.[field] ?? ""
+    const currentGoal = stretchGoals.find((g) => g.id === goalId)
+    if (!currentGoal) return
+    const currentDraft = stretchDrafts[goalId] ?? stretchToDraftStrings(currentGoal)
+    const raw = currentDraft[field]
     const parsed = parseWholeNumberInput(raw, max)
     if (parsed === null || parsed < min) {
       setStretchErrors((prev) => ({
@@ -540,7 +533,7 @@ export function CrowdfundingTierPlannerPanel({
     setStretchDrafts((prev) => ({
       ...prev,
       [goalId]: {
-        ...prev[goalId],
+        ...(prev[goalId] ?? currentDraft),
         [field]: field === "targetPercentOfBaseGoal" ? String(parsed) : formatGroupedInteger(parsed),
       },
     }))
@@ -548,48 +541,35 @@ export function CrowdfundingTierPlannerPanel({
   }
 
   const handleAddStretchGoal = () => {
+    if (stretchGoals.length >= MAX_STRETCH_GOALS) return
+    const created = createAdditionalStretchGoal(stretchGoals)
     setHasManualCustomizations(true)
     setPendingOverwritePrompt(false)
-    let addedGoal: StretchGoalDraftInput | null = null
-    setStretchGoals((prev) => {
-      if (prev.length >= MAX_STRETCH_GOALS) return prev
-      const nextGoal = createAdditionalStretchGoal(prev)
-      addedGoal = nextGoal
-      return [...prev, nextGoal]
-    })
-    if (addedGoal) {
-      const created: StretchGoalDraftInput = addedGoal
-      setStretchDrafts((prev) => ({ ...prev, [created.id]: stretchToDraftStrings(created) }))
-      setStatusIsError(false)
-      setStatusMessage(`Đã thêm mốc mở rộng ${created.targetPercentOfBaseGoal}%.`)
-    }
+    setStretchGoals((prev) => (prev.length >= MAX_STRETCH_GOALS ? prev : [...prev, created]))
+    setStretchDrafts((prev) => ({ ...prev, [created.id]: stretchToDraftStrings(created) }))
+    setStatusIsError(false)
+    setStatusMessage(`Đã thêm mốc mở rộng ${created.targetPercentOfBaseGoal}%.`)
   }
 
   const handleRemoveStretchGoal = (goalId: string) => {
+    if (stretchGoals.length <= MIN_STRETCH_GOALS) return
+    if (!stretchGoals.some((g) => g.id === goalId)) return
     setHasManualCustomizations(true)
     setPendingOverwritePrompt(false)
-    let removed = false
-    setStretchGoals((prev) => {
-      if (prev.length <= MIN_STRETCH_GOALS) return prev
-      const next = prev.filter((g) => g.id !== goalId)
-      removed = next.length < prev.length
+    setStretchGoals((prev) => (prev.length <= MIN_STRETCH_GOALS ? prev : prev.filter((g) => g.id !== goalId)))
+    setStretchDrafts((prev) => {
+      const next = { ...prev }
+      delete next[goalId]
       return next
     })
-    if (removed) {
-      setStretchDrafts((prev) => {
-        const next = { ...prev }
-        delete next[goalId]
-        return next
-      })
-      setStretchErrors((prev) => {
-        const next: Record<string, string> = {}
-        const prefix = `cf-tp-sg-${goalId}-`
-        for (const [k, v] of Object.entries(prev)) {
-          if (!k.startsWith(prefix)) next[k] = v
-        }
-        return next
-      })
-    }
+    setStretchErrors((prev) => {
+      const next: Record<string, string> = {}
+      const prefix = `cf-tp-sg-${goalId}-`
+      for (const [k, v] of Object.entries(prev)) {
+        if (!k.startsWith(prefix)) next[k] = v
+      }
+      return next
+    })
   }
 
   /**
@@ -1652,7 +1632,7 @@ export function CrowdfundingTierPlannerPanel({
                   Ghi đè bằng bậc quà mới
                 </ButtonLink>
                 <Link
-                  href="/tao-chien-dich?kind=creative"
+                  href="/tao-chien-dich"
                   prefetch={false}
                   className="inline-flex min-h-11 items-center text-sm link font-semibold"
                   data-cf-tp-keep-existing

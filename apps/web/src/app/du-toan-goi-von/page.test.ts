@@ -844,6 +844,7 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     })
     expect(preservedEvt.defaultPrevented).toBe(true)
     expect(container.querySelector("[data-cf-tp-overwrite-prompt]")).not.toBeNull()
+    expect(container.querySelector("[data-cf-tp-keep-existing]")?.getAttribute("href")).toBe("/tao-chien-dich")
     expect(readLaunchDraftSession()?.title).toBe("Bản nháp cũ")
 
     // Clicking explicit overwrite updates sessionStorage with the planner draft
@@ -862,5 +863,63 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     })
     expect(createObjectUrl).toHaveBeenCalledTimes(1)
     expect(container.querySelector("[data-cf-tp-status]")?.getAttribute("role")).toBe("alert")
+  })
+
+  it("preserves numeric drafts on blur when adding a tier or removing/re-adding a stretch goal as the very first interaction after mount", () => {
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    // First interaction: click "+ Thêm bậc quà" before any other edit
+    const addTierBtn = container.querySelector<HTMLButtonElement>("[data-cf-tp-add-tier]")!
+    act(() => {
+      addTierBtn.click()
+    })
+    expect(container.querySelector("[data-cf-tp-status]")?.textContent).toContain("Đã thêm bậc quà")
+
+    const newPrice = container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-custom-5-priceVnd")!
+    const newCogs = container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-custom-5-unitCogsVnd")!
+    const newBackers = container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-custom-5-estimatedBackers")!
+    const initialPrice = newPrice.value
+    const initialCogs = newCogs.value
+    const initialBackers = newBackers.value
+    expect(initialPrice).not.toBe("0")
+    expect(initialCogs).not.toBe("0")
+    expect(initialBackers).not.toBe("0")
+
+    // Focusing and blurring without typing must NOT zero out any newly added tier inputs
+    for (const input of [newPrice, newCogs, newBackers]) {
+      act(() => {
+        input.focus()
+        input.blur()
+      })
+    }
+    expect(newPrice.value).toBe(initialPrice)
+    expect(newCogs.value).toBe(initialCogs)
+    expect(newBackers.value).toBe(initialBackers)
+
+    // Fresh mount: remove then re-add a stretch goal as the very first interaction and verify blur preserves cost
+    act(() => root.unmount())
+    root = createRoot(container)
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-tp-remove-sg="sg-200"]')?.click()
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-cf-tp-add-sg]")?.click()
+    })
+    expect(container.querySelector("[data-cf-tp-status]")?.textContent).toContain("Đã thêm mốc mở rộng")
+
+    const newSgCost = container.querySelector<HTMLInputElement>("#cf-tp-sg-sg-custom-3-addedCostPerUnitVnd")!
+    const initialSgCost = newSgCost.value
+    expect(initialSgCost).not.toBe("0")
+    act(() => {
+      newSgCost.focus()
+      newSgCost.blur()
+    })
+    expect(newSgCost.value).toBe(initialSgCost)
   })
 })
