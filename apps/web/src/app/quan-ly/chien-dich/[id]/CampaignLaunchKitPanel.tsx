@@ -206,6 +206,8 @@ export function CampaignLaunchKitPanel({
       status: campaign.status,
       goalVnd: campaign.goal_amount,
       stretchGoalVnd: campaign.stretch_goal_amount ?? null,
+      hasActiveTiers: campaign.hasActiveTiers === true,
+      earlyBirdAvailable: campaign.earlyBirdAvailable === true,
       raisedVnd: totals?.raisedVnd ?? null,
       backersCount: totals?.supportersCount ?? null,
       startsAt: campaign.starts_at,

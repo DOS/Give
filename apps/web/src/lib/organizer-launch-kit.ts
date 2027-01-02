@@ -54,6 +54,8 @@ export interface OrganizerLaunchKitCampaignInput {
   readonly asset?: string | null
   readonly goal_amount: number
   readonly stretch_goal_amount?: number | null
+  readonly hasActiveTiers?: boolean
+  readonly earlyBirdAvailable?: boolean
   readonly starts_at: string | null
   readonly ends_at: string | null
   readonly prelaunch_public?: boolean | null

@@ -12,6 +12,7 @@ import {
   sanitizeCrowdfundingSlug,
   scrubCrowdfundingTitle,
   selectDefaultCrowdfundingMilestone,
+  summarizeCrowdfundingTierAvailability,
   type CrowdfundingLaunchKitInput,
 } from "./crowdfunding-launch-kit"
 import { containsGvCode } from "./give-share-origin"
@@ -27,6 +28,8 @@ function sampleInput(overrides: Partial<CrowdfundingLaunchKitInput> = {}): Crowd
     status: "live",
     goalVnd: 200_000_000,
     stretchGoalVnd: 300_000_000,
+    hasActiveTiers: true,
+    earlyBirdAvailable: true,
     raisedVnd: 45_000_000,
     backersCount: 68,
     startsAt: "2027-01-01T00:00:00.000Z",
@@ -196,6 +199,14 @@ describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
     expect(reached100WithStretch.milestones[3].body).toContain("chặng Stretch Goal")
     expect(reached100WithStretch.milestones[3].body).toContain("300.000.000 ₫")
 
+    // When raisedVnd >= stretchGoalVnd, Milestone 4 celebrates having reached the Stretch Goal rather than activating it
+    const reachedStretch = buildCrowdfundingLaunchKit(
+      sampleInput({ raisedVnd: 350_000_000, goalVnd: 200_000_000, stretchGoalVnd: 300_000_000 })
+    )!
+    expect(reachedStretch.milestones[3].body).toContain("[Đã đạt Stretch Goal]")
+    expect(reachedStretch.milestones[3].body).toContain("Mục tiêu mở rộng (Stretch Goal) đã đạt: 300.000.000 ₫.")
+    expect(reachedStretch.milestones[3].body).not.toContain("chính thức kích hoạt chặng Stretch Goal")
+
     // Without a valid stretch goal (> goalVnd), Milestone 4 NEVER fabricates a Stretch Goal commitment
     for (const stretchGoalVnd of [null, undefined, 0, 200_000_000]) {
       const noStretch100 = buildCrowdfundingLaunchKit(
@@ -213,6 +224,111 @@ describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
     expect(noTotals.milestones[3].body).toContain("Mục tiêu gọi vốn: 200.000.000 ₫")
     expect(noTotals.milestones[3].body).not.toContain("Tiến độ hiện tại:")
     expect(noTotals.milestones[3].body).not.toContain("Stretch Goal")
+  })
+
+  it("gates Early Bird and reward-tier promises honestly via summarizeCrowdfundingTierAvailability", () => {
+    // Null / empty tiers -> fail closed (no tiers, no Early Bird)
+    expect(summarizeCrowdfundingTierAvailability(null, NOW)).toEqual({
+      hasActiveTiers: false,
+      earlyBirdAvailable: false,
+    })
+    expect(summarizeCrowdfundingTierAvailability([], NOW)).toEqual({
+      hasActiveTiers: false,
+      earlyBirdAvailable: false,
+    })
+
+    // Sold-out, expired, and retired Early Bird tiers are excluded
+    expect(
+      summarizeCrowdfundingTierAvailability(
+        [
+          {
+            status: "active",
+            quantity_limit: 10,
+            quantity_claimed: 10,
+            is_early_bird: true,
+            available_until: "2027-01-20T00:00:00.000Z",
+          },
+          {
+            status: "active",
+            quantity_limit: 50,
+            quantity_claimed: 5,
+            is_early_bird: true,
+            available_until: "2027-01-02T09:00:00.000Z",
+          },
+          {
+            status: "retired",
+            quantity_limit: null,
+            quantity_claimed: 0,
+            is_early_bird: true,
+            available_until: null,
+          },
+        ],
+        NOW
+      )
+    ).toEqual({ hasActiveTiers: false, earlyBirdAvailable: false })
+
+    // Standard active tier without Early Bird
+    expect(
+      summarizeCrowdfundingTierAvailability(
+        [
+          {
+            status: "active",
+            quantity_limit: null,
+            quantity_claimed: 12,
+            is_early_bird: false,
+            available_until: null,
+          },
+        ],
+        NOW
+      )
+    ).toEqual({ hasActiveTiers: true, earlyBirdAvailable: false })
+
+    // Active, non-sold-out, non-expired Early Bird tier
+    expect(
+      summarizeCrowdfundingTierAvailability(
+        [
+          {
+            status: "active",
+            quantity_limit: 20,
+            quantity_claimed: 5,
+            is_early_bird: true,
+            available_until: "2027-01-10T00:00:00.000Z",
+          },
+        ],
+        NOW
+      )
+    ).toEqual({ hasActiveTiers: true, earlyBirdAvailable: true })
+
+    // No active tiers: ZERO Early Bird and ZERO reward-tier claims across all 5 milestones
+    const noTiersKit = buildCrowdfundingLaunchKit(
+      sampleInput({
+        hasActiveTiers: false,
+        earlyBirdAvailable: false,
+        stretchGoalVnd: null,
+        raisedVnd: 200_000_000,
+      })
+    )!
+    expect(noTiersKit.milestones[2].title).toBe("Ngày ra mắt (Chính thức mở gọi vốn)")
+    for (const milestone of noTiersKit.milestones) {
+      expect(milestone.title).not.toContain("Early Bird")
+      expect(milestone.hint).not.toContain("Early Bird")
+      expect(milestone.body).not.toContain("Early Bird")
+      expect(milestone.body).not.toContain("quà tri ân")
+      expect(milestone.hint).not.toContain("quà tri ân")
+    }
+
+    // Active standard tiers (no Early Bird): mentions reward tiers, NEVER promises Early Bird
+    const standardTiersKit = buildCrowdfundingLaunchKit(
+      sampleInput({ hasActiveTiers: true, earlyBirdAvailable: false })
+    )!
+    expect(standardTiersKit.milestones[2].title).toBe("Ngày ra mắt (Chính thức mở gọi vốn)")
+    expect(standardTiersKit.milestones[2].body).toContain("gói quà tri ân")
+    expect(standardTiersKit.milestones[4].body).toContain("gói quà tri ân")
+    for (const milestone of standardTiersKit.milestones) {
+      expect(milestone.title).not.toContain("Early Bird")
+      expect(milestone.hint).not.toContain("Early Bird")
+      expect(milestone.body).not.toContain("Early Bird")
+    }
   })
 
   it("scrubs Decree-13 PII, GV codes, U+2014 em-dashes, URLs, and vendor jargon from titles", () => {

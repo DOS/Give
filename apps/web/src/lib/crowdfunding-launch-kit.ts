@@ -51,6 +51,52 @@ export interface CrowdfundingLaunchMilestone {
   readonly body: string
 }
 
+export interface CrowdfundingTierAvailabilityInput {
+  readonly status: "active" | "retired"
+  readonly quantity_limit: number | null
+  readonly quantity_claimed: number
+  readonly is_early_bird: boolean
+  readonly available_until: string | null
+}
+
+export interface CrowdfundingTierAvailability {
+  readonly hasActiveTiers: boolean
+  readonly earlyBirdAvailable: boolean
+}
+
+/**
+ * Derives whether a crowdfunding campaign currently has at least one active,
+ * non-sold-out, non-expired reward tier (`hasActiveTiers`) and at least one
+ * available Early Bird tier (`earlyBirdAvailable`). Treats `null`/`undefined`
+ * tier lists fail-closed as `{ hasActiveTiers: false, earlyBirdAvailable: false }`.
+ */
+export function summarizeCrowdfundingTierAvailability(
+  tiers: readonly CrowdfundingTierAvailabilityInput[] | null | undefined,
+  now: Date = new Date()
+): CrowdfundingTierAvailability {
+  if (!tiers || tiers.length === 0) {
+    return { hasActiveTiers: false, earlyBirdAvailable: false }
+  }
+  const nowMs = Number.isNaN(now.getTime()) ? Date.now() : now.getTime()
+  let hasActiveTiers = false
+  let earlyBirdAvailable = false
+
+  for (const tier of tiers) {
+    if (tier.status !== "active") continue
+    if (tier.quantity_limit !== null && tier.quantity_claimed >= tier.quantity_limit) continue
+    if (tier.available_until) {
+      const expiresMs = Date.parse(tier.available_until)
+      if (Number.isFinite(expiresMs) && expiresMs <= nowMs) continue
+    }
+    hasActiveTiers = true
+    if (tier.is_early_bird) {
+      earlyBirdAvailable = true
+    }
+  }
+
+  return { hasActiveTiers, earlyBirdAvailable }
+}
+
 export interface CrowdfundingLaunchKitInput {
   readonly title: string
   readonly slug: string
@@ -58,6 +104,10 @@ export interface CrowdfundingLaunchKitInput {
   readonly status: CampaignStatus
   readonly goalVnd?: number | null
   readonly stretchGoalVnd?: number | null
+  /** True only when the campaign has at least one active, available reward tier. */
+  readonly hasActiveTiers?: boolean
+  /** True only when the campaign has at least one active, non-sold-out, non-expired Early Bird tier. */
+  readonly earlyBirdAvailable?: boolean
   readonly raisedVnd?: number | null
   readonly backersCount?: number | null
   readonly startsAt?: string | null
@@ -475,6 +525,9 @@ interface MilestoneBodyContext {
   readonly goalVnd: number | null
   readonly stretchGoalVnd: number | null
   readonly hasStretchGoal: boolean
+  readonly stretchGoalReached: boolean
+  readonly hasActiveTiers: boolean
+  readonly earlyBirdAvailable: boolean
   readonly raisedVnd: number | null
   readonly percent: number | null
   readonly backersCount: number | null
@@ -508,11 +561,16 @@ function buildLinksBlock(campaignUrl: string, statementUrl: string | null, prima
 function buildPrelaunchWaitlistBody(ctx: MilestoneBodyContext): string {
   const datePart = ctx.startDateText ? ` (dự kiến mở ngày ${ctx.startDateText})` : ""
   const goalLine = ctx.goalVnd !== null ? `Mục tiêu gọi vốn dự kiến: ${formatCleanVnd(ctx.goalVnd)}.` : null
+  const previewParagraph = ctx.earlyBirdAvailable
+    ? 'Tụi mình sắp chính thức mở gọi vốn cộng đồng trên Give.vn! Mời bạn xem trước câu chuyện dự án, danh sách quà tri ân và bấm "Nhận thông báo khi mở" để vào danh sách VIP Waitlist nhận tin sớm nhất khi mở suất Early Bird.'
+    : ctx.hasActiveTiers
+      ? 'Tụi mình sắp chính thức mở gọi vốn cộng đồng trên Give.vn! Mời bạn xem trước câu chuyện dự án, danh sách quà tri ân và bấm "Nhận thông báo khi mở" để vào danh sách VIP Waitlist nhận tin sớm nhất ngay khi dự án mở gọi vốn.'
+      : 'Tụi mình sắp chính thức mở gọi vốn cộng đồng trên Give.vn! Mời bạn xem trước câu chuyện, kế hoạch triển khai và bấm "Nhận thông báo khi mở" để vào danh sách VIP Waitlist nhận tin sớm nhất ngay khi dự án mở gọi vốn.'
 
   return [
     `[Sắp ra mắt - VIP Waitlist] ${ctx.displayTitle}${datePart}`,
     goalLine,
-    'Tụi mình sắp chính thức mở gọi vốn cộng đồng trên Give.vn! Mời bạn xem trước câu chuyện dự án, danh sách quà tri ân và bấm "Nhận thông báo khi mở" để vào danh sách VIP Waitlist nhận tin sớm nhất khi mở suất Early Bird.',
+    previewParagraph,
     "Gọi vốn minh bạch trên Give.vn: 0% phí nền tảng, chỉ triển khai khi đạt 100% mục tiêu và công khai toàn bộ tiến độ trên sổ cái.",
     `Xem trước & đăng ký VIP Waitlist: ${ctx.campaignUrl}`,
   ]
@@ -523,11 +581,16 @@ function buildPrelaunchWaitlistBody(ctx: MilestoneBodyContext): string {
 function buildCountdown24hBody(ctx: MilestoneBodyContext): string {
   const datePart = ctx.startDateText ? ` vào ngày ${ctx.startDateText}` : ""
   const goalLine = ctx.goalVnd !== null ? `Mục tiêu gọi vốn: ${formatCleanVnd(ctx.goalVnd)}.` : null
+  const reminderParagraph = ctx.earlyBirdAvailable
+    ? "Các suất quà Early Bird giới hạn sẽ mở ngay từ phút đầu tiên. Mời bạn xem trước các gói quà tri ân và lưu sẵn đường dẫn để không bỏ lỡ ưu đãi dành cho người đồng hành sớm nhất."
+    : ctx.hasActiveTiers
+      ? "Mời bạn xem trước các gói quà tri ân và lưu sẵn đường dẫn để đồng hành ngay từ phút đầu tiên khi dự án chính thức mở gọi vốn."
+      : "Mời bạn xem trước câu chuyện dự án và lưu sẵn đường dẫn để trở thành những người đồng hành đầu tiên ngay khi dự án chính thức mở gọi vốn."
 
   return [
     `[Đếm ngược 24 giờ trước giờ G] ${ctx.displayTitle}`,
     `Chỉ còn 24 giờ nữa dự án sẽ chính thức mở gọi vốn trên Give.vn${datePart}!${goalLine ? ` ${goalLine}` : ""}`,
-    "Các suất quà Early Bird giới hạn sẽ mở ngay từ phút đầu tiên. Mời bạn xem trước các gói quà tri ân và lưu sẵn đường dẫn để không bỏ lỡ ưu đãi dành cho người đồng hành sớm nhất.",
+    reminderParagraph,
     "0% phí nền tảng · Minh bạch sổ cái công khai · Chỉ triển khai khi đạt 100% mục tiêu.",
     `Lưu link & nhận thông báo giờ mở: ${ctx.campaignUrl}`,
   ].join("\n\n")
@@ -535,13 +598,25 @@ function buildCountdown24hBody(ctx: MilestoneBodyContext): string {
 
 function buildLaunchDayBody(ctx: MilestoneBodyContext): string {
   const progressLine = buildProgressSummary(ctx)
+  const headline = ctx.earlyBirdAvailable
+    ? `[Chính thức mở gọi vốn - Early Bird] ${ctx.displayTitle}`
+    : `[Chính thức mở gọi vốn] ${ctx.displayTitle}`
+  const introParagraph = ctx.earlyBirdAvailable
+    ? "Dự án đã chính thức mở gọi vốn trên Give.vn! Các suất quà Early Bird với mức tri ân tốt nhất đang mở cho những người đồng hành đầu tiên."
+    : ctx.hasActiveTiers
+      ? "Dự án đã chính thức mở gọi vốn trên Give.vn! Mời bạn xem câu chuyện dự án, chọn gói quà tri ân phù hợp và đồng hành từ ngày đầu tiên."
+      : "Dự án đã chính thức mở gọi vốn trên Give.vn! Mời bạn xem câu chuyện, lộ trình thực hiện và đồng hành cùng dự án từ ngày đầu tiên."
+  const trustLine = ctx.hasActiveTiers
+    ? "0% phí nền tảng · Cam kết quà tri ân minh bạch, chỉ chuyển tiền triển khai khi đạt 100% mục tiêu và cập nhật công khai toàn bộ tiến độ trên sổ cái."
+    : "0% phí nền tảng · Cam kết đồng hành minh bạch, chỉ chuyển tiền triển khai khi đạt 100% mục tiêu và cập nhật công khai toàn bộ tiến độ trên sổ cái."
+  const ctaLabel = ctx.earlyBirdAvailable ? "Xem chi tiết & chốt suất Early Bird" : "Xem chi tiết & đồng hành ngay"
 
   return [
-    `[Chính thức mở gọi vốn - Early Bird] ${ctx.displayTitle}`,
+    headline,
     progressLine,
-    "Dự án đã chính thức mở gọi vốn trên Give.vn! Các suất quà Early Bird với mức tri ân tốt nhất đang mở cho những người đồng hành đầu tiên.",
-    "0% phí nền tảng · Cam kết quà tri ân minh bạch, chỉ chuyển tiền triển khai khi đạt 100% mục tiêu và cập nhật công khai toàn bộ tiến độ trên sổ cái.",
-    buildLinksBlock(ctx.campaignUrl, ctx.statementUrl, "Xem chi tiết & chốt suất Early Bird"),
+    introParagraph,
+    trustLine,
+    buildLinksBlock(ctx.campaignUrl, ctx.statementUrl, ctaLabel),
   ]
     .filter((line): line is string => Boolean(line))
     .join("\n\n")
@@ -549,8 +624,9 @@ function buildLaunchDayBody(ctx: MilestoneBodyContext): string {
 
 function buildMilestoneStretchBody(ctx: MilestoneBodyContext): string {
   const stretchSuffix = ctx.hasStretchGoal ? " & Stretch Goal" : ""
-  const headline =
-    ctx.percent !== null && ctx.percent >= 100
+  const headline = ctx.stretchGoalReached
+    ? `[Đã đạt Stretch Goal] ${ctx.displayTitle}`
+    : ctx.percent !== null && ctx.percent >= 100
       ? ctx.hasStretchGoal
         ? `[Đạt 100% mục tiêu - Mở khóa Stretch Goal] ${ctx.displayTitle}`
         : `[Đạt 100% mục tiêu] ${ctx.displayTitle}`
@@ -561,14 +637,19 @@ function buildMilestoneStretchBody(ctx: MilestoneBodyContext): string {
   const progressLine = buildProgressSummary(ctx)
   const stretchGoalLine =
     ctx.hasStretchGoal && ctx.stretchGoalVnd !== null
-      ? `Mục tiêu mở rộng (Stretch Goal): ${formatCleanVnd(ctx.stretchGoalVnd)}.`
+      ? ctx.stretchGoalReached
+        ? `Mục tiêu mở rộng (Stretch Goal) đã đạt: ${formatCleanVnd(ctx.stretchGoalVnd)}.`
+        : `Mục tiêu mở rộng (Stretch Goal): ${formatCleanVnd(ctx.stretchGoalVnd)}.`
       : null
 
-  const thankYouParagraph =
-    ctx.percent !== null && ctx.percent >= 100
+  const thankYouParagraph = ctx.stretchGoalReached
+    ? "Cảm ơn cộng đồng đã giúp dự án vượt cả mục tiêu mở rộng (Stretch Goal)! Tụi mình rất trân trọng sự tin tưởng của toàn bộ người đồng hành và sẽ cập nhật sát sao từng bước triển khai công khai."
+    : ctx.percent !== null && ctx.percent >= 100
       ? ctx.hasStretchGoal
         ? "Cảm ơn cộng đồng đã giúp dự án chạm mốc 100% mục tiêu! Tụi mình chính thức kích hoạt chặng Stretch Goal để nâng cấp thêm giá trị cho toàn bộ người đồng hành."
-        : "Cảm ơn cộng đồng đã giúp dự án chạm mốc 100% mục tiêu! Các gói quà tri ân vẫn đang mở cho những bạn muốn đồng hành trước khi đợt gọi vốn khép lại."
+        : ctx.hasActiveTiers
+          ? "Cảm ơn cộng đồng đã giúp dự án chạm mốc 100% mục tiêu! Các gói quà tri ân vẫn đang mở cho những bạn muốn đồng hành trước khi đợt gọi vốn khép lại."
+          : "Cảm ơn cộng đồng đã giúp dự án chạm mốc 100% mục tiêu! Dự án vẫn đang mở nhận cam kết đồng hành trước khi đợt gọi vốn khép lại."
       : ctx.hasStretchGoal
         ? "Cảm ơn mọi người đã tin tưởng đồng hành cùng dự án trên Give.vn! Mỗi lượt ủng hộ và chia sẻ lúc này đều đưa dự án tiến gần hơn tới cột mốc tiếp theo và mở khóa quyền lợi Stretch Goal cho cả cộng đồng."
         : "Cảm ơn mọi người đã tin tưởng đồng hành cùng dự án trên Give.vn! Mỗi lượt ủng hộ và chia sẻ lúc này đều giúp dự án tiến gần hơn tới 100% mục tiêu để chính thức triển khai."
@@ -588,11 +669,14 @@ function buildMilestoneStretchBody(ctx: MilestoneBodyContext): string {
 function buildLastCall48hBody(ctx: MilestoneBodyContext): string {
   const endPart = ctx.endDateText ? ` (đóng gọi vốn ngày ${ctx.endDateText})` : ""
   const progressLine = buildProgressSummary(ctx)
+  const closingParagraph = ctx.hasActiveTiers
+    ? "Chỉ còn 48 giờ cuối cùng trước khi đợt gọi vốn cộng đồng khép lại! Đây là cơ hội cuối để sở hữu các gói quà tri ân dành riêng cho người đồng hành đợt đầu trên Give.vn."
+    : "Chỉ còn 48 giờ cuối cùng trước khi đợt gọi vốn cộng đồng khép lại! Đây là cơ hội cuối để bạn đồng hành cùng dự án trong đợt gọi vốn này trên Give.vn."
 
   return [
     `[48 giờ cuối - Last Call] ${ctx.displayTitle}${endPart}`,
     progressLine,
-    "Chỉ còn 48 giờ cuối cùng trước khi đợt gọi vốn cộng đồng khép lại! Đây là cơ hội cuối để sở hữu các gói quà tri ân độc quyền dành riêng cho người đồng hành đợt đầu trên Give.vn.",
+    closingParagraph,
     "0% phí nền tảng · Sổ cái công khai minh bạch · Cảm ơn bạn đã lan tỏa dự án trong chặng nước rút.",
     buildLinksBlock(ctx.campaignUrl, ctx.statementUrl, "Chốt suất đồng hành trước khi đóng"),
   ]
@@ -673,6 +757,10 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
   const hasStretchGoal = rawStretchGoal !== null && goalVnd !== null && rawStretchGoal > goalVnd
   const stretchGoalVnd = hasStretchGoal ? rawStretchGoal : null
   const raisedVnd = normalizeNonNegativeVnd(input.raisedVnd)
+  const stretchGoalReached =
+    hasStretchGoal && stretchGoalVnd !== null && raisedVnd !== null && raisedVnd >= stretchGoalVnd
+  const earlyBirdAvailable = input.earlyBirdAvailable === true
+  const hasActiveTiers = input.hasActiveTiers === true || earlyBirdAvailable
   const percent = goalVnd !== null && raisedVnd !== null ? progressPercent(raisedVnd, goalVnd) : null
   const backersCount = normalizePositiveCount(input.backersCount)
   const startDateText = formatSafeDate(input.startsAt)
@@ -692,6 +780,9 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
     goalVnd,
     stretchGoalVnd,
     hasStretchGoal,
+    stretchGoalReached,
+    hasActiveTiers,
+    earlyBirdAvailable,
     raisedVnd,
     percent,
     backersCount,
@@ -706,6 +797,23 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
     displayTitle: CROWDFUNDING_FALLBACK_TITLE,
   }
 
+  const milestone1Hint = earlyBirdAvailable
+    ? "Đăng trước ngày mở 7-14 ngày để gom danh sách VIP Waitlist đón suất Early Bird ngay khi khai màn."
+    : "Đăng trước ngày mở 7-14 ngày để gom danh sách VIP Waitlist nhận thông báo ngay khi dự án khai màn."
+  const milestone2Hint = earlyBirdAvailable
+    ? "Đăng trước giờ mở chính thức đúng 24 giờ để nhắc cộng đồng xem trước các gói quà Early Bird."
+    : hasActiveTiers
+      ? "Đăng trước giờ mở chính thức đúng 24 giờ để nhắc cộng đồng xem trước các gói quà tri ân và lưu link dự án."
+      : "Đăng trước giờ mở chính thức đúng 24 giờ để nhắc cộng đồng lưu link và đón chờ giờ mở gọi vốn."
+  const milestone3Title = earlyBirdAvailable
+    ? "Ngày ra mắt (Mở suất Early Bird)"
+    : "Ngày ra mắt (Chính thức mở gọi vốn)"
+  const milestone3Hint = earlyBirdAvailable
+    ? "Đăng ngay trong 2-4 giờ đầu khi vừa mở gọi vốn để tạo đà với các suất quà Early Bird giới hạn."
+    : "Đăng ngay trong 2-4 giờ đầu khi vừa mở gọi vốn để tạo đà từ những người đồng hành đầu tiên."
+  const milestone3CopyName = earlyBirdAvailable
+    ? "bài đăng ngày ra mắt mở suất Early Bird"
+    : "bài đăng ngày ra mắt chính thức mở gọi vốn"
   const milestone4Title = hasStretchGoal ? "Đạt mốc 50% / 100% & Mở khóa Stretch Goal" : "Đạt mốc 50% / 100% mục tiêu"
   const milestone4Hint = hasStretchGoal
     ? "Đăng khi vượt mốc 50%, chạm 100% hoặc mở khóa Stretch Goal để cảm ơn cộng đồng và kéo thêm lượt ủng hộ."
@@ -713,6 +821,9 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
   const milestone4CopyName = hasStretchGoal
     ? "bài đăng đạt mốc 50% 100% và mở khóa Stretch Goal"
     : "bài đăng đạt mốc 50% 100% mục tiêu"
+  const milestone5Hint = hasActiveTiers
+    ? "Đăng khi còn 48 giờ cuối để nhắc cộng đồng chốt gói quà tri ân trước khi hết hạn gọi vốn."
+    : "Đăng khi còn 48 giờ cuối để nhắc cộng đồng đồng hành trước khi hết hạn gọi vốn."
 
   const milestones: readonly [
     CrowdfundingLaunchMilestone,
@@ -727,7 +838,7 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
       tabLabel: "1. Sắp ra mắt",
       title: "Mở trang Sắp ra mắt (Pre-Launch VIP Waitlist)",
       channelBadge: "Facebook · Zalo · Threads",
-      hint: "Đăng trước ngày mở 7-14 ngày để gom danh sách VIP Waitlist đón suất Early Bird ngay khi khai màn.",
+      hint: milestone1Hint,
       copyLabel: "Sao chép bài Sắp ra mắt",
       copyName: "bài đăng mở trang Sắp ra mắt VIP Waitlist",
       body: buildSafeMilestoneBody(buildPrelaunchWaitlistBody, ctx, fallbackCtx),
@@ -738,7 +849,7 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
       tabLabel: "2. Đếm ngược 24h",
       title: "Đếm ngược 24 giờ trước giờ G",
       channelBadge: "Facebook · Zalo · Discord",
-      hint: "Đăng trước giờ mở chính thức đúng 24 giờ để nhắc cộng đồng xem trước các gói quà Early Bird.",
+      hint: milestone2Hint,
       copyLabel: "Sao chép bài Đếm ngược 24h",
       copyName: "bài đăng đếm ngược 24 giờ trước giờ G",
       body: buildSafeMilestoneBody(buildCountdown24hBody, ctx, fallbackCtx),
@@ -747,11 +858,11 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
       id: "launch_day",
       stepNumber: 3,
       tabLabel: "3. Ngày ra mắt",
-      title: "Ngày ra mắt (Mở suất Early Bird)",
+      title: milestone3Title,
       channelBadge: "Facebook · Zalo · Threads",
-      hint: "Đăng ngay trong 2-4 giờ đầu khi vừa mở gọi vốn để tạo đà với các suất quà Early Bird giới hạn.",
+      hint: milestone3Hint,
       copyLabel: "Sao chép bài Ngày ra mắt",
-      copyName: "bài đăng ngày ra mắt mở suất Early Bird",
+      copyName: milestone3CopyName,
       body: buildSafeMilestoneBody(buildLaunchDayBody, ctx, fallbackCtx),
     },
     {
@@ -771,7 +882,7 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
       tabLabel: "5. 48 giờ cuối",
       title: "48 giờ cuối (Last Call trước khi đóng gọi vốn)",
       channelBadge: "Facebook · Zalo · Threads",
-      hint: "Đăng khi còn 48 giờ cuối để nhắc cộng đồng chốt gói quà tri ân trước khi hết hạn gọi vốn.",
+      hint: milestone5Hint,
       copyLabel: "Sao chép bài 48 giờ cuối",
       copyName: "bài đăng 48 giờ cuối trước khi đóng gọi vốn",
       body: buildSafeMilestoneBody(buildLastCall48hBody, ctx, fallbackCtx),

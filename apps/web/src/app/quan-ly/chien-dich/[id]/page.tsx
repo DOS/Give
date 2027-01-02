@@ -106,6 +106,7 @@ import { isOrganizerSocialDigestEligible } from "@/lib/organizer-social-digest"
 import { resolvePayableBankAccount } from "@/lib/payable-account"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
+import { summarizeCrowdfundingTierAvailability } from "@/lib/crowdfunding-launch-kit"
 import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import type { OrganizerTingeeLink } from "@/lib/tingee-links"
@@ -600,6 +601,9 @@ export default async function EditCampaignPage({
       : null
   const now = new Date()
   const nowMs = now.getTime()
+  const crowdfundingTierAvailability = !isGive
+    ? summarizeCrowdfundingTierAvailability(tiers, now)
+    : { hasActiveTiers: false, earlyBirdAvailable: false }
   const launchKitCampaign: OrganizerLaunchKitCampaignInput = {
     slug: campaign.slug,
     title: campaign.title,
@@ -608,6 +612,8 @@ export default async function EditCampaignPage({
     asset: campaign.asset,
     goal_amount: campaign.goal_amount,
     stretch_goal_amount: campaign.stretch_goal_amount ?? null,
+    hasActiveTiers: crowdfundingTierAvailability.hasActiveTiers,
+    earlyBirdAvailable: crowdfundingTierAvailability.earlyBirdAvailable,
     starts_at: campaign.starts_at,
     ends_at: campaign.ends_at,
     prelaunch_public: prelaunchPublic,

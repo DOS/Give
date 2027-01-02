@@ -632,6 +632,8 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
             title: "Bàn phím cơ thuần Việt 2027",
             slug: "ban-phim-co-2027",
             goal_amount: 200_000_000,
+            hasActiveTiers: true,
+            earlyBirdAvailable: true,
             starts_at: "2026-12-10T00:00:00.000Z",
             ends_at: "2027-01-31T00:00:00.000Z",
           }),
@@ -685,6 +687,7 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(milestoneTab.getAttribute("aria-selected")).toBe("true")
 
     // Switching to another back campaign with a different slug resets active tab back to its defaultMilestone
+    // and omits Early Bird / reward-tier claims when hasActiveTiers / earlyBirdAvailable are false
     act(() => {
       root.render(
         createElement(CampaignLaunchKitPanel, {
@@ -695,6 +698,8 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
             slug: "sach-anh-ha-noi-2027",
             goal_amount: 200_000_000,
             stretch_goal_amount: null,
+            hasActiveTiers: false,
+            earlyBirdAvailable: false,
             starts_at: "2026-12-10T00:00:00.000Z",
             ends_at: "2027-01-31T00:00:00.000Z",
           }),
@@ -708,6 +713,11 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(
       container.querySelector("[data-crowdfunding-launch-kit]")?.getAttribute("data-crowdfunding-active-milestone")
     ).toBe("launch_day")
+    const neutralLaunchPreview = container.querySelector<HTMLElement>(
+      '[data-crowdfunding-milestone-preview="launch_day"]'
+    )!
+    expect(neutralLaunchPreview.textContent).not.toContain("Early Bird")
+    expect(neutralLaunchPreview.textContent).not.toContain("quà tri ân")
 
     // 100%-funded back campaign with null stretch_goal_amount omits Stretch Goal promises; with valid stretch_goal_amount includes them
     act(() => {
