@@ -3,7 +3,8 @@
  * Schema.org `@graph` (`BreadcrumbList` + `HowTo` + `FAQPage`) JSON-LD builders
  * for `/huong-dan` (Give v104B, DOS/Give#1425) and `/huong-dan/[slug]`
  * (Give v106B, DOS/Give#1447; expanded to 6 guides in Give v108B, DOS/Give#1469;
- * expanded to 8 guides in Give v110C, DOS/Give#1493).
+ * expanded to 8 guides in Give v110C, DOS/Give#1493; expanded to 9 guides with
+ * Crowdfunding Creator Playbook first in Give v141B, DOS/Give#1835).
  *
  * STRICT INVARIANTS:
  * - Zero imports from `server-only`, `@/server/*`, `node:*`, `@/lib/supabase`,
@@ -19,6 +20,7 @@ export const CANONICAL_HUONG_DAN_ORIGIN = "https://give.vn"
 export const CANONICAL_HUONG_DAN_URL = `${CANONICAL_HUONG_DAN_ORIGIN}/huong-dan`
 
 export type PublicGuideId =
+  | "goi-von-cong-dong"
   | "kiem-tra-tu-thien"
   | "gay-quy-nghi-dinh-93"
   | "sao-ke-cong-khai"
@@ -29,6 +31,7 @@ export type PublicGuideId =
   | "tao-poster-vietqr"
 
 export const PUBLIC_GUIDE_SLUGS = [
+  "goi-von-cong-dong",
   "kiem-tra-tu-thien",
   "gay-quy-nghi-dinh-93",
   "sao-ke-cong-khai",
@@ -80,11 +83,101 @@ export interface PublicGuide {
 }
 
 /**
- * 8 scannable, plain-Vietnamese step-by-step guides targeting Give.vn's
- * highest-intent donor, organizer, bank statement, CSR matching, safe-giving,
- * quick-launch, budget planning, and VietQR poster queries.
+ * 9 scannable, plain-Vietnamese step-by-step guides led by the Vietnamese
+ * crowdfunding creator playbook alongside Give.vn's donor, organizer, bank
+ * statement, CSR matching, safe-giving, quick-launch, budget planning, and
+ * VietQR poster guides.
  */
 export const PUBLIC_GUIDES: readonly PublicGuide[] = [
+  {
+    id: "goi-von-cong-dong",
+    icon: "spark",
+    audienceLabel: "Nhà sáng tạo",
+    shortLabel: "Gọi vốn cộng đồng (30 ngày)",
+    title: "Cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo Việt",
+    summary:
+      "Lộ trình 4 bước chuẩn bị danh sách chờ, thiết kế gói quà, tính giá vốn và phí ship nội địa đến công khai sản xuất 0% phí nền tảng.",
+    seoTitle: "Hướng dẫn gọi vốn cộng đồng 30 ngày cho nhà sáng tạo Việt Nam (0% phí)",
+    seoDescription:
+      "Cẩm nang 4 bước gọi vốn cộng đồng tại Việt Nam cho Indie Game, Board Game, sách truyện và sản phẩm sáng tạo: danh sách chờ, gói quà, tính ship và giao quà minh bạch.",
+    estimatedTimeVi: "Khoảng 10 phút",
+    totalTimeIso: "PT10M",
+    steps: [
+      {
+        id: "prelaunch-vip-waitlist",
+        title: "Chuẩn bị danh sách chờ 4 tuần trước giờ G",
+        summary:
+          "Xây danh sách người quan tâm sớm cho dự án Indie Game, Board Game, sách truyện hoặc sản phẩm sáng tạo. Dùng mô phỏng mức độ sẵn sàng tại /du-toan-goi-von để ước tính số suất cần có (tỷ lệ chuyển đổi chỉ là giả định minh họa để lập kế hoạch, không phải dự báo thành công).",
+      },
+      {
+        id: "design-reward-tiers-and-stretch-goals",
+        title: "Thiết kế gói quà tặng & mốc mở rộng (Stretch Goals)",
+        summary:
+          "Xây 3-5 gói quà rõ ràng gồm Early Bird ưu đãi mở bán sớm, gói Tiêu chuẩn và Combo 2-5 cho hội bạn. Chỉ mở thêm mốc mở rộng khi đã tính đủ chi phí sản xuất bổ sung và thời gian gia công để không bị chậm lịch giao quà.",
+      },
+      {
+        id: "set-duration-unit-cost-shipping",
+        title: "Chọn khung 30-40 ngày, tính giá vốn & phí ship nội địa",
+        summary:
+          "Khung khởi điểm gợi ý 30-40 ngày giúp giữ nhịp truyền thông tập trung hơn so với chiến dịch kéo dài dễ chùng đà. Tính đủ số lượng đặt tối thiểu (MOQ), bao bì chống sốc, dự phòng rủi ro và phí ship nội địa (GHTK, GHN, Viettel Post tham khảo) tại /du-toan-goi-von.",
+      },
+      {
+        id: "transparent-production-and-fulfillment",
+        title: "Công khai sổ cái sản xuất & xuất danh sách giao quà",
+        summary:
+          "Khi đạt 100% mục tiêu, tiền ủng hộ chuyển thẳng qua VietQR với 0% phí nền tảng về tài khoản riêng của dự án. Đăng hóa đơn xưởng, ảnh bản in thử chống bùng hàng và xuất danh sách vận chuyển cho từng gói quà ngay trong mục giao quà (/giao-qua) của trang quản lý chiến dịch.",
+      },
+    ],
+    checklistSummary: "Xem lưu ý gọi vốn sáng tạo, minh bạch & bảo mật",
+    checklistItems: [
+      "Mô phỏng chuyển đổi từ danh sách chờ và bảng phí ship GHTK, GHN, Viettel Post chỉ là giả định tham khảo để lập kế hoạch, không thay thế báo giá xưởng hoặc dự báo thành công.",
+      "Dự án gọi vốn sáng tạo tách biệt với thiện nguyện: áp dụng quy trình cam kết đổi quà thay vì hồ sơ Nghị định 93/2021 hay tài trợ doanh nghiệp.",
+      "Give.vn không giữ tiền hộ, không xuất hóa đơn và không thay thế tư vấn thuế hay pháp lý; luôn che thông tin cá nhân người ủng hộ theo Nghị định 13/2023 khi công khai chứng từ.",
+    ],
+    toolAction: {
+      href: "/du-toan-goi-von",
+      label: "Mở công cụ dự toán gọi vốn",
+    },
+    primaryAction: {
+      href: "/du-toan-goi-von",
+      label: "Tính dự toán gọi vốn ngay",
+    },
+    secondaryActions: [
+      {
+        href: "/tao-chien-dich?kind=creative",
+        label: "Tạo dự án sáng tạo 0% phí",
+      },
+      {
+        href: "/nha-sang-tao",
+        label: "Chương trình Nhà sáng tạo tiên phong",
+      },
+      {
+        href: "/trai-nghiem/ky-su-dai-viet",
+        label: "Xem dự án mẫu Ký Sự Đại Việt",
+      },
+    ],
+    faqs: [
+      {
+        id: "goi-von-waitlist-conversion",
+        question: "Cần chuẩn bị danh sách chờ bao nhiêu người trước khi mở gọi vốn cộng đồng?",
+        answer:
+          "Không có con số cố định cho mọi dự án vì sức mua phụ thuộc vào mức giá gói quà và mức độ gắn kết cộng đồng. Bạn có thể nhập mục tiêu VND, giá gói trung bình và quy mô danh sách chờ vào công cụ /du-toan-goi-von để thử nhiều kịch bản tỷ lệ chuyển đổi giả định (chỉ để lập kế hoạch nội bộ, không phải cam kết hay dự báo thành công).",
+      },
+      {
+        id: "goi-von-zero-fee-direct",
+        question: "Gọi vốn cộng đồng trên Give.vn tính phí nền tảng và dòng tiền như thế nào?",
+        answer:
+          "Give.vn thu 0% phí nền tảng và không giữ tiền hộ. Trong thời gian gọi vốn, người ủng hộ tạo cam kết trước; khi dự án đạt 100% mục tiêu, hệ thống mới mở thanh toán VietQR chuyển thẳng vào tài khoản ngân hàng riêng đã xác minh của nhà sáng tạo (nếu chưa đạt mục tiêu, cam kết tự động hủy).",
+      },
+      {
+        id: "goi-von-tax-and-fulfillment",
+        question: "Nhà sáng tạo xử lý giao quà, chống bùng hàng và nghĩa vụ thuế như thế nào?",
+        answer:
+          "Sau khi đạt mục tiêu, bạn cập nhật hóa đơn xưởng, tiến độ sản xuất công khai và xuất danh sách giao quà cho GHTK, GHN hoặc Viettel Post trong mục giao quà (/giao-qua) của trang quản lý chiến dịch. Give.vn là hạ tầng phần mềm, không thay mặt chủ dự án xuất hóa đơn, kê khai thuế hay bảo đảm giao hàng; vui lòng trao đổi với kế toán hoặc tư vấn pháp lý độc lập theo quy định hiện hành.",
+      },
+    ],
+    relatedIds: ["tao-chien-dich-minh-bach", "lap-du-toan-giai-ngan", "tao-poster-vietqr"],
+  },
   {
     id: "kiem-tra-tu-thien",
     icon: "shield",
@@ -331,7 +424,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Bạn nên che số điện thoại, số căn cước công dân, email, địa chỉ nhà riêng hoặc thông tin bệnh án trong nội dung chuyển khoản, đồng thời giữ nguyên ngày giao dịch, số tiền VNĐ và mã đối chiếu để mọi người tự cộng kiểm tra số dư.",
       },
     ],
-    relatedIds: ["lap-du-toan-giai-ngan", "ung-ho-an-toan", "tai-tro-doi-ung-csr"],
+    relatedIds: ["goi-von-cong-dong", "ung-ho-an-toan", "tai-tro-doi-ung-csr"],
   },
   {
     id: "tai-tro-doi-ung-csr",
@@ -582,7 +675,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Hãy che mờ số điện thoại, số căn cước công dân, địa chỉ chi tiết và thông tin y tế nhạy cảm trước khi đăng tải công khai, đồng thời giữ rõ ngày chứng từ, hạng mục và số tiền VNĐ để cộng đồng đối chiếu minh bạch.",
       },
     ],
-    relatedIds: ["gay-quy-nghi-dinh-93", "tao-poster-vietqr", "tai-tro-doi-ung-csr"],
+    relatedIds: ["gay-quy-nghi-dinh-93", "goi-von-cong-dong", "tai-tro-doi-ung-csr"],
   },
   {
     id: "lap-du-toan-giai-ngan",
@@ -667,7 +760,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Không. Công cụ tại /du-toan hoàn toàn miễn phí và tính toán bằng số nguyên VNĐ ngay trên trình duyệt của bạn, không gửi dữ liệu lên máy chủ. Bạn có thể xuất bản tóm tắt gửi Zalo, Facebook, sao chép bảng gắn vào trang chiến dịch hoặc in PDF A4 bất kỳ lúc nào.",
       },
     ],
-    relatedIds: ["gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach", "ung-ho-an-toan"],
+    relatedIds: ["gay-quy-nghi-dinh-93", "goi-von-cong-dong", "ung-ho-an-toan"],
   },
   {
     id: "tao-poster-vietqr",
@@ -781,9 +874,9 @@ export const PUBLIC_GUIDES_FAQS: readonly PublicGuideFaqItem[] = [
   },
   {
     id: "guides-where-to-start",
-    question: "Người ủng hộ và người mới mở chiến dịch lần đầu nên bắt đầu từ hướng dẫn nào?",
+    question: "Nhà sáng tạo, người ủng hộ và người mới mở chiến dịch lần đầu nên bắt đầu từ hướng dẫn nào?",
     answer:
-      "Nếu bạn đang cân nhắc ủng hộ một bài kêu gọi, hãy xem Hướng dẫn 1 (kiểm tra bài kêu gọi) và Hướng dẫn 5 (ủng hộ an toàn & tra cứu biên nhận). Nếu bạn chuẩn bị phát động đợt quyên góp mới, hãy bắt đầu từ Hướng dẫn 6 (tạo chiến dịch trong 5 phút), Hướng dẫn 7 (lập dự toán & giải ngân), Hướng dẫn 8 (tạo poster VietQR) cùng Hướng dẫn 2 (rà soát 10 tiêu chí Nghị định 93/2021).",
+      "Nếu bạn chuẩn bị gọi vốn cho Indie Game, Board Game, sách truyện hoặc sản phẩm sáng tạo, hãy bắt đầu từ Hướng dẫn 1 (Cẩm nang gọi vốn cộng đồng 30 ngày) kèm công cụ dự toán tại /du-toan-goi-von. Nếu bạn đang cân nhắc ủng hộ một bài kêu gọi từ thiện, hãy xem Hướng dẫn 2 (kiểm tra bài kêu gọi) và Hướng dẫn 6 (ủng hộ an toàn & tra cứu biên nhận). Nếu bạn mở đợt thiện nguyện mới, hãy xem Hướng dẫn 7 (tạo chiến dịch trong 5 phút), Hướng dẫn 8 (lập dự toán & giải ngân), Hướng dẫn 9 (tạo poster VietQR) cùng Hướng dẫn 3 (rà soát 10 tiêu chí Nghị định 93/2021).",
   },
 ] as const
 
@@ -820,7 +913,7 @@ function normalizeOrigin(origin: string | undefined): string {
 }
 
 /**
- * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 8 `HowTo`
+ * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 9 `HowTo`
  * guides + `FAQPage`) for `https://give.vn/huong-dan`. Serialize with `safeJsonLd()`
  * before embedding in `<script type="application/ld+json">`.
  */

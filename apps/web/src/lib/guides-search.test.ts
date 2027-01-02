@@ -20,7 +20,7 @@ import { PUBLIC_GUIDES } from "@/lib/public-guides"
 describe("guides-search (Give v120D, DOS/Give#1603)", () => {
   it("maps every distinct audienceLabel in PUBLIC_GUIDES explicitly to a role chip", () => {
     const distinctLabels = Array.from(new Set(PUBLIC_GUIDES.map((guide) => guide.audienceLabel)))
-    expect(distinctLabels).toHaveLength(7)
+    expect(distinctLabels).toHaveLength(8)
 
     for (const label of distinctLabels) {
       expect(Object.hasOwn(GUIDE_AUDIENCE_LABEL_TO_ROLE, label), `Missing mapping for ${label}`).toBe(true)
@@ -36,12 +36,12 @@ describe("guides-search (Give v120D, DOS/Give#1603)", () => {
     expect(resolveGuideAudienceRole("Nhãn chưa biết")).toBe("tools")
   })
 
-  it("counts guides accurately across all 5 role chips (summing to 8)", () => {
+  it("counts guides accurately across all 5 role chips (summing to 9)", () => {
     const counts = countGuidesByAudienceRole(PUBLIC_GUIDES)
     expect(counts).toEqual({
-      all: 8,
+      all: 9,
       donor: 2,
-      organizer: 2,
+      organizer: 3,
       csr: 1,
       tools: 3,
     })
@@ -94,8 +94,13 @@ describe("guides-search (Give v120D, DOS/Give#1603)", () => {
     expect(filterPublicGuides(PUBLIC_GUIDES, { query: "nghi dinh 13 2023" }).length).toBeGreaterThan(0)
     expect(filterPublicGuides(PUBLIC_GUIDES, { query: "1:1" }).map((g) => g.id)).toEqual(["tai-tro-doi-ung-csr"])
 
-    // Blank / punctuation-only query returns all 8 guides
-    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "   !!!  " })).toHaveLength(8)
+    // Blank / punctuation-only query returns all 9 guides
+    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "   !!!  " })).toHaveLength(9)
+
+    // Crowdfunding playbook query matches goi-von-cong-dong
+    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "goi von cong dong" }).map((g) => g.id)).toEqual([
+      "goi-von-cong-dong",
+    ])
 
     // Non-matching query returns empty list
     expect(filterPublicGuides(PUBLIC_GUIDES, { query: "tu-khoa-khong-ton-tai-xyz" })).toEqual([])
@@ -106,7 +111,7 @@ describe("guides-search (Give v120D, DOS/Give#1603)", () => {
     expect(donorOnly).toEqual(["kiem-tra-tu-thien", "ung-ho-an-toan"])
 
     const organizerOnly = filterPublicGuides(PUBLIC_GUIDES, { role: "organizer" }).map((g) => g.id)
-    expect(organizerOnly).toEqual(["gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach"])
+    expect(organizerOnly).toEqual(["goi-von-cong-dong", "gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach"])
 
     const toolsOnly = filterPublicGuides(PUBLIC_GUIDES, { role: "tools" }).map((g) => g.id)
     expect(toolsOnly).toEqual(["sao-ke-cong-khai", "lap-du-toan-giai-ngan", "tao-poster-vietqr"])

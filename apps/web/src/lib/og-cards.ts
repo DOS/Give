@@ -954,11 +954,11 @@ export function buildOrganizerDirectoryOgCardModel(): BrandOgCardModel {
 
 export function buildPublicGuidesOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
-    eyebrow: "Trung tâm 8 hướng dẫn · Miễn phí",
-    headline: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
+    eyebrow: "Trung tâm 9 hướng dẫn · Miễn phí",
+    headline: "Hướng dẫn gọi vốn & thiện nguyện minh bạch · Give.vn",
     subtitle:
-      "8 hướng dẫn từng bước: kiểm tra bài kêu gọi, Nghị định 93, sao kê, dự toán, poster VietQR & tài trợ đối ứng CSR 1:1",
-    stats: ["Kiểm tra & ủng hộ an toàn", "Nghị định 93, dự toán & QR", "Sao kê công khai & CSR 1:1"],
+      "9 hướng dẫn từng bước: gọi vốn cộng đồng 30 ngày, kiểm tra bài kêu gọi, NĐ 93, sao kê, dự toán, VietQR & CSR 1:1",
+    stats: ["Gọi vốn cộng đồng 30 ngày", "Kiểm tra, NĐ 93 & VietQR", "Sao kê công khai & CSR 1:1"],
     footer: "give.vn/huong-dan",
     footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
   })
@@ -973,6 +973,10 @@ const PUBLIC_GUIDE_DETAIL_OG_SPECS: Readonly<
     }
   >
 > = {
+  "goi-von-cong-dong": {
+    stats: ["Lộ trình 4 bước · 30-40 ngày", "Danh sách chờ, gói quà & ship", "0% phí · VietQR & /giao-qua"],
+    footerNote: "Give.vn · 0% phí nền tảng · Không giữ tiền hộ",
+  },
   "kiem-tra-tu-thien": {
     stats: ["4 bước kiểm tra nhanh", "Link MXH, tài khoản & ảnh", "Miễn phí · Không lưu ảnh"],
     footerNote: "Give.vn · Xử lý tạm theo Nghị định 13 · Minh bạch từng đồng",

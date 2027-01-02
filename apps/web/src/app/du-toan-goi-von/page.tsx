@@ -194,6 +194,13 @@ export default function CrowdfundingCalculatorPage() {
             <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
               Xem sổ cái minh bạch
             </Link>
+            <Link
+              href="/huong-dan/goi-von-cong-dong"
+              data-guide-deep-link="goi-von-cong-dong"
+              className="inline-flex min-h-11 items-center justify-center link print:hidden"
+            >
+              Đọc cẩm nang gọi vốn 30 ngày →
+            </Link>
           </div>
         </div>
       </section>

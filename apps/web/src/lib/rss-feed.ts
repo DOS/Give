@@ -59,7 +59,7 @@ export const CAMPAIGNS_RSS_DESCRIPTION =
 
 export const GUIDES_RSS_TITLE = "Hướng dẫn thiện nguyện minh bạch · Give.vn"
 export const GUIDES_RSS_DESCRIPTION =
-  "8 hướng dẫn thực hành từng bước bằng tiếng Việt dễ hiểu: kiểm tra bài kêu gọi từ thiện, ủng hộ an toàn, gây quỹ chuẩn Nghị định 93/2021, lập dự toán, tạo poster VietQR, sao kê công khai và tài trợ đối ứng CSR 1:1."
+  "9 hướng dẫn thực hành từng bước bằng tiếng Việt dễ hiểu: cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo, kiểm tra bài kêu gọi từ thiện, ủng hộ an toàn, gây quỹ chuẩn Nghị định 93/2021, lập dự toán, tạo poster VietQR, sao kê công khai và tài trợ đối ứng CSR 1:1."
 
 /** Deterministic publication timestamp for the static `/huong-dan/feed.xml` bundle. */
 export const GUIDES_FEED_PUBLISHED_AT = "2026-12-30T00:00:00.000Z"

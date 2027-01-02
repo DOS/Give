@@ -27,6 +27,7 @@ export interface GuideTopicChip {
 }
 
 export const GUIDE_TOPIC_CHIPS: readonly GuideTopicChip[] = [
+  { query: "Gọi vốn cộng đồng", label: "Gọi vốn cộng đồng" },
   { query: "Nghị định 93", label: "Nghị định 93" },
   { query: "Sao kê ngân hàng", label: "Sao kê" },
   { query: "VietQR", label: "VietQR" },
@@ -227,7 +228,7 @@ export function GuidesDirectoryFilter({ children }: { children: ReactNode }) {
                 maxLength={GUIDE_SEARCH_MAX_QUERY_LENGTH}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="Ví dụ: Nghị định 93, sao kê, VietQR, CSR…"
+                placeholder="Ví dụ: gọi vốn cộng đồng, Nghị định 93, sao kê, VietQR…"
                 onChange={(event) => setQuery(event.target.value)}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}

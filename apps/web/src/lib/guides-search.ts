@@ -24,10 +24,11 @@ export const GUIDE_AUDIENCE_ROLE_LABELS: Readonly<Record<GuideAudienceRole, stri
 }
 
 /**
- * Maps all 7 `audienceLabel` values used across `PUBLIC_GUIDES` into 4 crisp
+ * Maps all 8 `audienceLabel` values used across `PUBLIC_GUIDES` into 4 crisp
  * specific audience role chips (plus `"all"` = `"Tất cả"`).
  */
 export const GUIDE_AUDIENCE_LABEL_TO_ROLE: Readonly<Record<string, SpecificGuideAudienceRole>> = {
+  "Nhà sáng tạo": "organizer",
   "Người ủng hộ": "donor",
   "Người tổ chức": "organizer",
   "Người tổ chức mới": "organizer",
