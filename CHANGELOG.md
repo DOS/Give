@@ -33,10 +33,11 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > Phase 2 web PRs `#1639`/`#1640` hit Production.
 
 - Give v138C: Enriched `buildCampaignJsonLd()` with `DonateAction`
-  (`potentialAction`, canonical HTTPS `EntryPoint`, `priceCurrency: "VND"`),
-  public `startDate`/`endDate`, `funding` (`MonetaryGrant` goal in `VND`),
-  Decree-13 & `GV…` scrubbing; added `/trai-nghiem` hub URL to `sitemap.ts`;
-  synced verified Give v137 LIVE metadata in `CHANGELOG.md` and
+  (`potentialAction` on `give` campaigns, canonical HTTPS `EntryPoint`,
+  `startTime`/`endTime`, `priceCurrency: "VND"`), public `startDate`/`endDate`,
+  explicitly labelled `funding` (`MonetaryGrant` `"Mục tiêu gây quỹ"` in
+  `VND`), Decree-13 & `GV…` scrubbing; added `/trai-nghiem` entry to
+  `sitemap.ts`; synced verified Give v137 LIVE metadata in `CHANGELOG.md` and
   `docs/Platform-Roadmap.md` (`#1805`).
 
 ### Give v137 (2027-01-02)

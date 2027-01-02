@@ -195,6 +195,7 @@ export function buildCampaignJsonLd({
   summary,
   imageUrl,
   organizer,
+  campaignType,
   startsAt,
   endsAt,
   goalAmount,
@@ -219,6 +220,7 @@ export function buildCampaignJsonLd({
   const funding = hasValidGoal
     ? {
         "@type": "MonetaryGrant" as const,
+        name: "Mục tiêu gây quỹ",
         amount: {
           "@type": "MonetaryAmount" as const,
           currency: "VND" as const,
@@ -226,20 +228,22 @@ export function buildCampaignJsonLd({
         },
       }
     : undefined
-  const donateAction =
-    acceptsActions !== false && safeHttpsOrigin
-      ? {
-          "@type": "DonateAction" as const,
-          target: {
-            "@type": "EntryPoint" as const,
-            urlTemplate: `${safeHttpsOrigin}${canonicalPath}`,
-            inLanguage: "vi",
-            actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
-          },
-          ...(currency ? { priceCurrency: currency } : {}),
-          ...(actionOrganizerEntity ? { recipient: actionOrganizerEntity } : {}),
-        }
-      : undefined
+  const canEmitDonateAction = campaignType !== "back" && acceptsActions !== false && Boolean(safeHttpsOrigin)
+  const donateAction = canEmitDonateAction
+    ? {
+        "@type": "DonateAction" as const,
+        target: {
+          "@type": "EntryPoint" as const,
+          urlTemplate: `${safeHttpsOrigin}${canonicalPath}`,
+          inLanguage: "vi",
+          actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
+        },
+        ...(validStartDate ? { startTime: validStartDate } : {}),
+        ...(validEndDate ? { endTime: validEndDate } : {}),
+        ...(currency ? { priceCurrency: currency } : {}),
+        ...(actionOrganizerEntity ? { recipient: actionOrganizerEntity } : {}),
+      }
+    : undefined
 
   return {
     "@context": "https://schema.org",

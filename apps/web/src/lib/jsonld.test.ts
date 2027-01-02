@@ -117,6 +117,8 @@ describe("buildCampaignJsonLd", () => {
         inLanguage: "vi",
         actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
       },
+      startTime: "2026-11-01T00:00:00Z",
+      endTime: "2026-12-31T23:59:59Z",
       priceCurrency: "VND",
       recipient: expectedOrganizer,
     }
@@ -140,6 +142,7 @@ describe("buildCampaignJsonLd", () => {
         endDate: "2026-12-31T23:59:59Z",
         funding: {
           "@type": "MonetaryGrant",
+          name: "Mục tiêu gây quỹ",
           amount: {
             "@type": "MonetaryAmount",
             currency: "VND",
@@ -275,6 +278,23 @@ describe("buildCampaignJsonLd", () => {
     expect(lockedAction.potentialAction?.recipient?.url).toBe("https://give.vn/u/quy-an-toan")
     expect("priceCurrency" in (lockedAction.potentialAction ?? {})).toBe(false)
     expect("funding" in lockedAction.mainEntity).toBe(false)
+
+    const backCampaign = buildCampaignJsonLd({
+      origin: "https://give.vn",
+      slug: "du-an-sang-tao",
+      title: "Dự án sáng tạo",
+      campaignType: "back",
+      goalAmount: 50_000_000,
+      asset: "VND",
+      acceptsActions: true,
+    })
+    expect("potentialAction" in backCampaign).toBe(false)
+    expect("potentialAction" in backCampaign.mainEntity).toBe(false)
+    expect(backCampaign.mainEntity.funding).toStrictEqual({
+      "@type": "MonetaryGrant",
+      name: "Mục tiêu gây quỹ",
+      amount: { "@type": "MonetaryAmount", currency: "VND", value: 50_000_000 },
+    })
   })
 })
 
