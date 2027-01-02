@@ -2061,4 +2061,45 @@ describe("StartCampaignForm unsaved-draft beforeunload guard & live title counte
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|amber|yellow|orange|red|emerald|green)-/
     )
   })
+
+  it("hydrates creative Reward Tier Ladder & Stretch Goal sessionStorage handoff cleanly on both PublicLaunchStepPreview and StartCampaignForm (Give v142C, DOS/Give#1850)", () => {
+    writeLaunchDraftSession({
+      kind: "creative",
+      title: "",
+      goalVnd: 125_631_000,
+      summary: "Dự án Indie Game & Board Game: 4 bậc quà từ 390.000 ₫ đến 1.190.000 ₫ và 3 mốc mở rộng (120%-200%).",
+      story:
+        "## Cơ cấu bậc quà ủng hộ dự kiến\n- **Early Bird**: 390.000 ₫\n\n## Các mốc mở rộng (Stretch Goals)\n- **Mốc 120%**: Nâng cấp hộp cứng",
+    })
+
+    // 1. PublicLaunchStepPreview shows the staged goal, summary, and story without any URL query leak
+    act(() => {
+      root.render(
+        createElement(PublicLaunchStepPreview, {
+          initialDraft: parseLaunchDraftSearchParams({ kind: "creative" }),
+        })
+      )
+    })
+    expect(container.querySelector<HTMLInputElement>("#preview_goal")?.value).toBe("125.631.000")
+    expect(container.querySelector<HTMLTextAreaElement>("#preview_summary")?.value).toContain("Indie Game & Board Game")
+    expect(container.querySelector<HTMLTextAreaElement>("#preview_story")?.value).toContain(
+      "Cơ cấu bậc quà ủng hộ dự kiến"
+    )
+    expect(container.querySelector("[data-starter-outline-details]")?.textContent).toContain("đã có nội dung phác thảo")
+
+    // 2. StartCampaignForm hydrates creative goal, submits hidden summary & story, and shows the progressive-disclosure notice
+    act(() => root.unmount())
+    root = createRoot(container)
+    renderForm({ campaignType: "back", hasExplicitKind: true })
+    expect(typeRadio("back").checked).toBe(true)
+    expect(goalInput().value).toBe("125.631.000")
+    const form = container.querySelector<HTMLFormElement>("form")!
+    const data = new FormData(form)
+    expect(data.get("summary")).toContain("Indie Game & Board Game")
+    expect(data.get("story")).toContain("Các mốc mở rộng (Stretch Goals)")
+    const notice = container.querySelector("[data-hydrated-outline-notice]")
+    expect(notice).not.toBeNull()
+    expect(notice?.textContent).toContain("Đã đính kèm phác thảo bậc quà")
+    expect(notice?.textContent).not.toContain("\u2014")
+  })
 })

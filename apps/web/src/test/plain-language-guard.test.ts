@@ -281,6 +281,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/crowdfunding-readiness.ts",
   "lib/crowdfunding-readiness-card-canvas.ts",
   "app/du-toan-goi-von/CrowdfundingReadinessPanel.tsx",
+  "lib/crowdfunding-tier-planner.ts",
+  "app/du-toan-goi-von/CrowdfundingTierPlannerPanel.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

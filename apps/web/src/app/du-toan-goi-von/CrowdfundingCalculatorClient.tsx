@@ -69,6 +69,7 @@ import {
 import { cn } from "@/lib/utils"
 
 import { CrowdfundingReadinessPanel } from "./CrowdfundingReadinessPanel"
+import { CrowdfundingTierPlannerPanel } from "./CrowdfundingTierPlannerPanel"
 
 type NumericFieldKey =
   | "moq"
@@ -1405,6 +1406,14 @@ export function CrowdfundingCalculatorClient({ initialVertical = null }: Crowdfu
           </section>
         </div>
       </div>
+
+      {/* Interactive Reward Tier Ladder & Stretch Goal Margin Designer (Give v142C, DOS/Give#1850) */}
+      <CrowdfundingTierPlannerPanel
+        calcInput={calcInput}
+        calcResult={result}
+        lastPresetId={lastPresetId}
+        onValidateBeforeExport={validateCalculatorInputs}
+      />
 
       {/* 8-point Creator Launch Readiness Checklist & Pre-Launch Teaser Share Card (Give v142B, DOS/Give#1849) */}
       <CrowdfundingReadinessPanel
