@@ -115,6 +115,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     },
     {
+      url: `${origin}/nha-sang-tao`,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
+    {
       url: `${origin}/trai-nghiem`,
       changeFrequency: "weekly",
       priority: 0.8,

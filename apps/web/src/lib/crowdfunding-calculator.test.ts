@@ -12,10 +12,17 @@ import {
   buildCrowdfundingCsvFilename,
   buildCrowdfundingHowToJsonLd,
   calculateCrowdfundingBudget,
+  calculateLaunchReadiness,
   CROWDFUNDING_CALCULATOR_FAQS,
   CROWDFUNDING_PROJECT_PRESETS,
   DEFAULT_CROWDFUNDING_INPUT,
+  DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND,
+  DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT,
+  DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE,
+  LAUNCH_DURATION_GUIDANCE,
+  LAUNCH_READINESS_DISCLAIMER,
   MAX_FIXED_COST_VND,
+  MAX_LAUNCH_READINESS_WAITLIST_SIZE,
   MAX_MOQ,
   MAX_SAFE_CALC_VND,
   MAX_SHIPPING_RATE_VND,
@@ -334,5 +341,197 @@ describe("HowTo JSON-LD & editorial hygiene", () => {
       expect(faq.question).not.toContain("\u2014")
       expect(faq.answer).not.toContain("\u2014")
     }
+  })
+})
+
+describe("Creator Launch Readiness Simulator (Give v140C, #1826)", () => {
+  it("computes deterministic backers, waitlist estimate, coverage, gap, and readiness label for default preset", () => {
+    const budget = calculateCrowdfundingBudget(DEFAULT_CROWDFUNDING_INPUT)
+    const readiness = calculateLaunchReadiness({
+      goalVnd: budget.minimumGoalVnd,
+      avgPledgeVnd: DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND,
+      waitlistSize: DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE,
+      conversionRatePercent: DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT,
+    })
+
+    // ceil(125,631,000 / 500,000) = 252
+    expect(readiness.neededBackers).toBe(252)
+    // floor(2,000 * 2.0%) = 40
+    expect(readiness.estimatedBackersFromWaitlist).toBe(40)
+    // 40 * 500,000 = 20,000,000
+    expect(readiness.estimatedCommittedPledgeVnd).toBe(20_000_000)
+    // floor(20,000,000 * 100 / 125,631,000) = 15%
+    expect(readiness.coveragePercent).toBe(15)
+    expect(readiness.coverageBarPercent).toBe(15)
+    expect(readiness.remainingBackersNeeded).toBe(212)
+    expect(readiness.remainingGoalVnd).toBe(105_631_000)
+    expect(readiness.readinessLevel).toBe("insufficient_momentum")
+    expect(readiness.readinessLabel).toBe("Chưa đủ đà")
+    expect(readiness.readinessTone).toBe("danger")
+    expect(readiness.overflowCapped).toBe(false)
+    expect(readiness.durationGuidance.recommendedRangeLabel).toBe("30-40 ngày")
+    expect(readiness.durationGuidance.summary).not.toContain("\u2014")
+    expect(readiness.durationGuidance.caveat).not.toContain("\u2014")
+    expect(readiness.disclaimer).toContain("KHÔNG phải dự báo xác suất thành công")
+    expect(readiness.disclaimer).toContain("chưa phải tiền mặt đã tất toán")
+    expect(readiness.disclaimer).not.toContain("\u2014")
+  })
+
+  it("classifies all three readiness thresholds cleanly and avoids false 100% rounding", () => {
+    // 29% -> Chưa đủ đà
+    const low = calculateLaunchReadiness({
+      goalVnd: 100_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 2_900,
+      conversionRatePercent: 2,
+    })
+    expect(low.coveragePercent).toBe(29)
+    expect(low.readinessLabel).toBe("Chưa đủ đà")
+
+    // 30% -> Cần mở rộng danh sách chờ
+    const midLow = calculateLaunchReadiness({
+      goalVnd: 100_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 3_000,
+      conversionRatePercent: 2,
+    })
+    expect(midLow.coveragePercent).toBe(30)
+    expect(midLow.readinessLabel).toBe("Cần mở rộng danh sách chờ")
+    expect(midLow.readinessTone).toBe("warning")
+
+    // 99% -> Cần mở rộng danh sách chờ (no rounding up to 100% when backers remain)
+    const almostReady = calculateLaunchReadiness({
+      goalVnd: 100_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 9_950,
+      conversionRatePercent: 2,
+    })
+    expect(almostReady.estimatedBackersFromWaitlist).toBe(199)
+    expect(almostReady.coveragePercent).toBe(99)
+    expect(almostReady.remainingBackersNeeded).toBe(1)
+    expect(almostReady.readinessLabel).toBe("Cần mở rộng danh sách chờ")
+
+    // >= 100% -> Đủ đà ngày đầu with bar capped at 100%
+    const ready = calculateLaunchReadiness({
+      goalVnd: 100_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 6_000,
+      conversionRatePercent: 5,
+    })
+    expect(ready.estimatedBackersFromWaitlist).toBe(300)
+    expect(ready.coveragePercent).toBe(150)
+    expect(ready.coverageBarPercent).toBe(100)
+    expect(ready.remainingBackersNeeded).toBe(0)
+    expect(ready.remainingGoalVnd).toBe(0)
+    expect(ready.readinessLabel).toBe("Đủ đà ngày đầu")
+    expect(ready.readinessTone).toBe("brand")
+  })
+
+  it("handles zero goal, zero avg pledge, zero waitlist, and floating-point precision safely", () => {
+    const zeroGoal = calculateLaunchReadiness({
+      goalVnd: 0,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 2_000,
+      conversionRatePercent: 2,
+    })
+    expect(zeroGoal.isZeroGoal).toBe(true)
+    expect(zeroGoal.neededBackers).toBe(0)
+    expect(zeroGoal.coveragePercent).toBe(0)
+    expect(zeroGoal.coverageBarPercent).toBe(0)
+    expect(zeroGoal.readinessLabel).toBe("Chưa đủ đà")
+
+    const zeroPledge = calculateLaunchReadiness({
+      goalVnd: 100_000_000,
+      avgPledgeVnd: 0,
+      waitlistSize: 2_000,
+      conversionRatePercent: 2,
+    })
+    expect(zeroPledge.isZeroAvgPledge).toBe(true)
+    expect(zeroPledge.neededBackers).toBe(0)
+    expect(zeroPledge.estimatedCommittedPledgeVnd).toBe(0)
+    expect(zeroPledge.coveragePercent).toBe(0)
+    expect(Number.isFinite(zeroPledge.coveragePercent)).toBe(true)
+
+    const zeroWaitlist = calculateLaunchReadiness({
+      goalVnd: 10_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 0,
+      conversionRatePercent: 5,
+    })
+    expect(zeroWaitlist.estimatedBackersFromWaitlist).toBe(0)
+    expect(zeroWaitlist.remainingBackersNeeded).toBe(20)
+
+    // Classic float trap: 300 * 0.03 = 8.999999999999998 in JS if using floats
+    const exactFloor = calculateLaunchReadiness({
+      goalVnd: 10_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 300,
+      conversionRatePercent: 3,
+    })
+    expect(exactFloor.estimatedBackersFromWaitlist).toBe(9)
+  })
+
+  it("clamps conversion rate to [0.5, 5.0] step 0.5 and handles overflow / NaN / negative inputs", () => {
+    const lowClamp = calculateLaunchReadiness({
+      goalVnd: Number.NaN,
+      avgPledgeVnd: -100,
+      waitlistSize: -50,
+      conversionRatePercent: 0.1,
+    })
+    expect(lowClamp.normalizedInput.goalVnd).toBe(0)
+    expect(lowClamp.normalizedInput.avgPledgeVnd).toBe(0)
+    expect(lowClamp.normalizedInput.waitlistSize).toBe(0)
+    expect(lowClamp.normalizedInput.conversionRatePercent).toBe(0.5)
+
+    const stepped = calculateLaunchReadiness({
+      goalVnd: 100_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 1_000,
+      conversionRatePercent: 2.3,
+    })
+    expect(stepped.normalizedInput.conversionRatePercent).toBe(2.5)
+
+    const overflow = calculateLaunchReadiness({
+      goalVnd: MAX_SAFE_CALC_VND,
+      avgPledgeVnd: MAX_SAFE_CALC_VND,
+      waitlistSize: MAX_LAUNCH_READINESS_WAITLIST_SIZE * 5,
+      conversionRatePercent: 99,
+    })
+    expect(overflow.normalizedInput.waitlistSize).toBe(MAX_LAUNCH_READINESS_WAITLIST_SIZE)
+    expect(overflow.normalizedInput.conversionRatePercent).toBe(5)
+    expect(overflow.overflowCapped).toBe(true)
+    expect(overflow.estimatedCommittedPledgeVnd).toBe(MAX_SAFE_CALC_VND)
+    expect(overflow.coverageBarPercent).toBe(100)
+    expect(Number.isSafeInteger(overflow.coveragePercent)).toBe(true)
+  })
+
+  it("appends neutralized launch readiness snapshot rows to CSV export when provided", () => {
+    const budget = calculateCrowdfundingBudget({
+      ...DEFAULT_CROWDFUNDING_INPUT,
+      projectLabel: "=CMD|' /C calc'!A0",
+    })
+    const readiness = calculateLaunchReadiness({
+      goalVnd: budget.minimumGoalVnd,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 2_000,
+      conversionRatePercent: 2,
+    })
+    const csv = buildCrowdfundingCsv(budget, readiness)
+    expect(csv).toContain("MÔ PHỎNG ĐỘ SẴN SÀNG RA MẮT")
+    expect(csv).toContain("Số tiền còn thiếu từ kênh khác (VND)")
+    expect(csv).toContain(readiness.readinessLabel)
+    expect(csv).toContain(LAUNCH_DURATION_GUIDANCE.recommendedRangeLabel)
+    expect(csv).toContain(LAUNCH_READINESS_DISCLAIMER)
+    expect(csv).not.toContain("\u2014")
+    const firstDataLine = csv.slice(1).split("\r\n")[1]
+    expect(firstDataLine).toMatch(/^Tên dự án \(nhãn cục bộ\),"?[']/)
+
+    const overflowReadiness = calculateLaunchReadiness({
+      goalVnd: MAX_SAFE_CALC_VND,
+      avgPledgeVnd: MAX_SAFE_CALC_VND,
+      waitlistSize: MAX_LAUNCH_READINESS_WAITLIST_SIZE,
+      conversionRatePercent: 5,
+    })
+    expect(buildCrowdfundingCsv(budget, overflowReadiness)).toContain("Cảnh báo giới hạn số tiền")
   })
 })

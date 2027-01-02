@@ -333,4 +333,82 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     })
     expect(retry).toHaveBeenCalledTimes(1)
   })
+
+  it("renders Launch Readiness Simulator, updates live on slider/override changes, and syncs back to calculator goal", () => {
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    const panel = container.querySelector("[data-cf-readiness-simulator]")
+    expect(panel).not.toBeNull()
+    expect(container.querySelector("[data-cf-readiness-label]")?.textContent).toBe("Chưa đủ đà")
+    expect(container.querySelector("[data-cf-readiness-needed]")?.textContent?.replace(/\u00a0/g, " ")).toBe(
+      "252 người"
+    )
+    expect(container.querySelector("[data-cf-readiness-estimated]")?.textContent?.replace(/\u00a0/g, " ")).toBe(
+      "40 người"
+    )
+    expect(container.querySelector("[data-cf-readiness-gap]")?.textContent?.replace(/\u00a0/g, " ")).toBe("212 người")
+    expect(container.querySelector("[data-cf-readiness-coverage]")?.textContent).toContain("15%")
+    expect(panel?.textContent).toContain("30-40 ngày")
+    expect(panel?.textContent).toContain("KHÔNG phải dự báo xác suất thành công")
+    expect(panel?.textContent).toContain("chưa phải tiền mặt đã tất toán")
+    expect(panel?.textContent).not.toContain("\u2014")
+
+    // Override goal to 10.000.000 and move slider to 5.0% -> 100 backers * 500k = 50M = 500% (Đủ đà ngày đầu)
+    const setInputValue = (selector: string, val: string) => {
+      const el = container.querySelector<HTMLInputElement>(selector)!
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      act(() => {
+        setter?.call(el, val)
+        el.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    }
+
+    // Regression: mid-edit keystroke (e.g. single backspace from synced "125.631.000") must be preserved
+    const goalInput = container.querySelector<HTMLInputElement>("#cf-readiness-goal")!
+    setInputValue("#cf-readiness-goal", "125.631.00")
+    expect(goalInput.value).toBe("125.631.00")
+    expect(container.querySelector("[data-cf-readiness-sync]")).not.toBeNull()
+    act(() => {
+      goalInput.focus()
+      goalInput.blur()
+    })
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("mục tiêu mô phỏng")
+
+    // Clicking sync clears invalid draft and restores synced goal
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-cf-readiness-sync]")?.click()
+    })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(goalInput.value).toBe("125.631.000")
+
+    setInputValue("#cf-readiness-goal", "10000000")
+    expect(container.querySelector("[data-cf-readiness-sync]")).not.toBeNull()
+    setInputValue("#cf-readiness-conversion", "5")
+    expect(container.querySelector("[data-cf-readiness-rate-display]")?.textContent).toBe("5,0%")
+    expect(container.querySelector("[data-cf-readiness-label]")?.textContent).toBe("Đủ đà ngày đầu")
+    expect(container.querySelector("[data-cf-readiness-coverage]")?.textContent).toContain("thanh hiển thị tối đa 100%")
+    expect(
+      container
+        .querySelector('[aria-label="Tỷ lệ bao phủ mục tiêu gọi vốn từ danh sách chờ"]')
+        ?.getAttribute("aria-valuetext")
+    ).toBe("500%")
+    expect(container.querySelector("[data-cf-readiness-gap]")?.textContent?.replace(/\u00a0/g, " ")).toBe("0 người")
+
+    // Clicking sync restores calculator minimumGoalVnd (125.631.000)
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-cf-readiness-sync]")?.click()
+    })
+    expect(container.querySelector("[data-cf-readiness-sync]")).toBeNull()
+    expect(container.querySelector<HTMLInputElement>("#cf-readiness-goal")?.value).toBe("125.631.000")
+    expect(container.querySelector("[data-cf-readiness-label]")?.textContent).toBe("Cần mở rộng danh sách chờ")
+
+    // KPI totals use whitespace-nowrap & tabular-nums so VND figures never wrap mid-token
+    for (const sel of ["[data-cf-min-goal]", "[data-cf-breakeven]", "[data-cf-savings]"]) {
+      const el = container.querySelector(sel)
+      expect(el?.className).toContain("whitespace-nowrap")
+      expect(el?.className).toContain("tabular-nums")
+    }
+  })
 })

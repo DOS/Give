@@ -295,6 +295,12 @@ function SupportToolsSection() {
         <span aria-hidden className="text-border">
           ·
         </span>
+        <Link href="/nha-sang-tao" className="inline-flex min-h-11 items-center link">
+          Nhà sáng tạo tiên phong
+        </Link>
+        <span aria-hidden className="text-border">
+          ·
+        </span>
         <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
           Checklist Nghị định 93
         </Link>
