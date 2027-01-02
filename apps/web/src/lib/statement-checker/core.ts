@@ -9,7 +9,7 @@
  */
 
 import { detectBankLayout, normalizeHeaderText } from "./bank-detector"
-import { parseCsvBytes, parseCsvText } from "./csv-parser"
+import { parseCsvBytes, parseCsvText, parsePastedStatementText } from "./csv-parser"
 import { maskAccountNumber, maskStatementDescription } from "./privacy-masker"
 import { reconcileStatementGrid } from "./reconciliation-matcher"
 import {
@@ -379,6 +379,30 @@ export function analyzeStatementCsv(
     ...options,
     truncatedByParser: parsed.truncated,
   })
+}
+
+/**
+ * Normalizes, parses, and reconciles statement rows pasted directly from Excel,
+ * Google Sheets, or Zalo (TSV/CSV) 100% locally in browser memory.
+ */
+export function analyzeStatementPaste(
+  pastedText: string,
+  options: {
+    sourceLabel?: string
+    maxRows?: number
+    overrideLayout?: DetectedBankLayout
+  } = {}
+): { result: StatementCheckResult; delimiter: "\t" | "," | ";" } {
+  const parsed = parsePastedStatementText(pastedText, { maxRows: options.maxRows })
+  const result = analyzeStatementGrid(parsed.rows, {
+    sourceKind: "local_file",
+    sourceLabel: options.sourceLabel ?? "Dữ liệu dán trực tiếp (chỉ xử lý cục bộ)",
+    fileName: null,
+    truncatedByParser: parsed.truncated,
+    maxRows: options.maxRows,
+    overrideLayout: options.overrideLayout,
+  })
+  return { result, delimiter: parsed.delimiter }
 }
 
 /**

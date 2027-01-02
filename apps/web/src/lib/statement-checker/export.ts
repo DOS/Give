@@ -98,6 +98,8 @@ export interface ReconciliationPrintMeta {
   printedAt?: Date | null
   /** Optional allowlisted local file extension enum (never a raw local filename). */
   fileKind?: AllowedExportFileKind | null
+  /** Distinguishes direct clipboard paste from a local file upload on print certificates. */
+  inputOrigin?: "file" | "paste"
   /** Optional fallback statement period label for built-in sample presets. */
   samplePeriodLabel?: string | null
   /** Optional canonical verification URL override (must be valid `http:` or `https:`). */
@@ -613,10 +615,18 @@ function formatFileKindVi(kind?: AllowedExportFileKind | null): string {
   }
 }
 
-function buildSourceSummaryLabel(result: StatementCheckResult, fileKind?: AllowedExportFileKind | null): string {
+function buildSourceSummaryLabel(
+  result: StatementCheckResult,
+  fileKind?: AllowedExportFileKind | null,
+  inputOrigin?: "file" | "paste"
+): string {
   if (result.sourceKind === "sample") {
     const safeSource = scrubDecree13ExportText(result.sourceLabel).trim()
     return safeSource ? `Dữ liệu mẫu minh họa · ${safeSource}` : "Dữ liệu mẫu minh họa dựng sẵn trên trình duyệt"
+  }
+
+  if (inputOrigin === "paste") {
+    return `Dữ liệu dán trực tiếp (${formatFileKindVi(fileKind)}) đối soát cục bộ trên trình duyệt (0 tải lên máy chủ)`
   }
 
   if (result.pdfMeta) {
@@ -725,11 +735,14 @@ export function buildReconciliationPrintModel(
   }))
   const omittedDiscrepancyCount = Math.max(0, totalDiscrepancyCount - discrepancies.length)
 
-  const sha256Hex = normalizeSha256Hex(meta.sha256Hex, result.sourceKind)
+  const isPaste = result.sourceKind !== "sample" && meta.inputOrigin === "paste"
+  const sha256Hex = isPaste ? null : normalizeSha256Hex(meta.sha256Hex, result.sourceKind)
   const sha256Display =
     result.sourceKind === "sample"
       ? "Không áp dụng (bộ dữ liệu mẫu minh họa dựng sẵn)"
-      : (sha256Hex ?? "Không khả dụng trên trình duyệt hiện tại (trình duyệt chưa hỗ trợ tạo mã SHA-256 cục bộ)")
+      : isPaste
+        ? "Không áp dụng (dữ liệu dán trực tiếp, không có tệp gốc)"
+        : (sha256Hex ?? "Không khả dụng trên trình duyệt hiện tại (trình duyệt chưa hỗ trợ tạo mã SHA-256 cục bộ)")
 
   const piiItems = Math.max(0, Math.trunc(result.summary.piiRedactedItemsCount))
   const piiRows = Math.max(0, Math.trunc(result.summary.piiRedactedRowsCount))
@@ -777,7 +790,7 @@ export function buildReconciliationPrintModel(
     detectionMethodLabel: formatDetectionMethodVi(result),
     periodLabel: computeStatementPeriod(parsedRowDates, meta.samplePeriodLabel),
     sourceKind: result.sourceKind,
-    sourceSummaryLabel: buildSourceSummaryLabel(result, meta.fileKind),
+    sourceSummaryLabel: buildSourceSummaryLabel(result, meta.fileKind, meta.inputOrigin),
     totalRows,
     inboundCount,
     outboundCount,
