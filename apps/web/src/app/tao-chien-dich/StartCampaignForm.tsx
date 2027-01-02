@@ -434,12 +434,21 @@ export function StartCampaignForm({
     optionRefs.current[nextIndex]?.focus()
   }
 
-  const previewCategoryLabel = draftCategoryLabelFromSlug(activeTemplate?.categorySlug)
+  const activeHydratedStarter =
+    hydratedStarter &&
+    hydratedStarter.type === hydratedDraft.campaignType &&
+    hydratedStarter.type === previewType &&
+    selectedId === hydratedTemplateId
+      ? hydratedStarter
+      : null
+  const previewCategorySlug = activeHydratedStarter ? activeHydratedStarter.categorySlug : activeTemplate?.categorySlug
+  const previewCategoryLabel = draftCategoryLabelFromSlug(previewCategorySlug)
 
   return (
     <div className="mt-6 grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-6 [&>*]:min-w-0">
       <ActionForm action={isHydrated ? handleCreateAction : action} className="max-w-160 space-y-6 lg:col-span-8">
         <input type="hidden" name="template_id" value={selectedId} />
+        {activeHydratedStarter && <input type="hidden" name="starter_template_id" value={activeHydratedStarter.id} />}
         {hydratedSummary.length > 0 && <input type="hidden" name="summary" value={hydratedSummary} />}
         {hydratedStory.length > 0 && <input type="hidden" name="story" value={hydratedStory} />}
 

@@ -583,13 +583,14 @@ export function buildLaunchReturnPath(input: {
   kind?: string | null
   title?: string | null
   goal?: string | number | null
+  explicitKind?: boolean
 }): string {
   const kind = parseLaunchDraftKind(input.kind)
   const hasTitle = sanitizeLaunchDraftTitle(input.title).length > 0
   const goalVnd = parseLaunchDraftGoal(input.goal)
 
   const query = new URLSearchParams()
-  if (kind === "creative" || hasTitle || goalVnd !== null) {
+  if (kind === "creative" || input.explicitKind || hasTitle || goalVnd !== null) {
     query.set("kind", kind)
   }
   if (goalVnd !== null) {
@@ -610,6 +611,7 @@ export function buildLaunchLoginHref(input: {
   kind?: string | null
   title?: string | null
   goal?: string | number | null
+  explicitKind?: boolean
 }): string {
   const returnPath = buildLaunchReturnPath(input)
   return `/auth/login?return_path=${encodeURIComponent(returnPath)}`

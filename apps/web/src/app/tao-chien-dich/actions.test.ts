@@ -775,7 +775,38 @@ describe("createCampaign templates (DOS/Give#338)", () => {
       story: "## Hoàn cảnh\nNội dung viết tay",
     })
 
-    // 3. Oversized summary (>200 chars) or story (>50,000 chars) is rejected before opening DB client
+    // 3. Non-tech crowdfunding starter template (`vn_ocop_sustainable`, categorySlug: null) omits category_id instead of filing under technology
+    state.calls.length = 0
+    await expect(
+      createCampaign(
+        null,
+        campaignForm({
+          type: "back",
+          title: "Trà shan tuyết cổ thụ mùa xuân Hà Giang",
+          goal_amount: "70.000.000",
+          template_id: "creative_product",
+          starter_template_id: "vn_ocop_sustainable",
+          summary: "Đặt trước trà shan tuyết OCOP trực tiếp từ hộ dân.",
+          story: "## Nguồn gốc\nThu hái thủ công tại Hà Giang",
+        })
+      )
+    ).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
+
+    expect(state.calls.some((c) => c.target === "categories")).toBe(false)
+    const ocopInsert = op(state.calls[0], "insert")?.[0] as Record<string, unknown>
+    expect(ocopInsert).toEqual({
+      slug: "quy-hoc-bong-first",
+      type: "back",
+      funding_model: "all_or_nothing",
+      organizer_id: USER,
+      title: "Trà shan tuyết cổ thụ mùa xuân Hà Giang",
+      goal_amount: 70_000_000,
+      summary: "Đặt trước trà shan tuyết OCOP trực tiếp từ hộ dân.",
+      story: "## Nguồn gốc\nThu hái thủ công tại Hà Giang",
+    })
+    expect("category_id" in ocopInsert).toBe(false)
+
+    // 4. Oversized summary (>200 chars) or story (>50,000 chars) is rejected before opening DB client
     state.calls.length = 0
     vi.mocked(dbAs).mockClear()
     const tooLongSummary = await createCampaign(null, campaignForm({ summary: "a".repeat(201) }))
