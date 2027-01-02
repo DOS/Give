@@ -607,6 +607,7 @@ export default async function EditCampaignPage({
     status: campaign.status,
     asset: campaign.asset,
     goal_amount: campaign.goal_amount,
+    stretch_goal_amount: campaign.stretch_goal_amount ?? null,
     starts_at: campaign.starts_at,
     ends_at: campaign.ends_at,
     prelaunch_public: prelaunchPublic,

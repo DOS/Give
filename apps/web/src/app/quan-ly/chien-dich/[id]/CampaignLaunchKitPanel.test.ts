@@ -684,6 +684,84 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     )!
     expect(milestoneTab.getAttribute("aria-selected")).toBe("true")
 
+    // Switching to another back campaign with a different slug resets active tab back to its defaultMilestone
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            type: "back",
+            status: "live",
+            title: "Sách ảnh Hà Nội 2027",
+            slug: "sach-anh-ha-noi-2027",
+            goal_amount: 200_000_000,
+            stretch_goal_amount: null,
+            starts_at: "2026-12-10T00:00:00.000Z",
+            ends_at: "2027-01-31T00:00:00.000Z",
+          }),
+          totals: { raisedVnd: 40_000_000, supportersCount: 35, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(
+      container.querySelector("[data-crowdfunding-launch-kit]")?.getAttribute("data-crowdfunding-active-milestone")
+    ).toBe("launch_day")
+
+    // 100%-funded back campaign with null stretch_goal_amount omits Stretch Goal promises; with valid stretch_goal_amount includes them
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            type: "back",
+            status: "live",
+            title: "Sách ảnh Hà Nội 2027",
+            slug: "sach-anh-ha-noi-2027",
+            goal_amount: 200_000_000,
+            stretch_goal_amount: null,
+            starts_at: "2026-12-10T00:00:00.000Z",
+            ends_at: "2027-01-31T00:00:00.000Z",
+          }),
+          totals: { raisedVnd: 200_000_000, supportersCount: 140, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    const noStretchPreview = container.querySelector<HTMLElement>(
+      '[data-crowdfunding-milestone-preview="milestone_stretch"]'
+    )!
+    expect(noStretchPreview.textContent).toContain("[Đạt 100% mục tiêu]")
+    expect(noStretchPreview.textContent).not.toContain("Stretch Goal")
+
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            type: "back",
+            status: "live",
+            title: "Sách ảnh Hà Nội 2027",
+            slug: "sach-anh-ha-noi-2027",
+            goal_amount: 200_000_000,
+            stretch_goal_amount: 300_000_000,
+            starts_at: "2026-12-10T00:00:00.000Z",
+            ends_at: "2027-01-31T00:00:00.000Z",
+          }),
+          totals: { raisedVnd: 200_000_000, supportersCount: 140, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    const withStretchPreview = container.querySelector<HTMLElement>(
+      '[data-crowdfunding-milestone-preview="milestone_stretch"]'
+    )!
+    expect(withStretchPreview.textContent).toContain("Stretch Goal")
+    expect(withStretchPreview.textContent).toContain("300.000.000 ₫")
+
     // Existing launch kit tools (QR poster, templates, embed, OBS) stay intact on back campaigns
     expect(container.querySelectorAll("[data-launch-kit-template]")).toHaveLength(3)
     expect(container.querySelector("[data-launch-kit-embed]")).not.toBeNull()
@@ -699,7 +777,31 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     const panelSrc = readFileSync(resolve(__dirname, "./CampaignLaunchKitPanel.tsx"), "utf8")
     expect(panelSrc).not.toMatch(/\(\?<[=!]/)
 
-    // 4. SSR + hydrateRoot on a back campaign produces zero hydration mismatches
+    // 4. Ended, halted, or past-deadline back campaigns hide the active promotional crowdfunding launch kit
+    for (const endedCampaign of [
+      sampleCampaign({ type: "back", status: "live", payments_stopped_at: "2026-12-15T00:00:00.000Z" }),
+      sampleCampaign({ type: "back", status: "live", ends_at: "2026-12-10T00:00:00.000Z" }),
+      sampleCampaign({ type: "back", status: "settling" }),
+      sampleCampaign({ type: "back", status: "succeeded" }),
+      sampleCampaign({ type: "back", status: "failed" }),
+      sampleCampaign({ type: "back", status: "closed" }),
+    ]) {
+      act(() => {
+        root.render(
+          createElement(CampaignLaunchKitPanel, {
+            campaign: endedCampaign,
+            totals: { raisedVnd: 120_000_000, supportersCount: 80, payments_stopped_at: null },
+            isOwner: true,
+            origin: "https://give.vn",
+            nowIso: NOW_ISO,
+          })
+        )
+      })
+      expect(container.querySelector("section#lan-toa")).not.toBeNull()
+      expect(container.querySelector("[data-crowdfunding-launch-kit]")).toBeNull()
+    }
+
+    // 5. SSR + hydrateRoot on a back campaign produces zero hydration mismatches
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const backProps = {
       campaign: sampleCampaign({

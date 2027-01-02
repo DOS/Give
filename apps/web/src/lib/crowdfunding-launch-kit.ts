@@ -57,10 +57,12 @@ export interface CrowdfundingLaunchKitInput {
   readonly type?: CampaignType
   readonly status: CampaignStatus
   readonly goalVnd?: number | null
+  readonly stretchGoalVnd?: number | null
   readonly raisedVnd?: number | null
   readonly backersCount?: number | null
   readonly startsAt?: string | null
   readonly endsAt?: string | null
+  readonly paymentsStoppedAt?: string | null
   readonly origin?: string | null
   readonly now?: Date
 }
@@ -131,8 +133,8 @@ const FALLBACK_LONG_DIGITS_RE = /\+?\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d
 const BENIGN_TITLE_PATTERNS: readonly RegExp[] = [
   // Dates DD/MM/YYYY or YYYY-MM-DD (group 1 = boundary, group 2 = token)
   /(^|[^\d./-])((?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01]))(?![\d./-])/g,
-  // Year ranges 2025-2026 / 2025/2026
-  /(^|[^\d./-])((?:19|20)\d{2}\s*[/\-\u2010-\u2013\u2212]\s*(?:19|20)\d{2})(?![\d./-])/g,
+  // Year ranges 2025-2026 / 2025/2026 (including U+2014 em-dash before normalization)
+  /(^|[^\d./-])((?:19|20)\d{2}\s*[/\-\u2010-\u2014\u2212]\s*(?:19|20)\d{2})(?![\d./-])/g,
   // Formatted VND numbers 150.000.000 or 25,000,000
   /(^|[^\d.,])([1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})(?![\d.,])/g,
 ]
@@ -159,8 +161,8 @@ const SLUG_PII_DISQUALIFYING_PREFIX_RE =
 const SLUG_BENIGN_DATE_RE =
   /(^|[a-z]-)((?:0?[1-9]|[12]\d|3[01])-(?:0?[1-9]|1[0-2])-(?:19|20)\d{2}|(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01]))(?=$|-[a-z])/g
 const SLUG_BENIGN_YEAR_RANGE_RE = /(^|[a-z]-)((?:19|20)\d{2}-(?:19|20)\d{2})(?=$|-[a-z])/g
-const SLUG_BENIGN_VND_ROUND_RE = /(^|-)([1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?)(?=-|$)/g
-const SLUG_UNFORMATTED_VND_RE = /(^|-)([1-9]\d{1,5}000000)(?=-?vnd(?=-|$)|-(?:dong|d)$)/g
+const SLUG_BENIGN_VND_ROUND_RE = /(^|[a-z]-)([1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?)(?=$|-[a-z])/g
+const SLUG_UNFORMATTED_VND_RE = /(^|[a-z]-)([1-9]\d{1,5}000000)(?=-?vnd(?=$|-[a-z])|-(?:dong|d)(?=$|-[a-z]))/g
 
 function stripControlChars(raw: string): string {
   let out = ""
@@ -300,7 +302,6 @@ export function scrubCrowdfundingTitle(
       .normalize("NFKC")
       .replace(INVISIBLE_CHARS_RE, "")
       .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
-      .replace(EM_DASH_RE, " - ")
   )
   if (!normalized) return ""
 
@@ -472,6 +473,8 @@ export function selectDefaultCrowdfundingMilestone({
 interface MilestoneBodyContext {
   readonly displayTitle: string
   readonly goalVnd: number | null
+  readonly stretchGoalVnd: number | null
+  readonly hasStretchGoal: boolean
   readonly raisedVnd: number | null
   readonly percent: number | null
   readonly backersCount: number | null
@@ -545,22 +548,35 @@ function buildLaunchDayBody(ctx: MilestoneBodyContext): string {
 }
 
 function buildMilestoneStretchBody(ctx: MilestoneBodyContext): string {
+  const stretchSuffix = ctx.hasStretchGoal ? " & Stretch Goal" : ""
   const headline =
     ctx.percent !== null && ctx.percent >= 100
-      ? `[Đạt 100% mục tiêu - Mở khóa Stretch Goal] ${ctx.displayTitle}`
+      ? ctx.hasStretchGoal
+        ? `[Đạt 100% mục tiêu - Mở khóa Stretch Goal] ${ctx.displayTitle}`
+        : `[Đạt 100% mục tiêu] ${ctx.displayTitle}`
       : ctx.percent !== null && ctx.percent >= 50
-        ? `[Vượt mốc ${ctx.percent}% - Hướng tới 100% & Stretch Goal] ${ctx.displayTitle}`
-        : `[Cập nhật cột mốc 50% / 100% & Stretch Goal] ${ctx.displayTitle}`
+        ? `[Vượt mốc ${ctx.percent}% - Hướng tới 100%${stretchSuffix}] ${ctx.displayTitle}`
+        : `[Cập nhật cột mốc 50% / 100%${stretchSuffix}] ${ctx.displayTitle}`
 
   const progressLine = buildProgressSummary(ctx)
+  const stretchGoalLine =
+    ctx.hasStretchGoal && ctx.stretchGoalVnd !== null
+      ? `Mục tiêu mở rộng (Stretch Goal): ${formatCleanVnd(ctx.stretchGoalVnd)}.`
+      : null
+
   const thankYouParagraph =
     ctx.percent !== null && ctx.percent >= 100
-      ? "Cảm ơn cộng đồng đã giúp dự án chạm mốc 100% mục tiêu! Tụi mình chính thức kích hoạt chặng Stretch Goal để nâng cấp thêm giá trị cho toàn bộ người đồng hành."
-      : "Cảm ơn mọi người đã tin tưởng đồng hành cùng dự án trên Give.vn! Mỗi lượt ủng hộ và chia sẻ lúc này đều đưa dự án tiến gần hơn tới cột mốc tiếp theo và mở khóa quyền lợi Stretch Goal cho cả cộng đồng."
+      ? ctx.hasStretchGoal
+        ? "Cảm ơn cộng đồng đã giúp dự án chạm mốc 100% mục tiêu! Tụi mình chính thức kích hoạt chặng Stretch Goal để nâng cấp thêm giá trị cho toàn bộ người đồng hành."
+        : "Cảm ơn cộng đồng đã giúp dự án chạm mốc 100% mục tiêu! Các gói quà tri ân vẫn đang mở cho những bạn muốn đồng hành trước khi đợt gọi vốn khép lại."
+      : ctx.hasStretchGoal
+        ? "Cảm ơn mọi người đã tin tưởng đồng hành cùng dự án trên Give.vn! Mỗi lượt ủng hộ và chia sẻ lúc này đều đưa dự án tiến gần hơn tới cột mốc tiếp theo và mở khóa quyền lợi Stretch Goal cho cả cộng đồng."
+        : "Cảm ơn mọi người đã tin tưởng đồng hành cùng dự án trên Give.vn! Mỗi lượt ủng hộ và chia sẻ lúc này đều giúp dự án tiến gần hơn tới 100% mục tiêu để chính thức triển khai."
 
   return [
     headline,
     progressLine,
+    stretchGoalLine,
     thankYouParagraph,
     "Mọi cam kết và tiến độ cột mốc đều được ghi nhận minh bạch trên sổ cái công khai Give.vn (0% phí nền tảng).",
     buildLinksBlock(ctx.campaignUrl, ctx.statementUrl, "Xem cột mốc & đồng hành ngay"),
@@ -586,10 +602,11 @@ function buildLastCall48hBody(ctx: MilestoneBodyContext): string {
 
 function isPostClean(body: string, campaignUrl: string, statementUrl: string | null): boolean {
   if (body.includes("\u2014")) return false
-  let probe = body.replaceAll(campaignUrl, CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN)
+  let probe = body
   if (statementUrl) {
     probe = probe.replaceAll(statementUrl, CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN)
   }
+  probe = probe.replaceAll(campaignUrl, CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN)
   return detectTextPiiKinds(probe).length === 0 && !containsGvCode(probe)
 }
 
@@ -615,11 +632,33 @@ function buildSafeMilestoneBody(
 }
 
 /**
- * Builds the 5-milestone Vietnamese crowdfunding social launch kit for `back`
- * campaigns (Give v141D, DOS/Give#1837). Returns `null` for `give` campaigns.
+ * Active crowdfunding launch statuses eligible for promotional launch posts.
+ * Halted (`paymentsStoppedAt`), expired (`endsAt <= now`), and post-live
+ * archival statuses (`settling`, `succeeded`, `failed`, `closed`, `suspended`,
+ * `cancelled`) return `null` so closed campaigns never receive active
+ * fundraising CTAs.
+ */
+function isActiveCrowdfundingLaunchStage(
+  input: Pick<CrowdfundingLaunchKitInput, "status" | "endsAt" | "paymentsStoppedAt">,
+  now: Date
+): boolean {
+  if (input.paymentsStoppedAt != null) return false
+  if (input.status === "approved") return true
+  if (input.status !== "live") return false
+  const endsAtMs = parseValidTimestamp(input.endsAt)
+  if (endsAtMs !== null && endsAtMs <= now.getTime()) return false
+  return true
+}
+
+/**
+ * Builds the 5-milestone Vietnamese crowdfunding social launch kit for active
+ * (`approved` pre-launch or active `live`) `back` campaigns (Give v141D,
+ * DOS/Give#1837). Returns `null` for `give` campaigns or ended/halted campaigns.
  */
 export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): CrowdfundingLaunchKitModel | null {
   if (input.type === "give") return null
+  const now = input.now && !Number.isNaN(input.now.getTime()) ? input.now : new Date()
+  if (!isActiveCrowdfundingLaunchStage(input, now)) return null
 
   const { origin, safeSlug, campaignUrl, hasCanonicalCampaignUrl } = resolveCrowdfundingLaunchUrl(
     input.slug,
@@ -630,12 +669,14 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
   const cleanTitle = scrubbedTitle || CROWDFUNDING_FALLBACK_TITLE
 
   const goalVnd = normalizePositiveVnd(input.goalVnd)
+  const rawStretchGoal = normalizePositiveVnd(input.stretchGoalVnd)
+  const hasStretchGoal = rawStretchGoal !== null && goalVnd !== null && rawStretchGoal > goalVnd
+  const stretchGoalVnd = hasStretchGoal ? rawStretchGoal : null
   const raisedVnd = normalizeNonNegativeVnd(input.raisedVnd)
   const percent = goalVnd !== null && raisedVnd !== null ? progressPercent(raisedVnd, goalVnd) : null
   const backersCount = normalizePositiveCount(input.backersCount)
   const startDateText = formatSafeDate(input.startsAt)
   const endDateText = formatSafeDate(input.endsAt)
-  const now = input.now && !Number.isNaN(input.now.getTime()) ? input.now : new Date()
 
   const defaultMilestone = selectDefaultCrowdfundingMilestone({
     status: input.status,
@@ -649,6 +690,8 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
   const ctx: MilestoneBodyContext = {
     displayTitle: cleanTitle,
     goalVnd,
+    stretchGoalVnd,
+    hasStretchGoal,
     raisedVnd,
     percent,
     backersCount,
@@ -662,6 +705,14 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
     ...ctx,
     displayTitle: CROWDFUNDING_FALLBACK_TITLE,
   }
+
+  const milestone4Title = hasStretchGoal ? "Đạt mốc 50% / 100% & Mở khóa Stretch Goal" : "Đạt mốc 50% / 100% mục tiêu"
+  const milestone4Hint = hasStretchGoal
+    ? "Đăng khi vượt mốc 50%, chạm 100% hoặc mở khóa Stretch Goal để cảm ơn cộng đồng và kéo thêm lượt ủng hộ."
+    : "Đăng khi vượt mốc 50% hoặc chạm 100% mục tiêu để cảm ơn cộng đồng và kêu gọi thêm người đồng hành."
+  const milestone4CopyName = hasStretchGoal
+    ? "bài đăng đạt mốc 50% 100% và mở khóa Stretch Goal"
+    : "bài đăng đạt mốc 50% 100% mục tiêu"
 
   const milestones: readonly [
     CrowdfundingLaunchMilestone,
@@ -707,11 +758,11 @@ export function buildCrowdfundingLaunchKit(input: CrowdfundingLaunchKitInput): C
       id: "milestone_stretch",
       stepNumber: 4,
       tabLabel: "4. Mốc 50% / 100%",
-      title: "Đạt mốc 50% / 100% & Mở khóa Stretch Goal",
+      title: milestone4Title,
       channelBadge: "Facebook · Zalo · Discord",
-      hint: "Đăng khi vượt mốc 50%, chạm 100% hoặc mở khóa Stretch Goal để cảm ơn cộng đồng và kéo thêm lượt ủng hộ.",
+      hint: milestone4Hint,
       copyLabel: "Sao chép bài Cột mốc",
-      copyName: "bài đăng đạt mốc 50% 100% và mở khóa Stretch Goal",
+      copyName: milestone4CopyName,
       body: buildSafeMilestoneBody(buildMilestoneStretchBody, ctx, fallbackCtx),
     },
     {

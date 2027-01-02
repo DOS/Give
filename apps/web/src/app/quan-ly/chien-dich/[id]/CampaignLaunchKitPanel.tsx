@@ -160,7 +160,7 @@ export function CampaignLaunchKitPanel({
   const [embedOpen, setEmbedOpen] = useState(false)
   const [obsOpen, setObsOpen] = useState(false)
   const [pickedMilestone, setPickedMilestone] = useState<{
-    defaultId: CrowdfundingMilestoneId
+    scopeKey: string
     selectedId: CrowdfundingMilestoneId
   } | null>(null)
   const baseId = useId()
@@ -198,17 +198,19 @@ export function CampaignLaunchKitPanel({
   }, [browserOrigin, campaign, isOwner, origin, parsedNow, totals])
 
   const crowdfundingKit = useMemo(() => {
-    if (!model || campaign.type !== "back") return null
+    if (!model || campaign.type !== "back" || model.stage === "ended") return null
     return buildCrowdfundingLaunchKit({
       title: campaign.title,
       slug: campaign.slug,
       type: campaign.type,
       status: campaign.status,
       goalVnd: campaign.goal_amount,
+      stretchGoalVnd: campaign.stretch_goal_amount ?? null,
       raisedVnd: totals?.raisedVnd ?? null,
       backersCount: totals?.supportersCount ?? null,
       startsAt: campaign.starts_at,
       endsAt: campaign.ends_at,
+      paymentsStoppedAt: campaign.payments_stopped_at ?? totals?.payments_stopped_at ?? null,
       origin: model.origin,
       now: parsedNow,
     })
@@ -216,8 +218,11 @@ export function CampaignLaunchKitPanel({
 
   if (!model) return null
 
+  const crowdfundingScopeKey = crowdfundingKit
+    ? `${campaign.slug}:${campaign.status}:${crowdfundingKit.defaultMilestone}`
+    : null
   const activeCrowdfundingMilestone: CrowdfundingMilestoneId | null = crowdfundingKit
-    ? pickedMilestone && pickedMilestone.defaultId === crowdfundingKit.defaultMilestone
+    ? pickedMilestone && pickedMilestone.scopeKey === crowdfundingScopeKey
       ? pickedMilestone.selectedId
       : crowdfundingKit.defaultMilestone
     : null
@@ -382,12 +387,13 @@ export function CampaignLaunchKitPanel({
 
             <ClientTabs
               value={activeCrowdfundingMilestone}
-              onValueChange={(next) =>
+              onValueChange={(next) => {
+                if (!crowdfundingScopeKey) return
                 setPickedMilestone({
-                  defaultId: crowdfundingKit.defaultMilestone,
+                  scopeKey: crowdfundingScopeKey,
                   selectedId: next as CrowdfundingMilestoneId,
                 })
-              }
+              }}
               className="min-w-0"
             >
               <ClientTabsList aria-label="Chọn cột mốc bài đăng gọi vốn">

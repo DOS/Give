@@ -26,6 +26,7 @@ function sampleInput(overrides: Partial<CrowdfundingLaunchKitInput> = {}): Crowd
     type: "back",
     status: "live",
     goalVnd: 200_000_000,
+    stretchGoalVnd: 300_000_000,
     raisedVnd: 45_000_000,
     backersCount: 68,
     startsAt: "2027-01-01T00:00:00.000Z",
@@ -160,34 +161,65 @@ describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
         now: NOW,
       })
     ).toBe("last_call_48h")
-
-    // succeeded / settling -> Milestone & Stretch Goal
-    expect(selectDefaultCrowdfundingMilestone({ status: "succeeded", now: NOW })).toBe("milestone_stretch")
-    expect(selectDefaultCrowdfundingMilestone({ status: "settling", now: NOW })).toBe("milestone_stretch")
   })
 
-  it("tailors Milestone 4 headline honestly for <50%, 50%-99%, and >=100% without fabricating totals", () => {
-    const under50 = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: 50_000_000, goalVnd: 200_000_000 }))!
+  it("returns null for halted, expired, and post-live back campaigns so closed campaigns never receive active fundraising CTAs", () => {
+    expect(
+      buildCrowdfundingLaunchKit(sampleInput({ status: "live", paymentsStoppedAt: "2027-01-01T12:00:00.000Z" }))
+    ).toBeNull()
+    expect(buildCrowdfundingLaunchKit(sampleInput({ status: "live", endsAt: "2027-01-01T23:59:59.000Z" }))).toBeNull()
+
+    for (const status of ["settling", "succeeded", "failed", "closed", "suspended", "cancelled"] as const) {
+      expect(buildCrowdfundingLaunchKit(sampleInput({ status }))).toBeNull()
+    }
+  })
+
+  it("tailors Milestone 4 honestly for stretch_goal_amount presence and <50%, 50%-99%, and >=100% without fabricating totals or stretch goals", () => {
+    const under50 = buildCrowdfundingLaunchKit(
+      sampleInput({ raisedVnd: 50_000_000, goalVnd: 200_000_000, stretchGoalVnd: 300_000_000 })
+    )!
+    expect(under50.milestones[3].title).toBe("Đạt mốc 50% / 100% & Mở khóa Stretch Goal")
     expect(under50.milestones[3].body).toContain("[Cập nhật cột mốc 50% / 100% & Stretch Goal]")
     expect(under50.milestones[3].body).toContain("25%")
+    expect(under50.milestones[3].body).toContain("300.000.000 ₫")
 
-    const over50 = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: 130_000_000, goalVnd: 200_000_000 }))!
+    const over50 = buildCrowdfundingLaunchKit(
+      sampleInput({ raisedVnd: 130_000_000, goalVnd: 200_000_000, stretchGoalVnd: 300_000_000 })
+    )!
     expect(over50.defaultMilestone).toBe("milestone_stretch")
     expect(over50.milestones[3].body).toContain("[Vượt mốc 65% - Hướng tới 100% & Stretch Goal]")
 
-    const reached100 = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: 240_000_000, goalVnd: 200_000_000 }))!
-    expect(reached100.milestones[3].body).toContain("[Đạt 100% mục tiêu - Mở khóa Stretch Goal]")
-    expect(reached100.milestones[3].body).toContain("chặng Stretch Goal")
+    const reached100WithStretch = buildCrowdfundingLaunchKit(
+      sampleInput({ raisedVnd: 240_000_000, goalVnd: 200_000_000, stretchGoalVnd: 300_000_000 })
+    )!
+    expect(reached100WithStretch.milestones[3].body).toContain("[Đạt 100% mục tiêu - Mở khóa Stretch Goal]")
+    expect(reached100WithStretch.milestones[3].body).toContain("chặng Stretch Goal")
+    expect(reached100WithStretch.milestones[3].body).toContain("300.000.000 ₫")
 
-    const noTotals = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: null, backersCount: null }))!
+    // Without a valid stretch goal (> goalVnd), Milestone 4 NEVER fabricates a Stretch Goal commitment
+    for (const stretchGoalVnd of [null, undefined, 0, 200_000_000]) {
+      const noStretch100 = buildCrowdfundingLaunchKit(
+        sampleInput({ raisedVnd: 200_000_000, goalVnd: 200_000_000, stretchGoalVnd })
+      )!
+      expect(noStretch100.milestones[3].title).toBe("Đạt mốc 50% / 100% mục tiêu")
+      expect(noStretch100.milestones[3].body).toContain("[Đạt 100% mục tiêu]")
+      expect(noStretch100.milestones[3].body).not.toContain("Stretch Goal")
+      expect(noStretch100.milestones[3].hint).not.toContain("Stretch Goal")
+    }
+
+    const noTotals = buildCrowdfundingLaunchKit(
+      sampleInput({ raisedVnd: null, backersCount: null, stretchGoalVnd: null })
+    )!
     expect(noTotals.milestones[3].body).toContain("Mục tiêu gọi vốn: 200.000.000 ₫")
     expect(noTotals.milestones[3].body).not.toContain("Tiến độ hiện tại:")
+    expect(noTotals.milestones[3].body).not.toContain("Stretch Goal")
   })
 
   it("scrubs Decree-13 PII, GV codes, U+2014 em-dashes, URLs, and vendor jargon from titles", () => {
     const adversarialTitles = [
       "Boardgame Việt — liên hệ 0912 345 678 hoặc creator@example.com (STK VCB 19034567890123)",
       "Dự án phim (+84) 912.345.678 CCCD 001203045678 mã GVA7K3M9P GV-DEMO-204",
+      "Dự án GV—DEMO—204 và liên hệ 0912——345——678",
       "Sách ảnh +84.912.345.678 https://evil.example/phish qua Tingee & PayOS",
       "Đèn gốm 0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣ và 0912 🌱 345 678",
     ]
@@ -198,7 +230,7 @@ describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
       expect(containsGvCode(kit.cleanTitle)).toBe(false)
       expect(detectTextPiiKinds(kit.cleanTitle)).toEqual([])
       expect(kit.cleanTitle).not.toMatch(
-        /0912|19034567890123|001203045678|example\.com|GVA7K3M9P|GV-DEMO|Tingee|PayOS/i
+        /0912|19034567890123|001203045678|example\.com|GVA7K3M9P|GV[\s-]*DEMO|Tingee|PayOS/i
       )
 
       for (const milestone of kit.milestones) {
@@ -208,6 +240,7 @@ describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
         expect(milestone.body).not.toContain("evil.example")
         expect(milestone.body).not.toContain("0912")
         expect(milestone.body).not.toContain("GVA7K3M9P")
+        expect(milestone.body).not.toMatch(/GV[\s-]*DEMO/i)
       }
     }
 
@@ -216,10 +249,11 @@ describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
     expect(purePiiKit.cleanTitle).toBe(CROWDFUNDING_FALLBACK_TITLE)
     expect(detectTextPiiKinds(purePiiKit.milestones[0].body)).toEqual([])
 
-    // Benign dates, year ranges, and formatted VND amounts in titles survive intact
+    // Benign dates, year ranges (including em-dash normalized to ASCII hyphen), and formatted VND amounts survive
     expect(scrubCrowdfundingTitle("Sách nghệ thuật 2026-2027 (mục tiêu 150.000.000 ₫)")).toBe(
       "Sách nghệ thuật 2026-2027 (mục tiêu 150.000.000 ₫)"
     )
+    expect(scrubCrowdfundingTitle("Dự án 2025—2026")).toBe("Dự án 2025 - 2026")
   })
 
   it("enforces strict canonical HTTPS URL allowlisting and safe fallback for unsafe origins or slugs", () => {
@@ -246,13 +280,18 @@ describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
       expect(sanitizeCrowdfundingOrigin(unsafeOrigin)).toBe(CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN)
     }
 
-    // Unsafe or PII/GV slugs reject cleanly and fall back to https://give.vn root
+    // Unsafe or PII/GV slugs (including partial-substring VND bypass attempts) reject cleanly and fall back to https://give.vn root
     for (const unsafeSlug of [
       "",
       "../admin",
       "javascript:alert(1)",
       "du-an-0912345678",
       "du-an-0912-345-678",
+      "du-an-0-912-000-000",
+      "du-an-84-912-000-000",
+      "du-an-01-912-000-000-1",
+      "du-an-912-000-000-1234",
+      "du-an-0-912000000-vnd",
       "du-an-gva7k3m9p",
       "du-an-gv-demo-204",
       "UpperCase-Slug",
