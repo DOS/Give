@@ -5,9 +5,10 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ChevronDownIcon } from "@/components/ui/icons"
-import type { CampaignStatus } from "@/lib/campaigns"
+import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 import { formatDateTime, formatVnd, toVietnamLocalInput } from "@/lib/format"
 import { deliveryMonth, isTierExpired } from "@/lib/pledges"
+import { canShowRewardTierPresets } from "@/lib/reward-tier-presets"
 import {
   canEditTiers,
   canRetireTier,
@@ -22,6 +23,7 @@ import {
 
 import { checkInputClass, checkLabelClass, Panel } from "../../_components/Panel"
 import { deleteRewardTier, moveRewardTier, retireRewardTier, saveRewardTier } from "../reward-actions"
+import { RewardTierPresets } from "./RewardTierPresets"
 
 /**
  * The reward tiers of a back campaign in its editor (DOS/Give#83): add, edit,
@@ -30,6 +32,7 @@ import { deleteRewardTier, moveRewardTier, retireRewardTier, saveRewardTier } fr
  */
 export function RewardTiersSection({
   campaignId,
+  campaignType = "back",
   status,
   minContribution,
   startsAt = null,
@@ -37,6 +40,8 @@ export function RewardTiersSection({
   tiers,
 }: {
   campaignId: string
+  /** Campaign type (`back` shows presets; `give` hides reward tier presets). Defaults to `"back"`. */
+  campaignType?: CampaignType
   status: CampaignStatus
   minContribution: number
   startsAt?: string | null
@@ -45,6 +50,7 @@ export function RewardTiersSection({
   tiers: RewardTier[] | null
 }) {
   const editable = canEditTiers(status)
+  const showPresets = canShowRewardTierPresets(campaignType, status)
   const ordered = tiers ? sortTiers(tiers) : []
 
   return (
@@ -152,6 +158,7 @@ export function RewardTiersSection({
             resetOnSuccess
             className="mt-2 mb-4 max-w-160 space-y-6"
           >
+            {showPresets && <RewardTierPresets prefix="new_tier" minContribution={minContribution} />}
             <TierFields prefix="new_tier" tier={null} startsAt={startsAt} endsAt={endsAt} />
             <SubmitButton className={buttonClass({ variant: "secondary" })}>Thêm mức</SubmitButton>
           </ActionForm>
@@ -292,8 +299,9 @@ function TierFields({
           defaultValue={tier?.description ?? ""}
         />
       </div>
-      <label className={checkLabelClass}>
+      <label htmlFor={`${prefix}_is_early_bird`} className={checkLabelClass}>
         <input
+          id={`${prefix}_is_early_bird`}
           type="checkbox"
           name="is_early_bird"
           className={checkInputClass}
@@ -320,8 +328,9 @@ function TierFields({
           kết đã tạo trước hạn vẫn giữ nguyên hiệu lực.
         </p>
       </div>
-      <label className={checkLabelClass}>
+      <label htmlFor={`${prefix}_requires_shipping`} className={checkLabelClass}>
         <input
+          id={`${prefix}_requires_shipping`}
           type="checkbox"
           name="requires_shipping"
           className={checkInputClass}
