@@ -75,7 +75,8 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
   })
 
   it("enforces exact scoring boundaries (0..3 danger, 4..6 warning, 7..8 with waitlist >= 30% ready)", () => {
-    const calcResult = calculateCrowdfundingBudget(DEFAULT_CROWDFUNDING_INPUT)
+    const baseCalcResult = calculateCrowdfundingBudget(DEFAULT_CROWDFUNDING_INPUT)
+    const calcResult = { ...baseCalcResult, minimumGoalVnd: 100_000_000 }
     const lowWaitlist = calculateLaunchReadiness({
       goalVnd: 100_000_000,
       avgPledgeVnd: 500_000,
@@ -205,12 +206,19 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
       "Lan0912345678",
       "VCB19034567 890123",
       "Mã đối chiếu GVA7K3M9P",
+      "Dự án 0012\u115f03045678",
+      "Dự án 0912\u115f345678",
+      "Dự án GV\u200bA7K3M9P",
+      "Dự án 0792****1234",
+      "Dự án 0912🌱345678",
+      "0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣",
     ]
 
     for (const sample of piiSamples) {
       const inspection = inspectTeaserTextPii(sample)
       expect(inspection.hasPii, sample).toBe(true)
       expect(inspection.warningMessage).toContain("Nghị định 13")
+      expect(scrubTeaserText(sample, 72), sample).toBe("")
 
       const model = buildPreLaunchTeaserCardModel({
         title: sample,
@@ -291,6 +299,42 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
     expect(scrubTeaserText("Truyện tranh https://evil.test <script>alert(1)</script> mới", 80)).toBe(
       "Truyện tranh script alert(1) /script mới"
     )
+    // Legitimate product phrases like "24 lớp" or "Balo 4 lớp" must never be altered
+    expect(scrubTeaserText("Hộp quà 24 lớp thủ công", 80)).toBe("Hộp quà 24 lớp thủ công")
+    expect(scrubTeaserText("Balo 4 lớp chống nước", 80)).toBe("Balo 4 lớp chống nước")
+
+    // Fallback title with PII fails closed to clean vertical default
+    const fallbackPiiModel = buildPreLaunchTeaserCardModel({
+      title: "",
+      fallbackTitle: "Dự án 0912345678",
+      tagline: "",
+      verticalId: "books_comics",
+      launchWindowId: DEFAULT_PRELAUNCH_WINDOW_ID,
+      goalVnd: 80_000_000,
+      plannedDurationDays: 35,
+      readinessScore: 5,
+      readinessVerdictLabel: "Cần bổ sung vài điểm",
+    })
+    expect(fallbackPiiModel.title).toBe("Dự án Sách & Truyện tranh sắp ra mắt")
+    expect(detectTextPiiKinds(fallbackPiiModel.title)).toEqual([])
+
+    // Overridden simulator goal never inflates checklist coverage past calculator minimumGoalVnd
+    const calcResult = calculateCrowdfundingBudget(DEFAULT_CROWDFUNDING_INPUT)
+    const tinyOverrideReadiness = calculateLaunchReadiness({
+      goalVnd: 1_000_000,
+      avgPledgeVnd: 500_000,
+      waitlistSize: 2_000,
+      conversionRatePercent: 2,
+    })
+    const syncedChecklist = evaluateCrowdfundingReadinessChecklist({
+      calcInput: DEFAULT_CROWDFUNDING_INPUT,
+      calcResult,
+      readinessResult: tinyOverrideReadiness,
+      plannedDurationDays: 35,
+      selfChecks: ALL_SELF_CHECKS_TRUE,
+    })
+    expect(syncedChecklist.items[0]?.passed).toBe(false)
+    expect(syncedChecklist.verdictLabel).toBe("Cần bổ sung vài điểm")
   })
 
   it("contains zero Safari <16.4 lookbehind regexes and zero U+2014 em-dashes in source", () => {

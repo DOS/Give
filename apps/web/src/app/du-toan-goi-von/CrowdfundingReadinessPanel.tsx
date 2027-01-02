@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Checkbox } from "@/components/ui/Checkbox"
 import { Field } from "@/components/ui/Field"
-import { AlertCircleIcon, CheckIcon, ImageIcon, SparkIcon } from "@/components/ui/icons"
+import { AlertCircleIcon, CheckIcon, ChevronDownIcon, ImageIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Progress } from "@/components/ui/Progress"
@@ -29,6 +29,7 @@ import {
   DEFAULT_READINESS_SELF_CHECKS,
   defaultVerticalForPreset,
   evaluateCrowdfundingReadinessChecklist,
+  inspectTeaserTextPii,
   MAX_TEASER_TAGLINE_LENGTH,
   MAX_TEASER_TITLE_LENGTH,
   PLANNED_DURATION_OPTIONS,
@@ -98,7 +99,8 @@ export interface CrowdfundingReadinessPanelProps {
   readonly calcInput: CrowdfundingCalculatorInput
   readonly calcResult: CrowdfundingCalculationResult
   readonly readinessResult: LaunchReadinessResult
-  readonly activePresetId: CrowdfundingProjectPresetId | null
+  readonly lastPresetId: CrowdfundingProjectPresetId
+  readonly onValidateBeforeExport?: () => boolean
 }
 
 /**
@@ -110,7 +112,8 @@ export function CrowdfundingReadinessPanel({
   calcInput,
   calcResult,
   readinessResult,
-  activePresetId,
+  lastPresetId,
+  onValidateBeforeExport,
 }: CrowdfundingReadinessPanelProps) {
   const [plannedDurationDays, setPlannedDurationDays] = useState<number>(DEFAULT_PLANNED_DURATION_DAYS)
   const [selfChecks, setSelfChecks] = useState<ReadinessSelfChecks>(DEFAULT_READINESS_SELF_CHECKS)
@@ -127,6 +130,7 @@ export function CrowdfundingReadinessPanel({
 
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false)
   const [pngStatus, setPngStatus] = useState<string>("")
+  const lastPngStatusRef = useRef<string>("")
   const pngBusyRef = useRef<boolean>(false)
   const mountedRef = useRef<boolean>(true)
 
@@ -141,7 +145,7 @@ export function CrowdfundingReadinessPanel({
     }
   }, [])
 
-  const verticalId = manualVerticalId ?? defaultVerticalForPreset(activePresetId)
+  const verticalId = manualVerticalId ?? defaultVerticalForPreset(lastPresetId)
 
   const checklist = useMemo(
     () =>
@@ -184,7 +188,14 @@ export function CrowdfundingReadinessPanel({
   const teaserCaption = useMemo(() => buildPreLaunchTeaserCaption(teaserInput), [teaserInput])
 
   const hasTeaserPii = teaserModel.titlePii.hasPii || teaserModel.taglinePii.hasPii
-  const piiWarningText = teaserModel.titlePii.warningMessage || teaserModel.taglinePii.warningMessage
+  const piiWarningText =
+    teaserModel.titlePii.hasPii && teaserModel.taglinePii.hasPii
+      ? `Tên dự án: ${teaserModel.titlePii.warningMessage} Mô tả ngắn: ${teaserModel.taglinePii.warningMessage}`
+      : teaserModel.titlePii.warningMessage || teaserModel.taglinePii.warningMessage
+  const safePlaceholderTitle =
+    calcInput.projectLabel && !inspectTeaserTextPii(calcInput.projectLabel).hasPii
+      ? calcInput.projectLabel
+      : "Ví dụ: Board game Thăng Long"
 
   const toggleSelfCheck = (key: ReadinessSelfCheckKey, checked: boolean) => {
     setSelfChecks((prev) => ({ ...prev, [key]: checked }))
@@ -196,7 +207,16 @@ export function CrowdfundingReadinessPanel({
     setCopyAnnouncement(next)
   }
 
+  const announcePngStatus = (baseMessage: string) => {
+    const next = baseMessage === lastPngStatusRef.current ? `${baseMessage}\u00a0` : baseMessage
+    lastPngStatusRef.current = next
+    setPngStatus(next)
+  }
+
   const handleCopyCaption = async () => {
+    if (onValidateBeforeExport && !onValidateBeforeExport()) {
+      return
+    }
     if (copyTimerRef.current !== null) {
       clearTimeout(copyTimerRef.current)
       copyTimerRef.current = null
@@ -237,8 +257,11 @@ export function CrowdfundingReadinessPanel({
 
   const handleExportPng = async () => {
     if (pngBusyRef.current) return
+    if (onValidateBeforeExport && !onValidateBeforeExport()) {
+      return
+    }
     if (typeof document === "undefined") {
-      setPngStatus("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
+      announcePngStatus("Trình duyệt hiện tại không hỗ trợ tạo thẻ ảnh PNG.")
       return
     }
 
@@ -259,7 +282,7 @@ export function CrowdfundingReadinessPanel({
       if (!rendered) {
         if (!mountedRef.current) return
         const msg = "Trình duyệt không hỗ trợ tạo thẻ ảnh PNG lúc này. Bạn có thể sao chép nội dung chữ."
-        setPngStatus(msg)
+        announcePngStatus(msg)
         toast({ title: "Không tạo được thẻ ảnh PNG lúc này", tone: "danger" })
         return
       }
@@ -273,20 +296,20 @@ export function CrowdfundingReadinessPanel({
       if (!mountedRef.current) return
 
       if (outcome === "shared") {
-        setPngStatus(`Đã mở bảng chia sẻ thẻ ảnh Sắp ra mắt 1:1 (${filename}).`)
+        announcePngStatus(`Đã mở bảng chia sẻ thẻ ảnh Sắp ra mắt 1:1 (${filename}).`)
         toast({ title: "Đã mở bảng chia sẻ thẻ ảnh Sắp ra mắt", tone: "success" })
       } else if (outcome === "downloaded") {
-        setPngStatus(`Đã tải thẻ ảnh Sắp ra mắt 1:1 (${filename}).`)
+        announcePngStatus(`Đã tải thẻ ảnh Sắp ra mắt 1:1 (${filename}).`)
         toast({ title: "Đã tải thẻ ảnh Sắp ra mắt PNG 1080x1080", tone: "success" })
       } else if (outcome === null) {
         const msg = "Không xuất được tệp PNG lúc này. Bạn có thể sao chép nội dung giới thiệu."
-        setPngStatus(msg)
+        announcePngStatus(msg)
         toast({ title: "Không xuất được tệp PNG lúc này", tone: "danger" })
       }
     } catch {
       if (!mountedRef.current) return
       const msg = "Không tạo được thẻ ảnh PNG lúc này. Vui lòng thử lại."
-      setPngStatus(msg)
+      announcePngStatus(msg)
       toast({ title: "Không tạo được thẻ ảnh PNG lúc này", tone: "danger" })
     } finally {
       pngBusyRef.current = false
@@ -544,7 +567,7 @@ export function CrowdfundingReadinessPanel({
               aria-invalid={teaserModel.titlePii.hasPii || undefined}
               value={teaserTitle}
               onChange={(e) => setTeaserTitle(e.target.value.slice(0, MAX_TEASER_TITLE_LENGTH))}
-              placeholder={calcInput.projectLabel || "Ví dụ: Board game Thăng Long"}
+              placeholder={safePlaceholderTitle}
             />
           </Field>
 
@@ -599,7 +622,7 @@ export function CrowdfundingReadinessPanel({
                     onChange={() => setLaunchWindowId(win.id)}
                     className="size-4 accent-primary"
                   />
-                  <span className="min-w-0 truncate">{win.shortLabel}</span>
+                  <span className="min-w-0 leading-snug">{win.shortLabel}</span>
                 </label>
               )
             })}
@@ -609,7 +632,9 @@ export function CrowdfundingReadinessPanel({
         {/* Live visual preview (flat surface panel, zero nested .card) */}
         <div data-cf-teaser-preview className="space-y-3 rounded-md bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge tone="accent">Sắp ra mắt · {teaserModel.verticalLabel}</Badge>
+            <Badge tone="accent" wrap>
+              Sắp ra mắt · {teaserModel.verticalLabel}
+            </Badge>
             <span className="text-sm font-semibold text-primary">give.vn</span>
           </div>
           <p data-cf-teaser-preview-title className="text-h3 font-bold break-words text-fg">
@@ -618,7 +643,13 @@ export function CrowdfundingReadinessPanel({
           <p className="text-sm break-words text-muted">{teaserModel.tagline}</p>
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-3">
             <span className="text-sm text-muted">Mục tiêu dự kiến</span>
-            <span data-cf-teaser-preview-goal className="text-h3 font-bold whitespace-nowrap text-primary tabular-nums">
+            <span
+              data-cf-teaser-preview-goal
+              className={cn(
+                "text-h3 font-bold text-primary tabular-nums",
+                teaserModel.goalVnd > 0 && "whitespace-nowrap"
+              )}
+            >
               {teaserModel.goalText}
             </span>
           </div>
@@ -687,23 +718,26 @@ export function CrowdfundingReadinessPanel({
           >
             {copyAnnouncement}
           </p>
-          {pngStatus && (
-            <p
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              data-cf-teaser-png-status
-              className="text-sm text-fg"
-            >
-              {pngStatus}
-            </p>
-          )}
+          <p
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-cf-teaser-png-status
+            className={cn("text-sm", pngStatus ? "text-fg" : "sr-only")}
+          >
+            {pngStatus}
+          </p>
         </div>
 
         {/* Collapsible caption preview (progressive disclosure, zero text walls) */}
-        <details className="border-t border-border pt-3">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-fg">
+        <details className="group border-t border-border pt-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
             <span>Xem trước nội dung bài đăng (Facebook / Threads / Zalo / Discord)</span>
+            <ChevronDownIcon
+              width={16}
+              height={16}
+              className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+            />
           </summary>
           <pre
             data-cf-teaser-caption-preview

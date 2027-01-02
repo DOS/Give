@@ -4,6 +4,7 @@ import {
   stripGluedTwoGroupAccounts,
 } from "./canvas-glued-pii"
 import {
+  calculateLaunchReadiness,
   LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT,
   RECOMMENDED_DURATION_MAX_DAYS,
   RECOMMENDED_DURATION_MIN_DAYS,
@@ -112,12 +113,12 @@ export const READINESS_NEXT_STEP_LINKS: readonly ReadinessNextStepLink[] = [
 ] as const
 
 export interface CrowdfundingReadinessChecklistInput {
-  readonly calcInput: Pick<
-    CrowdfundingCalculatorInput,
-    "packagingCostVnd" | "contingencyPercent" | "innerCityShippingVnd" | "interProvinceShippingVnd"
-  >
+  readonly calcInput: Pick<CrowdfundingCalculatorInput, "packagingCostVnd" | "contingencyPercent">
   readonly calcResult: Pick<CrowdfundingCalculationResult, "blendedShippingPerUnitVnd" | "minimumGoalVnd">
-  readonly readinessResult: Pick<LaunchReadinessResult, "isZeroGoal" | "isZeroAvgPledge" | "coveragePercent">
+  readonly readinessResult: Pick<
+    LaunchReadinessResult,
+    "isZeroGoal" | "isZeroAvgPledge" | "coveragePercent" | "normalizedInput"
+  >
   readonly plannedDurationDays: number
   readonly selfChecks: ReadinessSelfChecks
 }
@@ -222,13 +223,23 @@ export function evaluateCrowdfundingReadinessChecklist(
   input: CrowdfundingReadinessChecklistInput
 ): CrowdfundingReadinessChecklistResult {
   const plannedDurationDays = normalizeDurationDays(input.plannedDurationDays)
-  const coveragePercent = Number.isFinite(input.readinessResult.coveragePercent)
-    ? Math.max(0, Math.trunc(input.readinessResult.coveragePercent))
+  const calcGoalVnd = Number.isFinite(input.calcResult.minimumGoalVnd)
+    ? Math.max(0, Math.trunc(input.calcResult.minimumGoalVnd))
+    : 0
+  const effectiveReadiness =
+    input.readinessResult.normalizedInput.goalVnd === calcGoalVnd
+      ? input.readinessResult
+      : calculateLaunchReadiness({
+          ...input.readinessResult.normalizedInput,
+          goalVnd: calcGoalVnd,
+        })
+  const coveragePercent = Number.isFinite(effectiveReadiness.coveragePercent)
+    ? Math.max(0, Math.trunc(effectiveReadiness.coveragePercent))
     : 0
 
   const waitlistPassed =
-    !input.readinessResult.isZeroGoal &&
-    !input.readinessResult.isZeroAvgPledge &&
+    !effectiveReadiness.isZeroGoal &&
+    !effectiveReadiness.isZeroAvgPledge &&
     coveragePercent >= LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT
 
   const durationPassed =
@@ -245,11 +256,11 @@ export function evaluateCrowdfundingReadinessChecklist(
   if (!hasContingency) missingCostParts.push("dự phòng phát sinh (%)")
 
   const waitlistDetail =
-    input.readinessResult.isZeroGoal || input.readinessResult.isZeroAvgPledge
+    effectiveReadiness.isZeroGoal || effectiveReadiness.isZeroAvgPledge
       ? "Chưa có đủ dữ liệu mục tiêu và mức ủng hộ bình quân trong mục Mô phỏng độ sẵn sàng."
       : waitlistPassed
-        ? `Mô hình giả định đang đạt ${coveragePercent}% mục tiêu (từ ${LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT}% trở lên; chỉ là giả định lập kế hoạch, không phải dự báo thành công).`
-        : `Mô hình giả định hiện đạt ${coveragePercent}% mục tiêu (cần từ ${LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT}% trở lên theo giả định lập kế hoạch, không phải dự báo thành công).`
+        ? `Mô hình giả định đang đạt ${coveragePercent}% mục tiêu bảng tính (từ ${LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT}% trở lên; chỉ là giả định lập kế hoạch, không phải dự báo thành công).`
+        : `Mô hình giả định hiện đạt ${coveragePercent}% mục tiêu bảng tính (cần từ ${LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT}% trở lên theo giả định lập kế hoạch, không phải dự báo thành công).`
 
   const durationDetail = durationPassed
     ? `Thời lượng dự kiến ${plannedDurationDays} ngày nằm trong khung tập trung ${RECOMMENDED_DURATION_MIN_DAYS}-${RECOMMENDED_DURATION_MAX_DAYS} ngày.`
@@ -396,9 +407,32 @@ const MAILTO_RE = /\bmailto:\s*[^\s<>()[\],;:"']+@[^\s<>()[\],;:"']+\.[^\s<>()[\
 const EMAIL_TOKEN_RE = /[^\s<>()[\],;:"']+@[^\s<>()[\],;:"']+\.[^\s<>()[\],;:"']{2,}/g
 const EM_DASH_RE = /\u2014/g
 const MASK_BRACKET_RE = /\[\s*đã\s+ẩn(?:\s+[^\]]{1,40})?\s*\]/gi
-const MASKED_TAIL_RE = /(?:•|\*){3,}[\s.\-\u2010-\u2015\u2212]*\d{2,6}/g
+const MASKED_TOKEN_DETECT_RE =
+  /(?:^|[^\p{L}0-9])(?:\d{1,4}[\s.\-\u2010-\u2015\u2212]*)?(?:•|\*){3,}[\s.\-\u2010-\u2015\u2212]*\d{2,6}(?!\d)/u
+const MASKED_TAIL_RE =
+  /(^|[^\p{L}0-9])(?:\d{1,4}[\s.\-\u2010-\u2015\u2212]*)?(?:•|\*){3,}[\s.\-\u2010-\u2015\u2212]*\d{2,6}(?!\d)/gu
+const SPREAD_EMOJI_DIGITS_DETECT_RE =
+  /\+?\d(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d\u20e3 .\-\u2010-\u2015\u2212]*\d){7,}(?:\ufe0f*\u20e3)?/u
+const EMOJI_OR_KEYCAP_DETECT_RE = /[\p{Extended_Pictographic}\u20e3]/u
 const BANNED_JARGON_RE =
-  /\b(?:NAPAS|BIN|DOSafe|Tingee|AER)\b|DOS\s*Claw|bốn\s+mắt|4\s+lớp|gemini-[a-z0-9.-]*|Đăng\s+nhập\s+bằng\s+DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/gi
+  /\b(?:NAPAS|BIN|DOSafe|Tingee|AER)\b|DOS\s*Claw|(?:sàng\s+lọc|thẩm\s+định|đối\s+chiếu|kiểm\s+duyệt)\s+(?:4\s+lớp|bốn\s+mắt)|gemini-[a-z0-9.-]*|Đăng\s+nhập\s+bằng\s+DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/gi
+
+function normalizeForPiiScan(raw: string): string {
+  return raw
+    .slice(0, MAX_RAW_TEASER_INPUT_CHARS)
+    .normalize("NFKC")
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
+}
+
+function hasPreMaskedOrEmojiPii(normalized: string): boolean {
+  if (MASKED_TOKEN_DETECT_RE.test(normalized) || MASK_BRACKET_RE.test(normalized)) {
+    MASK_BRACKET_RE.lastIndex = 0
+    return true
+  }
+  MASK_BRACKET_RE.lastIndex = 0
+  return EMOJI_OR_KEYCAP_DETECT_RE.test(normalized) && SPREAD_EMOJI_DIGITS_DETECT_RE.test(normalized)
+}
 
 export interface TeaserPiiInspection {
   readonly hasPii: boolean
@@ -418,10 +452,13 @@ export function inspectTeaserTextPii(raw: string | null | undefined): TeaserPiiI
       warningMessage: "",
     }
   }
-  const bounded = raw.slice(0, MAX_RAW_TEASER_INPUT_CHARS).normalize("NFKC")
-  const kinds = detectTextPiiKinds(bounded)
-  const hasGvCode = containsGvCode(bounded)
-  const hasGluedPii = containsGluedPhoneOrAccount(bounded) || containsGluedTwoGroupAccount(bounded)
+  const normalized = normalizeForPiiScan(raw)
+  const kinds = detectTextPiiKinds(normalized)
+  const hasGvCode = containsGvCode(normalized)
+  const hasGluedPii =
+    containsGluedPhoneOrAccount(normalized) ||
+    containsGluedTwoGroupAccount(normalized) ||
+    hasPreMaskedOrEmojiPii(normalized)
   const hasPii = kinds.length > 0 || hasGvCode || hasGluedPii
 
   if (!hasPii) {
@@ -439,7 +476,7 @@ export function inspectTeaserTextPii(raw: string | null | undefined): TeaserPiiI
     reasons.push(formatPiiKindLabels(kinds))
   }
   if (hasGluedPii && kinds.length === 0) {
-    reasons.push("dãy số nhạy cảm dính liền chữ")
+    reasons.push("dãy số nhạy cảm hoặc chuỗi đã che một phần")
   }
   if (hasGvCode) {
     reasons.push("mã đối chiếu GV")
@@ -457,10 +494,12 @@ export function inspectTeaserTextPii(raw: string | null | undefined): TeaserPiiI
 function isTeaserStringClean(candidate: string): boolean {
   if (!candidate) return true
   if (candidate.includes("\u2014")) return false
-  if (detectTextPiiKinds(candidate).length > 0) return false
-  if (containsGvCode(candidate)) return false
-  if (containsGluedPhoneOrAccount(candidate)) return false
-  if (containsGluedTwoGroupAccount(candidate)) return false
+  const normalized = normalizeForPiiScan(candidate)
+  if (detectTextPiiKinds(normalized).length > 0) return false
+  if (containsGvCode(normalized)) return false
+  if (containsGluedPhoneOrAccount(normalized)) return false
+  if (containsGluedTwoGroupAccount(normalized)) return false
+  if (hasPreMaskedOrEmojiPii(normalized)) return false
   return true
 }
 
@@ -472,16 +511,15 @@ function truncateSafeCodePoints(text: string, maxLen: number): string {
 
 /**
  * Lookbehind-free, fail-closed Decree 13 scrubber for user-entered Pre-Launch
- * Teaser titles and taglines. Returns `""` if any PII, glued digits, or `GV`
- * code survives scrubbing.
+ * Teaser titles and taglines. Returns `""` if any PII, invisible-split digits,
+ * pre-masked tokens, glued digits, or `GV` code is present.
  */
 export function scrubTeaserText(raw: string | null | undefined, maxLength: number): string {
   if (typeof raw !== "string") return ""
-  let text = raw
-    .slice(0, MAX_RAW_TEASER_INPUT_CHARS)
-    .normalize("NFKC")
-    .replace(INVISIBLE_CHARS_RE, "")
-    .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
+  if (inspectTeaserTextPii(raw).hasPii) {
+    return ""
+  }
+  let text = normalizeForPiiScan(raw)
     .replace(CONTROL_CHARS_RE, " ")
     .replace(EM_DASH_RE, " - ")
     .replace(/["“”<>]/g, " ")
@@ -500,7 +538,7 @@ export function scrubTeaserText(raw: string | null | undefined, maxLength: numbe
 
   text = text
     .replace(MASK_BRACKET_RE, " ")
-    .replace(MASKED_TAIL_RE, " ")
+    .replace(MASKED_TAIL_RE, "$1 ")
     .replace(BANNED_JARGON_RE, " ")
     .replace(/\s+/g, " ")
     .trim()

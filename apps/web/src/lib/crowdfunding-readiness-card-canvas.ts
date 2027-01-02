@@ -203,12 +203,14 @@ export function renderPreLaunchTeaserCardCanvas(canvas: HTMLCanvasElement, model
   ctx.font = `600 21px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
   ctx.fillText("LỘ TRÌNH & SẴN SÀNG", rightTileX + 28, tilesY + 24)
-  ctx.font = `700 25px ${sansFont}`
+  ctx.font = `700 24px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.text
-  ctx.fillText(model.durationText, rightTileX + 28, tilesY + 60, tileW - 56)
-  ctx.font = `500 21px ${sansFont}`
+  ctx.fillText(model.durationText, rightTileX + 28, tilesY + 56, tileW - 56)
+  ctx.font = `500 19px ${sansFont}`
   ctx.fillStyle = CARD_COLORS.muted
-  ctx.fillText(model.readinessText, rightTileX + 28, tilesY + 102, tileW - 56)
+  wrapCanvasLines(ctx, model.readinessText, tileW - 56, 2).forEach((line, idx) => {
+    ctx.fillText(line, rightTileX + 28, tilesY + 90 + idx * 24)
+  })
 
   // 6. VIP Waitlist CTA strip
   const ctaY = tilesY + tileH + 28

@@ -145,6 +145,7 @@ export function CrowdfundingCalculatorClient() {
   const [activePresetId, setActivePresetId] = useState<CrowdfundingProjectPresetId | null>(
     CROWDFUNDING_PROJECT_PRESETS[0].id
   )
+  const [lastPresetId, setLastPresetId] = useState<CrowdfundingProjectPresetId>(CROWDFUNDING_PROJECT_PRESETS[0].id)
   const [calcInput, setCalcInput] = useState<CrowdfundingCalculatorInput>(DEFAULT_CROWDFUNDING_INPUT)
   const [drafts, setDrafts] = useState<FieldDraftStrings>(() => inputToDraftStrings(DEFAULT_CROWDFUNDING_INPUT))
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -197,6 +198,7 @@ export function CrowdfundingCalculatorClient() {
     const preset = CROWDFUNDING_PROJECT_PRESETS.find((item) => item.id === presetId)
     if (!preset) return
     setActivePresetId(preset.id)
+    setLastPresetId(preset.id)
     setCalcInput(preset.input)
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
@@ -215,6 +217,7 @@ export function CrowdfundingCalculatorClient() {
   const resetDefaults = () => {
     const preset = CROWDFUNDING_PROJECT_PRESETS[0]
     setActivePresetId(preset.id)
+    setLastPresetId(preset.id)
     setCalcInput(preset.input)
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
@@ -405,13 +408,20 @@ export function CrowdfundingCalculatorClient() {
     setActivePresetId(null)
   }
 
-  const handleExportCsv = () => {
+  const validateCalculatorInputs = (): boolean => {
     if (firstErrorKey) {
       focusFirstInvalidField(firstErrorKey)
-      return
+      return false
     }
     if (firstReadinessErrorKey) {
       focusFirstInvalidDomId(READINESS_FIELD_DOM_IDS[firstReadinessErrorKey])
+      return false
+    }
+    return true
+  }
+
+  const handleExportCsv = () => {
+    if (!validateCalculatorInputs()) {
       return
     }
     const csv = buildCrowdfundingCsv(result, readinessResult)
@@ -1361,7 +1371,8 @@ export function CrowdfundingCalculatorClient() {
         calcInput={calcInput}
         calcResult={result}
         readinessResult={readinessResult}
-        activePresetId={activePresetId}
+        lastPresetId={lastPresetId}
+        onValidateBeforeExport={validateCalculatorInputs}
       />
     </div>
   )

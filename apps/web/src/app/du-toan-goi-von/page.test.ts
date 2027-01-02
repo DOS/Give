@@ -524,5 +524,69 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     expect(copiedText).not.toContain("\u2014")
     expect(detectTextPiiKinds(copiedText)).toEqual([])
     expect(container.querySelector("[data-cf-teaser-copy-status]")?.textContent).toContain("Đã sao chép")
+
+    // Editing a calculator input (MOQ) must NOT silently flip the teaser vertical away from Indie Game
+    const moqInput = container.querySelector<HTMLInputElement>("#cf-moq")!
+    act(() => {
+      inputSetter?.call(moqInput, "600")
+      moqInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(container.querySelector<HTMLInputElement>('input[name="cfTeaserVertical"]:checked')?.value).toBe(
+      "indie_game"
+    )
+
+    // Behavioral PNG export tests: downloaded, shared, null blob failure, and invalid-input blocking
+    const pngBtn = container.querySelector<HTMLButtonElement>("[data-cf-export-teaser-png]")!
+    const canvasCards = await import("@/lib/canvas-cards")
+    const teaserCanvas = await import("@/lib/crowdfunding-readiness-card-canvas")
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockResolvedValue(undefined)
+    const renderSpy = vi.spyOn(teaserCanvas, "renderPreLaunchTeaserCardCanvas").mockReturnValue(true)
+    const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+    expect(shareSpy).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("[data-cf-teaser-png-status]")?.textContent).toContain("Đã tải thẻ ảnh Sắp ra mắt")
+    expect(pngBtn.disabled).toBe(false)
+
+    // Shared outcome
+    shareSpy.mockResolvedValueOnce("shared")
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(container.querySelector("[data-cf-teaser-png-status]")?.textContent).toContain("Đã mở bảng chia sẻ")
+    expect(pngBtn.disabled).toBe(false)
+
+    // Null blob failure resets busy state and announces fallback message
+    shareSpy.mockResolvedValueOnce(null)
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(container.querySelector("[data-cf-teaser-png-status]")?.textContent).toContain("Không xuất được tệp PNG")
+    expect(pngBtn.disabled).toBe(false)
+
+    // Invalid calculator input blocks PNG export & caption copy
+    act(() => {
+      inputSetter?.call(moqInput, "abc")
+      moqInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    act(() => {
+      moqInput.focus()
+      moqInput.blur()
+    })
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+    })
+    expect(shareSpy).toHaveBeenCalledTimes(3)
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("số nguyên không âm")
   })
 })
