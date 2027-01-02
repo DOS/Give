@@ -453,6 +453,7 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
   })
 
   it("renders print-hidden 1-click ShareButtons and /u/[handle] error boundary (loading.tsx removed in DOS/Give#1547)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
     const doc = parseDoc(html)
 

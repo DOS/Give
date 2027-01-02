@@ -721,6 +721,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       isTruncated: true,
     }
     state.openLedger = sampleLedger
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
 
     const liveRender = await renderPage()
     const shareKit = liveRender.doc.querySelector("[data-platform-share-kit]")

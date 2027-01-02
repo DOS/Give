@@ -460,6 +460,7 @@ export function ShareButtons({
               aria-label="Chia sẻ qua Telegram (mở thẻ mới)"
               onClick={() => {
                 if (campaignId) trackShareClick(campaignId)
+                recordGaPublicEvent("share_click", { channel: "telegram", surface: resolvedSurface })
               }}
               className={buttonClass({ variant: "secondary", className: "min-h-11 flex-1 whitespace-nowrap" })}
             >
@@ -475,6 +476,7 @@ export function ShareButtons({
               aria-label="Chia sẻ qua Threads (mở thẻ mới)"
               onClick={() => {
                 if (campaignId) trackShareClick(campaignId)
+                recordGaPublicEvent("share_click", { channel: "threads", surface: resolvedSurface })
               }}
               className={buttonClass({ variant: "secondary", className: "min-h-11 flex-1 whitespace-nowrap" })}
             >
@@ -490,6 +492,7 @@ export function ShareButtons({
               aria-label="Chia sẻ qua LinkedIn (mở thẻ mới)"
               onClick={() => {
                 if (campaignId) trackShareClick(campaignId)
+                recordGaPublicEvent("share_click", { channel: "linkedin", surface: resolvedSurface })
               }}
               className={buttonClass({ variant: "secondary", className: "min-h-11 flex-1 whitespace-nowrap" })}
             >

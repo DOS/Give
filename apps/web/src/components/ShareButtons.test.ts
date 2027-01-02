@@ -1174,6 +1174,9 @@ describe("ShareButtons (DOS/Give#270)", () => {
 
   it("renders Telegram, Threads, and LinkedIn links with distinct aria-labels, min-h-11, safe rel/target, and analytics beacons (Give v138D, DOS/Give#1806)", async () => {
     const campaignId = "55555555-5555-4555-8555-555555555555"
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/chien-dich/xay-cau"
     const sentBodies: string[] = []
     const sendBeacon = vi.fn((_url: string, data?: BodyInit | null) => {
       if (data instanceof Blob) {
@@ -1240,6 +1243,11 @@ describe("ShareButtons (DOS/Give#270)", () => {
         { campaignId, event: "share_click" },
         { campaignId, event: "share_click" },
         { campaignId, event: "share_click" },
+      ])
+      expect(gtagSpy.mock.calls).toEqual([
+        ["event", "share_click", { channel: "telegram", surface: "campaign" }],
+        ["event", "share_click", { channel: "threads", surface: "campaign" }],
+        ["event", "share_click", { channel: "linkedin", surface: "campaign" }],
       ])
 
       // Non-HTTPS origin omits all external share-intent anchors safely.

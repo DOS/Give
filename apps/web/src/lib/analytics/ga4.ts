@@ -28,7 +28,7 @@ export const GA_SUPPRESSED_PATH_PREFIXES = [
   "/me",
 ] as const
 
-export const GA_SHARE_CHANNELS = ["native", "zalo", "facebook", "copy"] as const
+export const GA_SHARE_CHANNELS = ["native", "zalo", "facebook", "telegram", "threads", "linkedin", "copy"] as const
 export type GaShareChannel = (typeof GA_SHARE_CHANNELS)[number]
 
 export const GA_SHARE_SURFACES = ["campaign", "organizer_profile", "statement_checker", "report", "other"] as const
