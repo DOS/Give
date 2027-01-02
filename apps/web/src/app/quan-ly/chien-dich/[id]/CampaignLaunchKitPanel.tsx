@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic"
 import { Component, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
+import { CrowdfundingPressKitSection } from "@/components/campaign/CrowdfundingPressKitSection"
 import { CopyButton } from "@/components/CopyButton"
 import type { EmbedWidgetPanelProps } from "@/components/EmbedWidgetPanel"
 import type { ObsLiveOverlayPanelProps } from "@/components/ObsLiveOverlayPanel"
@@ -450,6 +451,35 @@ export function CampaignLaunchKitPanel({
               ))}
             </ClientTabs>
           </section>
+        )}
+
+        {/* Creator Press Kit & VN Community Pitch Generator for back campaigns (Give v142F, DOS/Give#1853) */}
+        {campaign.type === "back" && model.stage !== "ended" && (
+          <CrowdfundingPressKitSection
+            input={{
+              title: campaign.title,
+              slug: campaign.slug,
+              type: campaign.type,
+              status: campaign.status,
+              summary: campaign.summary ?? null,
+              categoryLabel: campaign.categoryLabel ?? null,
+              goalVnd: campaign.goal_amount,
+              stretchGoalVnd: campaign.stretch_goal_amount ?? null,
+              raisedVnd: totals?.raisedVnd ?? null,
+              backersCount: totals?.supportersCount ?? null,
+              startsAt: campaign.starts_at,
+              endsAt: campaign.ends_at,
+              paymentsStoppedAt: campaign.payments_stopped_at ?? totals?.payments_stopped_at ?? null,
+              hasActiveTiers: campaign.hasActiveTiers === true,
+              earlyBirdAvailable: campaign.earlyBirdAvailable === true,
+              rewardTiers: campaign.pressKitTiers ?? null,
+              milestones: campaign.pressKitMilestones ?? null,
+              origin: model.origin,
+            }}
+            nowIso={nowIso}
+            headingLevel="h3"
+            variant="workbench"
+          />
         )}
 
         {/* 3 copyable Vietnamese outreach templates */}

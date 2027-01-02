@@ -107,6 +107,7 @@ import { resolvePayableBankAccount } from "@/lib/payable-account"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
 import { summarizeCrowdfundingTierAvailability } from "@/lib/crowdfunding-launch-kit"
+import { selectPressKitHighlightTiers, selectPressKitMilestones } from "@/lib/crowdfunding-press-kit"
 import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import type { OrganizerTingeeLink } from "@/lib/tingee-links"
@@ -604,6 +605,7 @@ export default async function EditCampaignPage({
   const crowdfundingTierAvailability = !isGive
     ? summarizeCrowdfundingTierAvailability(tiers, now)
     : { hasActiveTiers: false, earlyBirdAvailable: false }
+  const campaignCategoryLabel = categories.find((cat) => cat.id === campaign.category_id)?.name ?? null
   const launchKitCampaign: OrganizerLaunchKitCampaignInput = {
     slug: campaign.slug,
     title: campaign.title,
@@ -614,6 +616,10 @@ export default async function EditCampaignPage({
     stretch_goal_amount: campaign.stretch_goal_amount ?? null,
     hasActiveTiers: crowdfundingTierAvailability.hasActiveTiers,
     earlyBirdAvailable: crowdfundingTierAvailability.earlyBirdAvailable,
+    summary: campaign.summary ?? null,
+    categoryLabel: campaignCategoryLabel,
+    pressKitTiers: !isGive ? selectPressKitHighlightTiers(tiers, now) : null,
+    pressKitMilestones: !isGive ? selectPressKitMilestones(milestones) : null,
     starts_at: campaign.starts_at,
     ends_at: campaign.ends_at,
     prelaunch_public: prelaunchPublic,
