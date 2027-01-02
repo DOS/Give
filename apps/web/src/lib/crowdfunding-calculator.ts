@@ -859,6 +859,7 @@ export function buildCrowdfundingCsv(result: CrowdfundingCalculationResult, read
           readiness.remainingBackersNeeded,
           "Cần huy động thêm ngoài danh sách chờ",
         ],
+        ["Số tiền còn thiếu từ kênh khác (VND)", readiness.remainingGoalVnd, "Chênh lệch so với mục tiêu áp dụng"],
         ["Đánh giá độ sẵn sàng", readiness.readinessLabel, readiness.disclaimer],
         ["Khung thời lượng gợi ý", readiness.durationGuidance.recommendedRangeLabel, readiness.durationGuidance.caveat],
       ]
@@ -931,7 +932,7 @@ export function buildCrowdfundingCsv(result: CrowdfundingCalculationResult, read
     ]),
     ...readinessRows,
     [],
-    ...(result.overflowCapped
+    ...(result.overflowCapped || readiness?.overflowCapped
       ? [
           [
             "Cảnh báo giới hạn số tiền",

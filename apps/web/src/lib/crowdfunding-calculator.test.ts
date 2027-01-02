@@ -518,11 +518,20 @@ describe("Creator Launch Readiness Simulator (Give v140C, #1826)", () => {
     })
     const csv = buildCrowdfundingCsv(budget, readiness)
     expect(csv).toContain("MÔ PHỎNG ĐỘ SẴN SÀNG RA MẮT")
+    expect(csv).toContain("Số tiền còn thiếu từ kênh khác (VND)")
     expect(csv).toContain(readiness.readinessLabel)
     expect(csv).toContain(LAUNCH_DURATION_GUIDANCE.recommendedRangeLabel)
     expect(csv).toContain(LAUNCH_READINESS_DISCLAIMER)
     expect(csv).not.toContain("\u2014")
     const firstDataLine = csv.slice(1).split("\r\n")[1]
     expect(firstDataLine).toMatch(/^Tên dự án \(nhãn cục bộ\),"?[']/)
+
+    const overflowReadiness = calculateLaunchReadiness({
+      goalVnd: MAX_SAFE_CALC_VND,
+      avgPledgeVnd: MAX_SAFE_CALC_VND,
+      waitlistSize: MAX_LAUNCH_READINESS_WAITLIST_SIZE,
+      conversionRatePercent: 5,
+    })
+    expect(buildCrowdfundingCsv(budget, overflowReadiness)).toContain("Cảnh báo giới hạn số tiền")
   })
 })

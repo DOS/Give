@@ -365,12 +365,35 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
       })
     }
 
+    // Regression: mid-edit keystroke (e.g. single backspace from synced "125.631.000") must be preserved
+    const goalInput = container.querySelector<HTMLInputElement>("#cf-readiness-goal")!
+    setInputValue("#cf-readiness-goal", "125.631.00")
+    expect(goalInput.value).toBe("125.631.00")
+    expect(container.querySelector("[data-cf-readiness-sync]")).not.toBeNull()
+    act(() => {
+      goalInput.focus()
+      goalInput.blur()
+    })
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("mục tiêu mô phỏng")
+
+    // Clicking sync clears invalid draft and restores synced goal
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-cf-readiness-sync]")?.click()
+    })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(goalInput.value).toBe("125.631.000")
+
     setInputValue("#cf-readiness-goal", "10000000")
     expect(container.querySelector("[data-cf-readiness-sync]")).not.toBeNull()
     setInputValue("#cf-readiness-conversion", "5")
     expect(container.querySelector("[data-cf-readiness-rate-display]")?.textContent).toBe("5,0%")
     expect(container.querySelector("[data-cf-readiness-label]")?.textContent).toBe("Đủ đà ngày đầu")
     expect(container.querySelector("[data-cf-readiness-coverage]")?.textContent).toContain("thanh hiển thị tối đa 100%")
+    expect(
+      container
+        .querySelector('[aria-label="Tỷ lệ bao phủ mục tiêu gọi vốn từ danh sách chờ"]')
+        ?.getAttribute("aria-valuetext")
+    ).toBe("500%")
     expect(container.querySelector("[data-cf-readiness-gap]")?.textContent?.replace(/\u00a0/g, " ")).toBe("0 người")
 
     // Clicking sync restores calculator minimumGoalVnd (125.631.000)

@@ -147,7 +147,7 @@ export function CrowdfundingCalculatorClient() {
   const [drafts, setDrafts] = useState<FieldDraftStrings>(() => inputToDraftStrings(DEFAULT_CROWDFUNDING_INPUT))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [readinessGoalOverrideVnd, setReadinessGoalOverrideVnd] = useState<number | null>(null)
-  const [readinessGoalDraft, setReadinessGoalDraft] = useState<string>("")
+  const [readinessGoalDraft, setReadinessGoalDraft] = useState<string | null>(null)
   const [readinessAvgPledgeVnd, setReadinessAvgPledgeVnd] = useState<number>(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
   const [readinessAvgPledgeDraft, setReadinessAvgPledgeDraft] = useState<string>(() =>
     formatGroupedInteger(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
@@ -199,7 +199,7 @@ export function CrowdfundingCalculatorClient() {
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
     setReadinessGoalOverrideVnd(null)
-    setReadinessGoalDraft("")
+    setReadinessGoalDraft(null)
     setReadinessErrors((prev) => {
       if (!prev.goalVnd) return prev
       const next = { ...prev }
@@ -217,7 +217,7 @@ export function CrowdfundingCalculatorClient() {
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
     setReadinessGoalOverrideVnd(null)
-    setReadinessGoalDraft("")
+    setReadinessGoalDraft(null)
     setReadinessAvgPledgeVnd(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
     setReadinessAvgPledgeDraft(formatGroupedInteger(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND))
     setReadinessWaitlistSize(DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE)
@@ -247,12 +247,10 @@ export function CrowdfundingCalculatorClient() {
   }
 
   const handleReadinessGoalBlur = () => {
-    const raw = readinessGoalOverrideVnd === null && readinessGoalDraft === "" ? "" : readinessGoalDraft
-    if (!raw.trim() && readinessGoalOverrideVnd === null) {
-      clearReadinessError("goalVnd")
+    if (readinessGoalDraft === null) {
       return
     }
-    const parsed = parseWholeNumberInput(raw, MAX_SAFE_CALC_VND)
+    const parsed = parseWholeNumberInput(readinessGoalDraft, MAX_SAFE_CALC_VND)
     if (parsed === null) {
       setReadinessErrors((prev) => ({
         ...prev,
@@ -267,7 +265,7 @@ export function CrowdfundingCalculatorClient() {
 
   const handleSyncReadinessGoal = () => {
     setReadinessGoalOverrideVnd(null)
-    setReadinessGoalDraft("")
+    setReadinessGoalDraft(null)
     clearReadinessError("goalVnd")
   }
 
@@ -856,7 +854,10 @@ export function CrowdfundingCalculatorClient() {
 
             <div className="min-w-0 rounded-md bg-surface p-4 sm:p-5">
               <p className="text-sm font-medium text-muted">Số suất hòa vốn</p>
-              <p data-cf-breakeven className="mt-1 text-h2 font-bold whitespace-nowrap text-fg tabular-nums">
+              <p
+                data-cf-breakeven
+                className="mt-1 text-h2 font-bold whitespace-nowrap text-fg tabular-nums lg:text-h3 xl:text-h2"
+              >
                 {result.breakEvenUnits > 0 ? `${formatGroupedInteger(result.breakEvenUnits)} suất` : "0 suất"}
               </p>
               <p className="mt-1 text-sm text-muted tabular-nums">
@@ -866,7 +867,10 @@ export function CrowdfundingCalculatorClient() {
 
             <div className="min-w-0 rounded-md bg-primary-soft p-4 sm:p-5">
               <p className="text-sm font-medium text-primary">Tiết kiệm với Give.vn</p>
-              <p data-cf-savings className="mt-1 text-h2 font-bold whitespace-nowrap text-primary tabular-nums">
+              <p
+                data-cf-savings
+                className="mt-1 text-h2 font-bold whitespace-nowrap text-primary tabular-nums lg:text-h3 xl:text-h2"
+              >
                 {formatVnd(result.comparison.savedVnd)}
               </p>
               <p className="mt-1 text-sm text-fg tabular-nums">
@@ -1002,7 +1006,7 @@ export function CrowdfundingCalculatorClient() {
                 label="Mục tiêu áp dụng (VND)"
                 hintId="cf-readiness-goal-hint"
                 hint={
-                  readinessGoalOverrideVnd === null
+                  readinessGoalOverrideVnd === null && readinessGoalDraft === null
                     ? "Đang tự đồng bộ từ mục tiêu tối thiểu ở bảng tính."
                     : "Đang dùng mức mục tiêu tự nhập riêng cho mô phỏng."
                 }
@@ -1015,11 +1019,7 @@ export function CrowdfundingCalculatorClient() {
                   inputMode="numeric"
                   enterKeyHint="next"
                   aria-describedby="cf-readiness-goal-hint"
-                  value={
-                    readinessGoalOverrideVnd === null && !readinessErrors.goalVnd
-                      ? formatGroupedInteger(result.minimumGoalVnd)
-                      : readinessGoalDraft
-                  }
+                  value={readinessGoalDraft ?? formatGroupedInteger(effectiveReadinessGoalVnd)}
                   onChange={(e) => handleReadinessGoalChange(e.target.value)}
                   onBlur={handleReadinessGoalBlur}
                   className="tabular-nums"
@@ -1062,7 +1062,7 @@ export function CrowdfundingCalculatorClient() {
               </Field>
             </div>
 
-            {readinessGoalOverrideVnd !== null && (
+            {(readinessGoalOverrideVnd !== null || readinessGoalDraft !== null) && (
               <div className="print:hidden">
                 <Button
                   type="button"
@@ -1177,6 +1177,7 @@ export function CrowdfundingCalculatorClient() {
               <Progress
                 value={readinessResult.coverageBarPercent}
                 tone={READINESS_PROGRESS_TONE[readinessResult.readinessTone]}
+                getValueLabel={() => `${formatGroupedInteger(readinessResult.coveragePercent)}%`}
                 aria-label="Tỷ lệ bao phủ mục tiêu gọi vốn từ danh sách chờ"
               />
               <p className="text-sm text-muted tabular-nums">
