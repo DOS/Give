@@ -2450,6 +2450,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     const clearBtn = pastePanel.querySelector<HTMLButtonElement>("[data-paste-clear]")!
 
     expect(pastePanel.textContent).not.toContain("\u2014")
+    expect(textarea.className).toContain("[field-sizing:fixed]")
     expect(textarea.getAttribute("aria-invalid")).toBe("false")
     expect(submitBtn.className.split(/\s+/)).toContain("min-h-11")
     expect(clearBtn.className.split(/\s+/)).toContain("min-h-11")
@@ -2518,6 +2519,14 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(container.querySelector("[data-statement-ledger-card]")?.textContent).toContain("09****456")
     expect(container.querySelector("[data-statement-ledger-card]")?.textContent).toContain("****3344")
     expect(container.querySelector("[data-statement-print-report]")?.textContent).not.toContain("0909123456")
+    const printReport = container.querySelector("[data-statement-print-report]")!
+    expect(printReport.querySelector("[data-print-source]")?.textContent).toContain("Dữ liệu dán trực tiếp (TSV)")
+    expect(printReport.querySelector("[data-print-source]")?.textContent).not.toContain("Tệp TSV")
+    expect(printReport.querySelector("[data-print-sha256]")?.textContent).toContain(
+      "Không áp dụng (dữ liệu dán trực tiếp, không có tệp gốc)"
+    )
+    expect(printReport.querySelector("[data-print-sha256]")?.textContent).not.toContain("trình duyệt chưa hỗ trợ")
+    expect(printReport.textContent).not.toContain("chưa tạo được mã băm SHA-256")
     expect(fetchSpy).not.toHaveBeenCalled()
 
     // 6. Ctrl+Enter submits quoted CSV paste cleanly (and skips IME composition)
@@ -2565,5 +2574,33 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       ".csv,.tsv,.txt,.xlsx,.pdf"
     )
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it("preserves File-tab pending AI mapper state when Paste tab submits empty/invalid text (Give v138B, DOS/Give#1804)", async () => {
+    renderChecker()
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(
+      fileInput,
+      new File(["ColA,ColB,ColC\n01/11/2026,100000,NOTE"], "exotic-paste-preserve.csv", { type: "text/csv" })
+    )
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-mapper-panel]")))
+
+    const pasteTab = container.querySelector<HTMLButtonElement>('[data-input-tab="paste"]')!
+    act(() => {
+      pasteTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      pasteTab.click()
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-paste-submit]")!.click()
+    })
+    expect(container.querySelector("[data-paste-error]")).not.toBeNull()
+
+    const fileTab = container.querySelector<HTMLButtonElement>('[data-input-tab="file"]')!
+    act(() => {
+      fileTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      fileTab.click()
+    })
+    expect(container.querySelector("[data-ai-mapper-panel]")).not.toBeNull()
   })
 })

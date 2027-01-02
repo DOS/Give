@@ -143,7 +143,10 @@ function getServerDateSnapshot(): null {
 const SHA256_INFOTIP_COPY =
   "Mã vân tay số SHA-256 là chuỗi 64 ký tự duy nhất đại diện cho nội dung nguyên bản của tệp sao kê, được tính trực tiếp ngay trên trình duyệt của bạn (0 tải tệp lên máy chủ). Công bố mã này kèm biên bản giúp bất kỳ ai kiểm chứng tệp sao kê ngân hàng gốc chưa từng bị chỉnh sửa dù chỉ 1 ký tự."
 
-function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
+function resolvePrintVerificationQrCopy(
+  printModel: ReconciliationPrintModel,
+  isPaste: boolean
+): {
   description: string
   subtitle: string
   noteText: string
@@ -166,6 +169,15 @@ function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
         "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt, xem dữ liệu mẫu hoặc tự kiểm tra tệp sao kê thực tế",
       noteText:
         "Chỉ dùng để mở công cụ đối soát sao kê cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền.",
+    }
+  }
+  if (isPaste) {
+    return {
+      description:
+        "Give.vn không lưu dữ liệu bạn dán lên máy chủ. Bản in này được đối soát trực tiếp từ nội dung dán cục bộ nên không có tệp gốc hay mã băm SHA-256. Quét mã QR để mở công cụ độc lập trên trình duyệt và tự kiểm tra lại sao kê của bạn bất kỳ lúc nào.",
+      subtitle: "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt tại give.vn/kiem-tra-sao-ke",
+      noteText:
+        "Chỉ dùng để mở công cụ đối soát sao kê cục bộ tại give.vn/kiem-tra-sao-ke (0 tải lên máy chủ), không phải mã QR chuyển tiền.",
     }
   }
   return {
@@ -598,17 +610,19 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
   const effectivePrintedAt = explicitPrintedAt ?? hydratedLoadDate
 
+  const isPasteResult = activeResultSource === "paste"
   const printModel = useMemo(
     () =>
       buildReconciliationPrintModel(result, {
         sha256Hex: fileSha256,
         printedAt: effectivePrintedAt,
         fileKind: localFileKind,
+        inputOrigin: isPasteResult ? "paste" : "file",
         samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
       }),
-    [result, fileSha256, effectivePrintedAt, localFileKind, activePreset.periodLabel]
+    [result, fileSha256, effectivePrintedAt, localFileKind, isPasteResult, activePreset.periodLabel]
   )
-  const printQrCopy = resolvePrintVerificationQrCopy(printModel)
+  const printQrCopy = resolvePrintVerificationQrCopy(printModel, isPasteResult)
 
   function clearCopyShaFeedback() {
     if (copyShaTimerRef.current !== null) {
@@ -760,6 +774,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       clearCopyShaFeedback()
       setActiveResultSource("local_file")
       setPasteDelimiterLabel(null)
+      setPasteError(null)
       setActiveReconciliation({
         resultId: nextResultId,
         result: next,
@@ -891,6 +906,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         clearCopyShaFeedback()
         setActiveResultSource("local_file")
         setPasteDelimiterLabel(null)
+        setPasteError(null)
         setActiveReconciliation({
           resultId: nextResultId,
           result: next,
@@ -978,21 +994,22 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   function analyzePastedText() {
-    requestSeqRef.current += 1
-    abortActiveRun()
-    setIsParsing(false)
-    setIsReadingPdf(false)
-    setPdfProgress(null)
-    setErrorState(null)
-    setPendingSource(null)
-    setIsAiMapping(false)
-    setAiErrorMessage(null)
-
     try {
       const { result: next, delimiter } = analyzeStatementPaste(pasteText)
       const fileKind: GaStatementFileKind = delimiter === "\t" ? "tsv" : "csv"
       const delimiterName =
         delimiter === "\t" ? "TSV (dấu Tab)" : delimiter === ";" ? "CSV (chấm phẩy)" : "CSV (dấu phẩy)"
+
+      requestSeqRef.current += 1
+      abortActiveRun()
+      setIsParsing(false)
+      setIsReadingPdf(false)
+      setPdfProgress(null)
+      setErrorState(null)
+      setPendingSource(null)
+      setIsAiMapping(false)
+      setAiErrorMessage(null)
+
       const nextResultId = ++resultIdRef.current
       clearCopyShaFeedback()
       setActiveResultSource("paste")
@@ -1040,10 +1057,11 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     const pasted = event.clipboardData?.getData("text") ?? ""
     if (!pasted) return
     const target = event.currentTarget
-    const selStart = target.selectionStart ?? pasteText.length
-    const selEnd = target.selectionEnd ?? pasteText.length
-    const prefix = pasteText.slice(0, selStart)
-    const suffix = pasteText.slice(selEnd)
+    const currentValue = target.value
+    const selStart = target.selectionStart ?? currentValue.length
+    const selEnd = target.selectionEnd ?? currentValue.length
+    const prefix = currentValue.slice(0, selStart)
+    const suffix = currentValue.slice(selEnd)
     if (exceedsStatementPasteByteLimit([prefix, pasted, suffix], MAX_STATEMENT_PASTE_BYTES)) {
       event.preventDefault()
       const message =
@@ -1054,7 +1072,12 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   function handlePasteKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      event.key === "Enter" &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
       event.preventDefault()
       analyzePastedText()
     }
@@ -1333,11 +1356,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
               </Callout>
             )}
 
-            {errorState && errorState.code !== "PDF_SCANNED_NO_TEXT" && errorState.code !== "PDF_ENCRYPTED" && (
-              <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
-                <p className="text-sm text-fg">{errorState.message}</p>
-              </Callout>
-            )}
+            {errorState &&
+              errorState.code !== null &&
+              errorState.code !== "PDF_SCANNED_NO_TEXT" &&
+              errorState.code !== "PDF_ENCRYPTED" && (
+                <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
+                  <p className="text-sm text-fg">{errorState.message}</p>
+                </Callout>
+              )}
 
             {pendingSource && errorState?.code !== "PDF_SCANNED_NO_TEXT" && errorState?.code !== "PDF_ENCRYPTED" && (
               <div data-ai-mapper-panel className="space-y-3 rounded-md bg-surface p-4">
@@ -1435,7 +1461,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                 placeholder={
                   "Ngày giao dịch\tPhát sinh nợ\tPhát sinh có\tSố dư\tNội dung\n01/11/2026\t0\t500.000\t5.500.000\tUNG HO NUOC SACH"
                 }
-                className="max-h-72 min-h-36 overflow-x-auto bg-bg whitespace-pre"
+                className="[field-sizing:fixed] max-h-72 min-h-36 overflow-x-auto bg-bg whitespace-pre"
               />
 
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -1492,6 +1518,12 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
             )}
           </ClientTabsContent>
         </ClientTabs>
+
+        {errorState && errorState.code === null && (
+          <Callout tone="danger" role="alert" data-checker-error title="Không thể tải dữ liệu sao kê">
+            <p className="text-sm text-fg">{errorState.message}</p>
+          </Callout>
+        )}
 
         {/* Integrated 9 instant 1-tap NAPAS bank sample quick-chips */}
         <div className="space-y-2" data-sample-strip>

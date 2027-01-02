@@ -117,6 +117,29 @@ describe("statement-checker csv-parser", () => {
       "03/11/2026\tỦng hộ 3\t3,000,000\t15,000,000",
     ].join("\n")
     expect(detectDelimiter(headerlessTsv)).toBe("\t")
+
+    // Regression: trailing empty columns in TSV must not be stripped by line.trim()
+    // before counting delimiters, otherwise US-formatted commas outscore tabs.
+    const tsvWithBlankTrailingCols = [
+      "Date\tRef\tDebit\tCredit\tBalance\tAccount",
+      "01/11/2026\tFT1\t0\t1,000,000\t11,000,000\t1900112233",
+      "02/11/2026\tFT2\t0\t2,000,000\t13,000,000\t1900445566",
+      "03/11/2026\tFT3\t0\t3,000,000\t16,000,000\t",
+      "04/11/2026\tFT4\t0\t4,000,000\t20,000,000\t",
+    ].join("\n")
+    expect(detectDelimiter(tsvWithBlankTrailingCols)).toBe("\t")
+
+    // Regression: sporadic unquoted tabs inside a comma CSV must not override comma.
+    const csvWithSporadicTabs = [
+      "Date,Ref,Debit,Credit,Balance,Note",
+      "01/11/2026,FT1,0,100000,1100000,a\tb\tc",
+      "02/11/2026,FT2,0,200000,1300000,normal note",
+      "03/11/2026,FT3,0,300000,1600000,another note",
+    ].join("\n")
+    expect(detectDelimiter(csvWithSporadicTabs)).toBe(",")
+
+    // Embedded BOM and narrow NBSP (\u202f) are normalized out.
+    expect(normalizePastedStatementText("a\ufeffb\u202fc")).toBe("ab c")
   })
 
   it("parses pasted CSV with quoted commas and semicolon-delimited CSV", () => {

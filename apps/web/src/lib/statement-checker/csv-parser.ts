@@ -71,8 +71,7 @@ export function exceedsStatementPasteByteLimit(
  * line endings.
  */
 export function normalizePastedStatementText(input: string): string {
-  const withoutBom = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input
-  return withoutBom.replace(/[\u200b\u200c\u200d]/g, "").replace(/\u00a0/g, " ")
+  return input.replace(/[\ufeff\u200b\u200c\u200d]/g, "").replace(/[\u00a0\u202f]/g, " ")
 }
 
 /**
@@ -129,8 +128,7 @@ export function detectDelimiter(text: string): CsvDelimiter {
   const candidates: readonly CsvDelimiter[] = [",", ";", "\t"]
   const sampleLines = text
     .split(/\r\n|\n|\r/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
+    .filter((line) => line.trim().length > 0)
     .slice(0, 25)
 
   if (sampleLines.length === 0) return ","
@@ -138,6 +136,7 @@ export function detectDelimiter(text: string): CsvDelimiter {
   let bestDelimiter: CsvDelimiter = ","
   let bestScore = -1
   let bestMaxFreq = -1
+  let bestCountsLength = 0
 
   for (const delimiter of candidates) {
     const counts = sampleLines.map((line) => countDelimiterOutsideQuotes(line, delimiter)).filter((c) => c >= 2)
@@ -157,13 +156,15 @@ export function detectDelimiter(text: string): CsvDelimiter {
     }
 
     const score = maxFreq * 100 + modeWidth * 5 + counts.length
-    // Prefer tab when line frequency ties comma so headerless Excel/Sheets TSV
-    // rows containing US-formatted numbers (e.g. 1,000,000) stay TSV.
-    const isTabPreferredTie = delimiter === "\t" && bestDelimiter === "," && maxFreq === bestMaxFreq
+    // Prefer tab when line frequency ties comma (without fewer multi-column rows)
+    // so headerless Excel/Sheets TSV rows with US-formatted numbers (1,000,000) stay TSV.
+    const isTabPreferredTie =
+      delimiter === "\t" && bestDelimiter === "," && maxFreq === bestMaxFreq && counts.length >= bestCountsLength
     if (score > bestScore || isTabPreferredTie) {
       bestScore = score
       bestDelimiter = delimiter
       bestMaxFreq = maxFreq
+      bestCountsLength = counts.length
     }
   }
 
