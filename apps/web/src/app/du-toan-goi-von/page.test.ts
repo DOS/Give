@@ -414,4 +414,179 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
       expect(el?.className).toContain("tabular-nums")
     }
   })
+
+  it("renders interactive 8-point Launch Readiness Checklist & Pre-Launch Share Card with PII guard, caption copy, and lazy PNG canvas import (Give v142B, DOS/Give#1849)", async () => {
+    const panelSource = readFileSync(resolve(__dirname, "CrowdfundingReadinessPanel.tsx"), "utf8")
+    expect(panelSource).toContain('import("@/lib/crowdfunding-readiness-card-canvas")')
+    expect(panelSource).not.toMatch(/^\s*import\s+[^t].*crowdfunding-readiness-card-canvas/m)
+    expect(panelSource).not.toMatch(/\(\?<[!=]/)
+    expect(panelSource).not.toMatch(RAW_PALETTE_REGEX)
+    expect(panelSource).not.toContain("rounded-full")
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    // Initial 8-point checklist: 2/8 (duration 35d + cost buffers passed; waitlist 15% < 30%)
+    const checklistPanel = container.querySelector("[data-cf-readiness-checklist]")
+    expect(checklistPanel).not.toBeNull()
+    expect(container.querySelectorAll("[data-cf-check-item]")).toHaveLength(8)
+    expect(container.querySelector("[data-cf-checklist-score]")?.textContent).toBe("2/8 điểm")
+    expect(container.querySelector("[data-cf-checklist-verdict]")?.textContent).toBe("Nên gom danh sách chờ thêm")
+
+    // Next-step CTA links
+    expect(container.querySelector('[data-cf-next-step="create_creative"]')?.getAttribute("href")).toBe(
+      "/tao-chien-dich?kind=creative"
+    )
+    expect(container.querySelector('[data-cf-next-step="creator_hub"]')?.getAttribute("href")).toBe("/nha-sang-tao")
+    expect(container.querySelector('[data-cf-next-step="crowdfunding_guide"]')?.getAttribute("href")).toBe(
+      "/huong-dan/goi-von-cong-dong"
+    )
+
+    // Switch planned duration to 60 days -> drops out of 30-40 sweet spot (score 1/8)
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-duration-option="60"]')?.click()
+    })
+    expect(container.querySelector("[data-cf-checklist-score]")?.textContent).toBe("1/8 điểm")
+    expect(
+      container.querySelector('[data-cf-check-item="campaign_duration"]')?.getAttribute("data-cf-check-passed")
+    ).toBe("false")
+
+    // Switch back to 30 days -> inside sweet spot (score 2/8)
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-duration-option="30"]')?.click()
+    })
+    expect(container.querySelector("[data-cf-checklist-score]")?.textContent).toBe("2/8 điểm")
+
+    // Check all 5 creator self-check boxes -> score 7/8, still capped at warning until waitlist >= 30%
+    for (const key of [
+      "reward_tiers",
+      "production_milestones",
+      "public_ledger_plan",
+      "visual_prototype",
+      "bank_and_decree13",
+    ]) {
+      act(() => {
+        container.querySelector<HTMLButtonElement>(`[data-cf-self-check="${key}"]`)?.click()
+      })
+    }
+    expect(container.querySelector("[data-cf-checklist-score]")?.textContent).toBe("7/8 điểm")
+    expect(container.querySelector("[data-cf-checklist-verdict]")?.textContent).toBe("Cần bổ sung vài điểm")
+
+    // Raise simulator conversion slider to 5.0% -> waitlist coverage >= 30% -> 8/8 "Sẵn sàng mở quỹ"
+    const conversionSlider = container.querySelector<HTMLInputElement>("#cf-readiness-conversion")!
+    const sliderSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    act(() => {
+      sliderSetter?.call(conversionSlider, "5")
+      conversionSlider.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(container.querySelector("[data-cf-checklist-score]")?.textContent).toBe("8/8 điểm")
+    expect(container.querySelector("[data-cf-checklist-verdict]")?.textContent).toBe("Sẵn sàng mở quỹ")
+
+    // Decree 13 PII guard on Pre-Launch Teaser title input
+    const titleInput = container.querySelector<HTMLInputElement>("#cf-teaser-title")!
+    const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    act(() => {
+      inputSetter?.call(titleInput, "Board game LH 0912345678")
+      titleInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const piiWarning = container.querySelector("[data-cf-teaser-pii-warning]")
+    expect(piiWarning).not.toBeNull()
+    expect(piiWarning?.textContent).toContain("Số điện thoại")
+    // Live preview & caption fail closed without leaking the phone number
+    expect(container.querySelector("[data-cf-teaser-preview-title]")?.textContent).not.toContain("0912345678")
+    expect(container.querySelector("[data-cf-teaser-caption-preview]")?.textContent).not.toContain("0912345678")
+
+    // Enter clean title + tagline and copy caption
+    act(() => {
+      inputSetter?.call(titleInput, "Cờ Chiến Thuật Đại Việt")
+      titleInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(container.querySelector("[data-cf-teaser-pii-warning]")).toBeNull()
+    expect(container.querySelector("[data-cf-teaser-preview-title]")?.textContent).toBe("Cờ Chiến Thuật Đại Việt")
+
+    const copyBtn = container.querySelector<HTMLButtonElement>("[data-cf-copy-teaser-caption]")!
+    await act(async () => {
+      copyBtn.click()
+      await Promise.resolve()
+    })
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const copiedText = writeTextMock.mock.calls[0]?.[0] as string
+    expect(copiedText).toContain("Cờ Chiến Thuật Đại Việt")
+    expect(copiedText).toContain("125.631.000 ₫")
+    expect(copiedText).toContain("https://give.vn")
+    expect(copiedText).not.toContain("\u2014")
+    expect(detectTextPiiKinds(copiedText)).toEqual([])
+    expect(container.querySelector("[data-cf-teaser-copy-status]")?.textContent).toContain("Đã sao chép")
+
+    // Editing a calculator input (MOQ) must NOT silently flip the teaser vertical away from Indie Game
+    const moqInput = container.querySelector<HTMLInputElement>("#cf-moq")!
+    act(() => {
+      inputSetter?.call(moqInput, "600")
+      moqInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(container.querySelector<HTMLInputElement>('input[name="cfTeaserVertical"]:checked')?.value).toBe(
+      "indie_game"
+    )
+
+    // Behavioral PNG export tests: downloaded, shared, null blob failure, and invalid-input blocking
+    const pngBtn = container.querySelector<HTMLButtonElement>("[data-cf-export-teaser-png]")!
+    const canvasCards = await import("@/lib/canvas-cards")
+    const teaserCanvas = await import("@/lib/crowdfunding-readiness-card-canvas")
+    vi.spyOn(canvasCards, "waitForCanvasFonts").mockResolvedValue(undefined)
+    const renderSpy = vi.spyOn(teaserCanvas, "renderPreLaunchTeaserCardCanvas").mockReturnValue(true)
+    const shareSpy = vi.spyOn(canvasCards, "shareOrDownloadCanvasPng").mockResolvedValue("downloaded")
+
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+    expect(shareSpy).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("[data-cf-teaser-png-status]")?.textContent).toContain("Đã tải thẻ ảnh Sắp ra mắt")
+    expect(pngBtn.disabled).toBe(false)
+
+    // Shared outcome
+    shareSpy.mockResolvedValueOnce("shared")
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(container.querySelector("[data-cf-teaser-png-status]")?.textContent).toContain("Đã mở bảng chia sẻ")
+    expect(pngBtn.disabled).toBe(false)
+
+    // Null blob failure resets busy state and announces fallback message
+    shareSpy.mockResolvedValueOnce(null)
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(container.querySelector("[data-cf-teaser-png-status]")?.textContent).toContain("Không xuất được tệp PNG")
+    expect(pngBtn.disabled).toBe(false)
+
+    // Invalid calculator input blocks PNG export & caption copy
+    act(() => {
+      inputSetter?.call(moqInput, "abc")
+      moqInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    act(() => {
+      moqInput.focus()
+      moqInput.blur()
+    })
+    await act(async () => {
+      pngBtn.click()
+      await Promise.resolve()
+    })
+    expect(shareSpy).toHaveBeenCalledTimes(3)
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("số nguyên không âm")
+  })
 })
