@@ -273,9 +273,8 @@ export const LLMS_SYNDICATION_AND_EMBED_LINKS: readonly LlmsLinkEntry[] = [
   },
   {
     path: "/huong-dan/feed.xml",
-    title: "Nguồn cấp RSS 2.0 cho 8 hướng dẫn thiện nguyện minh bạch",
-    description:
-      "Luồng RSS 2.0 XML tĩnh gồm toàn bộ 8 hướng dẫn thực hành từ Give.vn để theo dõi và tổng hợp không cần đăng nhập.",
+    title: `Nguồn cấp RSS 2.0 cho ${PUBLIC_GUIDES.length} hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch`,
+    description: `Luồng RSS 2.0 XML tĩnh gồm toàn bộ ${PUBLIC_GUIDES.length} hướng dẫn thực hành từ Give.vn để theo dõi và tổng hợp không cần đăng nhập.`,
   },
   {
     path: "/chien-dich/feed.json",
@@ -285,9 +284,8 @@ export const LLMS_SYNDICATION_AND_EMBED_LINKS: readonly LlmsLinkEntry[] = [
   },
   {
     path: "/huong-dan/feed.json",
-    title: "Nguồn cấp JSON Feed 1.1 cho 8 hướng dẫn thiện nguyện minh bạch",
-    description:
-      "Luồng JSON Feed 1.1 tĩnh gồm đầy đủ 8 hướng dẫn thiện nguyện minh bạch giúp tích hợp trực tiếp vào bot hỏi đáp, bản tin nội bộ và luồng tự động hóa.",
+    title: `Nguồn cấp JSON Feed 1.1 cho ${PUBLIC_GUIDES.length} hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch`,
+    description: `Luồng JSON Feed 1.1 tĩnh gồm đầy đủ ${PUBLIC_GUIDES.length} hướng dẫn gọi vốn cộng đồng và thiện nguyện minh bạch giúp tích hợp trực tiếp vào bot hỏi đáp, bản tin nội bộ và luồng tự động hóa.`,
   },
   {
     path: "/embed/minh-bach",
@@ -414,7 +412,7 @@ export function buildLlmsTxt(origin?: string | null): string {
     "",
     `> ${LLMS_PLATFORM_SUMMARY}`,
     "",
-    `Give.vn giúp người ủng hộ kiểm chứng bài kêu gọi và theo dõi sao kê minh bạch, đồng thời giúp cá nhân, tổ chức và doanh nghiệp vận hành chiến dịch thiện nguyện với 0% phí nền tảng và không giữ tiền trung gian. Để đọc toàn văn chi tiết 8 công cụ, lộ trình 8 hướng dẫn từng bước và bộ câu hỏi thường gặp (FAQ), xem [Tài liệu đầy đủ Give.vn (llms-full.txt)](${toAbsoluteUrl(base, "/llms-full.txt")}).`,
+    `Give.vn giúp người ủng hộ kiểm chứng bài kêu gọi và theo dõi sao kê minh bạch, đồng thời giúp cá nhân, nhà sáng tạo, tổ chức và doanh nghiệp vận hành chiến dịch thiện nguyện và gọi vốn cộng đồng với 0% phí nền tảng và không giữ tiền trung gian. Để đọc toàn văn chi tiết 8 công cụ, lộ trình ${PUBLIC_GUIDES.length} hướng dẫn từng bước và bộ câu hỏi thường gặp (FAQ), xem [Tài liệu đầy đủ Give.vn (llms-full.txt)](${toAbsoluteUrl(base, "/llms-full.txt")}).`,
     "",
     "**Nguyên tắc trích dẫn sự thật (Citation Guardrails):**",
     "",
@@ -428,9 +426,9 @@ export function buildLlmsTxt(origin?: string | null): string {
     "",
     ...LLMS_FREE_TOOL_ENTRIES.map((entry) => formatMarkdownLinkLine(base, entry)),
     "",
-    "## 8 Hướng dẫn thiện nguyện minh bạch",
+    `## ${PUBLIC_GUIDES.length} Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch`,
     "",
-    `- [Trung tâm Hướng dẫn thiện nguyện minh bạch](${toAbsoluteUrl(base, "/huong-dan")}): Tổng hợp 8 hướng dẫn thực hành từng bước bằng tiếng Việt dễ hiểu cho người ủng hộ, người tổ chức và doanh nghiệp tài trợ CSR.`,
+    `- [Trung tâm Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch](${toAbsoluteUrl(base, "/huong-dan")}): Tổng hợp ${PUBLIC_GUIDES.length} hướng dẫn thực hành từng bước bằng tiếng Việt dễ hiểu cho nhà sáng tạo gọi vốn cộng đồng, người ủng hộ, người tổ chức và doanh nghiệp tài trợ CSR.`,
     ...PUBLIC_GUIDES.map(
       (guide) => `- [${guide.title}](${toAbsoluteUrl(base, publicGuideHref(guide.id))}): ${guide.summary}`
     ),
@@ -445,7 +443,7 @@ export function buildLlmsTxt(origin?: string | null): string {
     "",
     "## Bản đầy đủ cho AI & Công cụ tìm kiếm",
     "",
-    `- [Give.vn Full Documentation (llms-full.txt)](${toAbsoluteUrl(base, "/llms-full.txt")}): Phiên bản mở rộng 100% tĩnh chứa mô tả chi tiết 8 công cụ miễn phí, toàn bộ các bước và danh sách kiểm tra của 8 hướng dẫn, cùng bộ FAQ chuẩn từ Give.vn.`,
+    `- [Give.vn Full Documentation (llms-full.txt)](${toAbsoluteUrl(base, "/llms-full.txt")}): Phiên bản mở rộng 100% tĩnh chứa mô tả chi tiết 8 công cụ miễn phí, toàn bộ các bước và danh sách kiểm tra của ${PUBLIC_GUIDES.length} hướng dẫn, cùng bộ FAQ chuẩn từ Give.vn.`,
     "",
   ]
 
@@ -455,7 +453,7 @@ export function buildLlmsTxt(origin?: string | null): string {
 /**
  * Builds the expanded, 100% static/in-memory `/llms-full.txt` reference
  * document containing factual guardrails, core links, detailed summaries of
- * all 8 free tools, full step outlines and checklists of all 8 `PUBLIC_GUIDES`,
+ * all 8 free tools, full step outlines and checklists of all `PUBLIC_GUIDES`,
  * and curated FAQs imported directly from canonical repo registries.
  */
 export function buildLlmsFullTxt(origin?: string | null): string {
@@ -493,7 +491,7 @@ export function buildLlmsFullTxt(origin?: string | null): string {
     lines.push("")
   }
 
-  lines.push("## Toàn văn lộ trình 8 Hướng dẫn thiện nguyện minh bạch")
+  lines.push(`## Toàn văn lộ trình ${PUBLIC_GUIDES.length} Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch`)
   lines.push("")
   lines.push(`Trung tâm hướng dẫn: ${toAbsoluteUrl(base, "/huong-dan")}`)
   lines.push("")
@@ -528,7 +526,14 @@ export function buildLlmsFullTxt(origin?: string | null): string {
 
   lines.push("## Câu hỏi thường gặp chuẩn theo từng chủ đề (FAQ)")
   lines.push("")
-  lines.push(...formatFaqSection("Trung tâm Hướng dẫn thiện nguyện minh bạch", "/huong-dan", base, PUBLIC_GUIDES_FAQS))
+  lines.push(
+    ...formatFaqSection(
+      "Trung tâm Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch",
+      "/huong-dan",
+      base,
+      PUBLIC_GUIDES_FAQS
+    )
+  )
   lines.push("")
   lines.push(...formatFaqSection("Kiểm tra độ tin cậy bài kêu gọi từ thiện", "/kiem-tra", base, KIEM_TRA_FAQ_ITEMS))
   lines.push("")
