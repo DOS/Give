@@ -119,13 +119,16 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
       expect(merged.title).toBe(expectedStarter?.title)
     }
 
-    // Honest Vietnam differentiation table (no unverified competitor fee percentages)
+    // Honest Vietnam differentiation table (no unverified competitor fee percentages, borders intact, unclipped note)
     const comparisonTable = doc.querySelector("[data-founding-comparison] table")
     expect(comparisonTable).not.toBeNull()
+    expect(comparisonTable!.getAttribute("data-sticky-header")).toBeNull()
+    expect(comparisonTable!.className).not.toContain("border-separate")
     const wrapper = comparisonTable!.closest('[data-slot="table-container"]')
     expect(wrapper?.getAttribute("role")).toBe("region")
     expect(wrapper?.getAttribute("tabindex")).toBe("0")
     expect(wrapper?.getAttribute("aria-labelledby")).toBe("khac-biet-caption")
+    expect(comparisonTable!.querySelector("#khac-biet-caption")?.className).toContain("sr-only")
 
     const tableText = comparisonTable!.textContent ?? ""
     expect(tableText).toContain("0% phí nền tảng")
@@ -133,8 +136,11 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
     expect(tableText).toContain("Kickstarter")
     expect(tableText).toContain("25 quốc gia")
     expect(tableText).toContain("100% mục tiêu")
-    expect(tableText).toContain("không trích dẫn phần trăm phí chưa kiểm chứng")
     expect(tableText).not.toMatch(/\b(?:5%|8%|10%|3-5%|8-10%)\b/)
+
+    const comparisonNote = doc.querySelector("[data-founding-comparison-note]")
+    expect(comparisonNote?.textContent).toContain("không trích dẫn phần trăm phí chưa kiểm chứng")
+    expect(comparisonNote?.closest('[data-slot="table-container"]')).toBeNull()
 
     // Free launch-prep package for 5-10 creators + zero promised grants disclaimer
     const supportSection = doc.querySelector("#goi-ho-tro")!

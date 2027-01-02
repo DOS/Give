@@ -8,7 +8,7 @@ import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import {
   CheckBadgeIcon,
-  CodeIcon,
+  EyeIcon,
   LedgerIcon,
   QrCodeIcon,
   ShieldIcon,
@@ -200,7 +200,7 @@ const SUPPORT_PACKAGE_ITEMS: readonly SupportPackageItem[] = [
   },
   {
     id: "homepage-spotlight",
-    icon: <CodeIcon width={24} height={24} />,
+    icon: <EyeIcon width={24} height={24} />,
     title: "Giới thiệu nổi bật trên trang chủ Give.vn",
     description:
       "Các dự án hoàn thiện hồ sơ minh bạch, dự toán rõ ràng và lịch giao quà cụ thể sẽ được ưu tiên hiển thị trong khu vực giới thiệu của đợt Nhà sáng tạo tiên phong.",
@@ -244,7 +244,7 @@ const CREATOR_FAQS: readonly PartnerFaqItem[] = [
     id: "founding-how-to-start",
     question: "Tôi cần chuẩn bị gì để đăng ký đợt đầu?",
     answer:
-      "Bạn chỉ cần phác thảo mục tiêu, mô tả sản phẩm hoặc bản mẫu hiện có, dự toán sơ bộ bằng công cụ /du-toan-goi-von và lịch dự kiến giao quà. Sau đó gửi thông tin qua trang Liên hệ hoặc tạo bản nháp dự án tại /tao-chien-dich?kind=creative để đội ngũ Give.vn phản hồi.",
+      "Bạn chỉ cần phác thảo mục tiêu, mô tả sản phẩm hoặc bản mẫu hiện có, lập dự toán sơ bộ bằng công cụ Dự toán gọi vốn và xác định lịch dự kiến giao quà. Sau đó gửi thông tin qua trang Liên hệ hoặc tạo bản nháp dự án tại trang Tạo dự án gọi vốn sáng tạo để đội ngũ Give.vn trao đổi trực tiếp.",
   },
 ] as const
 
@@ -298,7 +298,7 @@ export default function FoundingCreatorsPage() {
               Đưa dự án sáng tạo Việt ra mắt với 0% phí nền tảng
             </h1>
             <div className="mt-4 flex items-start gap-2 sm:mt-6">
-              <p className="max-w-[68ch] text-muted">
+              <p className="max-w-[68ch] min-w-0 text-muted">
                 Chương trình Nhà sáng tạo tiên phong đồng hành miễn phí cùng 5-10 nhóm làm Indie Game, Board Game, sách
                 độc lập và sản phẩm nghệ thuật giới hạn tại Việt Nam. Nhận tiền trực tiếp qua VietQR, minh bạch sổ cái
                 sản xuất và giữ trọn quyền chủ động với dự án.
@@ -358,7 +358,7 @@ export default function FoundingCreatorsPage() {
               </span>
               <h3 className="mt-4 text-h3 text-balance">{group.title}</h3>
               <div className="mt-2 min-w-0 space-y-3">
-                <p className="max-w-[68ch] text-muted">{group.description}</p>
+                <p className="max-w-[68ch] min-w-0 text-muted">{group.description}</p>
                 <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg">
                   {group.examples.map((example) => (
                     <li key={example} className="break-words">
@@ -398,13 +398,11 @@ export default function FoundingCreatorsPage() {
         </p>
 
         <div data-founding-comparison="" className="mt-6 card">
-          <Table regionLabelledBy="khac-biet-caption" stickyHeader scrollHint>
-            <TableCaption id="khac-biet-caption" className="px-4 pb-4">
-              So sánh Give.vn và các nền tảng gọi vốn quốc tế cho nhà sáng tạo tại Việt Nam. Thông tin số quốc gia của
-              Kickstarter dựa trên danh sách hỗ trợ chính thức (kiểm tra tháng 01/2027); Give.vn không trích dẫn phần
-              trăm phí chưa kiểm chứng của bên thứ ba, vui lòng xem điều khoản chính thức trước khi đăng ký.
+          <Table regionLabelledBy="khac-biet-caption" scrollHint>
+            <TableCaption id="khac-biet-caption" className="sr-only">
+              So sánh Give.vn và các nền tảng gọi vốn quốc tế cho nhà sáng tạo tại Việt Nam
             </TableCaption>
-            <TableHeader sticky>
+            <TableHeader>
               <TableRow>
                 <TableHead className="min-w-44 text-fg">Tiêu chí</TableHead>
                 <TableHead className="min-w-60 text-primary">Give.vn</TableHead>
@@ -424,6 +422,11 @@ export default function FoundingCreatorsPage() {
             </TableBody>
           </Table>
         </div>
+        <p data-founding-comparison-note="" className="mt-3 max-w-[68ch] text-sm text-muted">
+          Thông tin số quốc gia của Kickstarter dựa trên danh sách hỗ trợ chính thức (kiểm tra tháng 01/2027); Give.vn
+          không trích dẫn phần trăm phí chưa kiểm chứng của bên thứ ba, vui lòng xem điều khoản chính thức trước khi
+          đăng ký.
+        </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/du-toan-goi-von" className="inline-flex min-h-11 items-center link">
