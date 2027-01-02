@@ -4641,3 +4641,194 @@ describe("EditCampaignPage OrganizerFaqReplyKit visibility & #264 isolation (Giv
     expect(state.serviceCalls).toHaveLength(0)
   })
 })
+
+describe("CampaignConversionFunnelCard integration (Give v140E, DOS/Give#1828)", () => {
+  it("renders owner live give funnel with dbAs aggregates, TOC anchor, and zero dbService calls", async () => {
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("live", "give"), ends_at: "2030-12-31T00:00:00.000Z" } }
+      }
+      if (call.target === "public_campaigns") {
+        return { data: { ...publicTotals(), type: "give", supporters_count: 15, backers_count: 0 } }
+      }
+      if (call.target === "rpc:campaign_follower_count") return { data: 50 }
+      if (call.target === "contributions") return { data: null, count: 25 }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+    const card = doc.querySelector("article#conversion-funnel[data-conversion-funnel]")
+    expect(card).not.toBeNull()
+    expect(card?.getAttribute("data-campaign-type")).toBe("give")
+    expect(card?.querySelector('[data-funnel-count="audience"]')?.textContent).toContain("50")
+    expect(card?.querySelector('[data-funnel-count="intent"]')?.textContent).toContain("25")
+    expect(card?.querySelector('[data-funnel-count="verified"]')?.textContent).toContain("15")
+    expect(card?.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("50%")
+    expect(card?.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe("60%")
+    expect(doc.querySelector('nav a[href="#conversion-funnel"]')?.textContent).toContain("Phễu chuyển đổi")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("renders owner succeeded back funnel with non-cancelled pledge and paid counts", async () => {
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("succeeded", "back") }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "rpc:campaign_follower_count") return { data: 80 }
+      if (call.target === "contributions") {
+        const isPaidQuery = call.ops.some((o) => o[0] === "eq" && o[1] === "status" && o[2] === "paid")
+        const isNonCancelledQuery = call.ops.some((o) => o[0] === "neq" && o[1] === "status" && o[2] === "cancelled")
+        if (isPaidQuery) return { data: null, count: 12 }
+        if (isNonCancelledQuery) return { data: null, count: 20 }
+        return { data: [] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+    const card = doc.querySelector("article#conversion-funnel[data-conversion-funnel]")
+    expect(card).not.toBeNull()
+    expect(card?.getAttribute("data-campaign-type")).toBe("back")
+    expect(card?.querySelector('[data-funnel-count="audience"]')?.textContent).toContain("80")
+    expect(card?.querySelector('[data-funnel-count="intent"]')?.textContent).toContain("20")
+    expect(card?.querySelector('[data-funnel-count="verified"]')?.textContent).toContain("12")
+    expect(card?.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("25%")
+    expect(card?.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe("60%")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("hides conversion funnel and skips contributions queries for #264 co-organizer editor", async () => {
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("live", "give"),
+            organizer_id: OTHER_OWNER,
+            ends_at: "2030-12-31T00:00:00.000Z",
+          },
+        }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+    expect(doc.querySelector("article#conversion-funnel")).toBeNull()
+    expect(doc.querySelector('nav a[href="#conversion-funnel"]')).toBeNull()
+    expect(state.calls.some((c) => c.target === "contributions")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:campaign_follower_count")).toBe(false)
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("renders approved prelaunch funnel with honest Chưa có dữ liệu states and hides funnel on drafts", async () => {
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("approved", "back"),
+            prelaunch_public: true,
+            starts_at: "2030-06-01T00:00:00.000Z",
+            ends_at: "2030-07-01T00:00:00.000Z",
+          },
+        }
+      }
+      if (call.target === "rpc:campaign_follower_count") return { data: 14 }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const approvedDoc = new Window().document
+    approvedDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    const card = approvedDoc.querySelector("article#conversion-funnel[data-conversion-funnel]")
+    expect(card).not.toBeNull()
+    expect(card?.querySelector("[data-funnel-prelaunch-badge]")?.textContent).toContain("Sắp ra mắt")
+    expect(card?.querySelector('[data-funnel-count="audience"]')?.textContent).toContain("14")
+    expect(card?.querySelector('[data-funnel-count="intent"]')?.textContent).toBe("Chưa có dữ liệu")
+    expect(card?.querySelector('[data-funnel-count="verified"]')?.textContent).toBe("Chưa có dữ liệu")
+    expect(state.calls.some((c) => c.target === "contributions")).toBe(false)
+    expect(state.serviceCalls).toHaveLength(0)
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("draft", "give") }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+    const draftDoc = new Window().document
+    draftDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    expect(draftDoc.querySelector("article#conversion-funnel")).toBeNull()
+  })
+
+  it("fails soft to Chưa có dữ liệu when follower or contribution count queries error", async () => {
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("live", "give"), ends_at: "2030-12-31T00:00:00.000Z" } }
+      }
+      if (call.target === "public_campaigns") {
+        return { data: { ...publicTotals(), type: "give", supporters_count: 0, backers_count: 0 } }
+      }
+      if (call.target === "rpc:campaign_follower_count") return { error: { code: "57014", message: "timeout" } }
+      if (call.target === "contributions") return { error: { code: "57014", message: "timeout" } }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+    const card = doc.querySelector("article#conversion-funnel[data-conversion-funnel]")
+    expect(card).not.toBeNull()
+    expect(card?.querySelector('[data-funnel-count="audience"]')?.textContent).toBe("Chưa có dữ liệu")
+    expect(card?.querySelector('[data-funnel-count="intent"]')?.textContent).toBe("Chưa có dữ liệu")
+    expect(card?.querySelector('[data-funnel-count="verified"]')?.textContent).toContain("0")
+    expect(card?.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("Chưa có dữ liệu")
+    expect(card?.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe("Chưa có dữ liệu")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+})
