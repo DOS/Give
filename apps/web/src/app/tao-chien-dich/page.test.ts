@@ -565,6 +565,18 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(conflictKindDoc.querySelector("#preview_title")?.getAttribute("value")).toBe("")
     expect(conflictKindDoc.querySelectorAll('button[data-starter-template-id][aria-pressed="true"]')).toHaveLength(0)
 
+    // Explicit ?goal= still overrides template prefill when combined with ?kind=creative&template=
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const explicitGoalHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ kind: "creative", template: "vn_indie_game_saas", goal: "250000000" }),
+      })
+    )
+    const explicitGoalDoc = new Window().document
+    explicitGoalDoc.body.innerHTML = explicitGoalHtml
+    expect(explicitGoalDoc.querySelector("#preview_goal")?.getAttribute("value")).toBe("250.000.000")
+    expect(explicitGoalDoc.querySelector("#preview_title")?.getAttribute("value")).toBe("")
+
     // 1c. Explicit ?type=give or ?kind=charity switches Step 1 preview and template tab to charity
     for (const params of [{ type: "give" }, { kind: "charity" }] as const) {
       vi.mocked(getSession).mockResolvedValueOnce(null)

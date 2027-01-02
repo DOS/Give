@@ -146,7 +146,7 @@ export default async function CrowdfundingCalculatorPage({ searchParams }: Crowd
         </div>
 
         <div className="mt-4 sm:mt-6">
-          <CrowdfundingCalculatorClient initialVertical={initialVertical} />
+          <CrowdfundingCalculatorClient key={initialVertical ?? "default"} initialVertical={initialVertical} />
         </div>
       </section>
 

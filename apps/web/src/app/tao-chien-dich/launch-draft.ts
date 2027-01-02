@@ -457,7 +457,7 @@ export function mergeLaunchDraftSnapshot(
       goalVnd: initialStarter.goalAmount,
       formattedGoal: formatTemplateGoal(initialStarter.goalAmount),
       hasUserChoices: true,
-      hasExplicitKind: false,
+      hasExplicitKind: explicitKind !== null,
       starterTemplateId: initialStarter.id,
       summary: initialStarter.summary,
       story: initialStarter.story,

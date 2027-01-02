@@ -222,10 +222,21 @@ export function CrowdfundingCalculatorClient({ initialVertical = null }: Crowdfu
     setErrors({})
     setReadinessGoalOverrideVnd(null)
     setReadinessGoalDraft(null)
+    const shouldResetVerticalAvgPledge =
+      initialVerticalConfig !== null &&
+      initialAvgPledgeVnd !== DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND &&
+      readinessAvgPledgeVnd === initialAvgPledgeVnd
+    if (shouldResetVerticalAvgPledge) {
+      setReadinessAvgPledgeVnd(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
+      setReadinessAvgPledgeDraft(formatGroupedInteger(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND))
+    }
     setReadinessErrors((prev) => {
-      if (!prev.goalVnd) return prev
+      if (!prev.goalVnd && !(shouldResetVerticalAvgPledge && prev.avgPledgeVnd)) return prev
       const next = { ...prev }
       delete next.goalVnd
+      if (shouldResetVerticalAvgPledge) {
+        delete next.avgPledgeVnd
+      }
       return next
     })
     setStatusIsError(false)

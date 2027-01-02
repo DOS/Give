@@ -186,13 +186,33 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
       expect(badDoc.querySelector("[data-cf-min-goal]")?.textContent).toBe("125.631.000 ₫")
     }
 
-    // 5. Clicking "Khôi phục mặc định" clears the vertical banner and restores defaults
+    // 5. Readiness panel vertical syncs & switching presets clears banner + resets unedited vertical avg pledge
     act(() => {
       root.render(createElement(CrowdfundingCalculatorClient, { initialVertical: "sach-truyen" }))
     })
     expect(container.querySelector("[data-cf-vertical-banner]")).not.toBeNull()
     expect(container.querySelector<HTMLInputElement>("#cf-moq")?.value).toBe("300")
     expect(container.querySelector<HTMLInputElement>("#cf-readiness-avg-pledge")?.value).toBe("350.000")
+    expect(container.querySelector<HTMLInputElement>('input[name="cfTeaserVertical"]:checked')?.value).toBe(
+      "books_comics"
+    )
+
+    // Clicking another preset ("board-game") clears the vertical banner and resets unedited avg pledge back to 500.000
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="board-game"]')?.click()
+    })
+    expect(container.querySelector("[data-cf-vertical-banner]")).toBeNull()
+    expect(container.querySelector<HTMLInputElement>("#cf-moq")?.value).toBe("500")
+    expect(container.querySelector<HTMLInputElement>("#cf-readiness-avg-pledge")?.value).toBe("500.000")
+
+    // 6. Clicking "Khôi phục mặc định" after san-pham-sang-tao clears the vertical banner and restores defaults
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient, { key: "craft", initialVertical: "san-pham-sang-tao" }))
+    })
+    expect(container.querySelector("[data-cf-vertical-banner]")).not.toBeNull()
+    expect(container.querySelector<HTMLInputElement>('input[name="cfTeaserVertical"]:checked')?.value).toBe(
+      "creative_product"
+    )
     const resetBtn = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((btn) =>
       btn.textContent?.includes("Khôi phục mặc định")
     )

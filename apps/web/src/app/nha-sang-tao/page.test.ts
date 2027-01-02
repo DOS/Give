@@ -125,12 +125,20 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
 
     const initialPanel = switcher!.querySelector('[data-vertical-panel="indie-game"]')
     expect(initialPanel).not.toBeNull()
+    expect(initialPanel!.getAttribute("data-state")).toBe("active")
+    expect(initialPanel!.querySelectorAll("[data-vertical-examples] li")).toHaveLength(3)
     expect(initialPanel!.querySelectorAll("[data-vertical-tier]")).toHaveLength(3)
     expect(initialPanel!.querySelectorAll("[data-vertical-week]")).toHaveLength(4)
-    expect(initialPanel!.querySelector('[data-vertical-draft-link="indie-game"]')?.getAttribute("href")).toBe(
+    // All 3 verticals stay present in SSR HTML via forceMount (inactive panels hidden)
+    expect(switcher!.querySelectorAll("[data-vertical-panel]")).toHaveLength(3)
+    expect(switcher!.querySelector('[data-vertical-panel="sach-truyen"]')?.getAttribute("data-state")).toBe("inactive")
+    expect(switcher!.querySelector('[data-vertical-panel="san-pham-sang-tao"]')?.getAttribute("data-state")).toBe(
+      "inactive"
+    )
+    expect(switcher!.querySelector('[data-vertical-draft-link="indie-game"]')?.getAttribute("href")).toBe(
       "/tao-chien-dich?kind=creative&template=vn_indie_game_saas"
     )
-    expect(initialPanel!.querySelector('[data-vertical-calculator-link="indie-game"]')?.getAttribute("href")).toBe(
+    expect(switcher!.querySelector('[data-vertical-calculator-link="indie-game"]')?.getAttribute("href")).toBe(
       "/du-toan-goi-von?vertical=indie-game"
     )
 
@@ -209,7 +217,10 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
     for (const anchor of doc.querySelectorAll("a")) {
       const classes = anchor.className.split(/\s+/)
       const has44pxTarget =
-        classes.includes("min-h-11") || classes.includes("btn-lg") || classes.includes("btn-primary")
+        classes.includes("min-h-11") ||
+        classes.includes("min-h-13") ||
+        classes.includes("btn-lg") ||
+        classes.includes("btn-primary")
       expect(has44pxTarget, `Link missing >=44px target: ${anchor.outerHTML}`).toBe(true)
     }
 
@@ -298,7 +309,7 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
       })
       expect(tabs[1].getAttribute("aria-selected")).toBe("true")
       expect(tabs[0].getAttribute("aria-selected")).toBe("false")
-      expect(host.querySelector('[data-vertical-panel="sach-truyen"]')).not.toBeNull()
+      expect(host.querySelector('[data-vertical-panel="sach-truyen"]')?.getAttribute("data-state")).toBe("active")
       expect(host.querySelector('[data-vertical-draft-link="sach-truyen"]')?.getAttribute("href")).toBe(
         "/tao-chien-dich?kind=creative&template=vn_boardgame_book"
       )
@@ -315,13 +326,22 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
       })
       expect(document.activeElement).toBe(tabs[2])
       expect(tabs[2].getAttribute("aria-selected")).toBe("true")
-      expect(host.querySelector('[data-vertical-panel="san-pham-sang-tao"]')).not.toBeNull()
+      expect(host.querySelector('[data-vertical-panel="san-pham-sang-tao"]')?.getAttribute("data-state")).toBe("active")
       expect(host.querySelector('[data-vertical-draft-link="san-pham-sang-tao"]')?.getAttribute("href")).toBe(
         "/tao-chien-dich?kind=creative&template=vn_hardware_craft"
       )
       expect(host.querySelector('[data-vertical-calculator-link="san-pham-sang-tao"]')?.getAttribute("href")).toBe(
         "/du-toan-goi-von?vertical=san-pham-sang-tao"
       )
+
+      // Keyboard ArrowLeft -> back to sach-truyen
+      await act(async () => {
+        tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))
+        await new Promise((done) => setTimeout(done, 0))
+      })
+      expect(document.activeElement).toBe(tabs[1])
+      expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+      expect(host.querySelector('[data-vertical-panel="sach-truyen"]')?.getAttribute("data-state")).toBe("active")
       expect(host.innerHTML).not.toContain("\u2014")
       expect(host.innerHTML).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
     } finally {
