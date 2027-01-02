@@ -366,9 +366,127 @@ describe("crowdfunding-tier-planner (Give v142C, DOS/Give#1850)", () => {
     expect(csv).not.toContain("test@example.com")
     expect(detectTextPiiKinds(csv)).toEqual([])
 
-    // Filename fails closed on PII
+    // Filename fails closed on PII (including punctuation-split phone numbers that become hyphenated slugs)
     expect(buildTierPlannerCsvFilename("Board game 0912345678", "indie_game")).toBe("bac-qua-indie-board-game-give.csv")
+    expect(buildTierPlannerCsvFilename("0912!345!678", "indie_game")).toBe("bac-qua-indie-board-game-give.csv")
     expect(buildTierPlannerCsvFilename("Đại Việt Kỳ Sử", "indie_game")).toBe("bac-qua-dai-viet-ky-su-give.csv")
+
+    // Multi-space / tab-split PII collapsed by sanitizeEditableLabel is still caught and scrubbed
+    const splitPii = calculateTierPlanner({
+      ...base,
+      tiers: [
+        { ...base.tiers[0], name: "Early Bird 09123    45678" },
+        { ...base.tiers[1], name: "Tiêu chuẩn" },
+        { ...base.tiers[2], name: "Sưu tầm" },
+      ],
+      stretchGoals: [
+        { ...base.stretchGoals[0], title: "Quà 001203\t\t\t\t045678" },
+        { ...base.stretchGoals[1], title: "Hộp đẹp" },
+      ],
+    })
+    expect(splitPii.hasAnyPii).toBe(true)
+    expect(splitPii.tiers[0].namePii.hasPii).toBe(true)
+    expect(splitPii.stretchGoals[0].titlePii.hasPii).toBe(true)
+    const splitCsv = buildTierPlannerCsv(splitPii)
+    expect(splitCsv).not.toContain("09123 45678")
+    expect(splitCsv).not.toContain("001203 045678")
+  })
+
+  it("respects quantityCap during Stretch Goal projections and flags when all tiers hit their cap below target", () => {
+    // High-margin capped Early Bird/VIP + lower-margin uncapped Standard:
+    // At 200% (200M), VIP cap (10 * 5M = 50M) cannot scale infinitely -> remaining 150M goes to Standard.
+    const capAware = calculateTierPlanner({
+      verticalId: "creative_product",
+      baseGoalVnd: 100_000_000,
+      fixedSetupCostVnd: 10_000_000,
+      safetyBufferPercent: 15,
+      tiers: [
+        {
+          id: "vip",
+          name: "VIP giới hạn",
+          unitsPerPack: 1,
+          priceVnd: 5_000_000,
+          unitCogsVnd: 500_000,
+          domesticShippingVnd: 50_000,
+          quantityCap: 10,
+          estimatedBackers: 10,
+        },
+        {
+          id: "std",
+          name: "Tiêu chuẩn không giới hạn",
+          unitsPerPack: 1,
+          priceVnd: 500_000,
+          unitCogsVnd: 320_000,
+          domesticShippingVnd: 30_000,
+          quantityCap: null,
+          estimatedBackers: 100,
+        },
+        {
+          id: "eb",
+          name: "Early Bird",
+          unitsPerPack: 1,
+          priceVnd: 450_000,
+          unitCogsVnd: 320_000,
+          domesticShippingVnd: 30_000,
+          quantityCap: 20,
+          estimatedBackers: 0,
+        },
+      ],
+      stretchGoals: [
+        { id: "s1", title: "Mốc 200%", targetPercentOfBaseGoal: 200, addedCostPerUnitVnd: 10_000 },
+        { id: "s2", title: "Mốc 250%", targetPercentOfBaseGoal: 250, addedCostPerUnitVnd: 10_000 },
+      ],
+    })
+    // At 200% (200M): 10 VIP (50M) + 300 Standard (150M) = 310 units (NOT 220 units from naive linear scaling!)
+    expect(capAware.sortedStretchGoals[0].projectedUnitsAtMilestone).toBe(310)
+    expect(capAware.sortedStretchGoals[0].exceedsTotalTierCap).toBe(false)
+
+    // When EVERY tier is capped below 200% target revenue -> exceedsTotalTierCap warning fires
+    const allCapped = calculateTierPlanner({
+      verticalId: "creative_product",
+      baseGoalVnd: 100_000_000,
+      fixedSetupCostVnd: 10_000_000,
+      safetyBufferPercent: 15,
+      tiers: [
+        {
+          id: "c1",
+          name: "Bậc 1",
+          unitsPerPack: 1,
+          priceVnd: 500_000,
+          unitCogsVnd: 100_000,
+          domesticShippingVnd: 20_000,
+          quantityCap: 100,
+          estimatedBackers: 100,
+        },
+        {
+          id: "c2",
+          name: "Bậc 2",
+          unitsPerPack: 1,
+          priceVnd: 500_000,
+          unitCogsVnd: 100_000,
+          domesticShippingVnd: 20_000,
+          quantityCap: 100,
+          estimatedBackers: 100,
+        },
+        {
+          id: "c3",
+          name: "Bậc 3",
+          unitsPerPack: 1,
+          priceVnd: 500_000,
+          unitCogsVnd: 100_000,
+          domesticShippingVnd: 20_000,
+          quantityCap: 50,
+          estimatedBackers: 0,
+        },
+      ],
+      stretchGoals: [
+        { id: "sc1", title: "Mốc 200%", targetPercentOfBaseGoal: 200, addedCostPerUnitVnd: 10_000 },
+        { id: "sc2", title: "Mốc 300%", targetPercentOfBaseGoal: 300, addedCostPerUnitVnd: 10_000 },
+      ],
+    })
+    expect(allCapped.sortedStretchGoals[0].exceedsTotalTierCap).toBe(true)
+    expect(allCapped.sortedStretchGoals[0].status).toBe("warning")
+    expect(allCapped.sortedStretchGoals[0].statusLabel).toBe("Vượt tổng trần suất")
   })
 
   it("stages CWE-598-safe sessionStorage handoff with Decree 13 PII scrubbing, zero private COGS, and existing-draft protection", () => {
@@ -417,6 +535,16 @@ describe("crowdfunding-tier-planner (Give v142C, DOS/Give#1850)", () => {
       summary,
       story,
     })
+
+    // 1b. Second handoff after editing tiers refreshes unmodified planner draft automatically (never stale!)
+    const revised = calculateTierPlanner({
+      ...base,
+      baseGoalVnd: 95_000_000,
+      tiers: [{ ...base.tiers[0], priceVnd: 299_000 }, ...base.tiers.slice(1)],
+    })
+    expect(stageTierPlannerLaunchDraft(revised)).toBe("staged")
+    expect(readLaunchDraftSession()?.goalVnd).toBe(95_000_000)
+    expect(readLaunchDraftSession()?.story).toContain("299.000 ₫")
 
     // 2. Bare creative goal-only draft from budget calculator -> safely enriched
     window.sessionStorage.clear()

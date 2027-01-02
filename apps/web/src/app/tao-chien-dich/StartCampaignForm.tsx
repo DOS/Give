@@ -680,7 +680,7 @@ export function StartCampaignForm({
             className="group rounded-md bg-primary-soft px-4 py-2.5 text-sm text-fg"
           >
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-semibold text-primary [&::-webkit-details-marker]:hidden">
-              <span>Đã đính kèm phác thảo bậc quà &amp; mô tả từ công cụ dự toán</span>
+              <span>Đã đính kèm tóm tắt &amp; khung mô tả đã phác thảo</span>
               <ChevronDownIcon
                 width={16}
                 height={16}

@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { type MouseEvent, useMemo, useState } from "react"
 
 import { Badge } from "@/components/ui/Badge"
@@ -120,6 +121,41 @@ function buildStretchDraftMap(goals: readonly StretchGoalDraftInput[]): Record<s
   return map
 }
 
+const TIER_NUMERIC_SPECS: readonly {
+  field: TierNumericKey
+  label: string
+  min: number
+  max: number
+  allowEmpty?: boolean
+}[] = [
+  { field: "priceVnd", label: "giá bậc quà", min: 0, max: MAX_TIER_PRICE_VND },
+  { field: "unitCogsVnd", label: "giá vốn mỗi suất", min: 0, max: MAX_TIER_COGS_VND },
+  { field: "domesticShippingVnd", label: "phí ship nội địa", min: 0, max: MAX_TIER_SHIPPING_VND },
+  { field: "unitsPerPack", label: "số sản phẩm mỗi suất", min: 1, max: MAX_TIER_UNITS_PER_PACK },
+  { field: "quantityCap", label: "giới hạn suất", min: 0, max: MAX_TIER_QUANTITY_CAP, allowEmpty: true },
+  { field: "estimatedBackers", label: "số người ủng hộ dự kiến", min: 0, max: MAX_TIER_ESTIMATED_BACKERS },
+]
+
+const STRETCH_NUMERIC_SPECS: readonly {
+  field: StretchNumericKey
+  label: string
+  min: number
+  max: number
+}[] = [
+  {
+    field: "targetPercentOfBaseGoal",
+    label: "tỷ lệ % mốc mở rộng",
+    min: MIN_STRETCH_TARGET_PERCENT,
+    max: MAX_STRETCH_TARGET_PERCENT,
+  },
+  {
+    field: "addedCostPerUnitVnd",
+    label: "chi phí nâng cấp mỗi sản phẩm",
+    min: 0,
+    max: MAX_STRETCH_UPGRADE_COST_VND,
+  },
+]
+
 export interface CrowdfundingTierPlannerPanelProps {
   readonly calcInput: CrowdfundingCalculatorInput
   readonly calcResult: CrowdfundingCalculationResult
@@ -144,19 +180,25 @@ export function CrowdfundingTierPlannerPanel({
   lastPresetId,
   onValidateBeforeExport,
 }: CrowdfundingTierPlannerPanelProps) {
-  const initialVertical = defaultTierPlannerVerticalForPreset(lastPresetId)
-  const initialPresetState = useMemo(() => createInitialTierPlannerInput(initialVertical), [initialVertical])
+  const syncedVerticalForParent = defaultTierPlannerVerticalForPreset(lastPresetId)
 
-  const [verticalId, setVerticalId] = useState<CrowdfundingVerticalId>(initialVertical)
-  const [tiers, setTiers] = useState<RewardTierDraftInput[]>(() => [...initialPresetState.tiers])
+  const [trackedParentPresetId, setTrackedParentPresetId] = useState<CrowdfundingProjectPresetId>(lastPresetId)
+  const [hasManualCustomizations, setHasManualCustomizations] = useState<boolean>(false)
+  const [verticalId, setVerticalId] = useState<CrowdfundingVerticalId>(syncedVerticalForParent)
+
+  const [tiers, setTiers] = useState<RewardTierDraftInput[]>(() => [
+    ...createInitialTierPlannerInput(syncedVerticalForParent).tiers,
+  ])
   const [tierDrafts, setTierDrafts] = useState<Record<string, TierDraftStrings>>(() =>
-    buildTierDraftMap(initialPresetState.tiers)
+    buildTierDraftMap(createInitialTierPlannerInput(syncedVerticalForParent).tiers)
   )
   const [tierErrors, setTierErrors] = useState<Record<string, string>>({})
 
-  const [stretchGoals, setStretchGoals] = useState<StretchGoalDraftInput[]>(() => [...initialPresetState.stretchGoals])
+  const [stretchGoals, setStretchGoals] = useState<StretchGoalDraftInput[]>(() => [
+    ...createInitialTierPlannerInput(syncedVerticalForParent).stretchGoals,
+  ])
   const [stretchDrafts, setStretchDrafts] = useState<Record<string, StretchDraftStrings>>(() =>
-    buildStretchDraftMap(initialPresetState.stretchGoals)
+    buildStretchDraftMap(createInitialTierPlannerInput(syncedVerticalForParent).stretchGoals)
   )
   const [stretchErrors, setStretchErrors] = useState<Record<string, string>>({})
 
@@ -170,6 +212,30 @@ export function CrowdfundingTierPlannerPanel({
 
   const [statusMessage, setStatusMessage] = useState<string>("")
   const [statusIsError, setStatusIsError] = useState<boolean>(false)
+  const [pendingOverwritePrompt, setPendingOverwritePrompt] = useState<boolean>(false)
+
+  // Keep planner synced when user switches parent calculator preset, unless they manually edited planner tiers/vertical.
+  if (lastPresetId !== trackedParentPresetId) {
+    setTrackedParentPresetId(lastPresetId)
+    setBaseGoalOverrideVnd(null)
+    setBaseGoalDraft(null)
+    setBaseGoalError("")
+    setPendingOverwritePrompt(false)
+    if (!hasManualCustomizations) {
+      const nextVertical = defaultTierPlannerVerticalForPreset(lastPresetId)
+      const nextPreset = createInitialTierPlannerInput(nextVertical)
+      setVerticalId(nextVertical)
+      setTiers([...nextPreset.tiers])
+      setTierDrafts(buildTierDraftMap(nextPreset.tiers))
+      setTierErrors({})
+      setStretchGoals([...nextPreset.stretchGoals])
+      setStretchDrafts(buildStretchDraftMap(nextPreset.stretchGoals))
+      setStretchErrors({})
+      setSafetyBufferPercent(nextPreset.safetyBufferPercent)
+      setSafetyBufferDraft(String(nextPreset.safetyBufferPercent))
+      setSafetyBufferError("")
+    }
+  }
 
   const effectiveBaseGoalVnd = baseGoalOverrideVnd ?? calcResult.minimumGoalVnd
 
@@ -192,19 +258,10 @@ export function CrowdfundingTierPlannerPanel({
   const tierResultById = useMemo(() => new Map(result.tiers.map((t) => [t.id, t])), [result.tiers])
   const stretchResultById = useMemo(() => new Map(result.stretchGoals.map((g) => [g.id, g])), [result.stretchGoals])
 
-  const firstLocalErrorDomId = useMemo(() => {
-    if (baseGoalError) return "cf-tp-base-goal"
-    if (safetyBufferError) return "cf-tp-safety-buffer"
-    const tierErrKey = Object.keys(tierErrors).find((k) => Boolean(tierErrors[k]))
-    if (tierErrKey) return tierErrKey
-    const stretchErrKey = Object.keys(stretchErrors).find((k) => Boolean(stretchErrors[k]))
-    if (stretchErrKey) return stretchErrKey
-    return null
-  }, [baseGoalError, safetyBufferError, tierErrors, stretchErrors])
-
   const applyVerticalPreset = (nextVerticalId: CrowdfundingVerticalId, announceReset = false) => {
     const nextState = createInitialTierPlannerInput(nextVerticalId)
     setVerticalId(nextVerticalId)
+    setHasManualCustomizations(!announceReset)
     setTiers([...nextState.tiers])
     setTierDrafts(buildTierDraftMap(nextState.tiers))
     setTierErrors({})
@@ -217,6 +274,7 @@ export function CrowdfundingTierPlannerPanel({
     setSafetyBufferPercent(nextState.safetyBufferPercent)
     setSafetyBufferDraft(String(nextState.safetyBufferPercent))
     setSafetyBufferError("")
+    setPendingOverwritePrompt(false)
     const presetMeta = TIER_PLANNER_VERTICAL_PRESETS.find((item) => item.id === nextVerticalId)
     setStatusIsError(false)
     setStatusMessage(
@@ -228,6 +286,7 @@ export function CrowdfundingTierPlannerPanel({
 
   const handleBaseGoalChange = (raw: string) => {
     setBaseGoalDraft(raw)
+    setPendingOverwritePrompt(false)
     const parsed = parseWholeNumberInput(raw, MAX_SAFE_CALC_VND)
     if (parsed !== null) {
       setBaseGoalOverrideVnd(parsed)
@@ -253,10 +312,12 @@ export function CrowdfundingTierPlannerPanel({
     setBaseGoalOverrideVnd(null)
     setBaseGoalDraft(null)
     setBaseGoalError("")
+    setPendingOverwritePrompt(false)
   }
 
   const handleSafetyBufferChange = (raw: string) => {
     setSafetyBufferDraft(raw)
+    setHasManualCustomizations(true)
     const parsed = parsePercentInput(raw, MIN_SAFETY_BUFFER_PERCENT, MAX_SAFETY_BUFFER_PERCENT)
     if (parsed !== null) {
       setSafetyBufferPercent(parsed)
@@ -297,11 +358,15 @@ export function CrowdfundingTierPlannerPanel({
 
   const handleTierNameChange = (tierId: string, raw: string) => {
     const trimmed = raw.slice(0, MAX_TIER_NAME_LENGTH)
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
     setTiers((prev) => prev.map((t) => (t.id === tierId ? { ...t, name: trimmed } : t)))
   }
 
   const handleTierNumericChange = (tierId: string, field: TierNumericKey, raw: string, max: number) => {
     const domId = `cf-tp-tier-${tierId}-${field}`
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
     setTierDrafts((prev) => ({
       ...prev,
       [tierId]: { ...(prev[tierId] ?? tierToDraftStrings(tiers.find((t) => t.id === tierId)!)), [field]: raw },
@@ -379,34 +444,54 @@ export function CrowdfundingTierPlannerPanel({
   }
 
   const handleAddTier = () => {
-    if (tiers.length >= MAX_REWARD_TIERS) return
-    const nextTier = createAdditionalRewardTier(tiers, verticalId)
-    setTiers((prev) => [...prev, nextTier])
-    setTierDrafts((prev) => ({ ...prev, [nextTier.id]: tierToDraftStrings(nextTier) }))
-    setStatusIsError(false)
-    setStatusMessage(`Đã thêm bậc quà "${nextTier.name}".`)
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
+    let addedTier: RewardTierDraftInput | null = null
+    setTiers((prev) => {
+      if (prev.length >= MAX_REWARD_TIERS) return prev
+      const nextTier = createAdditionalRewardTier(prev, verticalId)
+      addedTier = nextTier
+      return [...prev, nextTier]
+    })
+    if (addedTier) {
+      const created: RewardTierDraftInput = addedTier
+      setTierDrafts((prev) => ({ ...prev, [created.id]: tierToDraftStrings(created) }))
+      setStatusIsError(false)
+      setStatusMessage(`Đã thêm bậc quà "${created.name}".`)
+    }
   }
 
   const handleRemoveTier = (tierId: string) => {
-    if (tiers.length <= MIN_REWARD_TIERS) return
-    setTiers((prev) => prev.filter((t) => t.id !== tierId))
-    setTierDrafts((prev) => {
-      const next = { ...prev }
-      delete next[tierId]
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
+    let removed = false
+    setTiers((prev) => {
+      if (prev.length <= MIN_REWARD_TIERS) return prev
+      const next = prev.filter((t) => t.id !== tierId)
+      removed = next.length < prev.length
       return next
     })
-    setTierErrors((prev) => {
-      const next: Record<string, string> = {}
-      const prefix = `cf-tp-tier-${tierId}-`
-      for (const [k, v] of Object.entries(prev)) {
-        if (!k.startsWith(prefix)) next[k] = v
-      }
-      return next
-    })
+    if (removed) {
+      setTierDrafts((prev) => {
+        const next = { ...prev }
+        delete next[tierId]
+        return next
+      })
+      setTierErrors((prev) => {
+        const next: Record<string, string> = {}
+        const prefix = `cf-tp-tier-${tierId}-`
+        for (const [k, v] of Object.entries(prev)) {
+          if (!k.startsWith(prefix)) next[k] = v
+        }
+        return next
+      })
+    }
   }
 
   const handleStretchTitleChange = (goalId: string, raw: string) => {
     const trimmed = raw.slice(0, MAX_STRETCH_GOAL_TITLE_LENGTH)
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
     setStretchGoals((prev) => prev.map((g) => (g.id === goalId ? { ...g, title: trimmed } : g)))
   }
 
@@ -418,6 +503,8 @@ export function CrowdfundingTierPlannerPanel({
     max: number
   ) => {
     const domId = `cf-tp-sg-${goalId}-${field}`
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
     setStretchDrafts((prev) => ({
       ...prev,
       [goalId]: {
@@ -461,41 +548,124 @@ export function CrowdfundingTierPlannerPanel({
   }
 
   const handleAddStretchGoal = () => {
-    if (stretchGoals.length >= MAX_STRETCH_GOALS) return
-    const nextGoal = createAdditionalStretchGoal(stretchGoals)
-    setStretchGoals((prev) => [...prev, nextGoal])
-    setStretchDrafts((prev) => ({ ...prev, [nextGoal.id]: stretchToDraftStrings(nextGoal) }))
-    setStatusIsError(false)
-    setStatusMessage(`Đã thêm mốc mở rộng ${nextGoal.targetPercentOfBaseGoal}%.`)
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
+    let addedGoal: StretchGoalDraftInput | null = null
+    setStretchGoals((prev) => {
+      if (prev.length >= MAX_STRETCH_GOALS) return prev
+      const nextGoal = createAdditionalStretchGoal(prev)
+      addedGoal = nextGoal
+      return [...prev, nextGoal]
+    })
+    if (addedGoal) {
+      const created: StretchGoalDraftInput = addedGoal
+      setStretchDrafts((prev) => ({ ...prev, [created.id]: stretchToDraftStrings(created) }))
+      setStatusIsError(false)
+      setStatusMessage(`Đã thêm mốc mở rộng ${created.targetPercentOfBaseGoal}%.`)
+    }
   }
 
   const handleRemoveStretchGoal = (goalId: string) => {
-    if (stretchGoals.length <= MIN_STRETCH_GOALS) return
-    setStretchGoals((prev) => prev.filter((g) => g.id !== goalId))
-    setStretchDrafts((prev) => {
-      const next = { ...prev }
-      delete next[goalId]
+    setHasManualCustomizations(true)
+    setPendingOverwritePrompt(false)
+    let removed = false
+    setStretchGoals((prev) => {
+      if (prev.length <= MIN_STRETCH_GOALS) return prev
+      const next = prev.filter((g) => g.id !== goalId)
+      removed = next.length < prev.length
       return next
     })
-    setStretchErrors((prev) => {
-      const next: Record<string, string> = {}
-      const prefix = `cf-tp-sg-${goalId}-`
-      for (const [k, v] of Object.entries(prev)) {
-        if (!k.startsWith(prefix)) next[k] = v
-      }
-      return next
-    })
+    if (removed) {
+      setStretchDrafts((prev) => {
+        const next = { ...prev }
+        delete next[goalId]
+        return next
+      })
+      setStretchErrors((prev) => {
+        const next: Record<string, string> = {}
+        const prefix = `cf-tp-sg-${goalId}-`
+        for (const [k, v] of Object.entries(prev)) {
+          if (!k.startsWith(prefix)) next[k] = v
+        }
+        return next
+      })
+    }
   }
 
+  /**
+   * Synchronously validates all draft inputs (including unblurred edits) before
+   * CSV export or sessionStorage handoff so invalid text never exports stale data.
+   */
   const validateAllBeforeAction = (): boolean => {
     if (onValidateBeforeExport && !onValidateBeforeExport()) {
       return false
     }
-    if (firstLocalErrorDomId) {
+
+    let firstInvalidId: string | null = null
+
+    if (baseGoalDraft !== null) {
+      const parsedGoal = parseWholeNumberInput(baseGoalDraft, MAX_SAFE_CALC_VND)
+      if (parsedGoal === null) {
+        setBaseGoalError(
+          `Vui lòng nhập số nguyên không âm cho mục tiêu gốc (tối đa ${formatGroupedInteger(MAX_SAFE_CALC_VND)}).`
+        )
+        firstInvalidId = "cf-tp-base-goal"
+      }
+    }
+
+    const parsedBuffer = parsePercentInput(safetyBufferDraft, MIN_SAFETY_BUFFER_PERCENT, MAX_SAFETY_BUFFER_PERCENT)
+    if (parsedBuffer === null) {
+      setSafetyBufferError(
+        `Vui lòng nhập ngưỡng biên đệm an toàn từ ${MIN_SAFETY_BUFFER_PERCENT}% đến ${MAX_SAFETY_BUFFER_PERCENT}%.`
+      )
+      firstInvalidId ??= "cf-tp-safety-buffer"
+    }
+
+    const nextTierErrors: Record<string, string> = { ...tierErrors }
+    for (const tier of tiers) {
+      const draft = tierDrafts[tier.id] ?? tierToDraftStrings(tier)
+      for (const spec of TIER_NUMERIC_SPECS) {
+        const domId = `cf-tp-tier-${tier.id}-${spec.field}`
+        const raw = draft[spec.field] ?? ""
+        if (spec.allowEmpty && raw.trim() === "") {
+          delete nextTierErrors[domId]
+          continue
+        }
+        const parsed = parseWholeNumberInput(raw, spec.max)
+        if (parsed === null || parsed < spec.min) {
+          nextTierErrors[domId] =
+            `Vui lòng nhập số nguyên từ ${formatGroupedInteger(spec.min)} đến ${formatGroupedInteger(spec.max)} cho ${spec.label}.`
+          firstInvalidId ??= domId
+        } else {
+          delete nextTierErrors[domId]
+        }
+      }
+    }
+    setTierErrors(nextTierErrors)
+
+    const nextStretchErrors: Record<string, string> = { ...stretchErrors }
+    for (const goal of stretchGoals) {
+      const draft = stretchDrafts[goal.id] ?? stretchToDraftStrings(goal)
+      for (const spec of STRETCH_NUMERIC_SPECS) {
+        const domId = `cf-tp-sg-${goal.id}-${spec.field}`
+        const raw = draft[spec.field] ?? ""
+        const parsed = parseWholeNumberInput(raw, spec.max)
+        if (parsed === null || parsed < spec.min) {
+          nextStretchErrors[domId] =
+            `Vui lòng nhập số nguyên từ ${formatGroupedInteger(spec.min)} đến ${formatGroupedInteger(spec.max)} cho ${spec.label}.`
+          firstInvalidId ??= domId
+        } else {
+          delete nextStretchErrors[domId]
+        }
+      }
+    }
+    setStretchErrors(nextStretchErrors)
+
+    if (firstInvalidId) {
       setStatusIsError(true)
       setStatusMessage("Vui lòng sửa các ô đang báo lỗi trong bảng thiết kế bậc quà trước khi tiếp tục.")
       if (typeof document !== "undefined") {
-        document.getElementById(firstLocalErrorDomId)?.focus()
+        document.getElementById(firstInvalidId)?.focus()
       }
       return false
     }
@@ -512,12 +682,12 @@ export function CrowdfundingTierPlannerPanel({
     setStatusMessage(`Đã tải file CSV bậc quà & mốc mở rộng "${filename}" (UTF-8 cho Excel).`)
   }
 
-  const handleHandoffToLaunch = (e?: MouseEvent<HTMLAnchorElement>) => {
+  const handleHandoffToLaunch = (e?: MouseEvent<HTMLAnchorElement>, overwrite = false) => {
     if (!validateAllBeforeAction()) {
       e?.preventDefault()
       return
     }
-    const outcome = stageTierPlannerLaunchDraft(result)
+    const outcome = stageTierPlannerLaunchDraft(result, { overwrite })
     if (outcome === "invalid") {
       e?.preventDefault()
       setStatusIsError(true)
@@ -532,12 +702,18 @@ export function CrowdfundingTierPlannerPanel({
       )
       return
     }
-    setStatusIsError(false)
     if (outcome === "preserved") {
-      setStatusMessage("Đã giữ nguyên bản nháp chiến dịch đang có trong tab này khi mở /tao-chien-dich.")
-    } else {
-      setStatusMessage("Đã lưu mục tiêu, bậc quà & mốc mở rộng vào sessionStorage để mang sang /tao-chien-dich.")
+      e?.preventDefault()
+      setPendingOverwritePrompt(true)
+      setStatusIsError(false)
+      setStatusMessage(
+        "Tab hiện tại đang có một bản nháp chiến dịch khác. Chọn ghi đè bằng bậc quà mới hoặc giữ nguyên bản nháp cũ bên dưới."
+      )
+      return
     }
+    setPendingOverwritePrompt(false)
+    setStatusIsError(false)
+    setStatusMessage("Đã lưu mục tiêu, bậc quà & mốc mở rộng vào sessionStorage để mang sang /tao-chien-dich.")
   }
 
   const safeTierCount = result.tiers.filter((t) => t.marginHealth === "healthy").length
@@ -720,18 +896,19 @@ export function CrowdfundingTierPlannerPanel({
         <Callout
           tone="warning"
           role="status"
-          title={`Lưu ý: Mốc mở rộng đẩy biên ròng xuống dưới ngưỡng đệm ${formatViPercent1(result.safetyBufferPercent)}`}
+          title={`Lưu ý: Mốc mở rộng cần rà soát so với ngưỡng đệm ${formatViPercent1(result.safetyBufferPercent)}`}
         >
           <span data-cf-tp-stretch-warning-alert>
-            Có {result.warningStretchGoalCount} mốc mở rộng làm giảm biên dự phòng an toàn. Hãy cân nhắc giảm chi phí
-            nâng cấp mỗi sản phẩm hoặc dời mốc mở khóa lên cao hơn.
+            Có {result.warningStretchGoalCount} mốc mở rộng làm giảm biên dự phòng an toàn hoặc vượt trần giới hạn suất.
+            Hãy kiểm tra chi tiết từng mốc bên dưới.
           </span>
         </Callout>
       )}
 
       {result.overflowCapped && (
         <Callout tone="warning" role="status" title="Giá trị vượt ngưỡng tối đa">
-          Một số tổng tiền đã được giới hạn an toàn ở {formatVnd(MAX_SAFE_CALC_VND)}.
+          Một số tổng tiền hoặc số lượng đã được giới hạn an toàn ở mức hiển thị tối đa ({formatVnd(MAX_SAFE_CALC_VND)}
+          ).
         </Callout>
       )}
 
@@ -859,6 +1036,8 @@ export function CrowdfundingTierPlannerPanel({
             const unitsErr = tierErrors[`cf-tp-tier-${tier.id}-unitsPerPack`]
             const capErr = tierErrors[`cf-tp-tier-${tier.id}-quantityCap`]
             const backersErr = tierErrors[`cf-tp-tier-${tier.id}-estimatedBackers`]
+            const showCapHint = Boolean(calc?.cappedByLimit && calc.quantityCap !== null)
+            const backersHintId = showCapHint ? `cf-tp-tier-${tier.id}-backers-hint` : undefined
 
             return (
               <div
@@ -879,7 +1058,7 @@ export function CrowdfundingTierPlannerPanel({
                       <span
                         data-cf-tp-tier-margin={tier.id}
                         className={cn(
-                          "text-sm font-semibold whitespace-nowrap tabular-nums",
+                          "text-sm font-semibold tabular-nums",
                           calc.marginHealth === "negative"
                             ? "text-danger"
                             : calc.marginHealth === "thin"
@@ -887,7 +1066,8 @@ export function CrowdfundingTierPlannerPanel({
                               : "text-primary"
                         )}
                       >
-                        Biên/suất: {formatSignedVnd(calc.netMarginPerBackerVnd)} (
+                        Biên/suất:{" "}
+                        <span className="whitespace-nowrap">{formatSignedVnd(calc.netMarginPerBackerVnd)}</span> (
                         {formatViPercent1(calc.netMarginPercent)})
                       </span>
                     )}
@@ -1043,9 +1223,9 @@ export function CrowdfundingTierPlannerPanel({
                   <Field
                     htmlFor={`cf-tp-tier-${tier.id}-estimatedBackers`}
                     label="Người ủng hộ dự kiến"
-                    hintId={`cf-tp-tier-${tier.id}-backers-hint`}
+                    hintId={backersHintId}
                     hint={
-                      calc?.cappedByLimit && calc.quantityCap !== null
+                      showCapHint && calc && calc.quantityCap !== null
                         ? `Đang áp trần theo giới hạn ${formatGroupedInteger(calc.quantityCap)} suất.`
                         : undefined
                     }
@@ -1057,7 +1237,7 @@ export function CrowdfundingTierPlannerPanel({
                       type="text"
                       inputMode="numeric"
                       enterKeyHint="done"
-                      aria-describedby={calc?.cappedByLimit ? `cf-tp-tier-${tier.id}-backers-hint` : undefined}
+                      aria-describedby={backersHintId}
                       aria-invalid={Boolean(backersErr) || undefined}
                       value={draft.estimatedBackers}
                       onChange={(e) =>
@@ -1183,7 +1363,7 @@ export function CrowdfundingTierPlannerPanel({
                     {formatGroupedInteger(result.totalBackers)}
                   </TableCell>
                   <TableCell numeric className="whitespace-nowrap">
-                    100,0%
+                    {result.totalRevenueVnd > 0 ? "100,0%" : "0,0%"}
                   </TableCell>
                   <TableCell numeric className="font-bold whitespace-nowrap text-primary">
                     {formatVnd(result.totalRevenueVnd)}
@@ -1212,8 +1392,8 @@ export function CrowdfundingTierPlannerPanel({
               className="shrink-0"
             >
               Khi đạt mốc 150%, bạn phải giao quà nâng cấp của cả mốc 120% lẫn 150% cho toàn bộ sản phẩm đã gọi vốn.
-              Công cụ tự cộng dồn chi phí nâng cấp theo thứ tự % mục tiêu và cảnh báo ngay nếu biên lợi nhuận ròng rơi
-              xuống dưới ngưỡng an toàn {formatViPercent1(result.safetyBufferPercent)}.
+              Công cụ tự cộng dồn chi phí nâng cấp theo thứ tự % mục tiêu, tôn trọng giới hạn suất từng bậc và cảnh báo
+              ngay nếu biên lợi nhuận ròng rơi xuống dưới ngưỡng an toàn {formatViPercent1(result.safetyBufferPercent)}.
             </InfoTip>
           </div>
           <Button
@@ -1245,10 +1425,10 @@ export function CrowdfundingTierPlannerPanel({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold whitespace-nowrap text-fg tabular-nums">
+                    <span className="text-sm font-semibold text-fg tabular-nums">
                       Mốc #{calc?.unlockOrder ?? idx + 1} ·{" "}
                       {calc?.targetPercentOfBaseGoal ?? goal.targetPercentOfBaseGoal}% (
-                      {formatVnd(calc?.targetRevenueVnd ?? 0)})
+                      <span className="whitespace-nowrap">{formatVnd(calc?.targetRevenueVnd ?? 0)}</span>)
                     </span>
                     {calc && (
                       <Badge tone={calc.statusTone} data-cf-tp-sg-badge={goal.id}>
@@ -1366,7 +1546,7 @@ export function CrowdfundingTierPlannerPanel({
                 {calc && (
                   <div className="space-y-1.5 rounded bg-raised px-3 py-2.5 text-sm">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 tabular-nums">
-                      <span className="text-muted">
+                      <span className="min-w-0 text-muted">
                         Cộng dồn nâng cấp:{" "}
                         <span className="font-semibold whitespace-nowrap text-fg">
                           {formatVnd(calc.cumulativeAddedCostPerUnitVnd)}/SP
@@ -1379,7 +1559,7 @@ export function CrowdfundingTierPlannerPanel({
                       <span
                         data-cf-tp-sg-margin={goal.id}
                         className={cn(
-                          "font-semibold whitespace-nowrap",
+                          "min-w-0 font-semibold",
                           calc.status === "danger"
                             ? "text-danger"
                             : calc.status === "warning"
@@ -1387,7 +1567,8 @@ export function CrowdfundingTierPlannerPanel({
                               : "text-primary"
                         )}
                       >
-                        Lãi ròng còn lại: {formatSignedVnd(calc.netProfitAfterStretchVnd)} (
+                        Lãi ròng còn lại:{" "}
+                        <span className="whitespace-nowrap">{formatSignedVnd(calc.netProfitAfterStretchVnd)}</span> (
                         {formatViPercent1(calc.netMarginAfterStretchPercent)})
                       </span>
                     </div>
@@ -1421,7 +1602,7 @@ export function CrowdfundingTierPlannerPanel({
               prefetch={false}
               variant="secondary"
               size="lg"
-              onClick={handleHandoffToLaunch}
+              onClick={(e) => handleHandoffToLaunch(e, false)}
               className="h-auto min-h-13 py-2 text-center max-sm:flex-1"
               data-cf-tp-handoff-cta
             >
@@ -1451,6 +1632,37 @@ export function CrowdfundingTierPlannerPanel({
             Tải CSV bậc quà &amp; mốc mở rộng
           </Button>
         </div>
+
+        {pendingOverwritePrompt && (
+          <Callout tone="warning" role="status" title="Tab này đang có bản nháp chiến dịch khác">
+            <div data-cf-tp-overwrite-prompt className="space-y-2.5">
+              <p className="text-sm text-fg">
+                Bạn muốn thay thế bản nháp hiện có bằng thang bậc quà &amp; mốc mở rộng mới, hay giữ nguyên bản nháp cũ?
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 print:hidden">
+                <ButtonLink
+                  href="/tao-chien-dich?kind=creative"
+                  prefetch={false}
+                  variant="secondary"
+                  size="sm"
+                  onClick={(e) => handleHandoffToLaunch(e, true)}
+                  className="min-h-11"
+                  data-cf-tp-overwrite-confirm
+                >
+                  Ghi đè bằng bậc quà mới
+                </ButtonLink>
+                <Link
+                  href="/tao-chien-dich?kind=creative"
+                  prefetch={false}
+                  className="inline-flex min-h-11 items-center text-sm link font-semibold"
+                  data-cf-tp-keep-existing
+                >
+                  Giữ bản nháp cũ và mở /tao-chien-dich →
+                </Link>
+              </div>
+            </div>
+          </Callout>
+        )}
 
         <p
           role={statusIsError ? "alert" : "status"}

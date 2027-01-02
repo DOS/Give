@@ -2099,7 +2099,7 @@ describe("StartCampaignForm unsaved-draft beforeunload guard & live title counte
     expect(data.get("story")).toContain("Các mốc mở rộng (Stretch Goals)")
     const notice = container.querySelector("[data-hydrated-outline-notice]")
     expect(notice).not.toBeNull()
-    expect(notice?.textContent).toContain("Đã đính kèm phác thảo bậc quà")
+    expect(notice?.textContent).toContain("Đã đính kèm tóm tắt & khung mô tả đã phác thảo")
     expect(notice?.textContent).not.toContain("\u2014")
   })
 })

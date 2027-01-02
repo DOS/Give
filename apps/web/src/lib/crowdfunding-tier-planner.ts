@@ -32,7 +32,7 @@ import { formatVnd } from "@/lib/format"
  * - Zero U+2014 em-dashes in rendered labels, copy, CSV, or handoff payloads.
  * - Strict BigInt integer-VND math: zero float drift, NaN, Infinity, or div-by-zero.
  * - Strict Decree 13/2023/NĐ-CP zero-PII fail-closed scrubbing for `sessionStorage`
- *   handoff into `/tao-chien-dich?kind=creative` and downloaded CSV filenames.
+ *   handoff into `/tao-chien-dich?kind=creative`, CSV export, and downloaded filenames.
  */
 
 export const MIN_REWARD_TIERS = 3 as const
@@ -56,6 +56,8 @@ export const DEFAULT_SAFETY_BUFFER_PERCENT = 15
 export const MIN_SAFETY_BUFFER_PERCENT = 5
 export const MAX_SAFETY_BUFFER_PERCENT = 40
 export const THIN_TIER_MARGIN_PERCENT = 20
+
+const TIER_PLANNER_LAST_STAGED_KEY = "give_tier_planner_last_staged_v1"
 
 export type RewardTierMarginHealth = "healthy" | "thin" | "negative"
 export type RewardTierBadgeTone = "brand" | "warning" | "danger"
@@ -143,6 +145,7 @@ export interface CalculatedStretchGoal {
   readonly netMarginAfterStretchPercent: number
   readonly maxSafeCumulativeUpgradePerUnitVnd: number
   readonly erodedNegativeTierCount: number
+  readonly exceedsTotalTierCap: boolean
   readonly status: StretchGoalMarginStatus
   readonly statusLabel: string
   readonly statusTone: RewardTierBadgeTone
@@ -394,6 +397,7 @@ export const TIER_PLANNER_VERTICAL_PRESETS: readonly TierPlannerVerticalPreset[]
 ] as const
 
 const MAX_CALC_BIG = BigInt(MAX_SAFE_CALC_VND)
+const MAX_DISPLAY_COUNT_BIG = 10_000_000n
 const BPS_DENOM = 10_000n
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]+/g
 const EM_DASH_RE = /\u2014/g
@@ -543,6 +547,13 @@ function sanitizeEditableLabel(raw: string | null | undefined, maxLen: number): 
   return raw.replace(CONTROL_CHARS_RE, " ").replace(EM_DASH_RE, " - ").replace(/\s+/g, " ").trim().slice(0, maxLen)
 }
 
+/** Inspects both raw and whitespace-collapsed text so control/tab-split digits cannot bypass Decree 13 detection. */
+function inspectRawAndCollapsedPii(raw: string | null | undefined, collapsed: string): TeaserPiiInspection {
+  const rawPii = inspectTeaserTextPii(raw)
+  if (rawPii.hasPii) return rawPii
+  return inspectTeaserTextPii(collapsed)
+}
+
 function cleanFormattedVnd(amountVnd: number): string {
   const safe = Number.isFinite(amountVnd) ? Math.trunc(amountVnd) : 0
   return formatVnd(safe).replace(/\u00a0/g, " ")
@@ -565,11 +576,141 @@ export function formatViPercent1(value: number): string {
   return `${normalized.toFixed(1).replace(".", ",")}%`
 }
 
+interface IntermediateTier {
+  readonly id: string
+  readonly index: number
+  readonly name: string
+  readonly unitsPerPack: number
+  readonly priceVnd: number
+  readonly unitCogsVnd: number
+  readonly domesticShippingVnd: number
+  readonly quantityCap: number | null
+  readonly estimatedBackers: number
+  readonly effectiveBackers: number
+  readonly cappedByLimit: boolean
+  readonly priceBig: bigint
+  readonly totalCostPerBackerBig: bigint
+  readonly netMarginPerBackerBig: bigint
+  readonly netMarginPercent: number
+  readonly revenueBig: bigint
+  readonly totalDirectCostBig: bigint
+  readonly totalNetProfitBig: bigint
+  readonly totalUnitsBig: bigint
+  readonly marginHealth: RewardTierMarginHealth
+  readonly marginHealthLabel: string
+  readonly marginHealthTone: RewardTierBadgeTone
+  readonly namePii: TeaserPiiInspection
+}
+
+/**
+ * Cap-aware milestone projection: holds capped tiers at their `quantityCap` once
+ * scaled demand reaches the cap, allocating remaining target revenue across
+ * uncapped tiers so stretch-goal margin safety never relies on impossible sales
+ * above a limited tier's cap.
+ */
+function projectMilestoneTotals(
+  tiers: readonly IntermediateTier[],
+  targetRevenueBig: bigint,
+  totalRevenueBig: bigint,
+  totalUnitsBig: bigint,
+  totalDirectCostBig: bigint
+): {
+  projectedUnitsBig: bigint
+  projectedDirectCostBig: bigint
+  exceedsTotalTierCap: boolean
+} {
+  if (targetRevenueBig <= 0n || totalRevenueBig <= 0n || totalUnitsBig <= 0n) {
+    return { projectedUnitsBig: 0n, projectedDirectCostBig: 0n, exceedsTotalTierCap: false }
+  }
+
+  const activeTiers = tiers.filter((t) => t.effectiveBackers > 0 && t.priceBig > 0n)
+  if (activeTiers.length === 0) {
+    return {
+      projectedUnitsBig: ceilDivBig(totalUnitsBig * targetRevenueBig, totalRevenueBig),
+      projectedDirectCostBig: roundHalfUpUnsignedDivBig(totalDirectCostBig * targetRevenueBig, totalRevenueBig),
+      exceedsTotalTierCap: false,
+    }
+  }
+
+  // Iterative water-filling: freeze any capped tier whose proportional share exceeds its cap.
+  const frozen = new Set<number>()
+  let frozenRevenueBig = 0n
+  let frozenUnitsBig = 0n
+  let frozenDirectCostBig = 0n
+
+  for (let pass = 0; pass < activeTiers.length; pass += 1) {
+    const remainingTargetBig = targetRevenueBig > frozenRevenueBig ? targetRevenueBig - frozenRevenueBig : 0n
+    let unfrozenBaseRevBig = 0n
+    for (const tier of activeTiers) {
+      if (!frozen.has(tier.index)) {
+        unfrozenBaseRevBig += tier.revenueBig
+      }
+    }
+    if (unfrozenBaseRevBig <= 0n || remainingTargetBig <= 0n) {
+      break
+    }
+
+    let newlyFrozen = false
+    for (const tier of activeTiers) {
+      if (frozen.has(tier.index) || tier.quantityCap === null) continue
+      const capBig = BigInt(tier.quantityCap)
+      const capRevenueBig = capBig * tier.priceBig
+      // Check if scaled tier revenue >= capRevenueBig:
+      // tier.revenueBig * remainingTargetBig >= capRevenueBig * unfrozenBaseRevBig
+      if (tier.revenueBig * remainingTargetBig >= capRevenueBig * unfrozenBaseRevBig) {
+        frozen.add(tier.index)
+        frozenRevenueBig += capRevenueBig
+        frozenUnitsBig += capBig * BigInt(tier.unitsPerPack)
+        frozenDirectCostBig += capBig * tier.totalCostPerBackerBig
+        newlyFrozen = true
+      }
+    }
+    if (!newlyFrozen) break
+  }
+
+  let unfrozenBaseRevBig = 0n
+  let unfrozenBaseUnitsBig = 0n
+  let unfrozenBaseDirectCostBig = 0n
+  for (const tier of activeTiers) {
+    if (!frozen.has(tier.index)) {
+      unfrozenBaseRevBig += tier.revenueBig
+      unfrozenBaseUnitsBig += tier.totalUnitsBig
+      unfrozenBaseDirectCostBig += tier.totalDirectCostBig
+    }
+  }
+
+  const remainingTargetBig = targetRevenueBig > frozenRevenueBig ? targetRevenueBig - frozenRevenueBig : 0n
+
+  if (unfrozenBaseRevBig === 0n && remainingTargetBig > 0n) {
+    // Every active tier hit its cap below targetRevenueBig -> fall back to proportional scaling above cap and flag it!
+    return {
+      projectedUnitsBig: ceilDivBig(totalUnitsBig * targetRevenueBig, totalRevenueBig),
+      projectedDirectCostBig: roundHalfUpUnsignedDivBig(totalDirectCostBig * targetRevenueBig, totalRevenueBig),
+      exceedsTotalTierCap: true,
+    }
+  }
+
+  const unfrozenProjUnitsBig =
+    remainingTargetBig > 0n && unfrozenBaseRevBig > 0n
+      ? ceilDivBig(unfrozenBaseUnitsBig * remainingTargetBig, unfrozenBaseRevBig)
+      : 0n
+  const unfrozenProjDirectCostBig =
+    remainingTargetBig > 0n && unfrozenBaseRevBig > 0n
+      ? roundHalfUpUnsignedDivBig(unfrozenBaseDirectCostBig * remainingTargetBig, unfrozenBaseRevBig)
+      : 0n
+
+  return {
+    projectedUnitsBig: frozenUnitsBig + unfrozenProjUnitsBig,
+    projectedDirectCostBig: frozenDirectCostBig + unfrozenProjDirectCostBig,
+    exceedsTotalTierCap: false,
+  }
+}
+
 /**
  * Pure deterministic integer-VND / BigInt-safe Reward Tier Ladder & Stretch Goal
  * calculation engine. Computes per-tier net margin (VND & %), weighted average
  * pledge, revenue mix share, total revenue, total net profit, and cumulative
- * stretch goal margin erosion against the creator's safety buffer.
+ * cap-aware stretch goal margin erosion against the creator's safety buffer.
  */
 export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalculationResult {
   const preset = getTierPlannerVerticalPreset(input.verticalId)
@@ -596,35 +737,17 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
     if (res.capped) overflowCapped = true
     return res.value
   }
+  const trackDisplayCount = (val: bigint): number => {
+    if (val <= 0n) return 0
+    if (val > MAX_DISPLAY_COUNT_BIG) {
+      overflowCapped = true
+      return Number(MAX_DISPLAY_COUNT_BIG)
+    }
+    return Number(val)
+  }
 
   const rawTiers = input.tiers.slice(0, MAX_REWARD_TIERS)
   const rawStretchGoals = input.stretchGoals.slice(0, MAX_STRETCH_GOALS)
-
-  // First pass: per-tier unit math & portfolio totals in exact BigInt
-  interface IntermediateTier {
-    readonly id: string
-    readonly index: number
-    readonly name: string
-    readonly unitsPerPack: number
-    readonly priceVnd: number
-    readonly unitCogsVnd: number
-    readonly domesticShippingVnd: number
-    readonly quantityCap: number | null
-    readonly estimatedBackers: number
-    readonly effectiveBackers: number
-    readonly cappedByLimit: boolean
-    readonly totalCostPerBackerBig: bigint
-    readonly netMarginPerBackerBig: bigint
-    readonly netMarginPercent: number
-    readonly revenueBig: bigint
-    readonly totalDirectCostBig: bigint
-    readonly totalNetProfitBig: bigint
-    readonly totalUnitsBig: bigint
-    readonly marginHealth: RewardTierMarginHealth
-    readonly marginHealthLabel: string
-    readonly marginHealthTone: RewardTierBadgeTone
-    readonly namePii: TeaserPiiInspection
-  }
 
   let totalBackersBig = 0n
   let totalUnitsBig = 0n
@@ -634,7 +757,7 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
 
   const intermediateTiers: IntermediateTier[] = rawTiers.map((rawTier, idx) => {
     const name = sanitizeEditableLabel(rawTier.name, MAX_TIER_NAME_LENGTH) || `Bậc quà #${idx + 1}`
-    const namePii = inspectTeaserTextPii(rawTier.name)
+    const namePii = inspectRawAndCollapsedPii(rawTier.name, name)
     if (namePii.hasPii) hasAnyPii = true
 
     const unitsPerPack = clampInt(rawTier.unitsPerPack, 1, MAX_TIER_UNITS_PER_PACK)
@@ -695,6 +818,7 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
       estimatedBackers,
       effectiveBackers,
       cappedByLimit,
+      priceBig,
       totalCostPerBackerBig,
       netMarginPerBackerBig,
       netMarginPercent,
@@ -709,7 +833,6 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
     }
   })
 
-  // Second pass: mix shares & clamped outputs
   let negativeTierCount = 0
   let thinTierCount = 0
 
@@ -739,7 +862,7 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
       revenueVnd: trackUnsigned(tier.revenueBig),
       totalDirectCostVnd: trackUnsigned(tier.totalDirectCostBig),
       totalNetProfitVnd: trackSigned(tier.totalNetProfitBig),
-      totalUnits: Number(tier.totalUnitsBig > 10_000_000n ? 10_000_000n : tier.totalUnitsBig),
+      totalUnits: trackDisplayCount(tier.totalUnitsBig),
       revenueMixSharePercent,
       backerMixSharePercent,
       marginHealth: tier.marginHealth,
@@ -757,13 +880,13 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
   const portfolioNetMarginPercent = totalRevenueBig > 0n ? computeSignedPercent1(totalNetProfitBig, totalRevenueBig) : 0
   const goalCoveragePercent = baseGoalBig > 0n ? computeSignedPercent1(totalRevenueBig, baseGoalBig) : 0
 
-  // Stretch Goal cumulative margin stress test (sorted ascending by % of base goal)
+  // Stretch Goal cumulative cap-aware margin stress test (sorted ascending by % of base goal)
   const normalizedGoals = rawStretchGoals.map((goal, idx) => {
-    const titlePii = inspectTeaserTextPii(goal.title)
-    if (titlePii.hasPii) hasAnyPii = true
     const targetPercent = clampInt(goal.targetPercentOfBaseGoal, MIN_STRETCH_TARGET_PERCENT, MAX_STRETCH_TARGET_PERCENT)
     const addedCostPerUnitVnd = clampInt(goal.addedCostPerUnitVnd, 0, MAX_STRETCH_UPGRADE_COST_VND)
     const title = sanitizeEditableLabel(goal.title, MAX_STRETCH_GOAL_TITLE_LENGTH) || `Mốc mở rộng ${targetPercent}%`
+    const titlePii = inspectRawAndCollapsedPii(goal.title, title)
+    if (titlePii.hasPii) hasAnyPii = true
     return {
       id: goal.id || `sg-${idx + 1}`,
       index: idx,
@@ -789,25 +912,25 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
     const targetRevenueBig = roundHalfUpUnsignedDivBig(baseGoalBig * BigInt(goal.targetPercent), 100n)
 
     const hasModeledBase = baseGoalBig > 0n && totalRevenueBig > 0n && totalUnitsBig > 0n
-    const projectedUnitsBig = hasModeledBase ? ceilDivBig(totalUnitsBig * targetRevenueBig, totalRevenueBig) : 0n
-    const projectedDirectCostBig = hasModeledBase
-      ? roundHalfUpUnsignedDivBig(totalDirectCostBig * targetRevenueBig, totalRevenueBig)
-      : 0n
-    const cumulativeUpgradeCostBig = projectedUnitsBig * runningUpgradePerUnitBig
+    const projected = hasModeledBase
+      ? projectMilestoneTotals(intermediateTiers, targetRevenueBig, totalRevenueBig, totalUnitsBig, totalDirectCostBig)
+      : { projectedUnitsBig: 0n, projectedDirectCostBig: 0n, exceedsTotalTierCap: false }
+
+    const cumulativeUpgradeCostBig = projected.projectedUnitsBig * runningUpgradePerUnitBig
     const netProfitAfterStretchBig = hasModeledBase
-      ? targetRevenueBig - projectedDirectCostBig - fixedSetupBig - cumulativeUpgradeCostBig
+      ? targetRevenueBig - projected.projectedDirectCostBig - fixedSetupBig - cumulativeUpgradeCostBig
       : 0n
     const netMarginAfterStretchPercent = hasModeledBase
       ? computeSignedPercent1(netProfitAfterStretchBig, targetRevenueBig)
       : 0
 
-    // Maximum safe cumulative upgrade cost per unit that preserves >= safetyBufferPercent net margin
     let maxSafeCumulativeUpgradeBig = 0n
-    if (hasModeledBase && projectedUnitsBig > 0n) {
+    if (hasModeledBase && projected.projectedUnitsBig > 0n) {
       const requiredBufferBig = ceilDivBig(targetRevenueBig * safetyBufferBps, BPS_DENOM)
-      const availableForUpgradesBig = targetRevenueBig - projectedDirectCostBig - fixedSetupBig - requiredBufferBig
+      const availableForUpgradesBig =
+        targetRevenueBig - projected.projectedDirectCostBig - fixedSetupBig - requiredBufferBig
       if (availableForUpgradesBig > 0n) {
-        maxSafeCumulativeUpgradeBig = availableForUpgradesBig / projectedUnitsBig
+        maxSafeCumulativeUpgradeBig = availableForUpgradesBig / projected.projectedUnitsBig
       }
     }
 
@@ -822,9 +945,10 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
     const cumulativeAddedCostPerUnitVnd = trackUnsigned(runningUpgradePerUnitBig)
     const maxSafeCumulativeUpgradePerUnitVnd = trackUnsigned(maxSafeCumulativeUpgradeBig)
     const targetRevenueVnd = trackUnsigned(targetRevenueBig)
-    const projectedDirectCostVnd = trackUnsigned(projectedDirectCostBig)
+    const projectedDirectCostVnd = trackUnsigned(projected.projectedDirectCostBig)
     const cumulativeUpgradeCostVnd = trackUnsigned(cumulativeUpgradeCostBig)
     const netProfitAfterStretchVnd = trackSigned(netProfitAfterStretchBig)
+    const projectedUnitsAtMilestone = trackDisplayCount(projected.projectedUnitsBig)
 
     let status: StretchGoalMarginStatus
     let statusLabel: string
@@ -855,6 +979,12 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
       statusTone = "warning"
       warningStretchGoalCount += 1
       warningMessage = `Biên lợi nhuận ròng sau mốc ${goal.targetPercent}% giảm còn ${formatViPercent1(netMarginAfterStretchPercent)}, thấp hơn ngưỡng dự phòng an toàn ${formatViPercent1(safetyBufferPercent)}. Mức nâng cấp cộng dồn an toàn tối đa: ${cleanFormattedVnd(maxSafeCumulativeUpgradePerUnitVnd)}/SP.`
+    } else if (projected.exceedsTotalTierCap) {
+      status = "warning"
+      statusLabel = "Vượt tổng trần suất"
+      statusTone = "warning"
+      warningStretchGoalCount += 1
+      warningMessage = `Tổng giới hạn suất của mọi bậc quà hiện thấp hơn doanh thu mốc ${goal.targetPercent}%. Hãy bỏ trần ở ít nhất 1 bậc Tiêu chuẩn hoặc nới giới hạn suất.`
     } else {
       status = "safe"
       statusLabel = "An toàn biên"
@@ -870,13 +1000,14 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
       targetRevenueVnd,
       addedCostPerUnitVnd: goal.addedCostPerUnitVnd,
       cumulativeAddedCostPerUnitVnd,
-      projectedUnitsAtMilestone: Number(projectedUnitsBig > 10_000_000n ? 10_000_000n : projectedUnitsBig),
+      projectedUnitsAtMilestone,
       projectedDirectCostVnd,
       cumulativeUpgradeCostVnd,
       netProfitAfterStretchVnd,
       netMarginAfterStretchPercent,
       maxSafeCumulativeUpgradePerUnitVnd,
       erodedNegativeTierCount,
+      exceedsTotalTierCap: projected.exceedsTotalTierCap,
       status,
       statusLabel,
       statusTone,
@@ -885,14 +1016,17 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
     }
   })
 
-  const byId = new Map(sortedStretchGoals.map((g) => [g.id, g]))
-  const stretchGoals = normalizedGoals.map((g) => byId.get(g.id)!).filter(Boolean)
+  // Key by input array index so duplicate caller-supplied IDs cannot overwrite entries.
+  const byIndex = new Map(sortedStretchGoals.map((g) => [g.index, g]))
+  const stretchGoals = normalizedGoals.map((g) => byIndex.get(g.index)!).filter(Boolean)
 
   const totalRevenueVnd = trackUnsigned(totalRevenueBig)
   const totalDirectCostVnd = trackUnsigned(totalDirectCostBig)
   const totalContributionProfitVnd = trackSigned(totalContributionProfitBig)
   const totalNetProfitVnd = trackSigned(totalNetProfitBig)
   const weightedAveragePledgeVnd = trackUnsigned(weightedAvgPledgeBig)
+  const totalBackers = trackDisplayCount(totalBackersBig)
+  const totalUnits = trackDisplayCount(totalUnitsBig)
 
   return {
     verticalId: preset.id,
@@ -901,8 +1035,8 @@ export function calculateTierPlanner(input: TierPlannerInput): TierPlannerCalcul
     fixedSetupCostVnd,
     safetyBufferPercent,
     overflowCapped,
-    totalBackers: Number(totalBackersBig > 10_000_000n ? 10_000_000n : totalBackersBig),
-    totalUnits: Number(totalUnitsBig > 10_000_000n ? 10_000_000n : totalUnitsBig),
+    totalBackers,
+    totalUnits,
     totalRevenueVnd,
     totalDirectCostVnd,
     totalContributionProfitVnd,
@@ -944,17 +1078,21 @@ export function buildTierPlannerCsvFilename(
     return `${fallbackSlug}-give.csv`
   }
   const slug = csvFilenameSlug(`bac-qua-${cleanLabel}`, fallbackSlug)
-  return `${slug}-give.csv`
+  const fullName = `${slug}-give.csv`
+  if (inspectTeaserTextPii(slug).hasPii || inspectTeaserTextPii(fullName).hasPii) {
+    return `${fallbackSlug}-give.csv`
+  }
+  return fullName
 }
 
 /**
  * Serializes the Reward Tier Ladder & Stretch Goal Margin plan into a UTF-8 BOM
  * RFC-4180 CSV with strict spreadsheet formula-injection (DDE) neutralization via
- * Give's canonical `buildCsv`.
+ * Give's canonical `buildCsv` and fail-closed Decree 13 PII checks.
  */
 export function buildTierPlannerCsv(result: TierPlannerCalculationResult, projectLabel?: string | null): string {
   const rawLabel = projectLabel && !inspectTeaserTextPii(projectLabel).hasPii ? scrubTeaserText(projectLabel, 64) : ""
-  const displayLabel = rawLabel || result.verticalLabel
+  const displayLabel = rawLabel && !inspectTeaserTextPii(rawLabel).hasPii ? rawLabel : result.verticalLabel
 
   const rows: CsvCell[][] = [
     ["THIẾT KẾ BẬC QUÀ & MỐC MỞ RỘNG (STRETCH GOALS) - GIVE.VN", "Giá trị", "Ghi chú"],
@@ -1007,7 +1145,7 @@ export function buildTierPlannerCsv(result: TierPlannerCalculationResult, projec
       "Đánh giá biên",
     ],
     ...result.tiers.map((tier) => [
-      tier.namePii.hasPii ? `Bậc quà #${tier.index + 1}` : tier.name,
+      tier.namePii.hasPii || inspectTeaserTextPii(tier.name).hasPii ? `Bậc quà #${tier.index + 1}` : tier.name,
       tier.unitsPerPack,
       tier.priceVnd,
       tier.unitCogsVnd,
@@ -1037,7 +1175,9 @@ export function buildTierPlannerCsv(result: TierPlannerCalculationResult, projec
       "Cảnh báo",
     ],
     ...result.sortedStretchGoals.map((goal) => [
-      goal.titlePii.hasPii ? `Mốc mở rộng ${goal.targetPercentOfBaseGoal}%` : goal.title,
+      goal.titlePii.hasPii || inspectTeaserTextPii(goal.title).hasPii
+        ? `Mốc mở rộng ${goal.targetPercentOfBaseGoal}%`
+        : goal.title,
       goal.targetPercentOfBaseGoal,
       goal.targetRevenueVnd,
       goal.addedCostPerUnitVnd,
@@ -1055,7 +1195,7 @@ export function buildTierPlannerCsv(result: TierPlannerCalculationResult, projec
       ? [
           [
             "Cảnh báo giới hạn số tiền",
-            `Một số tổng tiền đã được giới hạn an toàn ở ${cleanFormattedVnd(MAX_SAFE_CALC_VND)}.`,
+            `Một số tổng tiền hoặc số lượng đã được giới hạn an toàn ở mức hiển thị tối đa (${cleanFormattedVnd(MAX_SAFE_CALC_VND)}).`,
           ],
         ]
       : []),
@@ -1073,14 +1213,14 @@ export function buildTierPlannerCsv(result: TierPlannerCalculationResult, projec
 /* -------------------------------------------------------------------------- */
 
 function safeTierLabelForHandoff(tier: CalculatedRewardTier): string {
-  if (tier.namePii.hasPii) {
+  if (tier.namePii.hasPii || inspectTeaserTextPii(tier.name).hasPii) {
     return `Bậc quà #${tier.index + 1}`
   }
   return scrubTeaserText(tier.name, MAX_TIER_NAME_LENGTH) || `Bậc quà #${tier.index + 1}`
 }
 
 function safeStretchTitleForHandoff(goal: CalculatedStretchGoal): string {
-  if (goal.titlePii.hasPii) {
+  if (goal.titlePii.hasPii || inspectTeaserTextPii(goal.title).hasPii) {
     return `Mốc mở rộng ${goal.targetPercentOfBaseGoal}%`
   }
   return scrubTeaserText(goal.title, MAX_STRETCH_GOAL_TITLE_LENGTH) || `Mốc mở rộng ${goal.targetPercentOfBaseGoal}%`
@@ -1094,10 +1234,12 @@ export function buildTierPlannerLaunchSummary(result: TierPlannerCalculationResu
   const prices = result.tiers.map((t) => t.priceVnd).filter((p) => p > 0)
   const minPrice = prices.length > 0 ? Math.min(...prices) : 0
   const maxPrice = prices.length > 0 ? Math.max(...prices) : 0
-  const stretchRange =
-    result.sortedStretchGoals.length > 0
-      ? `${result.sortedStretchGoals[0].targetPercentOfBaseGoal}%-${result.sortedStretchGoals[result.sortedStretchGoals.length - 1].targetPercentOfBaseGoal}%`
-      : ""
+  let stretchRange = ""
+  if (result.sortedStretchGoals.length > 0) {
+    const firstPct = result.sortedStretchGoals[0].targetPercentOfBaseGoal
+    const lastPct = result.sortedStretchGoals[result.sortedStretchGoals.length - 1].targetPercentOfBaseGoal
+    stretchRange = firstPct === lastPct ? `${firstPct}%` : `${firstPct}%-${lastPct}%`
+  }
 
   const parts: string[] = [
     `Dự án ${result.verticalLabel}: ${result.tiers.length} bậc quà`,
@@ -1153,14 +1295,49 @@ export function buildTierPlannerLaunchStory(result: TierPlannerCalculationResult
   return sections.join("\n").replace(EM_DASH_RE, " - ").slice(0, MAX_LAUNCH_DRAFT_STORY_LENGTH)
 }
 
+interface LastStagedPlannerRecord {
+  goalVnd: number
+  summary: string
+  story: string
+}
+
+function readLastStagedPlannerRecord(): LastStagedPlannerRecord | null {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return null
+    const raw = window.sessionStorage.getItem(TIER_PLANNER_LAST_STAGED_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<LastStagedPlannerRecord>
+    if (
+      typeof parsed?.goalVnd === "number" &&
+      typeof parsed?.summary === "string" &&
+      typeof parsed?.story === "string"
+    ) {
+      return { goalVnd: parsed.goalVnd, summary: parsed.summary, story: parsed.story }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function writeLastStagedPlannerRecord(record: LastStagedPlannerRecord): void {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return
+    window.sessionStorage.setItem(TIER_PLANNER_LAST_STAGED_KEY, JSON.stringify(record))
+  } catch {
+    // Best-effort marker only; launch-draft storage remains the source of truth.
+  }
+}
+
 /**
  * CWE-598-safe `sessionStorage` handoff of the modeled base goal + sanitized
  * reward tier ladder & stretch goal outline into `/tao-chien-dich?kind=creative`.
  *
  * - NEVER places tier titles, stretch goals, or financial figures into URL query params.
  * - Strictly Decree 13 PII-scrubbed (fail-closed fallback labels on any detected PII).
- * - Preserves an existing user draft in `sessionStorage` unless it is empty or a bare
- *   goal-only creative draft staged earlier from `/du-toan-goi-von`.
+ * - Automatically refreshes an unmodified earlier handoff from this same planner (so
+ *   revising prices/tiers and clicking handoff again never carries stale figures),
+ *   while preserving any user-edited or charity draft unless `overwrite: true` is passed.
  */
 export function stageTierPlannerLaunchDraft(
   result: TierPlannerCalculationResult,
@@ -1181,7 +1358,17 @@ export function stageTierPlannerLaunchDraft(
         !existing.starterTemplateId &&
         !existing.summary &&
         !existing.story
-      if (!isBareCreativeGoalOnly) {
+      const lastStaged = readLastStagedPlannerRecord()
+      const isUnmodifiedPlannerDraft =
+        lastStaged !== null &&
+        existing.kind === "creative" &&
+        !existing.title &&
+        !existing.starterTemplateId &&
+        existing.goalVnd === lastStaged.goalVnd &&
+        (existing.summary ?? "") === lastStaged.summary &&
+        (existing.story ?? "") === lastStaged.story
+
+      if (!isBareCreativeGoalOnly && !isUnmodifiedPlannerDraft) {
         return "preserved"
       }
     }
@@ -1200,6 +1387,10 @@ export function stageTierPlannerLaunchDraft(
     },
     options?.nowMs !== undefined ? { nowMs: options.nowMs } : undefined
   )
+
+  if (ok) {
+    writeLastStagedPlannerRecord({ goalVnd: boundedGoal, summary, story })
+  }
 
   return ok ? "staged" : "unavailable"
 }

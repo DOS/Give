@@ -718,7 +718,20 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
       expect(el?.className).toContain("tabular-nums")
     }
 
-    // Switch vertical preset to Sách & Truyện tranh
+    // Switching parent calculator preset to art-book auto-syncs tier planner vertical to books_comics
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="art-book"]')?.click()
+    })
+    expect(container.querySelector('[data-cf-tp-vertical="books_comics"]')?.getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-early-bird-name")?.value).toContain("bìa mềm")
+
+    // Switch back to board-game parent preset -> syncs back to indie_game
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="board-game"]')?.click()
+    })
+    expect(container.querySelector('[data-cf-tp-vertical="indie_game"]')?.getAttribute("aria-pressed")).toBe("true")
+
+    // Switch vertical preset manually to Sách & Truyện tranh
     act(() => {
       container.querySelector<HTMLButtonElement>('[data-cf-tp-vertical="books_comics"]')?.click()
     })
@@ -821,5 +834,33 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     expect(staged?.story).toContain("Các mốc mở rộng (Stretch Goals)")
     expect(staged?.story).not.toContain("0912345678")
     expect(staged?.story).not.toContain("135.000") // Private COGS never leaked into public story
+
+    // When an unrelated user draft exists in sessionStorage, handoff pauses with explicit overwrite confirmation
+    window.sessionStorage.clear()
+    writeLaunchDraftSession({ kind: "charity", title: "Bản nháp cũ", goalVnd: 10_000_000 })
+    const preservedEvt = new MouseEvent("click", { bubbles: true, cancelable: true })
+    act(() => {
+      handoffCta.dispatchEvent(preservedEvt)
+    })
+    expect(preservedEvt.defaultPrevented).toBe(true)
+    expect(container.querySelector("[data-cf-tp-overwrite-prompt]")).not.toBeNull()
+    expect(readLaunchDraftSession()?.title).toBe("Bản nháp cũ")
+
+    // Clicking explicit overwrite updates sessionStorage with the planner draft
+    const overwriteBtn = container.querySelector<HTMLAnchorElement>("[data-cf-tp-overwrite-confirm]")!
+    overwriteBtn.addEventListener("click", (e) => e.preventDefault())
+    act(() => {
+      overwriteBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    })
+    expect(readLaunchDraftSession()?.kind).toBe("creative")
+    expect(readLaunchDraftSession()?.story).toContain("Cơ cấu bậc quà ủng hộ dự kiến")
+
+    // Unblurred invalid draft string blocks CSV export synchronously
+    setInputValue("#cf-tp-tier-tier-early-bird-priceVnd", "not-a-number")
+    act(() => {
+      exportCsvBtn.click()
+    })
+    expect(createObjectUrl).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("[data-cf-tp-status]")?.getAttribute("role")).toBe("alert")
   })
 })
