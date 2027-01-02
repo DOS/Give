@@ -80,7 +80,7 @@ const TARGET_GROUPS: readonly TargetGroup[] = [
       "Indie game cần hoàn thiện mỹ thuật, âm thanh hoặc phát hành sớm",
       "Gói quà tặng Early Bird, bản chữ ký và bảng tên người đồng hành",
     ],
-    href: "/tao-chien-dich?kind=creative&template=vn_indie_game_saas",
+    href: "/tao-chien-dich?template=vn_indie_game_saas",
     linkLabel: "Bắt đầu với mẫu Indie Game →",
   },
   {
@@ -94,7 +94,7 @@ const TARGET_GROUPS: readonly TargetGroup[] = [
       "Sách nghiên cứu, zine và ấn phẩm văn hóa phát hành giới hạn",
       "Hộp combo kèm bookmark, bản in nghệ thuật hoặc chữ ký tác giả",
     ],
-    href: "/tao-chien-dich?kind=creative&template=vn_boardgame_book",
+    href: "/tao-chien-dich?template=vn_boardgame_book",
     linkLabel: "Bắt đầu với mẫu Sách & Board Game →",
   },
   {
@@ -108,7 +108,7 @@ const TARGET_GROUPS: readonly TargetGroup[] = [
       "Phụ kiện thiết kế hoặc thiết bị sáng tạo sản xuất theo lô nhỏ",
       "Ấn phẩm kỷ niệm cho triển lãm, đêm nhạc hoặc cộng đồng người hâm mộ",
     ],
-    href: "/tao-chien-dich?kind=creative&template=vn_hardware_craft",
+    href: "/tao-chien-dich?template=vn_hardware_craft",
     linkLabel: "Bắt đầu với mẫu Sản phẩm sáng tạo →",
   },
 ] as const
@@ -125,7 +125,8 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
     id: "vietnam-eligibility",
     criterion: "Đăng ký trực tiếp tại Việt Nam",
     give: "Hỗ trợ đăng ký và vận hành trực tiếp cho nhà sáng tạo tại Việt Nam",
-    international: "Việt Nam không nằm trong 25 quốc gia được hỗ trợ chính thức",
+    international:
+      "Nhiều nền tảng lớn chưa hỗ trợ đăng ký trực tiếp từ Việt Nam (ví dụ: Kickstarter hỗ trợ 25 quốc gia/vùng lãnh thổ, chưa có Việt Nam)",
   },
   {
     id: "platform-fee",
@@ -149,7 +150,7 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     id: "custody-model",
     criterion: "Cơ chế dòng tiền",
-    give: "Không giữ tiền hộ: mọi khoản đóng góp đi thẳng về tài khoản dự án đã xác minh",
+    give: "Không giữ tiền hộ: người ủng hộ chỉ cam kết trong thời gian gọi vốn; khi dự án đạt 100% mục tiêu, hệ thống mới mở thanh toán VietQR trực tiếp về tài khoản dự án (nếu không đạt, cam kết tự động hủy)",
     international: "Thường thu hộ qua cổng thanh toán quốc tế rồi giải ngân theo kỳ sau khi kết thúc đợt gọi vốn",
   },
   {
@@ -225,7 +226,7 @@ const CREATOR_FAQS: readonly PartnerFaqItem[] = [
     id: "founding-direct-vietqr",
     question: "Dòng tiền trên Give.vn khác gì so với các nền tảng gọi vốn quốc tế?",
     answer:
-      "Trên nhiều nền tảng gọi vốn quốc tế, Việt Nam không nằm trong 25 quốc gia được hỗ trợ đăng ký trực tiếp và người ủng hộ thường cần thẻ thanh toán quốc tế. Trên Give.vn, nhà sáng tạo tại Việt Nam đăng ký trực tiếp, nhận ủng hộ qua VietQR vào tài khoản ngân hàng đã xác minh và cập nhật sổ cái sản xuất công khai. Give.vn không giữ tiền hộ.",
+      "Trên nhiều nền tảng gọi vốn quốc tế, nhà sáng tạo tại Việt Nam khó đăng ký trực tiếp (ví dụ: Kickstarter hiện chỉ hỗ trợ 25 quốc gia/vùng lãnh thổ và chưa có Việt Nam) và người ủng hộ thường cần thẻ thanh toán quốc tế. Trên Give.vn, nhà sáng tạo tại Việt Nam đăng ký trực tiếp và áp dụng cơ chế đạt đủ 100% mục tiêu mới thu tiền: người ủng hộ chỉ tạo cam kết trong lúc gọi vốn, thanh toán VietQR trực tiếp về tài khoản ngân hàng đã xác minh chỉ mở khi dự án đạt 100% mục tiêu (nếu chưa đạt, cam kết tự động hủy). Give.vn không giữ tiền hộ và dự án cập nhật sổ cái sản xuất công khai.",
   },
   {
     id: "founding-separate-from-csr",
@@ -399,9 +400,9 @@ export default function FoundingCreatorsPage() {
         <div data-founding-comparison="" className="mt-6 card">
           <Table regionLabelledBy="khac-biet-caption" stickyHeader scrollHint>
             <TableCaption id="khac-biet-caption" className="px-4 pb-4">
-              So sánh Give.vn và các nền tảng gọi vốn quốc tế cho nhà sáng tạo tại Việt Nam. Lưu ý: thông tin phí của
-              nền tảng quốc tế không trích dẫn phần trăm cụ thể chưa kiểm chứng; vui lòng kiểm tra điều khoản chính thức
-              trước khi đăng ký.
+              So sánh Give.vn và các nền tảng gọi vốn quốc tế cho nhà sáng tạo tại Việt Nam. Thông tin số quốc gia của
+              Kickstarter dựa trên danh sách hỗ trợ chính thức (kiểm tra tháng 01/2027); Give.vn không trích dẫn phần
+              trăm phí chưa kiểm chứng của bên thứ ba, vui lòng xem điều khoản chính thức trước khi đăng ký.
             </TableCaption>
             <TableHeader sticky>
               <TableRow>
@@ -512,10 +513,11 @@ export default function FoundingCreatorsPage() {
             </span>
             <h3 className="mt-4 text-h3">Không giữ tiền hộ &amp; trung lập thuế</h3>
             <p className="mt-2 max-w-[68ch] text-muted">
-              Give.vn không thu hộ, không giữ tiền ủng hộ và không bảo đảm kết quả giao quà. Mọi khoản chuyển khoản
-              VietQR đi trực tiếp về tài khoản ngân hàng đã xác minh của chủ dự án. Nghĩa vụ hóa đơn, kê khai thuế, bảo
-              hành và hoàn trả (nếu có) thuộc trách nhiệm trực tiếp của nhà sáng tạo theo quy định pháp luật hiện hành;
-              vui lòng tham vấn chuyên gia thuế hoặc pháp lý độc lập.
+              Give.vn không thu hộ, không giữ tiền ủng hộ và không bảo đảm kết quả giao quà. Với dự án sáng tạo, người
+              ủng hộ chỉ tạo cam kết trước; thanh toán VietQR trực tiếp về tài khoản ngân hàng đã xác minh của chủ dự án
+              chỉ mở khi dự án đạt 100% mục tiêu (nếu không đạt, cam kết tự động hủy). Nghĩa vụ hóa đơn, kê khai thuế,
+              bảo hành và hoàn trả (nếu có) thuộc trách nhiệm trực tiếp của nhà sáng tạo theo quy định pháp luật hiện
+              hành; vui lòng tham vấn chuyên gia thuế hoặc pháp lý độc lập.
             </p>
             <div className="mt-3">
               <Link href="/dieu-khoan" className="inline-flex min-h-11 items-center link">

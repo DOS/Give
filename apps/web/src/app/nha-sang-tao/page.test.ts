@@ -12,6 +12,9 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }))
 
+import { getCampaignStarterTemplate, parseStarterTemplateParam } from "@/lib/campaign-starter-templates"
+
+import { mergeLaunchDraftSnapshot, parseLaunchDraftSearchParams } from "../tao-chien-dich/launch-draft"
 import FoundingCreatorsErrorPage from "./error"
 import FoundingCreatorsLoading from "./loading"
 import FoundingCreatorsPage, { metadata } from "./page"
@@ -95,11 +98,26 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
       "Sách, truyện tranh & xuất bản độc lập",
       "Nghệ thuật & sản phẩm sáng tạo giới hạn",
     ])
-    expect(groups.map((g) => g.querySelector("a")?.getAttribute("href"))).toEqual([
-      "/tao-chien-dich?kind=creative&template=vn_indie_game_saas",
-      "/tao-chien-dich?kind=creative&template=vn_boardgame_book",
-      "/tao-chien-dich?kind=creative&template=vn_hardware_craft",
+    const templateHrefs = groups.map((g) => g.querySelector("a")?.getAttribute("href") ?? "")
+    expect(templateHrefs).toEqual([
+      "/tao-chien-dich?template=vn_indie_game_saas",
+      "/tao-chien-dich?template=vn_boardgame_book",
+      "/tao-chien-dich?template=vn_hardware_craft",
     ])
+    // Ensure each starter link prefills the matching creative template instead of being disabled by explicit kind=creative
+    for (const href of templateHrefs) {
+      const url = new URL(href, "https://give.vn")
+      const templateParam = url.searchParams.get("template") ?? undefined
+      const initialTemplateId = parseStarterTemplateParam(templateParam)
+      expect(initialTemplateId).toBeTruthy()
+      const expectedStarter = getCampaignStarterTemplate(initialTemplateId!)
+      expect(expectedStarter?.type).toBe("back")
+      const initialDraft = parseLaunchDraftSearchParams(Object.fromEntries(url.searchParams.entries()))
+      const merged = mergeLaunchDraftSnapshot(initialDraft, "", url.search, initialTemplateId)
+      expect(merged.kind).toBe("creative")
+      expect(merged.starterTemplateId).toBe(initialTemplateId)
+      expect(merged.title).toBe(expectedStarter?.title)
+    }
 
     // Honest Vietnam differentiation table (no unverified competitor fee percentages)
     const comparisonTable = doc.querySelector("[data-founding-comparison] table")
@@ -112,8 +130,10 @@ describe("FoundingCreatorsPage (/nha-sang-tao, Give v140D, DOS/Give#1827)", () =
     const tableText = comparisonTable!.textContent ?? ""
     expect(tableText).toContain("0% phí nền tảng")
     expect(tableText).toContain("VietQR")
+    expect(tableText).toContain("Kickstarter")
     expect(tableText).toContain("25 quốc gia")
-    expect(tableText).toContain("không trích dẫn phần trăm cụ thể chưa kiểm chứng")
+    expect(tableText).toContain("100% mục tiêu")
+    expect(tableText).toContain("không trích dẫn phần trăm phí chưa kiểm chứng")
     expect(tableText).not.toMatch(/\b(?:5%|8%|10%|3-5%|8-10%)\b/)
 
     // Free launch-prep package for 5-10 creators + zero promised grants disclaimer
