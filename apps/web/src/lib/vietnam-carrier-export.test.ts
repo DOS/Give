@@ -104,6 +104,10 @@ describe("extractVietnamProvinceAndRegion", () => {
     ["15 Nguyễn Trãi, Biên Hòa, Đồng Nai", "Đồng Nai", "Miền Nam"],
     ["Phường Tân Phong, Biên Hòa, DN", "Đồng Nai", "Miền Nam"],
     ["123 Đường ABC, Khu phố 2, Đà Lạt, Lâm Đồng", "Lâm Đồng", "Miền Trung"],
+    ["Nha Trang, Số 123 Thái Nguyên", "Khánh Hòa", "Miền Trung"],
+    ["Nha Trang, Số 12/4a Thái Nguyên", "Khánh Hòa", "Miền Trung"],
+    ["Nha Trang, Số 12-4a Thái Nguyên", "Khánh Hòa", "Miền Trung"],
+    ["12 Q1 TPHCM", "TP. Hồ Chí Minh", "Miền Nam"],
   ])("detects province and region for %s", (address, expectedProvince, expectedRegion) => {
     const result = extractVietnamProvinceAndRegion(address)
     expect(result).toEqual({
@@ -132,6 +136,10 @@ describe("extractVietnamProvinceAndRegion", () => {
       "123 Điện Biên Phủ, Phường 15, Quận Bình Thạnh",
       "159 Xa lộ Hà Nội",
       "55 Đường Hà Nội",
+      "Số 123 Thái Nguyên",
+      "Số 12/4a Thái Nguyên",
+      "Số 12-4a Thái Nguyên",
+      "12/4 Thái Nguyên",
       "",
     ]) {
       expect(extractVietnamProvinceAndRegion(ambiguous)).toEqual({
@@ -471,6 +479,13 @@ describe("buildVietnamCarrierCsv", () => {
     const tabCrParsed = parseCsvLines(tabCr.csv)
     expect(tabCrParsed[1][0]).toBe("'\tGVBK1")
     expect(tabCrParsed[2][0]).toBe("'\rGVBK2")
+  })
+
+  it("documents carrier presets as normalized CSV exports for Excel mapping rather than direct upload", () => {
+    for (const preset of Object.values(VIETNAM_CARRIER_PRESETS)) {
+      expect(preset.portalHint).toContain("Dữ liệu đã chuẩn hóa sẵn (CSV mở bằng Excel)")
+      expect(preset.portalHint).toContain("sao chép hoặc ghép cột vào mẫu Excel chính thức")
+    }
   })
 
   it("never uses U+2014 em-dashes or Safari < 16.4 regex lookbehinds", () => {

@@ -12,7 +12,9 @@ import type { FulfillmentStatus } from "./fulfillment"
  *   neutralization for leading `=`, `+`, `-`, `@`, `\t`, `\r` including ignorable
  *   whitespace/control/format prefixes) on every exported cell.
  * - Strictly excludes incomplete rows (missing recipient, valid phone, or address)
- *   and non-shipping rows (`requiresShipping === false`) from carrier upload CSVs.
+ *   and non-shipping rows (`requiresShipping === false`) from carrier CSV exports
+ *   (normalized data for opening in Excel and copying or mapping into official
+ *   carrier portal templates).
  * - Never includes regex lookbehinds so Safari < 16.4 parses cleanly.
  */
 
@@ -64,7 +66,8 @@ export const VIETNAM_CARRIER_PRESETS: Record<VietnamCarrierId, CarrierPresetMeta
     shortName: "GHTK",
     filenamePrefix: "van-don-ghtk",
     buttonLabel: "Xuất CSV GHTK",
-    portalHint: "Đăng đơn Excel trên khachhang.giaohangtietkiem.vn",
+    portalHint:
+      "Dữ liệu đã chuẩn hóa sẵn (CSV mở bằng Excel) để sao chép hoặc ghép cột vào mẫu Excel chính thức trên khachhang.giaohangtietkiem.vn",
     headers: [
       "Mã đơn hàng",
       "Tên người nhận",
@@ -85,7 +88,8 @@ export const VIETNAM_CARRIER_PRESETS: Record<VietnamCarrierId, CarrierPresetMeta
     shortName: "GHN",
     filenamePrefix: "van-don-ghn",
     buttonLabel: "Xuất CSV GHN",
-    portalHint: "Lên đơn Excel trên khachhang.ghn.vn",
+    portalHint:
+      "Dữ liệu đã chuẩn hóa sẵn (CSV mở bằng Excel) để sao chép hoặc ghép cột vào mẫu Excel chính thức trên khachhang.ghn.vn",
     headers: [
       "Mã đơn khách hàng",
       "Tên người nhận (*)",
@@ -107,7 +111,8 @@ export const VIETNAM_CARRIER_PRESETS: Record<VietnamCarrierId, CarrierPresetMeta
     shortName: "Viettel Post",
     filenamePrefix: "van-don-vtp",
     buttonLabel: "Xuất CSV Viettel Post",
-    portalHint: "Nhập Excel trên viettelpost.vn",
+    portalHint:
+      "Dữ liệu đã chuẩn hóa sẵn (CSV mở bằng Excel) để sao chép hoặc ghép cột vào mẫu Excel chính thức trên viettelpost.vn",
     headers: [
       "Mã đơn hàng",
       "Tên người nhận (*)",
@@ -212,7 +217,7 @@ const STREET_OR_WARD_PREFIX =
 const STREET_SEGMENT_START =
   /^(?:so\s+\d+|duong|pho|ngo|hem|ngach|dai lo|xa lo|quoc lo|tinh lo|cau|phuong|p\s*\d+|xa|ap|thon|khu)\b/
 const NON_PROVINCE_SEGMENT = /^(?:viet nam|vn|\d{5,6})$/
-const HOUSE_NUMBER_ONLY = /^\d+[a-z0-9/-]*$/
+const HOUSE_NUMBER_ONLY = /^(?:so\s+)?\d+[a-z0-9]*(?:\s+\d+[a-z0-9]*)*$/
 /** Aliases that collide with common Vietnamese street/ward names (never used in trailing fallback). */
 const AMBIGUOUS_TRAILING_ALIASES = new Set([
   "hue",
@@ -470,7 +475,7 @@ function readRawText(value: unknown): string {
 
 /**
  * Normalizes a Vietnamese phone number to domestic `0xxxxxxxxx` format so carrier
- * bulk portals accept it cleanly without triggering CSV formula prefixing on `+84`.
+ * Excel templates accept it cleanly without triggering CSV formula prefixing on `+84`.
  * Rejects non-Vietnamese `+` international numbers and malformed strings.
  */
 export function normalizeVietnamCarrierPhone(raw: string): string | null {
@@ -750,8 +755,9 @@ function buildRowForCarrier(row: EvaluatedCarrierRow, carrier: VietnamCarrierId,
 }
 
 /**
- * Generates a UTF-8 BOM, RFC-4180, DDE-formula-safe CSV string tailored for
- * GHTK, GHN, or Viettel Post bulk-order import portals.
+ * Generates a UTF-8 BOM, RFC-4180, DDE-formula-safe CSV string with normalized
+ * columns ready to open in Excel and copy/paste or map into the official GHTK,
+ * GHN, or Viettel Post portal Excel template.
  *
  * Strictly includes only `ready` shippable rows with complete recipient, valid
  * phone, and address, returning exact skipped counts for organizer transparency.

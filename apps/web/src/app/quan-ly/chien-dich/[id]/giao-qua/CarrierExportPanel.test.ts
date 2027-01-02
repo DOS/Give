@@ -132,6 +132,9 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
     const panel = container.querySelector("[data-fulfillment-carrier-export]")!
     expect(panel.className).toContain("print:hidden")
 
+    expect(panel.textContent).toContain("Dữ liệu đã chuẩn hóa sẵn (CSV mở bằng Excel)")
+    expect(panel.textContent).toContain("sao chép hoặc ghép cột vào mẫu Excel chính thức")
+    expect(panel.textContent).not.toContain("tải thẳng file lên cổng")
     expect(container.querySelector('[data-readiness-chip="all"]')?.textContent).toContain("(5)")
     expect(container.querySelector('[data-readiness-chip="ready"]')?.textContent).toContain("(2)")
     expect(container.querySelector('[data-readiness-chip="missing_address"]')?.textContent).toContain("(1)")
@@ -244,6 +247,7 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
       expect(statusText).toContain("đã bỏ qua 1 lượt thiếu địa chỉ")
       expect(statusText).toContain("1 lượt đã gửi/giao")
       expect(statusText).toContain("1 lượt không cần vận chuyển")
+      expect(statusText).toContain("Mở bằng Excel để sao chép hoặc ghép cột vào mẫu Excel chính thức của hãng.")
     }
 
     expect(downloads).toHaveLength(3)
@@ -277,6 +281,7 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
     expect(src).not.toContain("transition-[width]")
     expect(src).not.toContain("font-mono")
     expect(src).not.toContain("\u2014")
+    expect(src).not.toContain("tải thẳng file lên cổng")
     expect(src).toContain("print:hidden")
     expect(src).toContain("min-h-11")
   })
