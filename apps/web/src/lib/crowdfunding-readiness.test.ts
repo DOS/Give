@@ -212,6 +212,7 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
       "Dự án 0792****1234",
       "Dự án 0912🌱345678",
       "0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣",
+      "LH 0912,345,678",
     ]
 
     for (const sample of piiSamples) {
@@ -299,9 +300,28 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
     expect(scrubTeaserText("Truyện tranh https://evil.test <script>alert(1)</script> mới", 80)).toBe(
       "Truyện tranh script alert(1) /script mới"
     )
-    // Legitimate product phrases like "24 lớp" or "Balo 4 lớp" must never be altered
+    // Legitimate Vietnamese product & nickname phrases must never be altered
     expect(scrubTeaserText("Hộp quà 24 lớp thủ công", 80)).toBe("Hộp quà 24 lớp thủ công")
     expect(scrubTeaserText("Balo 4 lớp chống nước", 80)).toBe("Balo 4 lớp chống nước")
+    expect(scrubTeaserText("Bé Bin đi học", 80)).toBe("Bé Bin đi học")
+
+    // Benign emojis paired with funding goal, dates, or amounts must NOT trigger false PII alerts or drop user text
+    expect(inspectTeaserTextPii("Cờ Đại Việt 🎲").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Ra mắt 20.12.2026 🎲").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Gói 15.000.000đ 🎁").hasPii).toBe(false)
+    const emojiCaption = buildPreLaunchTeaserCaption({
+      title: "Cờ Đại Việt 🎲",
+      tagline: "Ra mắt 20.12.2026 🎲 · Gói 15.000.000đ 🎁",
+      verticalId: "indie_game",
+      launchWindowId: "two_weeks",
+      goalVnd: 125_631_000,
+      plannedDurationDays: 35,
+      readinessScore: 8,
+      readinessVerdictLabel: "Sẵn sàng mở quỹ",
+    })
+    expect(emojiCaption).toContain("Cờ Đại Việt 🎲")
+    expect(emojiCaption).toContain("Ra mắt 20.12.2026 🎲")
+    expect(emojiCaption).toContain("125.631.000 ₫")
 
     // Fallback title with PII fails closed to clean vertical default
     const fallbackPiiModel = buildPreLaunchTeaserCardModel({

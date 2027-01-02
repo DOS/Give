@@ -412,10 +412,9 @@ const MASKED_TOKEN_DETECT_RE =
 const MASKED_TAIL_RE =
   /(^|[^\p{L}0-9])(?:\d{1,4}[\s.\-\u2010-\u2015\u2212]*)?(?:•|\*){3,}[\s.\-\u2010-\u2015\u2212]*\d{2,6}(?!\d)/gu
 const SPREAD_EMOJI_DIGITS_DETECT_RE =
-  /\+?\d(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d\u20e3 .\-\u2010-\u2015\u2212]*\d){7,}(?:\ufe0f*\u20e3)?/u
+  /\+?\d(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d\u20e3 .\-\u2010-\u2015\u2212]*\d){7,}(?:\ufe0f*\u20e3)?/gu
 const EMOJI_OR_KEYCAP_DETECT_RE = /[\p{Extended_Pictographic}\u20e3]/u
-const BANNED_JARGON_RE =
-  /\b(?:NAPAS|BIN|DOSafe|Tingee|AER)\b|DOS\s*Claw|(?:sàng\s+lọc|thẩm\s+định|đối\s+chiếu|kiểm\s+duyệt)\s+(?:4\s+lớp|bốn\s+mắt)|gemini-[a-z0-9.-]*|Đăng\s+nhập\s+bằng\s+DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/gi
+const COMMA_VN_PHONE_DETECT_RE = /(?:^|[^\d])(?:\+?84|0)(?:[35789]|2\d)(?:[\s.,\-]{0,2}\d){8}(?!\d)/g
 
 function normalizeForPiiScan(raw: string): string {
   return raw
@@ -431,7 +430,25 @@ function hasPreMaskedOrEmojiPii(normalized: string): boolean {
     return true
   }
   MASK_BRACKET_RE.lastIndex = 0
-  return EMOJI_OR_KEYCAP_DETECT_RE.test(normalized) && SPREAD_EMOJI_DIGITS_DETECT_RE.test(normalized)
+
+  COMMA_VN_PHONE_DETECT_RE.lastIndex = 0
+  let commaMatch: RegExpExecArray | null
+  while ((commaMatch = COMMA_VN_PHONE_DETECT_RE.exec(normalized)) !== null) {
+    if (commaMatch[0].includes(",")) {
+      return true
+    }
+  }
+
+  if (EMOJI_OR_KEYCAP_DETECT_RE.test(normalized)) {
+    SPREAD_EMOJI_DIGITS_DETECT_RE.lastIndex = 0
+    let emojiMatch: RegExpExecArray | null
+    while ((emojiMatch = SPREAD_EMOJI_DIGITS_DETECT_RE.exec(normalized)) !== null) {
+      if (EMOJI_OR_KEYCAP_DETECT_RE.test(emojiMatch[0])) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 export interface TeaserPiiInspection {
@@ -526,7 +543,6 @@ export function scrubTeaserText(raw: string | null | undefined, maxLength: numbe
     .replace(URL_RE, " ")
     .replace(MAILTO_RE, " ")
     .replace(EMAIL_TOKEN_RE, " ")
-    .replace(BANNED_JARGON_RE, " ")
 
   text = replaceGvCodes(text, " ")
   text = replaceBracketedVnMobiles(text, " ")
@@ -536,12 +552,7 @@ export function scrubTeaserText(raw: string | null | undefined, maxLength: numbe
     text = maskStatementDescription(text).masked
   }
 
-  text = text
-    .replace(MASK_BRACKET_RE, " ")
-    .replace(MASKED_TAIL_RE, "$1 ")
-    .replace(BANNED_JARGON_RE, " ")
-    .replace(/\s+/g, " ")
-    .trim()
+  text = text.replace(MASK_BRACKET_RE, " ").replace(MASKED_TAIL_RE, "$1 ").replace(/\s+/g, " ").trim()
 
   text = truncateSafeCodePoints(text, maxLength)
 
