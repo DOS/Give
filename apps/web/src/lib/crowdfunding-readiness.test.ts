@@ -213,6 +213,11 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
       "Dự án 0912🌱345678",
       "0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣",
       "LH 0912,345,678",
+      "LH +84,912,345,678",
+      "LH +84 912,345,678",
+      "CCCD 079,203,001,234",
+      "STK 1903,4567,8901,23",
+      "079,203,001,234",
     ]
 
     for (const sample of piiSamples) {
@@ -308,10 +313,12 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
     // Benign emojis paired with funding goal, dates, or amounts must NOT trigger false PII alerts or drop user text
     expect(inspectTeaserTextPii("Cờ Đại Việt 🎲").hasPii).toBe(false)
     expect(inspectTeaserTextPii("Ra mắt 20.12.2026 🎲").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Ra mắt 20.12.2026 🎲 2-4 người chơi").hasPii).toBe(false)
     expect(inspectTeaserTextPii("Gói 15.000.000đ 🎁").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Ngân sách 84,912,345,678đ").hasPii).toBe(false)
     const emojiCaption = buildPreLaunchTeaserCaption({
       title: "Cờ Đại Việt 🎲",
-      tagline: "Ra mắt 20.12.2026 🎲 · Gói 15.000.000đ 🎁",
+      tagline: "Ra mắt 20.12.2026 🎲 2-4 người chơi · Gói 15.000.000đ 🎁",
       verticalId: "indie_game",
       launchWindowId: "two_weeks",
       goalVnd: 125_631_000,
@@ -320,7 +327,7 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
       readinessVerdictLabel: "Sẵn sàng mở quỹ",
     })
     expect(emojiCaption).toContain("Cờ Đại Việt 🎲")
-    expect(emojiCaption).toContain("Ra mắt 20.12.2026 🎲")
+    expect(emojiCaption).toContain("Ra mắt 20.12.2026 🎲 2-4 người chơi")
     expect(emojiCaption).toContain("125.631.000 ₫")
 
     // Fallback title with PII fails closed to clean vertical default

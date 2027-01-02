@@ -414,7 +414,15 @@ const MASKED_TAIL_RE =
 const SPREAD_EMOJI_DIGITS_DETECT_RE =
   /\+?\d(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d\u20e3 .\-\u2010-\u2015\u2212]*\d){7,}(?:\ufe0f*\u20e3)?/gu
 const EMOJI_OR_KEYCAP_DETECT_RE = /[\p{Extended_Pictographic}\u20e3]/u
-const COMMA_VN_PHONE_DETECT_RE = /(?:^|[^\d])(?:\+?84|0)(?:[35789]|2\d)(?:[\s.,\-]{0,2}\d){8}(?!\d)/g
+const COMMA_VN_PHONE_DETECT_RE = /(?:^|[^\d])((?:\+?84[\s.,\-]{0,2}0?|0)(?:[35789]|2\d)(?:[\s.,\-]{0,2}\d){8})(?!\d)/g
+const CURRENCY_SUFFIX_AFTER_RE = /^[ \t]{0,4}(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}0-9]))/iu
+const COMMA_LABELED_ID_OR_ACCOUNT_RE =
+  /(?:^|[^\p{L}0-9])(?:cccd|cmnd|stk|số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|tk|acc)[\s:#.\-=]{0,4}(\d(?:[\s.,\-]{0,2}\d){7,19})(?!\d)/giu
+const COMMA_UNLABELED_CCCD_RE = /(?:^|[^\d])(0(?:[\s.,\-]{0,2}\d){11})(?!\d)/g
+const BENIGN_DATE_FOR_EMOJI_SCAN_RE =
+  /(?:^|[^\d])(?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01]))(?!\d)/g
+const BENIGN_AMOUNT_FOR_EMOJI_SCAN_RE =
+  /(?:^|[^\d])[1-9]\d{0,2}(?:[.,]\d{3})+[ \t]{0,4}(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}0-9]))/giu
 
 function normalizeForPiiScan(raw: string): string {
   return raw
@@ -434,15 +442,38 @@ function hasPreMaskedOrEmojiPii(normalized: string): boolean {
   COMMA_VN_PHONE_DETECT_RE.lastIndex = 0
   let commaMatch: RegExpExecArray | null
   while ((commaMatch = COMMA_VN_PHONE_DETECT_RE.exec(normalized)) !== null) {
-    if (commaMatch[0].includes(",")) {
+    const token = commaMatch[1] ?? ""
+    if (!token.includes(",")) continue
+    if (token.startsWith("84")) {
+      const after = normalized.slice(commaMatch.index + commaMatch[0].length)
+      if (CURRENCY_SUFFIX_AFTER_RE.test(after)) continue
+    }
+    return true
+  }
+
+  COMMA_LABELED_ID_OR_ACCOUNT_RE.lastIndex = 0
+  let labeledMatch: RegExpExecArray | null
+  while ((labeledMatch = COMMA_LABELED_ID_OR_ACCOUNT_RE.exec(normalized)) !== null) {
+    if ((labeledMatch[1] ?? "").includes(",")) {
+      return true
+    }
+  }
+
+  COMMA_UNLABELED_CCCD_RE.lastIndex = 0
+  let cccdMatch: RegExpExecArray | null
+  while ((cccdMatch = COMMA_UNLABELED_CCCD_RE.exec(normalized)) !== null) {
+    if ((cccdMatch[1] ?? "").includes(",")) {
       return true
     }
   }
 
   if (EMOJI_OR_KEYCAP_DETECT_RE.test(normalized)) {
+    const shielded = normalized
+      .replace(BENIGN_AMOUNT_FOR_EMOJI_SCAN_RE, " | ")
+      .replace(BENIGN_DATE_FOR_EMOJI_SCAN_RE, " | ")
     SPREAD_EMOJI_DIGITS_DETECT_RE.lastIndex = 0
     let emojiMatch: RegExpExecArray | null
-    while ((emojiMatch = SPREAD_EMOJI_DIGITS_DETECT_RE.exec(normalized)) !== null) {
+    while ((emojiMatch = SPREAD_EMOJI_DIGITS_DETECT_RE.exec(shielded)) !== null) {
       if (EMOJI_OR_KEYCAP_DETECT_RE.test(emojiMatch[0])) {
         return true
       }
