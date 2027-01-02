@@ -296,4 +296,98 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
     expect(container.querySelector("[data-campaign-sidebar-sibling]")?.textContent).toBe("Thông tin ủng hộ chiến dịch")
     consoleErrorSpy.mockRestore()
   })
+
+  it("renders dynamic SVG transparency badge preview, style toggle, and copyable Markdown/HTML snippets with CopyButton (Give v138E, DOS/Give#1807)", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeTextMock)
+
+    const panelSrc = readFileSync(resolve(__dirname, "./EmbedWidgetPanel.tsx"), "utf8")
+    const rawTailwindRe =
+      /\b(?:bg|text|border(?:-[trblxyse])?|ring|outline|divide|fill|stroke|from|via|to|decoration|accent|caret|shadow|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d{2,3})?\b/
+    expect(panelSrc).not.toMatch(rawTailwindRe)
+    expect(panelSrc).not.toContain("\u2014")
+    expect(panelSrc).not.toMatch(/\(\?<[=!]/)
+
+    const sentBodies: string[] = []
+    const sendBeacon = vi.fn((_url: string, data?: BodyInit | null) => {
+      if (data instanceof Blob) {
+        void data.text().then((text) => sentBodies.push(text))
+      }
+      return true
+    })
+    Object.defineProperty(navigator, "sendBeacon", { value: sendBeacon, configurable: true, writable: true })
+
+    renderDisclosure({
+      slug: "xay-truong",
+      title: 'Xây "trường" & lớp <mới>',
+      origin: "https://give.vn",
+      campaignId: "33333333-3333-4333-8333-333333333333",
+      ambassadorRef: "AB23CD45EF",
+      showBadge: true,
+    })
+
+    await openDisclosure()
+
+    const badgeSection = container.querySelector("[data-embed-badge-section]")!
+    expect(badgeSection).not.toBeNull()
+    expect(badgeSection.textContent).not.toContain("\u2014")
+
+    const previewImg = badgeSection.querySelector<HTMLImageElement>("img[data-embed-badge-preview]")!
+    expect(previewImg).not.toBeNull()
+    expect(previewImg.getAttribute("src")).toBe("/embed/xay-truong/badge.svg")
+    expect(previewImg.getAttribute("loading")).toBe("lazy")
+    expect(previewImg.getAttribute("height")).toBe("20")
+
+    const mdArea = badgeSection.querySelector<HTMLTextAreaElement>("textarea[data-embed-badge-markdown]")!
+    const htmlArea = badgeSection.querySelector<HTMLTextAreaElement>("textarea[data-embed-badge-html]")!
+    expect(mdArea.value).toBe(
+      '[![Xây "trường" & lớp mới - Sao kê minh bạch | Give](https://give.vn/embed/xay-truong/badge.svg)](https://give.vn/chien-dich/xay-truong?ref=ab23cd45ef)'
+    )
+    expect(htmlArea.value).toBe(
+      '<a href="https://give.vn/chien-dich/xay-truong?ref=ab23cd45ef" target="_blank" rel="noopener noreferrer"><img src="https://give.vn/embed/xay-truong/badge.svg" alt="Xây &quot;trường&quot; &amp; lớp &lt;mới&gt; - Sao kê minh bạch | Give" height="20" loading="lazy" /></a>'
+    )
+
+    const styleButtons = [...badgeSection.querySelectorAll<HTMLButtonElement>('div[role="radiogroup"] button')]
+    expect(styleButtons).toHaveLength(2)
+    for (const btn of styleButtons) {
+      expect(btn.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["min-h-11", "sm:min-h-9", "motion-reduce:transition-none"])
+      )
+    }
+
+    const plasticBtn = styleButtons.find((b) => b.textContent?.includes("plastic"))!
+    act(() => plasticBtn.click())
+    expect(plasticBtn.getAttribute("aria-checked")).toBe("true")
+    expect(previewImg.getAttribute("src")).toBe("/embed/xay-truong/badge.svg?style=plastic")
+    expect(mdArea.value).toContain("/embed/xay-truong/badge.svg?style=plastic")
+    expect(htmlArea.value).toContain("/embed/xay-truong/badge.svg?style=plastic")
+
+    const copyMdBtn = badgeSection.querySelector<HTMLButtonElement>('button[data-share-action="copy_badge_markdown"]')!
+    const copyHtmlBtn = badgeSection.querySelector<HTMLButtonElement>('button[data-share-action="copy_badge_html"]')!
+    expect(copyMdBtn.className).toContain("min-h-11")
+    expect(copyHtmlBtn.className).toContain("min-h-11")
+
+    await act(async () => {
+      copyMdBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledWith(mdArea.value)
+
+    await act(async () => {
+      copyHtmlBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledWith(htmlArea.value)
+    expect(sendBeacon).toHaveBeenCalledTimes(2)
+  })
+
+  it("hides the SVG transparency badge section by default when showBadge is false (pre-launch/non-VND guard)", async () => {
+    renderDisclosure({
+      slug: "xay-truong",
+      title: "Xây trường",
+      origin: "https://give.vn",
+    })
+
+    await openDisclosure()
+    expect(container.querySelector("[data-embed-badge-section]")).toBeNull()
+    expect(container.querySelector("img[data-embed-badge-preview]")).toBeNull()
+  })
 })

@@ -354,6 +354,16 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
+        // Dynamic SVG transparency badge (DOS/Give#1807): override /embed/:path*
+        // CSP so Next.js config headers never shadow the route handler's strict
+        // SVG sandbox CSP.
+        source: "/embed/:slug/badge.svg",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+      {
         // Media routes (/media/public/*, /media/private/*, /media/evidence/*)
         // serve uploaded images under a strict sandbox CSP; declare it here
         // after the global rule so Next.js config headers never shadow the

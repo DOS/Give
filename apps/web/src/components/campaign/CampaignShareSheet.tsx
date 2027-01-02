@@ -42,6 +42,7 @@ export interface CampaignShareSheetProps {
   /** Optional explicit 1-click Zalo/Facebook invite caption metadata; derived automatically when omitted (Give v108C, DOS/Give#1470). */
   campaignCaption?: CampaignShareCaptionInput | null
   showEmbed?: boolean
+  showBadge?: boolean
   ambassador?: CampaignShareAmbassadorConfig
   /** Prefilled zero-PII `/de-xuat-csr` href for live public `give` campaigns without an active sponsor match. */
   csrProposalHref?: string | null
@@ -89,6 +90,7 @@ export function CampaignShareSheet({
   proofCard,
   campaignCaption,
   showEmbed = false,
+  showBadge = false,
   ambassador,
   csrProposalHref,
   className,
@@ -210,6 +212,7 @@ export function CampaignShareSheet({
                     origin={origin}
                     campaignId={campaignId}
                     ambassadorRef={ambassadorRef}
+                    showBadge={showBadge}
                   />
                 )}
               </div>

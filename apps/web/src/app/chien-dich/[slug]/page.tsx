@@ -833,6 +833,7 @@ export default async function CampaignPage({
                         ambassadorRef={validAmbassadorRef}
                         campaignCaption={null}
                         showEmbed={true}
+                        showBadge={false}
                         ambassador={
                           ambassadorLinkEligible
                             ? {
@@ -996,6 +997,10 @@ export default async function CampaignPage({
                               posterData={posterData}
                               campaignCaption={shareSheetCampaignCaption}
                               showEmbed={true}
+                              showBadge={
+                                isPublicStatus(campaign.status) &&
+                                (campaign.asset ?? "VND").trim().toUpperCase() === "VND"
+                              }
                               csrProposalHref={shareSheetCsrProposalHref}
                               ambassador={
                                 ambassadorLinkEligible
