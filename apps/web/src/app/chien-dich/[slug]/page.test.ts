@@ -2661,7 +2661,7 @@ describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] 
       })
     )
     const liveShareProps = findShareSheetProps(resolvedLiveTree)
-    expect(liveShareProps).toMatchObject({ slug: SLUG, showEmbed: true, ambassadorRef: "ab23cd45ef" })
+    expect(liveShareProps).toMatchObject({ slug: SLUG, showEmbed: true, showBadge: true, ambassadorRef: "ab23cd45ef" })
     const expandedEmbedDoc = parseDoc(
       renderToStaticMarkup(
         createElement(EmbedWidgetPanel, {
@@ -2691,6 +2691,7 @@ describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] 
     const preTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const preShareProps = findShareSheetProps(preTree)
     expect(preShareProps?.showEmbed).toBe(true)
+    expect(preShareProps?.showBadge).toBe(false)
     expect(preShareProps?.campaignCaption).toBeNull()
 
     // Closed give, failed back, and payments-stopped campaigns suppress the live fundraising invite caption (Give v108C).

@@ -59,12 +59,14 @@ export function EmbedWidgetDisclosure({
   origin,
   campaignId,
   ambassadorRef,
+  showBadge = false,
 }: {
   slug: string
   title: string
   origin?: string
   campaignId?: string
   ambassadorRef?: string | null
+  showBadge?: boolean
 }) {
   const [hasOpened, setHasOpened] = useState(false)
 
@@ -98,6 +100,7 @@ export function EmbedWidgetDisclosure({
             origin={origin}
             campaignId={campaignId}
             ambassadorRef={ambassadorRef}
+            showBadge={showBadge}
           />
         </EmbedWidgetDisclosureErrorBoundary>
       )}

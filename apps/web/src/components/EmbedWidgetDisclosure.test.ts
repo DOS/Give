@@ -323,6 +323,7 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
       origin: "https://give.vn",
       campaignId: "33333333-3333-4333-8333-333333333333",
       ambassadorRef: "AB23CD45EF",
+      showBadge: true,
     })
 
     await openDisclosure()
@@ -376,5 +377,17 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
     })
     expect(writeTextMock).toHaveBeenCalledWith(htmlArea.value)
     expect(sendBeacon).toHaveBeenCalledTimes(2)
+  })
+
+  it("hides the SVG transparency badge section by default when showBadge is false (pre-launch/non-VND guard)", async () => {
+    renderDisclosure({
+      slug: "xay-truong",
+      title: "Xây trường",
+      origin: "https://give.vn",
+    })
+
+    await openDisclosure()
+    expect(container.querySelector("[data-embed-badge-section]")).toBeNull()
+    expect(container.querySelector("img[data-embed-badge-preview]")).toBeNull()
   })
 })

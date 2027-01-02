@@ -34,6 +34,8 @@ export interface EmbedWidgetPanelProps {
   origin?: string
   campaignId?: string
   ambassadorRef?: string | null
+  /** Show the dynamic SVG transparency badge section only for public-status VND campaigns (DOS/Give#1807). */
+  showBadge?: boolean
   className?: string
 }
 
@@ -48,6 +50,7 @@ export function EmbedWidgetPanel({
   origin: configuredOrigin,
   campaignId,
   ambassadorRef,
+  showBadge = false,
   className,
 }: EmbedWidgetPanelProps) {
   const [compact, setCompact] = useState(false)
@@ -96,22 +99,26 @@ export function EmbedWidgetPanel({
     ref: ambassadorRef,
   })
 
-  const badgePreviewPath = buildEmbedBadgePath(slug, { style: badgeStyle })
-  const badgeAlt = buildEmbedBadgeAltText(title)
-  const badgeMarkdown = buildEmbedBadgeMarkdown({
-    slug,
-    title,
-    origin,
-    style: badgeStyle,
-    ref: ambassadorRef,
-  })
-  const badgeHtml = buildEmbedBadgeHtml({
-    slug,
-    title,
-    origin,
-    style: badgeStyle,
-    ref: ambassadorRef,
-  })
+  const badgePreviewPath = showBadge ? buildEmbedBadgePath(slug, { style: badgeStyle }) : ""
+  const badgeAlt = showBadge ? buildEmbedBadgeAltText(title) : ""
+  const badgeMarkdown = showBadge
+    ? buildEmbedBadgeMarkdown({
+        slug,
+        title,
+        origin,
+        style: badgeStyle,
+        ref: ambassadorRef,
+      })
+    : ""
+  const badgeHtml = showBadge
+    ? buildEmbedBadgeHtml({
+        slug,
+        title,
+        origin,
+        style: badgeStyle,
+        ref: ambassadorRef,
+      })
+    : ""
 
   const handleCopy = async () => {
     if (timerRef.current !== null) {
@@ -241,106 +248,108 @@ export function EmbedWidgetPanel({
         </p>
       </div>
 
-      <section className="space-y-4 border-t border-border pt-4" data-embed-badge-section>
-        <div className="space-y-1">
-          <h3 className="text-sm font-semibold text-fg">Huy hiệu minh bạch (SVG)</h3>
-          <p className="text-sm text-muted">
-            Nhẹ hơn thẻ iframe. Dán vào GitHub README, Notion, Substack hoặc blog cá nhân để dẫn về trang sao kê công
-            khai.
-          </p>
-        </div>
-
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-fg">Kiểu huy hiệu</legend>
-          <div
-            role="radiogroup"
-            aria-label="Kiểu huy hiệu SVG"
-            className="grid grid-cols-2 gap-1 rounded bg-surface p-1"
-          >
-            {EMBED_BADGE_STYLES.map((option) => {
-              const active = badgeStyle === option
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setBadgeStyle(option)}
-                  className={clsx(
-                    "min-h-11 rounded px-2 text-sm font-semibold transition-colors duration-150 focus-visible:-outline-offset-2 motion-reduce:transition-none sm:min-h-9",
-                    active ? "bg-raised text-fg ring-1 ring-border ring-inset" : "text-muted hover:text-fg"
-                  )}
-                >
-                  {EMBED_BADGE_STYLE_LABELS[option]}
-                </button>
-              )
-            })}
+      {showBadge && (
+        <section className="space-y-4 border-t border-border pt-4" data-embed-badge-section>
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-fg">Huy hiệu minh bạch (SVG)</h3>
+            <p className="text-sm text-muted">
+              Nhẹ hơn thẻ iframe. Dán vào GitHub README, Notion, Substack hoặc blog cá nhân để dẫn về trang sao kê công
+              khai.
+            </p>
           </div>
-        </fieldset>
 
-        <div className="flex min-h-11 items-center justify-center rounded-md bg-surface p-3">
-          {/* Native <img> loads dynamic /embed/[slug]/badge.svg without Next optimizer caching (DOS/Give#1807). */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={badgePreviewPath}
-            alt={badgeAlt}
-            height={EMBED_BADGE_HEIGHT}
-            loading="lazy"
-            data-embed-badge-preview
-            className="block h-5 max-w-full"
-          />
-        </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-fg">Kiểu huy hiệu</legend>
+            <div
+              role="radiogroup"
+              aria-label="Kiểu huy hiệu SVG"
+              className="grid grid-cols-2 gap-1 rounded bg-surface p-1"
+            >
+              {EMBED_BADGE_STYLES.map((option) => {
+                const active = badgeStyle === option
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setBadgeStyle(option)}
+                    className={clsx(
+                      "min-h-11 rounded px-2 text-sm font-semibold transition-colors duration-150 focus-visible:-outline-offset-2 motion-reduce:transition-none sm:min-h-9",
+                      active ? "bg-raised text-fg ring-1 ring-border ring-inset" : "text-muted hover:text-fg"
+                    )}
+                  >
+                    {EMBED_BADGE_STYLE_LABELS[option]}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
 
-        <div className="space-y-2">
-          <label htmlFor={badgeMdId} className="label">
-            Mã Markdown
-          </label>
-          <textarea
-            id={badgeMdId}
-            readOnly
-            rows={2}
-            value={badgeMarkdown}
-            data-embed-badge-markdown
-            onFocus={(event) => event.currentTarget.select()}
-            className="field font-mono text-base"
-          />
-          <CopyButton
-            value={badgeMarkdown}
-            label="Sao chép Markdown"
-            name="mã Markdown huy hiệu"
-            className="min-h-11 w-full"
-            onCopy={() => {
-              if (campaignId) trackShareClick(campaignId)
-            }}
-            data-share-action="copy_badge_markdown"
-          />
-        </div>
+          <div className="flex min-h-11 items-center justify-center rounded-md bg-surface p-3">
+            {/* Native <img> loads dynamic /embed/[slug]/badge.svg without Next optimizer caching (DOS/Give#1807). */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={badgePreviewPath}
+              alt={badgeAlt}
+              height={EMBED_BADGE_HEIGHT}
+              loading="lazy"
+              data-embed-badge-preview
+              className="block h-5 max-w-full"
+            />
+          </div>
 
-        <div className="space-y-2">
-          <label htmlFor={badgeHtmlId} className="label">
-            Mã HTML huy hiệu
-          </label>
-          <textarea
-            id={badgeHtmlId}
-            readOnly
-            rows={2}
-            value={badgeHtml}
-            data-embed-badge-html
-            onFocus={(event) => event.currentTarget.select()}
-            className="field font-mono text-base"
-          />
-          <CopyButton
-            value={badgeHtml}
-            label="Sao chép HTML"
-            name="mã HTML huy hiệu"
-            className="min-h-11 w-full"
-            onCopy={() => {
-              if (campaignId) trackShareClick(campaignId)
-            }}
-            data-share-action="copy_badge_html"
-          />
-        </div>
-      </section>
+          <div className="space-y-2">
+            <label htmlFor={badgeMdId} className="label">
+              Mã Markdown
+            </label>
+            <textarea
+              id={badgeMdId}
+              readOnly
+              rows={2}
+              value={badgeMarkdown}
+              data-embed-badge-markdown
+              onFocus={(event) => event.currentTarget.select()}
+              className="field font-mono text-base"
+            />
+            <CopyButton
+              value={badgeMarkdown}
+              label="Sao chép Markdown"
+              name="mã Markdown huy hiệu"
+              className="min-h-11 w-full"
+              onCopy={() => {
+                if (campaignId) trackShareClick(campaignId)
+              }}
+              data-share-action="copy_badge_markdown"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor={badgeHtmlId} className="label">
+              Mã HTML huy hiệu
+            </label>
+            <textarea
+              id={badgeHtmlId}
+              readOnly
+              rows={2}
+              value={badgeHtml}
+              data-embed-badge-html
+              onFocus={(event) => event.currentTarget.select()}
+              className="field font-mono text-base"
+            />
+            <CopyButton
+              value={badgeHtml}
+              label="Sao chép HTML"
+              name="mã HTML huy hiệu"
+              className="min-h-11 w-full"
+              onCopy={() => {
+                if (campaignId) trackShareClick(campaignId)
+              }}
+              data-share-action="copy_badge_html"
+            />
+          </div>
+        </section>
+      )}
     </div>
   )
 }
