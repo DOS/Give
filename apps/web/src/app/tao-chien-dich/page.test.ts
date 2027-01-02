@@ -531,24 +531,26 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       "/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative%26goal%3D60000000"
     )
 
-    // 1c. Explicit ?type=give switches Step 1 preview and template tab to charity
-    vi.mocked(getSession).mockResolvedValueOnce(null)
-    const giveTypeHtml = await renderAsync(
-      await StartPage({
-        searchParams: Promise.resolve({ type: "give" }),
-      })
-    )
-    const giveTypeDoc = new Window().document
-    giveTypeDoc.body.innerHTML = giveTypeHtml
-    expect(
-      giveTypeDoc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")
-    ).toBe(true)
-    expect(
-      giveTypeDoc.querySelector('button[role="tab"][data-starter-group-tab="give"]')?.getAttribute("aria-selected")
-    ).toBe("true")
-    expect(
-      giveTypeDoc.querySelector('button[role="tab"][data-starter-group-tab="back"]')?.getAttribute("aria-selected")
-    ).toBe("false")
+    // 1c. Explicit ?type=give or ?kind=charity switches Step 1 preview and template tab to charity
+    for (const params of [{ type: "give" }, { kind: "charity" }] as const) {
+      vi.mocked(getSession).mockResolvedValueOnce(null)
+      const giveTypeHtml = await renderAsync(
+        await StartPage({
+          searchParams: Promise.resolve(params),
+        })
+      )
+      const giveTypeDoc = new Window().document
+      giveTypeDoc.body.innerHTML = giveTypeHtml
+      expect(
+        giveTypeDoc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")
+      ).toBe(true)
+      expect(
+        giveTypeDoc.querySelector('button[role="tab"][data-starter-group-tab="give"]')?.getAttribute("aria-selected")
+      ).toBe("true")
+      expect(
+        giveTypeDoc.querySelector('button[role="tab"][data-starter-group-tab="back"]')?.getAttribute("aria-selected")
+      ).toBe("false")
+    }
 
     // 2. Anonymous visitor with invalid/XSS ?template= -> ignored cleanly
     vi.mocked(getSession).mockResolvedValueOnce(null)

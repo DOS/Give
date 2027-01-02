@@ -79,7 +79,10 @@ export function PreservedLaunchDraftNotice({
     persistAndScrubLegacyUrlTitle(initialDraft)
   }, [initialDraft, isHydrated])
 
-  if (!draft.hasUserChoices) return null
+  const hasSavedDraftContent = Boolean(
+    draft.title || draft.goalVnd !== null || draft.starterTemplateId || draft.summary?.trim() || draft.story?.trim()
+  )
+  if (!hasSavedDraftContent) return null
 
   return (
     <div data-preserved-draft-notice className="rounded-md bg-primary-soft p-4 text-sm text-fg">
@@ -205,6 +208,7 @@ export function PublicLaunchStepPreview({
     // Only persist to sessionStorage when the user entered draft content or picked a starter template;
     // bare kind choices (`creative` or explicit `charity`) travel safely in `?kind=` without blocking later handoffs.
     if (!hasDraftPayload) {
+      setKindOverride(kind)
       clearLaunchDraftSession()
       return
     }

@@ -480,10 +480,10 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     }
     expect(readLaunchDraftSession()).toBeNull()
 
-    // Clearing all fields from a previously saved draft and clicking login removes the stale session draft
+    // Clearing all fields from a previously saved charity draft removes the stale session draft without flipping to creative
     writeLaunchDraftSession({
-      kind: "creative",
-      title: "Tiêu đề cũ đã lưu",
+      kind: "charity",
+      title: "Tiêu đề từ thiện cũ",
       goalVnd: 90_000_000,
       summary: "Tóm tắt cũ",
       story: "## Nội dung cũ",
@@ -517,6 +517,7 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
       document.removeEventListener("click", preventDefaultNav)
     }
     expect(readLaunchDraftSession()).toBeNull()
+    expect(clearLoginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcharity")
 
     // Switch to Từ thiện radio -> starter template tab follows campaign type to charity and emits ?kind=charity
     const charityRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="charity"]')!
