@@ -32,6 +32,8 @@ vi.mock("next/image", () => ({
   }) => createElement("img", { src, alt, ...rest }),
 }))
 
+import { buildCreateFromDemoHref } from "@/lib/campaign-starter-templates"
+
 const { default: DemoHubPage, metadata } = await import("./page")
 
 beforeEach(() => {
@@ -72,10 +74,11 @@ describe("DemoHubPage (/trai-nghiem HTTP 200 hub, DOS/Give#1809)", () => {
     expect(givePos).toBeGreaterThan(backPos)
 
     expect(html).toContain('href="/trai-nghiem/ky-su-dai-viet"')
+    expect(html).toContain(`href="${buildCreateFromDemoHref("ky-su-dai-viet")}"`)
     expect(html).toContain('href="/trai-nghiem/nuoc-sach-ban-may"')
     expect(html).toContain("Lộ trình sản xuất &amp; giao hàng")
     expect(html).toContain("Cam kết &amp; Minh bạch sản xuất")
-    expect(html).toContain("Mục tiêu mở rộng")
+    expect(html).toContain("Đã vượt mục tiêu mở rộng")
     expect(html).toContain("Early Bird")
 
     // Gallery renders back projects first, give projects second

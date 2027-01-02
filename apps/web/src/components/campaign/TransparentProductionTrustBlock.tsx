@@ -5,6 +5,9 @@ import { LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { formatDate, formatVnd } from "@/lib/format"
 
 export const TRANSPARENT_PRODUCTION_MOAT =
+  "Tiền chỉ chuyển khi đạt mục tiêu · Sao kê & chứng từ sản xuất được theo dõi công khai trên Give"
+
+export const TRANSPARENT_PRODUCTION_MOAT_DEMO =
   "Tiền chỉ chuyển khi đạt mục tiêu · Sao kê sản xuất & hóa đơn xưởng công khai trên Give"
 
 export interface TransparentProductionTrustBlockProps {
@@ -18,6 +21,8 @@ export interface TransparentProductionTrustBlockProps {
   customRiskNote?: string | null
   /** Optional delivery window label (e.g., "01/2027"). */
   deliveryWindowLabel?: string | null
+  /** True only for curated demo datasets whose expenses have 100% attached proofs. */
+  isDemo?: boolean
   /** Heading level for accessibility hierarchy. */
   headingLevel?: 2 | 3
   className?: string
@@ -34,11 +39,13 @@ export function TransparentProductionTrustBlock({
   paymentWindowDays = 7,
   customRiskNote = null,
   deliveryWindowLabel = null,
+  isDemo = false,
   headingLevel = 2,
   className,
 }: TransparentProductionTrustBlockProps) {
   const Heading = headingLevel === 3 ? "h3" : "h2"
   const endDateLabel = endsAt ? formatDate(endsAt) : null
+  const moatText = isDemo ? TRANSPARENT_PRODUCTION_MOAT_DEMO : TRANSPARENT_PRODUCTION_MOAT
 
   return (
     <section
@@ -58,7 +65,7 @@ export function TransparentProductionTrustBlock({
       <Heading id="transparent-production-heading" className="mt-3 text-h3 text-fg">
         Cam kết &amp; Minh bạch sản xuất
       </Heading>
-      <p className="mt-1.5 text-sm font-semibold text-primary">{TRANSPARENT_PRODUCTION_MOAT}</p>
+      <p className="mt-1.5 text-sm font-semibold text-primary">{moatText}</p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <div className="min-w-0 rounded-md bg-surface p-3.5">
@@ -76,11 +83,12 @@ export function TransparentProductionTrustBlock({
         <div className="min-w-0 rounded-md bg-surface p-3.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-fg">
             <LedgerIcon width={16} height={16} className="shrink-0 text-primary" />
-            <span>Hóa đơn xưởng công khai</span>
+            <span>Sao kê &amp; chứng từ công khai</span>
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-muted">
-            Mỗi khoản chi sản xuất, thực hiện và bàn giao đều hiển thị trên sao kê dự án kèm chứng từ đối soát để cộng
-            đồng kiểm tra trực tiếp.
+            {isDemo
+              ? "Trong dự án mẫu này, mỗi khoản chi sản xuất, thực hiện và bàn giao đều gắn hóa đơn minh họa để bạn xem thử cách đối soát."
+              : "Khoản chi trên sao kê được yêu cầu giải trình và đính kèm chứng từ; khoản chưa đủ chứng từ sẽ được gắn nhãn để cộng đồng theo dõi trực tiếp."}
           </p>
         </div>
 

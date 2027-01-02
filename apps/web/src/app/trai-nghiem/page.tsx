@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { ClockIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
+import { buildCreateFromDemoHref } from "@/lib/campaign-starter-templates"
 import {
   DEMO_CAMPAIGN,
   demoCampaignHref,
@@ -88,6 +89,7 @@ export default async function DemoHubPage({
   const backPct = progressPercent(flagshipBack.overview.totalResourcesVnd, flagshipBack.overview.goalVnd)
   const givePct = progressPercent(flagshipGive.overview.totalResourcesVnd, flagshipGive.overview.goalVnd)
   const hasEarlyBird = flagshipBack.rewardTiers.some((tier) => tier.isEarlyBird)
+  const createFromBackDemoHref = buildCreateFromDemoHref(flagshipBack.overview.slug)
   const origin = siteOrigin()
   const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
     { name: "Trang chủ", path: "/" },
@@ -194,7 +196,7 @@ export default async function DemoHubPage({
                 Khám phá dự án gọi vốn
               </ButtonLink>
               <Link
-                href="/tao-chien-dich?loai=back"
+                href={createFromBackDemoHref}
                 className="inline-flex min-h-11 items-center text-sm link font-semibold"
               >
                 Tạo dự án tương tự →
@@ -212,6 +214,7 @@ export default async function DemoHubPage({
               goalAmount={flagshipBack.overview.goalVnd}
               deliveryWindowLabel="tháng 01/2027"
               customRiskNote={flagshipBack.transparentProductionNote}
+              isDemo
               headingLevel={3}
             />
           </div>

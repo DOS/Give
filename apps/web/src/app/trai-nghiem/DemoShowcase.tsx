@@ -625,8 +625,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                             <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                               {tier.isEarlyBird && (
                                 <Badge tone="warning" wrap>
-                                  Early Bird
-                                  {tier.earlyBirdEndsAt ? ` · Hạn ${formatDate(tier.earlyBirdEndsAt)}` : ""}
+                                  Ưu đãi Early Bird
                                 </Badge>
                               )}
                               {tier.isCombo && (
@@ -1632,6 +1631,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
               <TransparentProductionTrustBlock
                 goalAmount={overview.goalVnd}
                 customRiskNote={dataset.transparentProductionNote ?? null}
+                isDemo
                 headingLevel={3}
               />
             </div>

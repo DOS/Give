@@ -2032,7 +2032,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
     supportersCount: 165,
     unexplainedOutCount: 0,
     needsReviewCount: 0,
-    stretchGoalVnd: 150_000_000,
+    stretchGoalVnd: 135_000_000,
     evidenceDocumentCount: 7,
   },
   bankAccount: {
@@ -2104,7 +2104,6 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
       deliveryLabel: "Giao dự kiến: 01/2027",
       limitedSlots: 100,
       isEarlyBird: true,
-      earlyBirdEndsAt: "2026-12-05T16:59:59Z",
       isCombo: true,
       includesItems: [
         "1 hộp bìa cứng ép kim + quân cờ gỗ khắc laser",
