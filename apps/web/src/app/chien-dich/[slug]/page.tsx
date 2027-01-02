@@ -1205,7 +1205,7 @@ export default async function CampaignPage({
                   slug={campaign.slug}
                   isGive={isGive}
                   isPublicLiveOrEnded={isPublicLiveOrEnded}
-                  rewardTiersCount={tiers.length}
+                  rewardTiersCount={publicPrelaunch ? 0 : tiers.length}
                   people={people}
                   loaders={loaders}
                 />

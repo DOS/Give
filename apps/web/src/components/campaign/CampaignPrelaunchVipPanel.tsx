@@ -52,13 +52,18 @@ export function formatPrelaunchVipCountdown(
   const dayDiff = Math.max(0, startsDay - nowDay)
 
   const totalMinutes = Math.max(1, Math.floor(remainingMs / MINUTE_MS))
+  const elapsedDays = Math.floor(totalMinutes / (24 * 60))
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60)
   const minutes = totalMinutes % 60
   const isToday = dayDiff === 0
   const headline = isToday ? "Sắp mở trong hôm nay" : `Mở sau ${dayDiff} ngày`
   const subParts = isToday
-    ? [hours > 0 ? `${hours} giờ` : null, `${minutes} phút`].filter(Boolean)
-    : [hours > 0 ? `${hours} giờ` : null, minutes > 0 ? `${minutes} phút` : null].filter(Boolean)
+    ? [hours > 0 ? `${hours} giờ` : null, minutes > 0 || hours === 0 ? `${minutes} phút` : null].filter(Boolean)
+    : [
+        elapsedDays > 0 ? `${elapsedDays} ngày` : null,
+        hours > 0 ? `${hours} giờ` : null,
+        minutes > 0 ? `${minutes} phút` : null,
+      ].filter(Boolean)
   const detail = subParts.length > 0 ? `Còn ${subParts.join(" ")}` : "Sắp đến giờ mở suất Early Bird"
 
   return {

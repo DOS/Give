@@ -5864,9 +5864,36 @@ describe("CampaignPage pre-launch VIP panel & live group-buy share booster (DOS/
       )
       expect(prelaunchBackDoc.querySelector('[data-slot="campaign-calendar-reminder-button"]')).not.toBeNull()
       expect(prelaunchBackDoc.querySelector(`a[href="/chien-dich/${SLUG}/dong-hanh"]`)).toBeNull()
+      // Avoid dead #reward-tiers tab link when RewardTiers is hidden on pre-launch
+      expect(prelaunchBackDoc.querySelector('a[href="#reward-tiers"]')).toBeNull()
       const prelaunchShareProps = findSharePropsDeep(prelaunchBackTree)
       expect(prelaunchShareProps).not.toBeNull()
       expect(prelaunchShareProps?.groupBuy).toBeNull()
+
+      // 1b. Pre-launch `back` campaign with empty public_reward_tiers (current DB view behavior) renders cleanly
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("approved"),
+              type: "back",
+              prelaunch_public: true,
+              starts_at: "2027-01-03T03:00:00.000Z",
+              ends_at: "2027-02-02T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "public_reward_tiers") return { data: [] }
+        if (call.target === "rpc:campaign_follower_count") return { data: 9 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const emptyTierPrelaunchDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      expect(emptyTierPrelaunchDoc.querySelector('[data-slot="campaign-prelaunch-vip-panel"]')).not.toBeNull()
+      expect(emptyTierPrelaunchDoc.querySelector('[data-slot="prelaunch-vip-tiers"]')).toBeNull()
+      expect(emptyTierPrelaunchDoc.querySelector('a[href="#reward-tiers"]')).toBeNull()
 
       // 2. Live `back` campaign -> wires groupBuy with earlyBirdAvailable=true
       state.anonHandler = (call) => {

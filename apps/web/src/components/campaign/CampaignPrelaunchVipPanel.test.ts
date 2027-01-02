@@ -64,14 +64,21 @@ describe("CampaignPrelaunchVipPanel (DOS/Give#1812, Give v139E)", () => {
     expect(future?.minutes).toBe(30)
     expect(future?.isToday).toBe(false)
     expect(future?.headline).toBe("Mở sau 3 ngày")
-    expect(future?.detail).toBe("Còn 2 giờ 30 phút")
+    expect(future?.detail).toBe("Còn 3 ngày 2 giờ 30 phút")
     expect(future?.launchDateText).toBe("02/01/2027")
 
-    // Crosses Vietnam midnight (2026-12-31 00:30 VN) -> 1 calendar day
+    // 50 hours remaining across 3 Vietnam calendar days (23:00 30/12 -> 01:00 02/01 VN)
+    const fiftyHours = formatPrelaunchVipCountdown("2027-01-01T18:00:00.000Z", Date.parse("2026-12-30T16:00:00.000Z"))
+    expect(fiftyHours?.days).toBe(3)
+    expect(fiftyHours?.headline).toBe("Mở sau 3 ngày")
+    expect(fiftyHours?.detail).toBe("Còn 2 ngày 2 giờ")
+
+    // Crosses Vietnam midnight (2026-12-31 00:30 VN) -> 1 calendar day, 14h30m elapsed
     const nextVnDay = formatPrelaunchVipCountdown("2026-12-30T17:30:00.000Z", NOW_MS)
     expect(nextVnDay?.isToday).toBe(false)
     expect(nextVnDay?.days).toBe(1)
     expect(nextVnDay?.headline).toBe("Mở sau 1 ngày")
+    expect(nextVnDay?.detail).toBe("Còn 14 giờ 30 phút")
 
     // Same Vietnam calendar day (2026-12-30 21:00 VN)
     const sameDay = formatPrelaunchVipCountdown("2026-12-30T14:00:00.000Z", NOW_MS)
