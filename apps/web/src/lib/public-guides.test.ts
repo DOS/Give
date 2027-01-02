@@ -251,6 +251,13 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469, v110C #1493
     expect(fullText).toContain("/kiem-tra")
     expect(fullText).toContain("0 đồng")
     expect(fullText).toContain("thương mại điện tử")
+
+    // Matches actual PledgeForm.tsx & dong-hanh/actions.ts: shipping address is collected in the private pledge form at pledge time for tiers that ship
+    const step3 = backerGuide!.steps.find((s) => s.id === "review-reward-tier-and-shipping")!
+    const whenToPayFaq = backerGuide!.faqs.find((f) => f.id === "backer-when-to-pay")!
+    expect(step3.summary).toContain("biểu mẫu cam kết riêng tư trên Give.vn")
+    expect(step3.summary).toContain("yêu cầu địa chỉ ngay khi cam kết")
+    expect(whenToPayFaq.answer).toContain("địa chỉ nhận quà")
   })
 
   it("provides plain-Vietnamese hub FAQs with unique IDs, zero PII, and zero vendor jargon", () => {

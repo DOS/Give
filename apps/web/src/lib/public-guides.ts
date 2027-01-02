@@ -211,7 +211,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "review-reward-tier-and-shipping",
         title: "Kiểm tra kỹ gói quà, dự kiến thời gian giao & phí vận chuyển nội địa",
         summary:
-          "So sánh quyền lợi từng gói quà (Early Bird, Tiêu chuẩn, Combo), đọc rõ thời gian dự kiến giao hàng, phí vận chuyển nội địa và chỉ điền thông tin nhận quà qua biểu mẫu giao nhận riêng tư sau khi dự án gọi vốn thành công.",
+          "So sánh quyền lợi từng gói quà (Early Bird, Tiêu chuẩn, Combo), đọc rõ thời gian dự kiến giao hàng, phạm vi phí vận chuyển nội địa và chỉ điền thông tin nhận quà trong biểu mẫu cam kết riêng tư trên Give.vn (gói quà cần giao hàng sẽ yêu cầu địa chỉ ngay khi cam kết để chỉ nhà sáng tạo xem và gửi quà), không gửi qua bình luận hay tin nhắn.",
       },
       {
         id: "track-production-ledger-and-updates",
@@ -254,7 +254,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "backer-when-to-pay",
         question: "Khi cam kết ủng hộ dự án gọi vốn cộng đồng trên Give Back, tôi có phải chuyển tiền ngay không?",
         answer:
-          "Không. Trong suốt thời gian chiến dịch đang gọi vốn, bạn chỉ xác nhận mức cam kết và gói quà mình chọn, chưa phải chuyển tiền ngay. Chỉ khi chiến dịch kết thúc thời hạn gọi vốn và chốt đạt từ 100% mục tiêu, hệ thống mới mở cửa sổ chuyển khoản VietQR để bạn chuyển thẳng tới tài khoản ngân hàng của nhà sáng tạo với 0% phí nền tảng. Nếu hết hạn mà dự án chưa đạt mục tiêu, cam kết tự động hủy và bạn chuyển 0 đồng.",
+          "Không. Trong suốt thời gian chiến dịch đang gọi vốn, bạn chỉ xác nhận mức cam kết, gói quà mình chọn (và địa chỉ nhận quà trong biểu mẫu riêng tư nếu gói quà cần giao hàng), chưa phải chuyển tiền ngay. Chỉ khi chiến dịch kết thúc thời hạn gọi vốn và chốt đạt từ 100% mục tiêu, hệ thống mới mở cửa sổ chuyển khoản VietQR để bạn chuyển thẳng tới tài khoản ngân hàng của nhà sáng tạo với 0% phí nền tảng. Nếu hết hạn mà dự án chưa đạt mục tiêu, cam kết tự động hủy và bạn chuyển 0 đồng.",
       },
       {
         id: "backer-not-ecommerce-risk",
