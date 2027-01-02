@@ -29,7 +29,7 @@ import { GuidesDirectoryFilter } from "./GuidesDirectoryFilter"
 
 const PAGE_TITLE = "Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch: dự toán, NĐ 93, sao kê & CSR"
 const PAGE_DESCRIPTION =
-  "9 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo, kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, lập dự toán giải ngân, tạo poster VietQR an toàn, sao kê công khai và tài trợ đối ứng CSR 1:1."
+  "10 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo, hướng dẫn ủng hộ gọi vốn an toàn trên Give Back, kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, lập dự toán giải ngân, tạo poster VietQR an toàn, sao kê công khai và tài trợ đối ứng CSR 1:1."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -116,8 +116,8 @@ export default function PublicGuideHubPage() {
               Hướng dẫn gọi vốn cộng đồng &amp; thiện nguyện minh bạch
             </h1>
             <p className="mt-3 max-w-[68ch] text-muted sm:mt-4">
-              Từ cẩm nang gọi vốn cộng đồng 30 ngày cho Indie Game, Board Game, sách truyện và sản phẩm sáng tạo đến
-              kiểm tra bài kêu gọi từ thiện, ủng hộ an toàn, mở chiến dịch minh bạch trong 5 phút, lập dự toán, tạo
+              Từ cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo và hướng dẫn ủng hộ gọi vốn an toàn trên Give Back
+              đến kiểm tra bài kêu gọi từ thiện, ủng hộ an toàn, mở chiến dịch minh bạch trong 5 phút, lập dự toán, tạo
               poster VietQR, rà soát Nghị định 93/2021, kiểm tra sao kê và tài trợ đối ứng CSR 1:1.
             </p>
 
@@ -140,7 +140,7 @@ export default function PublicGuideHubPage() {
         </div>
       </section>
 
-      {/* 9 Step-by-Step Progressive-Disclosure Guides (Crowdfunding Playbook featured first) */}
+      {/* 10 Step-by-Step Progressive-Disclosure Guides (Crowdfunding Creator & Backer guides featured first) */}
       <section
         id="danh-sach-huong-dan"
         aria-labelledby="huong-dan-list-heading"
@@ -156,7 +156,7 @@ export default function PublicGuideHubPage() {
         <GuidesDirectoryFilter>
           <div className="grid gap-6 lg:grid-cols-2">
             {PUBLIC_GUIDES.map((guide, guideIndex) => {
-              const isFeatured = guide.id === "goi-von-cong-dong"
+              const isFeatured = guide.id === "goi-von-cong-dong" || guide.id === "nguoi-ung-ho-goi-von"
               return (
                 <article
                   key={guide.id}
@@ -164,7 +164,7 @@ export default function PublicGuideHubPage() {
                   aria-labelledby={`guide-heading-${guide.id}`}
                   className={
                     isFeatured
-                      ? "flex min-w-0 scroll-mt-24 flex-col card border-primary/40 p-4 sm:p-6 lg:col-span-2"
+                      ? "flex min-w-0 scroll-mt-24 flex-col card border-primary/40 p-4 sm:p-6"
                       : "flex min-w-0 scroll-mt-24 flex-col card p-4 sm:p-6"
                   }
                   data-guide-card={guide.id}
@@ -191,7 +191,7 @@ export default function PublicGuideHubPage() {
                   </h3>
                   <p className="mt-2 max-w-[68ch] text-sm text-muted">{guide.summary}</p>
 
-                  <ol className={isFeatured ? "mt-4 grid gap-3 lg:grid-cols-2 lg:gap-4" : "mt-4 space-y-3"}>
+                  <ol className="mt-4 space-y-3">
                     {guide.steps.map((step, stepIndex) => (
                       <li
                         key={step.id}

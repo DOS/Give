@@ -36,11 +36,11 @@ describe("guides-search (Give v120D, DOS/Give#1603)", () => {
     expect(resolveGuideAudienceRole("Nhãn chưa biết")).toBe("tools")
   })
 
-  it("counts guides accurately across all 5 role chips (summing to 9)", () => {
+  it("counts guides accurately across all 5 role chips (summing to 10)", () => {
     const counts = countGuidesByAudienceRole(PUBLIC_GUIDES)
     expect(counts).toEqual({
-      all: 9,
-      donor: 2,
+      all: 10,
+      donor: 3,
       organizer: 3,
       csr: 1,
       tools: 3,
@@ -94,12 +94,13 @@ describe("guides-search (Give v120D, DOS/Give#1603)", () => {
     expect(filterPublicGuides(PUBLIC_GUIDES, { query: "nghi dinh 13 2023" }).length).toBeGreaterThan(0)
     expect(filterPublicGuides(PUBLIC_GUIDES, { query: "1:1" }).map((g) => g.id)).toEqual(["tai-tro-doi-ung-csr"])
 
-    // Blank / punctuation-only query returns all 9 guides
-    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "   !!!  " })).toHaveLength(9)
+    // Blank / punctuation-only query returns all 10 guides
+    expect(filterPublicGuides(PUBLIC_GUIDES, { query: "   !!!  " })).toHaveLength(10)
 
-    // Crowdfunding playbook query matches goi-von-cong-dong
+    // Crowdfunding query matches both creator playbook and backer safety guide
     expect(filterPublicGuides(PUBLIC_GUIDES, { query: "goi von cong dong" }).map((g) => g.id)).toEqual([
       "goi-von-cong-dong",
+      "nguoi-ung-ho-goi-von",
     ])
 
     // Non-matching query returns empty list
@@ -108,7 +109,7 @@ describe("guides-search (Give v120D, DOS/Give#1603)", () => {
 
   it("combines audience role filter and keyword search cleanly", () => {
     const donorOnly = filterPublicGuides(PUBLIC_GUIDES, { role: "donor" }).map((g) => g.id)
-    expect(donorOnly).toEqual(["kiem-tra-tu-thien", "ung-ho-an-toan"])
+    expect(donorOnly).toEqual(["nguoi-ung-ho-goi-von", "kiem-tra-tu-thien", "ung-ho-an-toan"])
 
     const organizerOnly = filterPublicGuides(PUBLIC_GUIDES, { role: "organizer" }).map((g) => g.id)
     expect(organizerOnly).toEqual(["goi-von-cong-dong", "gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach"])

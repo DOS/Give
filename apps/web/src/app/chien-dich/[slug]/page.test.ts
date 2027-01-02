@@ -5725,6 +5725,9 @@ describe("CampaignPage Crowdfunding Pro blocks gating (DOS/Give#1809)", () => {
     expect(liveBackDoc.querySelector("[data-production-timeline]")).not.toBeNull()
     expect(liveBackDoc.querySelector("[data-reward-comparison-matrix]")).not.toBeNull()
     expect(liveBackDoc.querySelector("[data-transparent-production-trust]")).not.toBeNull()
+    const backerSafetyLink = liveBackDoc.querySelector("[data-backer-safety-guide-link]")
+    expect(backerSafetyLink?.getAttribute("href")).toBe("/huong-dan/nguoi-ung-ho-goi-von")
+    expect(backerSafetyLink?.textContent?.trim()).toBe("Cách gọi vốn cộng đồng hoạt động an toàn?")
 
     // 2. Public pre-launch `back` campaign (`approved`, `prelaunch_public: true`) -> hides comparison matrix
     state.anonHandler = (call) => {
@@ -5787,6 +5790,7 @@ describe("CampaignPage Crowdfunding Pro blocks gating (DOS/Give#1809)", () => {
     expect(liveGiveDoc.querySelector("[data-production-timeline]")).toBeNull()
     expect(liveGiveDoc.querySelector("[data-reward-comparison-matrix]")).toBeNull()
     expect(liveGiveDoc.querySelector("[data-transparent-production-trust]")).toBeNull()
+    expect(liveGiveDoc.querySelector("[data-backer-safety-guide-link]")).toBeNull()
   })
 })
 

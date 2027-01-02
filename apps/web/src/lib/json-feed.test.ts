@@ -271,7 +271,7 @@ describe("json-feed pure JSON Feed 1.1 builders (Give v116D, DOS/Give#1558)", ()
     expect(doc.items[1].tags).toEqual(["Dự án sáng tạo"])
   })
 
-  it("builds static /huong-dan/feed.json covering all 9 PUBLIC_GUIDES with zero PII, jargon, tax claims, GV codes, or em-dashes", () => {
+  it("builds static /huong-dan/feed.json covering all 10 PUBLIC_GUIDES with zero PII, jargon, tax claims, GV codes, or em-dashes", () => {
     const doc = buildGuidesJsonFeed("https://give.vn")
     const json = buildGuidesJsonFeedJson("https://give.vn")
 
@@ -283,7 +283,7 @@ describe("json-feed pure JSON Feed 1.1 builders (Give v116D, DOS/Give#1558)", ()
     expect(doc.home_page_url).toBe("https://give.vn/huong-dan")
     expect(doc.feed_url).toBe("https://give.vn/huong-dan/feed.json")
     expect(doc.items).toHaveLength(PUBLIC_GUIDES.length)
-    expect(PUBLIC_GUIDES).toHaveLength(9)
+    expect(PUBLIC_GUIDES).toHaveLength(10)
     expect(json.endsWith("\n")).toBe(true)
     expect(JSON.parse(json) as JsonFeedDocument).toEqual(doc)
 
