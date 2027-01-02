@@ -126,7 +126,8 @@ const EMOJI_OR_KEYCAP_RE = /[\p{Extended_Pictographic}\u20e3]/u
 // Flexible grouped digit sequences (`1903 4567 8901 23`, `0912/345/678`, `0912 (345) 678`).
 const FLEX_GROUPED_DIGITS_RE = /(?:[(\[]\s*)?\+?\d+(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]{1,4}\d+)+(?:\s*[)\]])?/g
 const LEADING_SAO_KE_PREFIX_RE = /^sao\s+kê\s+/iu
-const GENERIC_BANK_LABEL_RE = /^(?:sao\s+kê\s+)?ngân\s+hàng(?:\s*\(\s*chuẩn\s+chung\s*\))?$/iu
+const GENERIC_BANK_LABEL_RE =
+  /^(?:(?:sao\s+kê\s+)?ngân\s+hàng(?:\s*\(\s*chuẩn\s+chung\s*\))?|chưa\s+xác\s+định\s+ngân\s+hàng)$/iu
 
 const BANNED_BANK_LABEL_JARGON_RE: readonly RegExp[] = [
   /\b(?:NAPAS|DOSafe|Tingee|PayOS|Supabase|Vercel|Prisma|GraphQL|BigInt|RAM|PII|CIT)\b/gi,

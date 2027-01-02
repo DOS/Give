@@ -238,12 +238,18 @@ function balanceBadgeMeta(result: StatementCheckResult): { label: string; tone: 
  * NEVER includes account numbers, counterparty/donor names, transaction
  * descriptions, reference codes, or local filenames (DOS/Give#731).
  */
+const GENERIC_SHARE_BANK_LABEL_RE =
+  /^(?:chưa\s+xác\s+định\s+ngân\s+hàng|(?:sao\s+kê\s+)?ngân\s+hàng(?:\s*\(\s*chuẩn\s+chung\s*\))?)$/iu
+
 export function buildStatementCheckerShareSummary(result: StatementCheckResult): string {
-  const bankLabel = maskStatementDescription(result.layout.bankName || "Ngân hàng").masked.trim() || "Ngân hàng"
+  const rawBankLabel =
+    result.layout.bankId === "generic" ? "" : maskStatementDescription(result.layout.bankName || "").masked.trim()
+  const bankLabel = rawBankLabel && !GENERIC_SHARE_BANK_LABEL_RE.test(rawBankLabel) ? rawBankLabel : ""
   const totalRows = Math.max(0, Math.trunc(result.summary.totalRows))
   const matchedGvCount = Math.max(0, Math.trunc(result.summary.matchedGvCount))
   const continuityLabel = balanceBadgeMeta(result).label
-  return `Đã đối soát cục bộ sao kê ${bankLabel}: ${totalRows} giao dịch · ${matchedGvCount} giao dịch khớp mã GV · ${continuityLabel} — Kiểm tra độc lập 100% trên trình duyệt tại https://give.vn/kiem-tra-sao-ke`
+  const subject = bankLabel ? `sao kê ${bankLabel}` : "sao kê"
+  return `Đã đối soát cục bộ ${subject}: ${totalRows} giao dịch · ${matchedGvCount} giao dịch khớp mã GV · ${continuityLabel}. Kiểm tra độc lập 100% trên trình duyệt tại https://give.vn/kiem-tra-sao-ke`
 }
 
 function resolveDetectionMethod(layout: DetectedBankLayout): DetectionMethod {
@@ -297,7 +303,7 @@ interface ActiveReconciliationState {
 }
 
 type StatementInputMode = "file" | "paste"
-type ActiveResultSource = "sample" | "local_file" | "paste"
+type ActiveResultSource = "sample" | "local_file" | "paste" | null
 
 function isPdfFileName(fileName: string): boolean {
   const dotIdx = fileName.lastIndexOf(".")
@@ -510,13 +516,15 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const [pasteText, setPasteText] = useState("")
   const [pasteError, setPasteError] = useState<string | null>(null)
   const [pasteDelimiterLabel, setPasteDelimiterLabel] = useState<string | null>(null)
-  const [activeReconciliation, setActiveReconciliation] = useState<ActiveReconciliationState>(() => ({
+  const [activeReconciliation, setActiveReconciliation] = useState<ActiveReconciliationState | null>(() => ({
     resultId: 0,
     result: buildDefaultMbSampleResult(),
     fileSha256: null,
     localFileKind: null,
   }))
-  const { result, fileSha256, localFileKind } = activeReconciliation
+  const result = activeReconciliation?.result ?? null
+  const fileSha256 = activeReconciliation?.fileSha256 ?? null
+  const localFileKind = activeReconciliation?.localFileKind ?? null
   const [copyShaStatus, setCopyShaStatus] = useState<"idle" | "copied" | "failed">("idle")
   const [zeroMemoCsv, setZeroMemoCsv] = useState(false)
   const [activeFilter, setActiveFilter] = useState<StatementFilter>("all")
@@ -575,10 +583,13 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     }
   }
 
-  const filterCounts = useMemo(() => countStatementRowsByFilter(result.rows), [result.rows])
+  const filterCounts = useMemo(
+    () => (result ? countStatementRowsByFilter(result.rows) : { all: 0, matched_gv: 0, unmatched_in: 0, outbound: 0 }),
+    [result]
+  )
   const filteredRows = useMemo(
-    () => filterStatementRows(result.rows, activeFilter, deferredSearchQuery, maskPii),
-    [result.rows, activeFilter, deferredSearchQuery, maskPii]
+    () => (result ? filterStatementRows(result.rows, activeFilter, deferredSearchQuery, maskPii) : []),
+    [result, activeFilter, deferredSearchQuery, maskPii]
   )
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / MAX_DISPLAY_ROWS))
@@ -603,26 +614,28 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const printHeadingId = `${uid}-print-report-heading`
 
   const activePreset = getSampleBankChipMeta(activeSampleId)
-  const hasBalanceColumn = result.layout.columns.balance !== null
-  const balanceMeta = balanceBadgeMeta(result)
-  const detectionMethod = resolveDetectionMethod(result.layout)
-  const detectionSummary = detectionSummaryText(result.layout)
+  const hasBalanceColumn = result ? result.layout.columns.balance !== null : false
+  const balanceMeta = result ? balanceBadgeMeta(result) : null
+  const detectionMethod = result ? resolveDetectionMethod(result.layout) : null
+  const detectionSummary = result ? detectionSummaryText(result.layout) : null
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
   const effectivePrintedAt = explicitPrintedAt ?? hydratedLoadDate
 
   const isPasteResult = activeResultSource === "paste"
   const printModel = useMemo(
     () =>
-      buildReconciliationPrintModel(result, {
-        sha256Hex: fileSha256,
-        printedAt: effectivePrintedAt,
-        fileKind: localFileKind,
-        inputOrigin: isPasteResult ? "paste" : "file",
-        samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
-      }),
+      result
+        ? buildReconciliationPrintModel(result, {
+            sha256Hex: fileSha256,
+            printedAt: effectivePrintedAt,
+            fileKind: localFileKind,
+            inputOrigin: isPasteResult ? "paste" : "file",
+            samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
+          })
+        : null,
     [result, fileSha256, effectivePrintedAt, localFileKind, isPasteResult, activePreset.periodLabel]
   )
-  const printQrCopy = resolvePrintVerificationQrCopy(printModel, isPasteResult)
+  const printQrCopy = printModel ? resolvePrintVerificationQrCopy(printModel, isPasteResult) : null
 
   function clearCopyShaFeedback() {
     if (copyShaTimerRef.current !== null) {
@@ -795,7 +808,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       const computedSha256 = await computeLocalFileSha256(file)
       if (!unmountedRef.current) {
         setActiveReconciliation((prev) =>
-          prev.resultId === nextResultId ? { ...prev, fileSha256: computedSha256 } : prev
+          prev && prev.resultId === nextResultId ? { ...prev, fileSha256: computedSha256 } : prev
         )
       }
     } catch (error) {
@@ -928,7 +941,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         const resolvedSha = await computeLocalFileSha256(targetFile)
         if (!unmountedRef.current) {
           setActiveReconciliation((prev) =>
-            prev.resultId === nextResultId ? { ...prev, fileSha256: resolvedSha } : prev
+            prev && prev.resultId === nextResultId ? { ...prev, fileSha256: resolvedSha } : prev
           )
         }
       } catch (localError) {
@@ -1086,11 +1099,24 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   function handleClearPaste() {
     setPasteText("")
     setPasteError(null)
-    setAnnouncement("Đã xóa nội dung dán.")
+    if (activeResultSource === "paste") {
+      resultIdRef.current += 1
+      clearCopyShaFeedback()
+      setActiveResultSource(null)
+      setPasteDelimiterLabel(null)
+      setActiveReconciliation(null)
+      setActiveFilter("all")
+      setSearchQuery("")
+      setPageIndex(0)
+      setAnnouncement("Đã xóa nội dung dán và kết quả đối soát.")
+    } else {
+      setAnnouncement("Đã xóa nội dung dán.")
+    }
     pasteTextareaRef.current?.focus()
   }
 
   function handleFilterSelect(nextFilter: StatementFilter) {
+    if (!result) return
     setActiveFilter(nextFilter)
     setPageIndex(0)
     const label = STATEMENT_FILTER_OPTIONS.find((opt) => opt.value === nextFilter)?.label ?? nextFilter
@@ -1142,7 +1168,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   function handleExportRedactedCsv() {
-    if (isParsing || result.rows.length === 0) return
+    if (isParsing || !result || result.rows.length === 0) return
     const exported = buildRedactedStatementCsv(result, { zeroMemo: zeroMemoCsv })
     if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
       setAnnouncement("Trình duyệt hiện tại không hỗ trợ tạo tệp tải xuống trực tiếp.")
@@ -1160,7 +1186,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   function handlePrintReport() {
-    if (isParsing || result.rows.length === 0) return
+    if (isParsing || !result || result.rows.length === 0) return
     const now = new Date()
     lastCommittedPrintMsRef.current = now.getTime()
     flushSync(() => {
@@ -1173,6 +1199,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   function handleCheckerClickCapture(event: MouseEvent<HTMLDivElement>) {
+    if (!result) return
     const el = event.target as Element | null
     const trigger = typeof el?.closest === "function" ? el.closest("[data-ai-summary-trigger]") : null
     if (!trigger || trigger.hasAttribute("disabled") || trigger.getAttribute("aria-busy") === "true") return
@@ -1250,7 +1277,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                     {isParsing ? (isReadingPdf ? "Đang đọc PDF..." : "Đang đọc tệp...") : "Chọn tệp từ máy"}
                   </label>
 
-                  {result.sourceKind === "local_file" && (
+                  {result?.sourceKind === "local_file" && (
                     <Button
                       variant="ghost"
                       size="md"
@@ -1263,7 +1290,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                 </div>
               </div>
 
-              {result.sourceKind === "local_file" && result.fileName && (
+              {result?.sourceKind === "local_file" && result.fileName && (
                 <p data-local-file-name className="mt-3 text-sm font-medium text-primary">
                   Đang phân tích cục bộ tệp: <strong className="font-semibold break-all">{result.fileName}</strong>
                 </p>
@@ -1474,14 +1501,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                   variant="secondary"
                   size="md"
                   data-paste-clear
-                  disabled={pasteText.length === 0 && !pasteError}
+                  disabled={pasteText.length === 0 && !pasteError && activeResultSource !== "paste"}
                   onClick={handleClearPaste}
                   className="min-h-11 max-sm:w-full"
                 >
                   Xóa nội dung
                 </Button>
 
-                {result.sourceKind === "local_file" && (
+                {result?.sourceKind === "local_file" && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -1531,7 +1558,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
             <p id={sampleGroupId} className="text-sm font-medium text-muted">
               Thử ngay sao kê mẫu 1 chạm (9 ngân hàng):
             </p>
-            {result.sourceKind === "sample" && (
+            {result?.sourceKind === "sample" && (
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>
                   Mẫu <strong className="font-semibold text-fg">{activePreset.bankName}</strong> · TK giả lập{" "}
@@ -1546,7 +1573,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           <ScrollRow ringRoom fadeClassName="" wrapClassName="-my-1" className="gap-2 py-1">
             <div role="group" aria-labelledby={sampleGroupId} className="flex items-center gap-2">
               {STATEMENT_SAMPLE_CHIPS.map((preset) => {
-                const isSelected = result.sourceKind === "sample" && activeSampleId === preset.id
+                const isSelected = result?.sourceKind === "sample" && activeSampleId === preset.id
                 return (
                   <button
                     key={preset.id}
@@ -1573,767 +1600,818 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         </div>
       </div>
 
-      {/* Reconciliation KPI Summary Card */}
-      <Card data-statement-kpi-card className="print:hidden">
-        <CardHeader>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {result.sourceKind === "sample" ? (
-              <Badge tone="warning" wrap data-source-badge="sample">
-                Dữ liệu mẫu minh họa
-              </Badge>
-            ) : (
-              <Badge tone="brand" wrap data-source-badge="local_file" icon={<LockIcon width={14} height={14} />}>
-                {activeResultSource === "paste"
-                  ? "Dữ liệu dán trực tiếp (chỉ xử lý cục bộ)"
-                  : "Tệp từ máy của bạn (chỉ xử lý cục bộ)"}
-              </Badge>
-            )}
+      {/* Reconciliation results workspace (hidden completely after clearing pasted content) */}
+      {result && balanceMeta && detectionMethod && detectionSummary ? (
+        <>
+          {/* Reconciliation KPI Summary Card */}
+          <Card data-statement-kpi-card className="print:hidden">
+            <CardHeader>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {result.sourceKind === "sample" ? (
+                  <Badge tone="warning" wrap data-source-badge="sample">
+                    Dữ liệu mẫu minh họa
+                  </Badge>
+                ) : (
+                  <Badge tone="brand" wrap data-source-badge="local_file" icon={<LockIcon width={14} height={14} />}>
+                    {activeResultSource === "paste"
+                      ? "Dữ liệu dán trực tiếp (chỉ xử lý cục bộ)"
+                      : "Tệp từ máy của bạn (chỉ xử lý cục bộ)"}
+                  </Badge>
+                )}
 
-            <Badge
-              tone="info"
-              wrap
-              data-detected-bank={result.layout.bankId}
-              icon={<BankIcon width={14} height={14} />}
-            >
-              Nhận diện: {result.layout.bankName}
-            </Badge>
+                <Badge
+                  tone="info"
+                  wrap
+                  data-detected-bank={result.layout.bankId}
+                  icon={<BankIcon width={14} height={14} />}
+                >
+                  {result.layout.bankId === "generic"
+                    ? "Chưa xác định ngân hàng"
+                    : `Nhận diện: ${result.layout.bankName}`}
+                </Badge>
 
-            {result.pdfMeta && (
-              <Badge tone="info" wrap data-pdf-meta-badge icon={<LedgerIcon width={14} height={14} />}>
-                <span className="tabular-nums">
-                  {result.pdfMeta.processedPages < result.pdfMeta.totalPages
-                    ? `PDF · ${result.pdfMeta.processedPages}/${result.pdfMeta.totalPages} trang · xử lý cục bộ`
-                    : `PDF · ${result.pdfMeta.processedPages} trang · xử lý cục bộ`}
+                {result.pdfMeta && (
+                  <Badge tone="info" wrap data-pdf-meta-badge icon={<LedgerIcon width={14} height={14} />}>
+                    <span className="tabular-nums">
+                      {result.pdfMeta.processedPages < result.pdfMeta.totalPages
+                        ? `PDF · ${result.pdfMeta.processedPages}/${result.pdfMeta.totalPages} trang · xử lý cục bộ`
+                        : `PDF · ${result.pdfMeta.processedPages} trang · xử lý cục bộ`}
+                    </span>
+                  </Badge>
+                )}
+
+                {detectionMethod === "ai-override" && (
+                  <Badge tone="info" wrap data-ai-override-badge icon={<SparkIcon width={14} height={14} />}>
+                    AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ
+                  </Badge>
+                )}
+
+                <Badge
+                  tone={balanceMeta.tone}
+                  wrap
+                  data-balance-status={result.summary.balanceStatus}
+                  className="tabular-nums"
+                  icon={
+                    result.summary.balanceStatus === "continuous" ? (
+                      <CheckBadgeIcon width={14} height={14} />
+                    ) : result.summary.balanceStatus === "discrepancy" ? (
+                      <AlertCircleIcon width={14} height={14} />
+                    ) : undefined
+                  }
+                >
+                  {balanceMeta.label}
+                </Badge>
+              </div>
+
+              <CardTitle as="h2">Kết quả đối soát sao kê</CardTitle>
+              <CardDescription>
+                <span data-detection-method={detectionMethod} className="font-medium text-fg">
+                  {detectionSummary}
                 </span>
-              </Badge>
-            )}
+                {" · "}
+                {result.sourceKind === "local_file" && result.fileName
+                  ? `${result.sourceLabel} · ${result.fileName}`
+                  : result.sourceLabel}
+              </CardDescription>
+            </CardHeader>
 
-            {detectionMethod === "ai-override" && (
-              <Badge tone="info" wrap data-ai-override-badge icon={<SparkIcon width={14} height={14} />}>
-                AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ
-              </Badge>
-            )}
+            <CardContent className="space-y-4">
+              <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="min-w-0 rounded-md bg-surface p-4" data-kpi-total>
+                  <dt className="text-sm font-medium text-muted">Tổng giao dịch</dt>
+                  <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">{result.summary.totalRows} giao dịch</dd>
+                  <p className="mt-1 text-sm text-muted tabular-nums">
+                    Tổng tiền vào: {formatVnd(result.summary.totalInboundVnd)}
+                  </p>
+                </div>
 
-            <Badge
-              tone={balanceMeta.tone}
-              wrap
-              data-balance-status={result.summary.balanceStatus}
-              className="tabular-nums"
-              icon={
-                result.summary.balanceStatus === "continuous" ? (
-                  <CheckBadgeIcon width={14} height={14} />
-                ) : result.summary.balanceStatus === "discrepancy" ? (
-                  <AlertCircleIcon width={14} height={14} />
-                ) : undefined
-              }
-            >
-              {balanceMeta.label}
-            </Badge>
-          </div>
+                <div className="min-w-0 rounded-md bg-primary-soft p-4" data-kpi-matched>
+                  <dt className="text-sm font-medium text-primary">Khớp mã GV</dt>
+                  <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
+                    {formatVnd(result.summary.matchedGvVnd)}
+                  </dd>
+                  <p className="mt-1 text-sm text-fg tabular-nums">
+                    {result.summary.matchedGvCount} giao dịch khớp tự động
+                  </p>
+                </div>
 
-          <CardTitle as="h2">Kết quả đối soát sao kê</CardTitle>
-          <CardDescription>
-            <span data-detection-method={detectionMethod} className="font-medium text-fg">
-              {detectionSummary}
-            </span>
-            {" · "}
-            {result.sourceKind === "local_file" && result.fileName
-              ? `${result.sourceLabel} · ${result.fileName}`
-              : result.sourceLabel}
-          </CardDescription>
-        </CardHeader>
+                <div className="min-w-0 rounded-md bg-surface p-4" data-kpi-unmatched>
+                  <dt className="text-sm font-medium text-muted">Chưa có mã GV</dt>
+                  <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                    {result.summary.unmatchedInboundCount} giao dịch
+                  </dd>
+                  <p className="mt-1 text-sm text-muted tabular-nums">
+                    {formatVnd(result.summary.unmatchedInboundVnd)} cần đối soát tay
+                  </p>
+                </div>
 
-        <CardContent className="space-y-4">
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="min-w-0 rounded-md bg-surface p-4" data-kpi-total>
-              <dt className="text-sm font-medium text-muted">Tổng giao dịch</dt>
-              <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">{result.summary.totalRows} giao dịch</dd>
-              <p className="mt-1 text-sm text-muted tabular-nums">
-                Tổng tiền vào: {formatVnd(result.summary.totalInboundVnd)}
-              </p>
-            </div>
+                <div className="min-w-0 rounded-md bg-surface p-4" data-kpi-outbound>
+                  <dt className="text-sm font-medium text-muted">Chi / Giải ngân</dt>
+                  <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                    {formatVnd(result.summary.totalOutboundVnd)}
+                  </dd>
+                  <p className="mt-1 text-sm text-muted tabular-nums">{result.summary.outboundCount} khoản tiền ra</p>
+                </div>
+              </dl>
 
-            <div className="min-w-0 rounded-md bg-primary-soft p-4" data-kpi-matched>
-              <dt className="text-sm font-medium text-primary">Khớp mã GV</dt>
-              <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
-                {formatVnd(result.summary.matchedGvVnd)}
-              </dd>
-              <p className="mt-1 text-sm text-fg tabular-nums">
-                {result.summary.matchedGvCount} giao dịch khớp tự động
-              </p>
-            </div>
-
-            <div className="min-w-0 rounded-md bg-surface p-4" data-kpi-unmatched>
-              <dt className="text-sm font-medium text-muted">Chưa có mã GV</dt>
-              <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
-                {result.summary.unmatchedInboundCount} giao dịch
-              </dd>
-              <p className="mt-1 text-sm text-muted tabular-nums">
-                {formatVnd(result.summary.unmatchedInboundVnd)} cần đối soát tay
-              </p>
-            </div>
-
-            <div className="min-w-0 rounded-md bg-surface p-4" data-kpi-outbound>
-              <dt className="text-sm font-medium text-muted">Chi / Giải ngân</dt>
-              <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
-                {formatVnd(result.summary.totalOutboundVnd)}
-              </dd>
-              <p className="mt-1 text-sm text-muted tabular-nums">{result.summary.outboundCount} khoản tiền ra</p>
-            </div>
-          </dl>
-
-          {result.summary.piiRedactedItemsCount > 0 && (
-            <div className="flex items-center gap-2 text-sm text-muted" data-pii-summary>
-              <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
-              <span className="min-w-0 tabular-nums">
-                Tự ẩn <strong className="font-semibold text-fg">{result.summary.piiRedactedItemsCount}</strong> mục
-                SĐT/CCCD/STK trên{" "}
-                <strong className="font-semibold text-fg">{result.summary.piiRedactedRowsCount}</strong> giao dịch.
-              </span>
-              <InfoTip label="Chi tiết bảo vệ dữ liệu cá nhân theo Nghị định 13/2023" className="shrink-0">
-                Tự động nhận diện SĐT, CCCD và số tài khoản đối ứng để che ẩn khi công khai sao kê theo Nghị định
-                13/2023/NĐ-CP. Bạn có thể bật hoặc tắt hiển thị nguyên văn ngay trên thiết bị của mình.
-              </InfoTip>
-            </div>
-          )}
-
-          {result.summary.balanceStatus === "discrepancy" && (
-            <Callout tone="warning" title="Phát hiện sai lệch chuỗi số dư liên tục" data-balance-discrepancy-callout>
-              <p className="text-sm text-fg tabular-nums">
-                Phát hiện {result.summary.balanceDiscrepancies.length} vị trí số dư sau giao dịch không khớp với số dư
-                liền kề cộng/trừ phát sinh (ví dụ dòng #{result.summary.balanceDiscrepancies[0]?.rowNumber}: chênh{" "}
-                {formatVnd(Math.abs(result.summary.balanceDiscrepancies[0]?.deltaVnd ?? 0))}). Có thể tệp bị thiếu dòng
-                hoặc bị chỉnh sửa thủ công.
-              </p>
-            </Callout>
-          )}
-
-          {result.pdfMeta?.truncatedByPages && (
-            <Callout
-              tone="info"
-              title={`Giới hạn ${MAX_PDF_PAGES} trang PDF trên trình duyệt`}
-              data-pdf-truncated-callout
-            >
-              <p className="text-sm text-fg tabular-nums">
-                Tệp PDF này có tổng cộng {result.pdfMeta.totalPages} trang, nên trình duyệt chỉ đọc{" "}
-                {result.pdfMeta.processedPages} trang đầu tiên (tối đa {MAX_PDF_PAGES} trang) để giữ bộ nhớ nhanh và an
-                toàn. Nếu cần đối soát trọn năm, bạn có thể tách tệp PDF theo tháng/quý hoặc xuất sao kê CSV / Excel
-                (.xlsx) từ ngân hàng.
-              </p>
-            </Callout>
-          )}
-
-          {result.summary.truncated &&
-            (!result.pdfMeta?.truncatedByPages || result.summary.totalRows >= MAX_PARSED_ROWS) && (
-              <Callout tone="info" title="Giới hạn 5.000 dòng trên trình duyệt" data-truncated-callout>
-                <p className="text-sm text-fg tabular-nums">
-                  Tệp sao kê dài hơn 5.000 giao dịch nên trình duyệt chỉ đọc 5.000 dòng đầu tiên để giữ tốc độ mượt mà.
-                </p>
-              </Callout>
-            )}
-
-          {result.sourceKind === "local_file" && fileSha256 && (
-            <div
-              data-file-sha256-row
-              className="flex flex-col gap-3 rounded-md bg-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
-            >
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-muted">
-                  <LockIcon width={16} height={16} className="shrink-0 text-primary" />
-                  <span>Mã vân tay tệp gốc (SHA-256 cục bộ)</span>
-                  <InfoTip label="Ý nghĩa mã vân tay tệp gốc SHA-256 khi đối chiếu sao kê">
-                    {SHA256_INFOTIP_COPY}
+              {result.summary.piiRedactedItemsCount > 0 && (
+                <div className="flex items-center gap-2 text-sm text-muted" data-pii-summary>
+                  <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+                  <span className="min-w-0 tabular-nums">
+                    Tự ẩn <strong className="font-semibold text-fg">{result.summary.piiRedactedItemsCount}</strong> mục
+                    SĐT/CCCD/STK trên{" "}
+                    <strong className="font-semibold text-fg">{result.summary.piiRedactedRowsCount}</strong> giao dịch.
+                  </span>
+                  <InfoTip label="Chi tiết bảo vệ dữ liệu cá nhân theo Nghị định 13/2023" className="shrink-0">
+                    Tự động nhận diện SĐT, CCCD và số tài khoản đối ứng để che ẩn khi công khai sao kê theo Nghị định
+                    13/2023/NĐ-CP. Bạn có thể bật hoặc tắt hiển thị nguyên văn ngay trên thiết bị của mình.
                   </InfoTip>
                 </div>
-                <p data-file-sha256-value className="min-w-0 text-fg">
-                  <MachineId className="text-fg">{fileSha256}</MachineId>
-                </p>
-              </div>
-
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                data-copy-sha256
-                onClick={() => void handleCopySha256()}
-                className="min-h-11 shrink-0 max-sm:w-full"
-              >
-                {copyShaStatus === "copied" ? (
-                  <>
-                    <CheckIcon width={16} height={16} className="text-primary" />
-                    <span>Đã sao chép</span>
-                  </>
-                ) : copyShaStatus === "failed" ? (
-                  <span>Không chép được</span>
-                ) : (
-                  <span>Sao chép mã băm</span>
-                )}
-              </Button>
-            </div>
-          )}
-
-          <div data-statement-export-actions className="space-y-3 border-t border-border pt-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  data-export-redacted-csv
-                  disabled={isParsing || result.rows.length === 0}
-                  onClick={handleExportRedactedCsv}
-                  className="max-sm:w-full"
-                >
-                  <DownloadIcon width={18} height={18} />
-                  <span>Tải CSV đã ẩn thông tin cá nhân</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  data-print-reconciliation-report
-                  disabled={isParsing || result.rows.length === 0}
-                  onClick={handlePrintReport}
-                  className="max-sm:w-full"
-                >
-                  <PrinterIcon width={18} height={18} />
-                  <span>In biên bản A4 / PDF</span>
-                </Button>
-
-                <StatementAuditCardExportButton
-                  result={result}
-                  sha256Hex={fileSha256}
-                  disabled={isParsing || result.rows.length === 0}
-                  className="max-sm:w-full"
-                />
-              </div>
-
-              <div className="flex items-center gap-1.5 text-sm text-muted">
-                <span>Xuất cục bộ chuẩn Nghị định 13 &amp; 93</span>
-                <InfoTip variant="help" label="Quy tắc ẩn thông tin cá nhân Nghị định 13 khi tải CSV và in biên bản A4">
-                  Tệp CSV tải xuống luôn tự động che SĐT, CCCD, email, số tài khoản đối ứng, tên tệp gốc và vô hiệu hóa
-                  công thức Excel (=, +, -, @) — ngay cả khi bạn đang tạm bật xem nguyên văn trên màn hình. Bản in A4 /
-                  Lưu PDF tạo biên bản đối soát kèm mã băm SHA-256 và mã QR kiểm chứng độc lập.
-                </InfoTip>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div className="inline-flex min-h-11 items-center gap-2.5">
-                <Checkbox
-                  id={zeroMemoCheckboxId}
-                  data-zero-memo-csv-toggle
-                  checked={zeroMemoCsv}
-                  aria-describedby={zeroMemoHintId}
-                  onCheckedChange={(checked) => handleToggleZeroMemoCsv(checked === true)}
-                />
-                <label
-                  htmlFor={zeroMemoCheckboxId}
-                  data-zero-memo-csv-label
-                  className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg select-none"
-                >
-                  Ẩn toàn bộ lời nhắn tự do (giữ ngày, loại GD, số tiền, số dư, TK đã che &amp; mã GV)
-                </label>
-              </div>
-              <InfoTip
-                id={zeroMemoHintId}
-                variant="help"
-                label="Giải thích chế độ ẩn toàn bộ lời nhắn tự do trong tệp CSV tải xuống"
-              >
-                Khi bật tùy chọn này, tệp CSV tải xuống xóa toàn bộ lời nhắn tự do từ ngân hàng (kể cả họ tên viết dính
-                liền trong lời nhắn), thay bằng nhãn chuẩn “[Đã ẩn lời nhắn — Mã đối soát: GV...]” hoặc “[Đã ẩn lời nhắn
-                tự do]”; vẫn giữ nguyên ngày giao dịch, loại thu/chi, số tiền, số dư sau GD, tài khoản đối ứng đã che và
-                mã đối soát GV hợp lệ.
-              </InfoTip>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 1-click Zero-PII AI Statement Summary Card */}
-      <StatementAiSummaryCard request={buildLocalCheckerAiSummaryInput(result)} headingLevel="h2" />
-
-      {/* 1-click Public Statement Audit Announcement Kit (DOS/Give#1526) */}
-      <StatementAuditShareKit result={result} sha256Hex={fileSha256} origin={origin} />
-
-      {/* Filter bar + Privacy Masking Toggle + Search */}
-      <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4 print:hidden">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0 space-y-2">
-            <p id={filterGroupId} className="label mb-0">
-              Lọc giao dịch sao kê
-            </p>
-            <ScrollRow ringRoom fadeClassName="" wrapClassName="-my-1" className="gap-2 py-1">
-              <div role="group" aria-labelledby={filterGroupId} className="flex items-center gap-2">
-                {STATEMENT_FILTER_OPTIONS.map((item) => {
-                  const active = activeFilter === item.value
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      aria-pressed={active}
-                      data-filter={item.value}
-                      onClick={() => handleFilterSelect(item.value)}
-                      className={cn(
-                        "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded px-3 py-2 text-sm font-semibold whitespace-nowrap tabular-nums transition-colors duration-150 motion-reduce:transition-none",
-                        active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
-                      )}
-                    >
-                      {item.label} ({filterCounts[item.value]})
-                    </button>
-                  )
-                })}
-              </div>
-            </ScrollRow>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <button
-              type="button"
-              aria-pressed={maskPii}
-              data-pii-toggle
-              onClick={handleToggleMaskPii}
-              className={cn(
-                "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
-                maskPii ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
               )}
-            >
-              {maskPii && <CheckIcon width={16} height={16} />}
-              <span>Ẩn thông tin cá nhân (SĐT/CCCD)</span>
-            </button>
 
-            <div className="w-full min-w-0 sm:w-64">
-              <label htmlFor={searchInputId} className="label">
-                Tìm theo mã GV hoặc nội dung
-              </label>
-              <div className="relative">
-                <SearchIcon
-                  width={16}
-                  height={16}
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
-                />
-                <Input
-                  id={searchInputId}
-                  type="search"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  value={searchQuery}
-                  onChange={(event) => {
-                    setSearchQuery(event.target.value)
+              {result.summary.balanceStatus === "discrepancy" && (
+                <Callout
+                  tone="warning"
+                  title="Phát hiện sai lệch chuỗi số dư liên tục"
+                  data-balance-discrepancy-callout
+                >
+                  <p className="text-sm text-fg tabular-nums">
+                    Phát hiện {result.summary.balanceDiscrepancies.length} vị trí số dư sau giao dịch không khớp với số
+                    dư liền kề cộng/trừ phát sinh (ví dụ dòng #{result.summary.balanceDiscrepancies[0]?.rowNumber}:
+                    chênh {formatVnd(Math.abs(result.summary.balanceDiscrepancies[0]?.deltaVnd ?? 0))}). Có thể tệp bị
+                    thiếu dòng hoặc bị chỉnh sửa thủ công.
+                  </p>
+                </Callout>
+              )}
+
+              {result.pdfMeta?.truncatedByPages && (
+                <Callout
+                  tone="info"
+                  title={`Giới hạn ${MAX_PDF_PAGES} trang PDF trên trình duyệt`}
+                  data-pdf-truncated-callout
+                >
+                  <p className="text-sm text-fg tabular-nums">
+                    Tệp PDF này có tổng cộng {result.pdfMeta.totalPages} trang, nên trình duyệt chỉ đọc{" "}
+                    {result.pdfMeta.processedPages} trang đầu tiên (tối đa {MAX_PDF_PAGES} trang) để giữ bộ nhớ nhanh và
+                    an toàn. Nếu cần đối soát trọn năm, bạn có thể tách tệp PDF theo tháng/quý hoặc xuất sao kê CSV /
+                    Excel (.xlsx) từ ngân hàng.
+                  </p>
+                </Callout>
+              )}
+
+              {result.summary.truncated &&
+                (!result.pdfMeta?.truncatedByPages || result.summary.totalRows >= MAX_PARSED_ROWS) && (
+                  <Callout tone="info" title="Giới hạn 5.000 dòng trên trình duyệt" data-truncated-callout>
+                    <p className="text-sm text-fg tabular-nums">
+                      Tệp sao kê dài hơn 5.000 giao dịch nên trình duyệt chỉ đọc 5.000 dòng đầu tiên để giữ tốc độ mượt
+                      mà.
+                    </p>
+                  </Callout>
+                )}
+
+              {result.sourceKind === "local_file" && fileSha256 && (
+                <div
+                  data-file-sha256-row
+                  className="flex flex-col gap-3 rounded-md bg-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-muted">
+                      <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+                      <span>Mã vân tay tệp gốc (SHA-256 cục bộ)</span>
+                      <InfoTip label="Ý nghĩa mã vân tay tệp gốc SHA-256 khi đối chiếu sao kê">
+                        {SHA256_INFOTIP_COPY}
+                      </InfoTip>
+                    </div>
+                    <p data-file-sha256-value className="min-w-0 text-fg">
+                      <MachineId className="text-fg">{fileSha256}</MachineId>
+                    </p>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-copy-sha256
+                    onClick={() => void handleCopySha256()}
+                    className="min-h-11 shrink-0 max-sm:w-full"
+                  >
+                    {copyShaStatus === "copied" ? (
+                      <>
+                        <CheckIcon width={16} height={16} className="text-primary" />
+                        <span>Đã sao chép</span>
+                      </>
+                    ) : copyShaStatus === "failed" ? (
+                      <span>Không chép được</span>
+                    ) : (
+                      <span>Sao chép mã băm</span>
+                    )}
+                  </Button>
+                </div>
+              )}
+
+              <div data-statement-export-actions className="space-y-3 border-t border-border pt-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      data-export-redacted-csv
+                      disabled={isParsing || result.rows.length === 0}
+                      onClick={handleExportRedactedCsv}
+                      className="max-sm:w-full"
+                    >
+                      <DownloadIcon width={18} height={18} />
+                      <span>Tải CSV đã ẩn thông tin cá nhân</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      data-print-reconciliation-report
+                      disabled={isParsing || result.rows.length === 0}
+                      onClick={handlePrintReport}
+                      className="max-sm:w-full"
+                    >
+                      <PrinterIcon width={18} height={18} />
+                      <span>In biên bản A4 / PDF</span>
+                    </Button>
+
+                    <StatementAuditCardExportButton
+                      result={result}
+                      sha256Hex={fileSha256}
+                      disabled={isParsing || result.rows.length === 0}
+                      className="max-sm:w-full"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-sm text-muted">
+                    <span>Xuất cục bộ chuẩn Nghị định 13 &amp; 93</span>
+                    <InfoTip
+                      variant="help"
+                      label="Quy tắc ẩn thông tin cá nhân Nghị định 13 khi tải CSV và in biên bản A4"
+                    >
+                      Tệp CSV tải xuống luôn tự động che SĐT, CCCD, email, số tài khoản đối ứng, tên tệp gốc và vô hiệu
+                      hóa công thức Excel (=, +, -, @) — ngay cả khi bạn đang tạm bật xem nguyên văn trên màn hình. Bản
+                      in A4 / Lưu PDF tạo biên bản đối soát kèm mã băm SHA-256 và mã QR kiểm chứng độc lập.
+                    </InfoTip>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="inline-flex min-h-11 items-center gap-2.5">
+                    <Checkbox
+                      id={zeroMemoCheckboxId}
+                      data-zero-memo-csv-toggle
+                      checked={zeroMemoCsv}
+                      aria-describedby={zeroMemoHintId}
+                      onCheckedChange={(checked) => handleToggleZeroMemoCsv(checked === true)}
+                    />
+                    <label
+                      htmlFor={zeroMemoCheckboxId}
+                      data-zero-memo-csv-label
+                      className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg select-none"
+                    >
+                      Ẩn toàn bộ lời nhắn tự do (giữ ngày, loại GD, số tiền, số dư, TK đã che &amp; mã GV)
+                    </label>
+                  </div>
+                  <InfoTip
+                    id={zeroMemoHintId}
+                    variant="help"
+                    label="Giải thích chế độ ẩn toàn bộ lời nhắn tự do trong tệp CSV tải xuống"
+                  >
+                    Khi bật tùy chọn này, tệp CSV tải xuống xóa toàn bộ lời nhắn tự do từ ngân hàng (kể cả họ tên viết
+                    dính liền trong lời nhắn), thay bằng nhãn chuẩn “[Đã ẩn lời nhắn — Mã đối soát: GV...]” hoặc “[Đã ẩn
+                    lời nhắn tự do]”; vẫn giữ nguyên ngày giao dịch, loại thu/chi, số tiền, số dư sau GD, tài khoản đối
+                    ứng đã che và mã đối soát GV hợp lệ.
+                  </InfoTip>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 1-click Zero-PII AI Statement Summary Card */}
+          <StatementAiSummaryCard request={buildLocalCheckerAiSummaryInput(result)} headingLevel="h2" />
+
+          {/* 1-click Public Statement Audit Announcement Kit (DOS/Give#1526) */}
+          <StatementAuditShareKit result={result} sha256Hex={fileSha256} origin={origin} />
+
+          {/* Filter bar + Privacy Masking Toggle + Search */}
+          <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4 print:hidden">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className="min-w-0 space-y-2">
+                <p id={filterGroupId} className="label mb-0">
+                  Lọc giao dịch sao kê
+                </p>
+                <ScrollRow ringRoom fadeClassName="" wrapClassName="-my-1" className="gap-2 py-1">
+                  <div role="group" aria-labelledby={filterGroupId} className="flex items-center gap-2">
+                    {STATEMENT_FILTER_OPTIONS.map((item) => {
+                      const active = activeFilter === item.value
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          aria-pressed={active}
+                          data-filter={item.value}
+                          onClick={() => handleFilterSelect(item.value)}
+                          className={cn(
+                            "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded px-3 py-2 text-sm font-semibold whitespace-nowrap tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                            active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                          )}
+                        >
+                          {item.label} ({filterCounts[item.value]})
+                        </button>
+                      )
+                    })}
+                  </div>
+                </ScrollRow>
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <button
+                  type="button"
+                  aria-pressed={maskPii}
+                  data-pii-toggle
+                  onClick={handleToggleMaskPii}
+                  className={cn(
+                    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
+                    maskPii ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                  )}
+                >
+                  {maskPii && <CheckIcon width={16} height={16} />}
+                  <span>Ẩn thông tin cá nhân (SĐT/CCCD)</span>
+                </button>
+
+                <div className="w-full min-w-0 sm:w-64">
+                  <label htmlFor={searchInputId} className="label">
+                    Tìm theo mã GV hoặc nội dung
+                  </label>
+                  <div className="relative">
+                    <SearchIcon
+                      width={16}
+                      height={16}
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+                    />
+                    <Input
+                      id={searchInputId}
+                      type="search"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={searchQuery}
+                      onChange={(event) => {
+                        setSearchQuery(event.target.value)
+                        setPageIndex(0)
+                      }}
+                      placeholder="Mã GV, tên hoặc nội dung..."
+                      className="pl-9"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted tabular-nums">
+              <p data-row-count>
+                Đang hiển thị <strong className="font-semibold text-fg">{visibleRows.length}</strong> /{" "}
+                {filteredRows.length} giao dịch phù hợp (tổng {result.rows.length} giao dịch)
+              </p>
+              {hasActiveFilter && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11"
+                  onClick={() => {
+                    setActiveFilter("all")
+                    setSearchQuery("")
+                    setPageIndex(0)
+                    setAnnouncement(`Đã đặt lại bộ lọc, hiển thị toàn bộ ${result.rows.length} giao dịch.`)
+                  }}
+                >
+                  Đặt lại bộ lọc
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Responsive accessible statement table */}
+          <Card className="p-0 sm:p-0 print:hidden" data-statement-ledger-card>
+            {visibleRows.length === 0 ? (
+              <div className="flex flex-col items-center px-4 py-12 text-center">
+                <LedgerIcon width={40} height={40} className="text-muted" />
+                <h3 className="mt-4 text-h3 text-fg">Không có giao dịch nào khớp bộ lọc</h3>
+                <p className="mt-2 max-w-[46ch] text-sm text-muted">
+                  Thử xóa từ khóa tìm kiếm hoặc chọn lại mục “Tất cả” để xem toàn bộ giao dịch trong tệp sao kê hiện
+                  tại.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  className="mt-4"
+                  onClick={() => {
+                    setActiveFilter("all")
+                    setSearchQuery("")
                     setPageIndex(0)
                   }}
-                  placeholder="Mã GV, tên hoặc nội dung..."
-                  className="pl-9"
-                />
+                >
+                  Xem tất cả giao dịch
+                </Button>
               </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted tabular-nums">
-          <p data-row-count>
-            Đang hiển thị <strong className="font-semibold text-fg">{visibleRows.length}</strong> /{" "}
-            {filteredRows.length} giao dịch phù hợp (tổng {result.rows.length} giao dịch)
-          </p>
-          {hasActiveFilter && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="min-h-11"
-              onClick={() => {
-                setActiveFilter("all")
-                setSearchQuery("")
-                setPageIndex(0)
-                setAnnouncement(`Đã đặt lại bộ lọc, hiển thị toàn bộ ${result.rows.length} giao dịch.`)
-              }}
-            >
-              Đặt lại bộ lọc
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Responsive accessible statement table */}
-      <Card className="p-0 sm:p-0 print:hidden" data-statement-ledger-card>
-        {visibleRows.length === 0 ? (
-          <div className="flex flex-col items-center px-4 py-12 text-center">
-            <LedgerIcon width={40} height={40} className="text-muted" />
-            <h3 className="mt-4 text-h3 text-fg">Không có giao dịch nào khớp bộ lọc</h3>
-            <p className="mt-2 max-w-[46ch] text-sm text-muted">
-              Thử xóa từ khóa tìm kiếm hoặc chọn lại mục “Tất cả” để xem toàn bộ giao dịch trong tệp sao kê hiện tại.
-            </p>
-            <Button
-              variant="secondary"
-              size="md"
-              className="mt-4"
-              onClick={() => {
-                setActiveFilter("all")
-                setSearchQuery("")
-                setPageIndex(0)
-              }}
-            >
-              Xem tất cả giao dịch
-            </Button>
-          </div>
-        ) : (
-          <Table regionLabel={`Bảng giao dịch sao kê ${result.layout.bankName}`} scrollHint>
-            <TableCaption className="sr-only">
-              Chi tiết các dòng giao dịch sao kê ngân hàng đã được đọc, che thông tin cá nhân và đối soát mã GV ngay
-              trên trình duyệt
-            </TableCaption>
-            <TableHeader>
-              <TableRow className="hover:bg-surface">
-                <TableHead scope="col" className="whitespace-nowrap">
-                  Ngày GD
-                </TableHead>
-                <TableHead scope="col" className="whitespace-nowrap">
-                  Trạng thái &amp; Mã GV
-                </TableHead>
-                <TableHead scope="col">Nội dung sao kê &amp; Đối ứng</TableHead>
-                <TableHead scope="col" numeric className="whitespace-nowrap">
-                  Số tiền (VND)
-                </TableHead>
-                {hasBalanceColumn && (
-                  <TableHead scope="col" numeric className="whitespace-nowrap">
-                    Số dư (VND)
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibleRows.map((row) => {
-                const badge = statusBadgeMeta(row.matchStatus)
-                const isInbound = row.direction === "in"
-                const displayDescription = maskPii ? row.maskedDescription : row.rawDescription
-                const displayAccount = maskPii ? row.counterpartyAccountMasked : row.counterpartyAccountRaw
-
-                return (
-                  <TableRow key={row.id} data-statement-row={row.rowNumber} data-match-status={row.matchStatus}>
-                    <TableCell className="whitespace-nowrap">
-                      <span className="font-medium text-fg tabular-nums">{row.dateText}</span>
-                      {row.refNo && <span className="mt-1 block text-sm text-muted tabular-nums">{row.refNo}</span>}
-                    </TableCell>
-
-                    <TableCell className="whitespace-nowrap">
-                      <div className="flex flex-col items-start gap-1.5">
-                        <Badge tone={badge.tone}>{badge.label}</Badge>
-                        {row.primaryGvCode && <RefCode size="inline">{row.primaryGvCode}</RefCode>}
-                      </div>
-                    </TableCell>
-
-                    <TableCell className="min-w-[16rem] break-words">
-                      <p className="text-fg" data-row-description>
-                        {displayDescription || "—"}
-                      </p>
-                      {(row.counterpartyName || displayAccount) && (
-                        <p className="mt-1 text-sm text-muted tabular-nums">
-                          {[row.counterpartyName, displayAccount ? `TK ${displayAccount}` : null]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </p>
-                      )}
-                      {maskPii && row.piiRedactionCount > 0 && (
-                        <p className="mt-1 text-sm font-medium text-primary tabular-nums" data-row-pii-note>
-                          Đã tự động ẩn {row.piiRedactionCount} thông tin cá nhân
-                        </p>
-                      )}
-                    </TableCell>
-
-                    <TableCell
-                      numeric
-                      className={cn("font-bold whitespace-nowrap", isInbound ? "text-primary" : "text-fg")}
-                    >
-                      {isInbound ? "+" : "−"}
-                      {formatVnd(row.amountVnd)}
-                    </TableCell>
-
+            ) : (
+              <Table
+                regionLabel={
+                  result.layout.bankId === "generic"
+                    ? "Bảng giao dịch sao kê"
+                    : `Bảng giao dịch sao kê ${result.layout.bankName}`
+                }
+                scrollHint
+              >
+                <TableCaption className="sr-only">
+                  Chi tiết các dòng giao dịch sao kê ngân hàng đã được đọc, che thông tin cá nhân và đối soát mã GV ngay
+                  trên trình duyệt
+                </TableCaption>
+                <TableHeader>
+                  <TableRow className="hover:bg-surface">
+                    <TableHead scope="col" className="whitespace-nowrap">
+                      Ngày GD
+                    </TableHead>
+                    <TableHead scope="col" className="whitespace-nowrap">
+                      Trạng thái &amp; Mã GV
+                    </TableHead>
+                    <TableHead scope="col">Nội dung sao kê &amp; Đối ứng</TableHead>
+                    <TableHead scope="col" numeric className="whitespace-nowrap">
+                      Số tiền (VND)
+                    </TableHead>
                     {hasBalanceColumn && (
-                      <TableCell numeric className="whitespace-nowrap text-muted">
-                        {row.balanceVnd !== null ? formatVnd(row.balanceVnd) : "—"}
-                      </TableCell>
+                      <TableHead scope="col" numeric className="whitespace-nowrap">
+                        Số dư (VND)
+                      </TableHead>
                     )}
                   </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+                </TableHeader>
+                <TableBody>
+                  {visibleRows.map((row) => {
+                    const badge = statusBadgeMeta(row.matchStatus)
+                    const isInbound = row.direction === "in"
+                    const displayDescription = maskPii ? row.maskedDescription : row.rawDescription
+                    const displayAccount = maskPii ? row.counterpartyAccountMasked : row.counterpartyAccountRaw
 
-      {/* Pagination controls when filtered result exceeds 100 rows */}
-      {totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted tabular-nums print:hidden">
-          <p>
-            Trang <strong className="font-semibold text-fg">{safePageIndex + 1}</strong> / {totalPages} (tối đa{" "}
-            {MAX_DISPLAY_ROWS} dòng mỗi trang)
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="min-h-11"
-              disabled={safePageIndex === 0}
-              onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-            >
-              Trang trước
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="min-h-11"
-              disabled={safePageIndex >= totalPages - 1}
-              onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
-            >
-              Trang sau
-            </Button>
-          </div>
-        </div>
-      )}
+                    return (
+                      <TableRow key={row.id} data-statement-row={row.rowNumber} data-match-status={row.matchStatus}>
+                        <TableCell className="whitespace-nowrap">
+                          <span className="font-medium text-fg tabular-nums">{row.dateText}</span>
+                          {row.refNo && <span className="mt-1 block text-sm text-muted tabular-nums">{row.refNo}</span>}
+                        </TableCell>
 
-      {/* Single contextual share bar below the reconciled results workspace (DOS/Give#731, DOS/Give#755) */}
-      <div
-        data-statement-result-share
-        className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden"
-      >
-        <p className="max-w-[68ch] text-sm text-muted">
-          Chia sẻ tóm tắt kết quả đối soát (chỉ gồm tên ngân hàng, số giao dịch và trạng thái khớp số dư — 0 thông tin
-          cá nhân):
-        </p>
-        <ShareButtons
-          path="/kiem-tra-sao-ke"
-          title={`Kết quả đối soát sao kê ${result.layout.bankName} trên Give`}
-          origin={origin}
-          shareText={buildStatementCheckerShareSummary(result)}
-          surface="statement_checker"
-        />
-      </div>
+                        <TableCell className="whitespace-nowrap">
+                          <div className="flex flex-col items-start gap-1.5">
+                            <Badge tone={badge.tone}>{badge.label}</Badge>
+                            {row.primaryGvCode && <RefCode size="inline">{row.primaryGvCode}</RefCode>}
+                          </div>
+                        </TableCell>
 
-      {/* Monochrome-friendly Decree 93/2021 & Decree 13/2023 A4 Reconciliation Certificate (DOS/Give#797) */}
-      <div
-        role="region"
-        aria-labelledby={printHeadingId}
-        data-statement-print-report
-        className="decree93-report-root hidden space-y-6 text-fg print:block"
-      >
-        <div className="border-b border-border pb-4 print:break-inside-avoid">
-          <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase">
-            <ShieldIcon width={16} height={16} className="shrink-0" />
-            <span>GIVE.VN · BIÊN BẢN ĐỐI SOÁT CỤC BỘ (NĐ 93/2021/NĐ-CP &amp; NĐ 13/2023/NĐ-CP)</span>
-          </p>
-          <h2 id={printHeadingId} data-print-report-title className="mt-1 text-h2 text-fg">
-            {printModel.reportTitle}
-          </h2>
+                        <TableCell className="min-w-[16rem] break-words">
+                          <p className="text-fg" data-row-description>
+                            {displayDescription || "—"}
+                          </p>
+                          {(row.counterpartyName || displayAccount) && (
+                            <p className="mt-1 text-sm text-muted tabular-nums">
+                              {[row.counterpartyName, displayAccount ? `TK ${displayAccount}` : null]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
+                          {maskPii && row.piiRedactionCount > 0 && (
+                            <p className="mt-1 text-sm font-medium text-primary tabular-nums" data-row-pii-note>
+                              Đã tự động ẩn {row.piiRedactionCount} thông tin cá nhân
+                            </p>
+                          )}
+                        </TableCell>
 
-          <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 print:grid-cols-2">
-            <div className="min-w-0">
-              <dt className="inline text-muted">Ngân hàng nhận diện: </dt>
-              <dd data-print-bank className="inline font-semibold break-words text-fg tabular-nums">
-                {printModel.bankDisplay}
-              </dd>
-              <span className="text-muted"> ({printModel.detectionMethodLabel})</span>
-            </div>
+                        <TableCell
+                          numeric
+                          className={cn("font-bold whitespace-nowrap", isInbound ? "text-primary" : "text-fg")}
+                        >
+                          {isInbound ? "+" : "−"}
+                          {formatVnd(row.amountVnd)}
+                        </TableCell>
 
-            <div className="min-w-0 tabular-nums">
-              <dt className="inline text-muted">Kỳ ngày giao dịch: </dt>
-              <dd data-print-period className="inline font-semibold text-fg">
-                {printModel.periodLabel}
-              </dd>
-            </div>
+                        {hasBalanceColumn && (
+                          <TableCell numeric className="whitespace-nowrap text-muted">
+                            {row.balanceVnd !== null ? formatVnd(row.balanceVnd) : "—"}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
 
-            <div className="min-w-0">
-              <dt className="inline text-muted">Nguồn dữ liệu: </dt>
-              <dd data-print-source className="inline font-semibold break-words text-fg">
-                {printModel.sourceSummaryLabel}
-              </dd>
-            </div>
-
-            <div className="min-w-0 tabular-nums">
-              <dt className="inline text-muted">Thời điểm lập biên bản: </dt>
-              <dd data-print-timestamp className="inline font-semibold text-fg">
-                {printModel.printedAtIso ? (
-                  <time dateTime={printModel.printedAtIso}>{printModel.printedAtText} (GMT+7)</time>
-                ) : (
-                  printModel.printedAtText
-                )}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="space-y-3 print:break-inside-avoid">
-          <h3 className="text-h3 text-fg">1. Tổng hợp số liệu thu/chi &amp; đối chiếu mã GV</h3>
-          <dl className="grid gap-3 sm:grid-cols-2 print:grid-cols-4">
-            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-              <dt className="text-xs font-medium text-muted">Tổng giao dịch đã quét</dt>
-              <dd data-print-total-rows className="mt-1 text-base font-bold text-fg tabular-nums">
-                {printModel.totalRows} giao dịch
-              </dd>
-              <p className="mt-0.5 text-xs text-muted tabular-nums">
-                {printModel.inboundCount} khoản thu · {printModel.outboundCount} khoản chi
+          {/* Pagination controls when filtered result exceeds 100 rows */}
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted tabular-nums print:hidden">
+              <p>
+                Trang <strong className="font-semibold text-fg">{safePageIndex + 1}</strong> / {totalPages} (tối đa{" "}
+                {MAX_DISPLAY_ROWS} dòng mỗi trang)
               </p>
-            </div>
-
-            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-              <dt className="text-xs font-medium text-muted">Tổng tiền vào</dt>
-              <dd data-print-total-in className="mt-1 text-base font-bold text-fg tabular-nums">
-                {formatVnd(printModel.totalInboundVnd)}
-              </dd>
-              <p className="mt-0.5 text-xs text-muted tabular-nums">
-                Chưa có mã GV: {printModel.unmatchedInboundCount} GD ({formatVnd(printModel.unmatchedInboundVnd)})
-              </p>
-            </div>
-
-            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-              <dt className="text-xs font-medium text-muted">Khớp mã đối chiếu GV</dt>
-              <dd data-print-matched-gv className="mt-1 text-base font-bold text-fg tabular-nums">
-                {printModel.matchedGvCount} giao dịch
-              </dd>
-              <p className="mt-0.5 text-xs text-muted tabular-nums">Tổng khớp: {formatVnd(printModel.matchedGvVnd)}</p>
-            </div>
-
-            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
-              <dt className="text-xs font-medium text-muted">Tổng tiền ra / Giải ngân</dt>
-              <dd data-print-total-out className="mt-1 text-base font-bold text-fg tabular-nums">
-                {formatVnd(printModel.totalOutboundVnd)}
-              </dd>
-              <p className="mt-0.5 text-xs text-muted tabular-nums">{printModel.outboundCount} giao dịch chi</p>
-            </div>
-          </dl>
-        </div>
-
-        <div className="space-y-3">
-          <h3 className="text-h3 text-fg">2. Kiểm chứng chuỗi số dư liên tục chính xác tuyệt đối</h3>
-          <div
-            data-print-balance-verdict={printModel.balanceStatus}
-            className="rounded-md border border-border bg-surface p-3 print:break-inside-avoid"
-          >
-            <p className="font-semibold text-fg">{printModel.balanceVerdictLabel}</p>
-            <p className="mt-1 text-sm text-muted tabular-nums">{printModel.balanceVerdictDetail}</p>
-          </div>
-
-          {printModel.discrepancies.length > 0 && (
-            <div className="space-y-2">
-              <div className="overflow-x-auto rounded-md border border-border print:overflow-visible">
-                <table data-print-discrepancy-table className="w-full border-collapse text-sm tabular-nums">
-                  <thead>
-                    <tr className="border-b border-border bg-surface text-left">
-                      <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap text-fg">
-                        Dòng #
-                      </th>
-                      <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap text-fg">
-                        Ngày GD
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
-                        Số dư kỳ vọng (VND)
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
-                        Số dư thực tế (VND)
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
-                        Chênh lệch (VND)
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {printModel.discrepancies.map((item) => (
-                      <tr
-                        key={item.rowNumber}
-                        data-print-discrepancy-row={item.rowNumber}
-                        className="border-b border-border last:border-b-0"
-                      >
-                        <td className="px-3 py-2 whitespace-nowrap text-fg">#{item.rowNumber}</td>
-                        <td className="px-3 py-2 whitespace-nowrap text-fg">{item.dateText}</td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap text-fg">
-                          {formatVnd(item.expectedVnd)}
-                        </td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap text-fg">{formatVnd(item.actualVnd)}</td>
-                        <td className="px-3 py-2 text-right font-semibold whitespace-nowrap text-danger">
-                          {item.deltaVnd >= 0 ? "+" : "−"}
-                          {formatVnd(Math.abs(item.deltaVnd))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={safePageIndex === 0}
+                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                >
+                  Trang trước
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={safePageIndex >= totalPages - 1}
+                  onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
+                >
+                  Trang sau
+                </Button>
               </div>
-
-              {printModel.omittedDiscrepancyCount > 0 && (
-                <p data-print-discrepancy-omitted className="text-sm text-muted tabular-nums">
-                  Đã hiển thị {printModel.discrepancies.length} vị trí lệch đầu tiên; còn{" "}
-                  {printModel.omittedDiscrepancyCount} vị trí lệch khác trên tổng {printModel.totalDiscrepancyCount} vị
-                  trí (tải tệp CSV đã ẩn thông tin cá nhân để tra cứu đầy đủ).
-                </p>
-              )}
             </div>
           )}
-        </div>
 
-        <div className="space-y-3 print:break-inside-avoid">
-          <h3 className="text-h3 text-fg">3. Mã vân tay tệp gốc SHA-256 &amp; Bảo vệ dữ liệu cá nhân (NĐ 13/2023)</h3>
-          <dl className="space-y-2 rounded-md border border-border bg-surface p-3 text-sm">
-            <div>
-              <dt className="font-medium text-muted">Mã băm SHA-256 tệp sao kê gốc:</dt>
-              <dd data-print-sha256 className="mt-0.5 text-fg">
-                {printModel.sha256Hex ? (
-                  <MachineId className="text-fg">{printModel.sha256Hex}</MachineId>
-                ) : (
-                  <span className="text-muted">{printModel.sha256Display}</span>
-                )}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="font-medium text-muted">Tuân thủ Nghị định 13/2023/NĐ-CP:</dt>
-              <dd data-print-pii-summary className="mt-0.5 text-fg tabular-nums">
-                {printModel.piiSummaryText}
-              </dd>
-            </div>
-
-            {printModel.truncationNotes.length > 0 && (
-              <div>
-                <dt className="font-medium text-muted">Phạm vi đọc trên trình duyệt:</dt>
-                <dd data-print-truncation-notes className="mt-0.5 text-fg tabular-nums">
-                  {printModel.truncationNotes.join(" ")}
-                </dd>
-              </div>
-            )}
-          </dl>
-        </div>
-
-        {printModel.verificationQr && (
-          <VerificationQrCard
-            campaignTitle={`Công cụ kiểm tra sao kê độc lập (${printModel.bankName})`}
-            statementQr={printModel.verificationQr}
-            generatedAtText={printModel.printedAtText}
-            generatedAtIso={printModel.printedAtIso}
-            heading="Mã QR tự kiểm chứng độc lập trên trình duyệt"
-            description={printQrCopy.description}
-            timestampLabel="Thời điểm in"
-            statementQrMeta={{
-              title: "Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)",
-              subtitle: printQrCopy.subtitle,
-              ariaLabel: "Mã QR mở công cụ kiểm tra sao kê độc lập tại give.vn/kiem-tra-sao-ke",
-            }}
-            noteText={printQrCopy.noteText}
-          />
-        )}
-
-        <div data-print-signatures className="space-y-3 border-t border-border pt-4 print:break-inside-avoid">
-          <h3 className="text-h3 text-fg">Xác nhận của đơn vị / nhóm lập biên bản</h3>
-          <div className="grid gap-6 pt-2 text-sm sm:grid-cols-2 print:grid-cols-2">
-            <div className="space-y-12 rounded-md border border-dashed border-border p-4 text-center">
-              <p className="font-semibold text-fg">Người thực hiện đối soát</p>
-              <p className="text-xs text-muted">(Ký, ghi rõ họ tên)</p>
-            </div>
-            <div className="space-y-12 rounded-md border border-dashed border-border p-4 text-center">
-              <p className="font-semibold text-fg">Đại diện nhóm / tổ chức xác nhận</p>
-              <p className="text-xs text-muted">(Ký, đóng dấu nếu có)</p>
-            </div>
+          {/* Single contextual share bar below the reconciled results workspace (DOS/Give#731, DOS/Give#755) */}
+          <div
+            data-statement-result-share
+            className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden"
+          >
+            <p className="max-w-[68ch] text-sm text-muted">
+              Chia sẻ tóm tắt kết quả đối soát (chỉ gồm tên ngân hàng, số giao dịch và trạng thái khớp số dư — 0 thông
+              tin cá nhân):
+            </p>
+            <ShareButtons
+              path="/kiem-tra-sao-ke"
+              title={
+                result.layout.bankId === "generic"
+                  ? "Kết quả đối soát sao kê trên Give"
+                  : `Kết quả đối soát sao kê ${result.layout.bankName} trên Give`
+              }
+              origin={origin}
+              shareText={buildStatementCheckerShareSummary(result)}
+              surface="statement_checker"
+            />
           </div>
-        </div>
-      </div>
+
+          {/* Monochrome-friendly Decree 93/2021 & Decree 13/2023 A4 Reconciliation Certificate (DOS/Give#797) */}
+          {printModel && printQrCopy && (
+            <div
+              role="region"
+              aria-labelledby={printHeadingId}
+              data-statement-print-report
+              className="decree93-report-root hidden space-y-6 text-fg print:block"
+            >
+              <div className="border-b border-border pb-4 print:break-inside-avoid">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase">
+                  <ShieldIcon width={16} height={16} className="shrink-0" />
+                  <span>GIVE.VN · BIÊN BẢN ĐỐI SOÁT CỤC BỘ (NĐ 93/2021/NĐ-CP &amp; NĐ 13/2023/NĐ-CP)</span>
+                </p>
+                <h2 id={printHeadingId} data-print-report-title className="mt-1 text-h2 text-fg">
+                  {printModel.reportTitle}
+                </h2>
+
+                <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 print:grid-cols-2">
+                  <div className="min-w-0">
+                    <dt className="inline text-muted">Ngân hàng nhận diện: </dt>
+                    <dd data-print-bank className="inline font-semibold break-words text-fg tabular-nums">
+                      {printModel.bankDisplay}
+                    </dd>
+                    <span className="text-muted"> ({printModel.detectionMethodLabel})</span>
+                  </div>
+
+                  <div className="min-w-0 tabular-nums">
+                    <dt className="inline text-muted">Kỳ ngày giao dịch: </dt>
+                    <dd data-print-period className="inline font-semibold text-fg">
+                      {printModel.periodLabel}
+                    </dd>
+                  </div>
+
+                  <div className="min-w-0">
+                    <dt className="inline text-muted">Nguồn dữ liệu: </dt>
+                    <dd data-print-source className="inline font-semibold break-words text-fg">
+                      {printModel.sourceSummaryLabel}
+                    </dd>
+                  </div>
+
+                  <div className="min-w-0 tabular-nums">
+                    <dt className="inline text-muted">Thời điểm lập biên bản: </dt>
+                    <dd data-print-timestamp className="inline font-semibold text-fg">
+                      {printModel.printedAtIso ? (
+                        <time dateTime={printModel.printedAtIso}>{printModel.printedAtText} (GMT+7)</time>
+                      ) : (
+                        printModel.printedAtText
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="space-y-3 print:break-inside-avoid">
+                <h3 className="text-h3 text-fg">1. Tổng hợp số liệu thu/chi &amp; đối chiếu mã GV</h3>
+                <dl className="grid gap-3 sm:grid-cols-2 print:grid-cols-4">
+                  <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                    <dt className="text-xs font-medium text-muted">Tổng giao dịch đã quét</dt>
+                    <dd data-print-total-rows className="mt-1 text-base font-bold text-fg tabular-nums">
+                      {printModel.totalRows} giao dịch
+                    </dd>
+                    <p className="mt-0.5 text-xs text-muted tabular-nums">
+                      {printModel.inboundCount} khoản thu · {printModel.outboundCount} khoản chi
+                    </p>
+                  </div>
+
+                  <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                    <dt className="text-xs font-medium text-muted">Tổng tiền vào</dt>
+                    <dd data-print-total-in className="mt-1 text-base font-bold text-fg tabular-nums">
+                      {formatVnd(printModel.totalInboundVnd)}
+                    </dd>
+                    <p className="mt-0.5 text-xs text-muted tabular-nums">
+                      Chưa có mã GV: {printModel.unmatchedInboundCount} GD ({formatVnd(printModel.unmatchedInboundVnd)})
+                    </p>
+                  </div>
+
+                  <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                    <dt className="text-xs font-medium text-muted">Khớp mã đối chiếu GV</dt>
+                    <dd data-print-matched-gv className="mt-1 text-base font-bold text-fg tabular-nums">
+                      {printModel.matchedGvCount} giao dịch
+                    </dd>
+                    <p className="mt-0.5 text-xs text-muted tabular-nums">
+                      Tổng khớp: {formatVnd(printModel.matchedGvVnd)}
+                    </p>
+                  </div>
+
+                  <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                    <dt className="text-xs font-medium text-muted">Tổng tiền ra / Giải ngân</dt>
+                    <dd data-print-total-out className="mt-1 text-base font-bold text-fg tabular-nums">
+                      {formatVnd(printModel.totalOutboundVnd)}
+                    </dd>
+                    <p className="mt-0.5 text-xs text-muted tabular-nums">{printModel.outboundCount} giao dịch chi</p>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-h3 text-fg">2. Kiểm chứng chuỗi số dư liên tục chính xác tuyệt đối</h3>
+                <div
+                  data-print-balance-verdict={printModel.balanceStatus}
+                  className="rounded-md border border-border bg-surface p-3 print:break-inside-avoid"
+                >
+                  <p className="font-semibold text-fg">{printModel.balanceVerdictLabel}</p>
+                  <p className="mt-1 text-sm text-muted tabular-nums">{printModel.balanceVerdictDetail}</p>
+                </div>
+
+                {printModel.discrepancies.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="overflow-x-auto rounded-md border border-border print:overflow-visible">
+                      <table data-print-discrepancy-table className="w-full border-collapse text-sm tabular-nums">
+                        <thead>
+                          <tr className="border-b border-border bg-surface text-left">
+                            <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap text-fg">
+                              Dòng #
+                            </th>
+                            <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap text-fg">
+                              Ngày GD
+                            </th>
+                            <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
+                              Số dư kỳ vọng (VND)
+                            </th>
+                            <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
+                              Số dư thực tế (VND)
+                            </th>
+                            <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
+                              Chênh lệch (VND)
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {printModel.discrepancies.map((item) => (
+                            <tr
+                              key={item.rowNumber}
+                              data-print-discrepancy-row={item.rowNumber}
+                              className="border-b border-border last:border-b-0"
+                            >
+                              <td className="px-3 py-2 whitespace-nowrap text-fg">#{item.rowNumber}</td>
+                              <td className="px-3 py-2 whitespace-nowrap text-fg">{item.dateText}</td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap text-fg">
+                                {formatVnd(item.expectedVnd)}
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap text-fg">
+                                {formatVnd(item.actualVnd)}
+                              </td>
+                              <td className="px-3 py-2 text-right font-semibold whitespace-nowrap text-danger">
+                                {item.deltaVnd >= 0 ? "+" : "−"}
+                                {formatVnd(Math.abs(item.deltaVnd))}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {printModel.omittedDiscrepancyCount > 0 && (
+                      <p data-print-discrepancy-omitted className="text-sm text-muted tabular-nums">
+                        Đã hiển thị {printModel.discrepancies.length} vị trí lệch đầu tiên; còn{" "}
+                        {printModel.omittedDiscrepancyCount} vị trí lệch khác trên tổng{" "}
+                        {printModel.totalDiscrepancyCount} vị trí (tải tệp CSV đã ẩn thông tin cá nhân để tra cứu đầy
+                        đủ).
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-3 print:break-inside-avoid">
+                <h3 className="text-h3 text-fg">
+                  3. Mã vân tay tệp gốc SHA-256 &amp; Bảo vệ dữ liệu cá nhân (NĐ 13/2023)
+                </h3>
+                <dl className="space-y-2 rounded-md border border-border bg-surface p-3 text-sm">
+                  <div>
+                    <dt className="font-medium text-muted">Mã băm SHA-256 tệp sao kê gốc:</dt>
+                    <dd data-print-sha256 className="mt-0.5 text-fg">
+                      {printModel.sha256Hex ? (
+                        <MachineId className="text-fg">{printModel.sha256Hex}</MachineId>
+                      ) : (
+                        <span className="text-muted">{printModel.sha256Display}</span>
+                      )}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="font-medium text-muted">Tuân thủ Nghị định 13/2023/NĐ-CP:</dt>
+                    <dd data-print-pii-summary className="mt-0.5 text-fg tabular-nums">
+                      {printModel.piiSummaryText}
+                    </dd>
+                  </div>
+
+                  {printModel.truncationNotes.length > 0 && (
+                    <div>
+                      <dt className="font-medium text-muted">Phạm vi đọc trên trình duyệt:</dt>
+                      <dd data-print-truncation-notes className="mt-0.5 text-fg tabular-nums">
+                        {printModel.truncationNotes.join(" ")}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+
+              {printModel.verificationQr && (
+                <VerificationQrCard
+                  campaignTitle={
+                    result.layout.bankId === "generic"
+                      ? "Công cụ kiểm tra sao kê độc lập"
+                      : `Công cụ kiểm tra sao kê độc lập (${printModel.bankName})`
+                  }
+                  statementQr={printModel.verificationQr}
+                  generatedAtText={printModel.printedAtText}
+                  generatedAtIso={printModel.printedAtIso}
+                  heading="Mã QR tự kiểm chứng độc lập trên trình duyệt"
+                  description={printQrCopy.description}
+                  timestampLabel="Thời điểm in"
+                  statementQrMeta={{
+                    title: "Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)",
+                    subtitle: printQrCopy.subtitle,
+                    ariaLabel: "Mã QR mở công cụ kiểm tra sao kê độc lập tại give.vn/kiem-tra-sao-ke",
+                  }}
+                  noteText={printQrCopy.noteText}
+                />
+              )}
+
+              <div data-print-signatures className="space-y-3 border-t border-border pt-4 print:break-inside-avoid">
+                <h3 className="text-h3 text-fg">Xác nhận của đơn vị / nhóm lập biên bản</h3>
+                <div className="grid gap-6 pt-2 text-sm sm:grid-cols-2 print:grid-cols-2">
+                  <div className="space-y-12 rounded-md border border-dashed border-border p-4 text-center">
+                    <p className="font-semibold text-fg">Người thực hiện đối soát</p>
+                    <p className="text-xs text-muted">(Ký, ghi rõ họ tên)</p>
+                  </div>
+                  <div className="space-y-12 rounded-md border border-dashed border-border p-4 text-center">
+                    <p className="font-semibold text-fg">Đại diện nhóm / tổ chức xác nhận</p>
+                    <p className="text-xs text-muted">(Ký, đóng dấu nếu có)</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <Card data-statement-cleared-state className="print:hidden">
+          <div className="flex flex-col items-center px-4 py-10 text-center">
+            <LedgerIcon width={36} height={36} className="text-muted" />
+            <h2 className="mt-3 text-h3 text-fg">Chưa có kết quả đối soát</h2>
+            <p className="mt-2 max-w-[52ch] text-sm text-muted">
+              Nội dung dán và kết quả trước đó đã được xóa. Hãy dán dữ liệu sao kê mới, tải tệp từ máy hoặc chọn một sao
+              kê mẫu ở trên để bắt đầu kiểm tra lại.
+            </p>
+          </div>
+        </Card>
+      )}
     </div>
   )
 }

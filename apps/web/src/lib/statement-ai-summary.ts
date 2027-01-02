@@ -270,7 +270,10 @@ export function buildLocalCheckerAiSummaryInput(
   const rawDiscrepancyCount = Array.isArray(s.balanceDiscrepancies) ? s.balanceDiscrepancies.length : 0
   return {
     mode: "local_checker",
-    bankName: sanitizeStatementSummaryLabel(result.layout.bankName, 60, "Ngân hàng"),
+    bankName:
+      result.layout.bankId === "generic"
+        ? "Chưa xác định ngân hàng"
+        : sanitizeStatementSummaryLabel(result.layout.bankName, 60, "Chưa xác định ngân hàng"),
     totalRows: clampNonNegativeInt(s.totalRows, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
     totalInboundVnd: clampNonNegativeInt(s.totalInboundVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     matchedGvCount: clampNonNegativeInt(s.matchedGvCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
@@ -533,7 +536,14 @@ function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryI
   }
 }
 
+const GENERIC_SUMMARY_BANK_LABEL_RE =
+  /^(?:chưa\s+xác\s+định\s+ngân\s+hàng|(?:sao\s+kê\s+)?ngân\s+hàng(?:\s*\(\s*chuẩn\s+chung\s*\))?)$/iu
+
 function buildLocalCheckerDeterministicSummary(input: LocalCheckerAiSummaryInput): StatementAiSummaryOutput {
+  const isGenericBank = GENERIC_SUMMARY_BANK_LABEL_RE.test(input.bankName.trim())
+  const statementSubject = isGenericBank ? "Sao kê" : `Sao kê ${input.bankName}`
+  const bankTxPhrase = isGenericBank ? "dòng giao dịch sao kê" : `dòng giao dịch ngân hàng ${input.bankName}`
+  const shareTitle = isGenericBank ? "Tóm tắt kiểm tra sao kê" : `Tóm tắt kiểm tra sao kê ${input.bankName}`
   const totalRowsFormatted = input.totalRows.toLocaleString("vi-VN")
   const totalInboundVnd = formatVnd(input.totalInboundVnd)
   const matchedGvVnd = formatVnd(input.matchedGvVnd)
@@ -546,18 +556,18 @@ function buildLocalCheckerDeterministicSummary(input: LocalCheckerAiSummaryInput
 
   let headlineVi: string
   if (input.balanceStatus === "discrepancy") {
-    headlineVi = `Sao kê ${input.bankName} (${totalRowsFormatted} giao dịch) ghi nhận tổng thu ${totalInboundVnd}, tổng chi ${totalOutboundVnd}, phát hiện ${input.discrepancyCount.toLocaleString("vi-VN")} điểm lệch số dư lũy kế cần kiểm tra.`
+    headlineVi = `${statementSubject} (${totalRowsFormatted} giao dịch) ghi nhận tổng thu ${totalInboundVnd}, tổng chi ${totalOutboundVnd}, phát hiện ${input.discrepancyCount.toLocaleString("vi-VN")} điểm lệch số dư lũy kế cần kiểm tra.`
   } else if (input.balanceStatus === "continuous") {
-    headlineVi = `Sao kê ${input.bankName} (${totalRowsFormatted} giao dịch) ghi nhận tổng thu ${totalInboundVnd} (${input.matchedGvCount.toLocaleString("vi-VN")} GD khớp mã GV), tổng chi ${totalOutboundVnd} và khớp số dư liên tục 100%.`
+    headlineVi = `${statementSubject} (${totalRowsFormatted} giao dịch) ghi nhận tổng thu ${totalInboundVnd} (${input.matchedGvCount.toLocaleString("vi-VN")} GD khớp mã GV), tổng chi ${totalOutboundVnd} và khớp số dư liên tục 100%.`
   } else {
-    headlineVi = `Sao kê ${input.bankName} (${totalRowsFormatted} giao dịch) ghi nhận tổng thu ${totalInboundVnd} (${input.matchedGvCount.toLocaleString("vi-VN")} GD khớp mã GV) và tổng chi ${totalOutboundVnd}.`
+    headlineVi = `${statementSubject} (${totalRowsFormatted} giao dịch) ghi nhận tổng thu ${totalInboundVnd} (${input.matchedGvCount.toLocaleString("vi-VN")} GD khớp mã GV) và tổng chi ${totalOutboundVnd}.`
   }
 
   const inflowOutflowDigestVi = `Tổng tiền vào (Ghi có): ${totalInboundVnd} qua ${totalInboundCount.toLocaleString("vi-VN")} giao dịch (khớp mã GV: ${matchedGvVnd} · chưa có mã GV: ${unmatchedInboundVnd}). Tổng tiền ra (Ghi nợ): ${totalOutboundVnd} qua ${input.outboundCount.toLocaleString("vi-VN")} giao dịch. Trạng thái số dư: ${balanceLabel}.`
 
   const matchedPctSuffix = input.totalInboundVnd > 0 ? ` (${matchedRatePercent}% tổng tiền vào)` : ""
   const transparencyHighlightsVi: string[] = [
-    `Đối soát ${totalRowsFormatted} dòng giao dịch ngân hàng ${input.bankName}: ${totalInboundCount.toLocaleString("vi-VN")} giao dịch tiền vào và ${input.outboundCount.toLocaleString("vi-VN")} giao dịch tiền ra.`,
+    `Đối soát ${totalRowsFormatted} ${bankTxPhrase}: ${totalInboundCount.toLocaleString("vi-VN")} giao dịch tiền vào và ${input.outboundCount.toLocaleString("vi-VN")} giao dịch tiền ra.`,
     `Khớp mã tham chiếu Give (GV): ${input.matchedGvCount.toLocaleString("vi-VN")} giao dịch với tổng số tiền ${matchedGvVnd}${matchedPctSuffix}.`,
   ]
 
@@ -619,7 +629,7 @@ function buildLocalCheckerDeterministicSummary(input: LocalCheckerAiSummaryInput
   const decree93NoteVi =
     "Đối soát theo tiêu chuẩn minh bạch Nghị định 93/2021/NĐ-CP và bảo vệ dữ liệu cá nhân Nghị định 13/2023/NĐ-CP: toàn bộ tệp sao kê được đọc cục bộ trên trình duyệt, bản tóm tắt chỉ dùng số liệu tổng hợp (0 byte thông tin cá nhân)."
 
-  const shareableSummaryVi = `[Give.vn · Tóm tắt kiểm tra sao kê ${input.bankName}] ${totalRowsFormatted} giao dịch · Tổng thu: ${totalInboundVnd} (${input.matchedGvCount.toLocaleString("vi-VN")} GD khớp mã GV: ${matchedGvVnd}; ${input.unmatchedInboundCount.toLocaleString("vi-VN")} GD chưa mã: ${unmatchedInboundVnd}) · Tổng chi: ${totalOutboundVnd} (${input.outboundCount.toLocaleString("vi-VN")} GD) · Số dư: ${balanceLabel}. Kiểm tra tại https://give.vn/kiem-tra-sao-ke`
+  const shareableSummaryVi = `[Give.vn · ${shareTitle}] ${totalRowsFormatted} giao dịch · Tổng thu: ${totalInboundVnd} (${input.matchedGvCount.toLocaleString("vi-VN")} GD khớp mã GV: ${matchedGvVnd}; ${input.unmatchedInboundCount.toLocaleString("vi-VN")} GD chưa mã: ${unmatchedInboundVnd}) · Tổng chi: ${totalOutboundVnd} (${input.outboundCount.toLocaleString("vi-VN")} GD) · Số dư: ${balanceLabel}. Kiểm tra tại https://give.vn/kiem-tra-sao-ke`
 
   return {
     headlineVi,

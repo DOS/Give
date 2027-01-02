@@ -250,11 +250,86 @@ describe("statement-checker bank-detector", () => {
     ]
     const layout = detectBankLayout(grid)
     expect(layout.bankId).toBe("generic")
+    expect(layout.bankName).toBe("Chưa xác định ngân hàng")
     expect(layout.confidence).toBe("fallback")
     expect(layout.columns.date).toBe(0)
     expect(layout.columns.description).toBe(1)
     expect(layout.columns.amount).toBe(2)
     expect(layout.columns.balance).toBeNull()
+  })
+
+  it("never falsely attributes generic debit/credit tables (CSV or TSV) to Sacombank or any other bank (DOS/Give#1846)", () => {
+    const genericHeaderCases: readonly (readonly string[])[] = [
+      ["Ngày", "Mô tả", "Thu", "Chi"],
+      ["Ngày", "Mô tả", "Chi (VND)", "Thu (VND)"],
+      ["Ngày", "Số phiếu", "Diễn giải", "Thu", "Chi"],
+      ["Ngày chứng từ", "Chi tiết giao dịch", "Thu", "Chi"],
+      ["Ngày", "Nội dung", "Tiền vào", "Tiền ra"],
+      ["Ngày giao dịch", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung"],
+      ["Ngày", "Mô tả", "Rút ra", "Nộp vào"],
+      ["Ngày", "Mô tả", "Rút tiền", "Nộp tiền"],
+      ["Ngày", "Mô tả", "Số tiền nợ", "Số tiền có"],
+      ["Ngày", "Mô tả", "Số tiền ghi nợ", "Số tiền ghi có"],
+      ["Ngày", "Mô tả", "Số tiền rút", "Số tiền gửi"],
+      ["Ngày", "Ghi nợ", "Ghi có", "Số dư", "Nội dung"],
+      ["Date", "Description", "Debit", "Credit"],
+    ]
+
+    for (const headers of genericHeaderCases) {
+      const csvText = [
+        headers.join(","),
+        headers
+          .map((_, idx) => (idx === 0 ? "02/01/2027" : idx === 1 ? "DEMO-THU" : idx === 2 ? "100000" : "0"))
+          .join(","),
+      ].join("\n")
+      const tsvText = [
+        headers.join("\t"),
+        headers
+          .map((_, idx) => (idx === 0 ? "02/01/2027" : idx === 1 ? "DEMO-THU" : idx === 2 ? "100000" : "0"))
+          .join("\t"),
+      ].join("\n")
+
+      for (const rawText of [csvText, tsvText]) {
+        const parsed = parseCsvText(rawText)
+        const layout = detectBankLayout(parsed.rows)
+        expect(layout.bankId, `Unexpected bank attribution for ${headers.join(" | ")}`).toBe("generic")
+        expect(layout.bankName).toBe("Chưa xác định ngân hàng")
+        expect(layout.bankBin).toBeNull()
+        expect(layout.detectionMethod).toBe("header-generic")
+        expect(layout.confidence).toBe("fallback")
+      }
+    }
+
+    // Explicit bank evidence (preamble or filename) still identifies Sacombank even with Thu/Chi headers
+    const withPreamble = detectBankLayout([
+      ["NGAN HANG TMCP SAI GON THUONG TIN - SACOMBANK"],
+      ["Ngày", "Mô tả", "Thu", "Chi"],
+      ["02/01/2027", "DEMO-THU", "100000", "0"],
+    ])
+    expect(withPreamble.bankId).toBe("sacombank")
+    expect(withPreamble.bankName).toBe("Sacombank")
+    expect(withPreamble.confidence).toBe("high")
+
+    const withFileName = detectBankLayout(
+      [
+        ["Ngày", "Mô tả", "Thu", "Chi"],
+        ["02/01/2027", "DEMO-THU", "100000", "0"],
+      ],
+      { fileName: "saoke-sacombank-012027.csv" }
+    )
+    expect(withFileName.bankId).toBe("sacombank")
+    expect(withFileName.bankName).toBe("Sacombank")
+    expect(withFileName.confidence).toBe("high")
+
+    // Exact score tie across two bank header fingerprints falls back cleanly to generic
+    const tiedHeaders = detectBankLayout([
+      ["Ngày giao dịch", "Số CT", "Số tham chiếu", "Số tiền ghi nợ", "Số tiền ghi có", "Nội dung"],
+      ["02/01/2027", "CT01", "REF01", "0", "100000", "DEMO-THU"],
+    ])
+    expect(tiedHeaders.bankId).toBe("generic")
+    expect(tiedHeaders.bankName).toBe("Chưa xác định ngân hàng")
+    expect(tiedHeaders.bankBin).toBeNull()
+    expect(tiedHeaders.confidence).toBe("fallback")
   })
 
   it("throws NO_HEADER_FOUND when a CSV lacks recognizable financial columns", () => {

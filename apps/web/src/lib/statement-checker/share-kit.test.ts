@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { containsGvCode } from "@/lib/give-share-origin"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 
-import { analyzeStatementCsv, makeReferenceCode } from "./core"
+import { analyzeStatementCsv, analyzeStatementPaste, makeReferenceCode } from "./core"
 import {
   buildStatementAuditCaptions,
   normalizeStatementAuditSha256Short,
@@ -217,6 +217,30 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
       expect(variant).toContain("sao kê ngân hàng")
     }
 
+    // Generic Vietnamese Thu/Chi CSV & TSV pastes must NEVER mention Sacombank in any share caption (DOS/Give#1846)
+    for (const sep of [",", "\t"] as const) {
+      const pastedFixture = [
+        ["Ngày", "Mô tả", "Thu", "Chi"].join(sep),
+        ["02/01/2027", "DEMO-THU", "100000", "0"].join(sep),
+        ["02/01/2027", "DEMO-CHI", "0", "20000"].join(sep),
+      ].join("\n")
+      const { result: pastedResult } = analyzeStatementPaste(pastedFixture)
+      expect(pastedResult.layout.bankId).toBe("generic")
+      expect(pastedResult.layout.bankName).toBe("Chưa xác định ngân hàng")
+      expect(pastedResult.summary.totalInboundVnd).toBe(100_000)
+      expect(pastedResult.summary.totalOutboundVnd).toBe(20_000)
+      expect(pastedResult.summary.totalInboundVnd - pastedResult.summary.totalOutboundVnd).toBe(80_000)
+
+      const pastedCaptions = buildStatementAuditCaptions(pastedResult)
+      for (const variant of [pastedCaptions.zalo, pastedCaptions.facebook, pastedCaptions.comment]) {
+        assertCleanAuditCaption(variant)
+        expect(variant).not.toMatch(/sacombank/i)
+        expect(variant).toContain("sao kê ngân hàng")
+        expect(variant).toContain("100.000 ₫")
+        expect(variant).toContain("20.000 ₫")
+      }
+    }
+
     const aiOverrideResult = makeLocalStatementResult({
       detectionMethod: "ai-override",
       skippedInvalidRows: 3,
@@ -344,6 +368,7 @@ describe("buildStatementAuditCaptions (Give v113C, DOS/Give#1526)", () => {
   it("scrubs adversarial PII (grouped accounts, delimited phones/CCCDs, invisible fillers, spaced emoji phones, mailto/angle emails), GV codes, URLs, and banned jargon from bankName", () => {
     expect(scrubStatementAuditBankLabel("MB Bank (BIN 970422)")).toBe("MB Bank")
     expect(scrubStatementAuditBankLabel("Sao kê ngân hàng (Chuẩn chung)")).toBe("ngân hàng")
+    expect(scrubStatementAuditBankLabel("Chưa xác định ngân hàng")).toBe("ngân hàng")
     expect(scrubStatementAuditBankLabel("Vietcombank NAPAS 0912345678 GVA7K3M9P https://evil.test")).toBe("Vietcombank")
     expect(scrubStatementAuditBankLabel("STK 19034567890123 CCCD 001203045678 test@bank.vn")).toBe("ngân hàng")
     expect(scrubStatementAuditBankLabel("MB Bank 1903 4567 8901 23")).toBe("MB Bank")

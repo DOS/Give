@@ -65,7 +65,7 @@ export const BANK_DISPLAY_NAMES: Record<SampleBankId | "generic", string> & Reco
   tpbank: "TPBank",
   vietinbank: "VietinBank",
   sacombank: "Sacombank",
-  generic: "Sao kê ngân hàng (Chuẩn chung)",
+  generic: "Chưa xác định ngân hàng",
 }
 
 type ColumnRole = keyof ColumnMapping
@@ -383,12 +383,13 @@ const DEDICATED_HEADER_BOOSTS: Readonly<
   Record<SampleBankId, readonly ((normalizedHeaders: readonly string[]) => number)[]>
 > = {
   mb: [
-    (h) => (h.includes("phat sinh no") && h.includes("phat sinh co") ? 4 : 0),
-    (h) => (h.includes("so but toan") && h.includes("tai khoan doi ung") ? 3 : 0),
+    (h) => (h.includes("phat sinh no") && h.includes("phat sinh co") ? 3 : 0),
+    (h) => (h.includes("so but toan") && h.includes("tai khoan doi ung") ? 4 : 0),
     (h) => (h.some((c) => c === "noi dung giao dich" || c === "noi dung") ? 1 : 0),
   ],
   vcb: [
-    (h) => (h.some((c) => c.includes("transactions in detail") || c === "noi dung chi tiet") ? 5 : 0),
+    (h) => (h.some((c) => c.includes("transactions in detail")) ? 5 : 0),
+    (h) => (h.some((c) => c === "noi dung chi tiet") ? 3 : 0),
     (h) => (h.some((c) => c === "so ct" || c.includes("doc no")) ? 4 : 0),
     (h) =>
       h.some((c) => c === "ghi no" || c === "so tien ghi no") && h.some((c) => c === "ghi co" || c === "so tien ghi co")
@@ -396,12 +397,12 @@ const DEDICATED_HEADER_BOOSTS: Readonly<
         : 0,
   ],
   bidv: [
-    (h) => (h.includes("so tien ghi no") && h.includes("so tien ghi co") ? 4 : 0),
+    (h) => (h.includes("so tien ghi no") && h.includes("so tien ghi co") ? 3 : 0),
     (h) => (h.includes("so tham chieu") ? 3 : 0),
   ],
   acb: [
-    (h) => (h.includes("so tien rut") && h.includes("so tien gui") ? 6 : 0),
-    (h) => (h.includes("ma giao dich") && h.includes("dien giai") ? 2 : 0),
+    (h) => (h.includes("so tien rut") && h.includes("so tien gui") ? 4 : 0),
+    (h) => (h.includes("ma giao dich") && h.includes("dien giai") ? 3 : 0),
   ],
   tcb: [
     (h) => (h.some((c) => c.includes("doi tac giao dich") || c.includes("remitter")) ? 5 : 0),
@@ -415,7 +416,7 @@ const DEDICATED_HEADER_BOOSTS: Readonly<
     (h) =>
       h.some((c) => c === "rut ra" || c.startsWith("rut ra ")) &&
       h.some((c) => c === "nop vao" || c.startsWith("nop vao "))
-        ? 6
+        ? 3
         : 0,
     (h) =>
       h.some((c) => c.includes("noi dung chuyen khoan")) &&
@@ -440,12 +441,12 @@ const DEDICATED_HEADER_BOOSTS: Readonly<
     (h) =>
       h.some((c) => c === "tien ra" || c.startsWith("tien ra ")) &&
       h.some((c) => c === "tien vao" || c.startsWith("tien vao "))
-        ? 6
+        ? 3
         : 0,
     (h) =>
       h.some((c) => c.includes("phat sinh giam") || c.includes("so tien giam")) &&
       h.some((c) => c.includes("phat sinh tang") || c.includes("so tien tang"))
-        ? 6
+        ? 3
         : 0,
     (h) =>
       h.some(
@@ -458,7 +459,7 @@ const DEDICATED_HEADER_BOOSTS: Readonly<
     (h) =>
       h.some((c) => c === "so tien no" || c.startsWith("so tien no ")) &&
       h.some((c) => c === "so tien co" || c.startsWith("so tien co "))
-        ? 6
+        ? 3
         : 0,
     (h) => (h.some((c) => c.includes("mo ta giao dich") || c.includes("transaction description")) ? 4 : 0),
     (h) =>
@@ -479,15 +480,15 @@ const DEDICATED_HEADER_BOOSTS: Readonly<
       h.some(
         (c) => c === "nop tien" || c.startsWith("nop tien ") || c === "so tien nop" || c.startsWith("so tien nop ")
       )
-        ? 6
+        ? 3
         : 0,
     (h) =>
       h.some((c) => c === "chi" || c === "chi vnd" || c === "chi debit") &&
       h.some((c) => c === "thu" || c === "thu vnd" || c === "thu credit")
-        ? 5
+        ? 1
         : 0,
     (h) => (h.some((c) => c.includes("ngay chung tu")) && h.some((c) => c.includes("chi tiet giao dich")) ? 4 : 0),
-    (h) => (h.some((c) => c.includes("so phieu") || c.includes("voucher no")) ? 4 : 0),
+    (h) => (h.some((c) => c.includes("so phieu") || c.includes("voucher no")) ? 2 : 0),
   ],
 }
 
@@ -862,6 +863,9 @@ export function detectBankLayout(
     identityMatched = true
   } else if (!usedContentMath) {
     // Score the 9 dedicated bank header fingerprints when no explicit bank banner/filename exists.
+    // Generic debit/credit column pairs alone (e.g. Thu/Chi, Tiền vào/Tiền ra, Phát sinh nợ/có)
+    // must stay below the >= 6 multi-signal threshold so unlabeled tables never get misattributed.
+    let hasTie = false
     for (const matcher of CATALOG_MATCHERS) {
       if (matcher.headerBoosts.length === 0) continue
       let score = 0
@@ -874,11 +878,14 @@ export function detectBankLayout(
         winningBankName = matcher.bankName
         winningBankBin = matcher.bankBin
         winningIsDedicated = matcher.isDedicated
+        hasTie = false
+      } else if (score > 0 && score === winningScore) {
+        hasTie = true
       }
     }
 
-    // Require at least a meaningful header fingerprint (>= 4) to claim a specific bank.
-    if (winningScore < 4) {
+    // Require strong, unambiguous multi-signal header evidence (>= 6) to claim a specific bank.
+    if (winningScore < 6 || hasTie) {
       winningBankId = "generic"
       winningBankName = BANK_DISPLAY_NAMES.generic
       winningBankBin = null
