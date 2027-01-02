@@ -5692,3 +5692,100 @@ describe("CampaignPage calendar reminder button (DOS/Give#1677, Give v127B)", ()
     }
   })
 })
+
+describe("CampaignPage Crowdfunding Pro blocks gating (DOS/Give#1809)", () => {
+  const TIER_ID = "18090000-0000-4000-8000-000000000001"
+  const backTierRow = {
+    id: TIER_ID,
+    campaign_id: CAMPAIGN,
+    title: "Gói Đồng Hành Mẫu",
+    description: "Quà tri ân",
+    min_amount: 500_000,
+    quantity_limit: 50,
+    quantity_claimed: 10,
+    quantity_remaining: 40,
+    estimated_delivery: "2027-06-01",
+    requires_shipping: true,
+    shipping_note: null,
+    sort_order: 0,
+    is_early_bird: false,
+    available_until: null,
+  }
+
+  it("renders timeline, comparison matrix, and trust block on live back campaigns, gates pre-launch/failed/halted, and hides on give", async () => {
+    const baseAnon = state.anonHandler
+
+    // 1. Live `back` campaign -> renders all 3 blocks
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: { ...campaignFixture("live"), type: "back" } }
+      if (call.target === "public_reward_tiers") return { data: [backTierRow] }
+      return baseAnon(call)
+    }
+    const liveBackDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(liveBackDoc.querySelector("[data-production-timeline]")).not.toBeNull()
+    expect(liveBackDoc.querySelector("[data-reward-comparison-matrix]")).not.toBeNull()
+    expect(liveBackDoc.querySelector("[data-transparent-production-trust]")).not.toBeNull()
+
+    // 2. Public pre-launch `back` campaign (`approved`, `prelaunch_public: true`) -> hides comparison matrix
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("approved"),
+            type: "back",
+            prelaunch_public: true,
+            starts_at: "2027-06-01T00:00:00.000Z",
+          },
+        }
+      }
+      if (call.target === "public_reward_tiers") return { data: [backTierRow] }
+      return baseAnon(call)
+    }
+    const prelaunchDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(prelaunchDoc.querySelector("[data-production-timeline]")).not.toBeNull()
+    expect(prelaunchDoc.querySelector("[data-reward-comparison-matrix]")).toBeNull()
+    expect(prelaunchDoc.querySelector("[data-transparent-production-trust]")).not.toBeNull()
+
+    // 3. Failed `back` campaign -> hides timeline
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: { ...campaignFixture("failed"), type: "back" } }
+      if (call.target === "public_reward_tiers") return { data: [backTierRow] }
+      return baseAnon(call)
+    }
+    const failedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(failedDoc.querySelector("[data-production-timeline]")).toBeNull()
+    expect(failedDoc.querySelector("[data-transparent-production-trust]")).not.toBeNull()
+
+    // 4. Suspended & cancelled `back` campaigns (organizer preview) -> hide timeline & comparison matrix
+    for (const status of ["suspended", "cancelled"] as const) {
+      state.session = { user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" }, accessToken: "org-token" }
+      state.anonHandler = () => ({ data: null })
+      state.userHandler = (call) => {
+        if (call.target === "campaigns") return { data: { ...campaignFixture(status), type: "back" } }
+        if (call.target === "reward_tiers") return { data: [backTierRow] }
+        if (
+          call.target === "campaign_milestones" ||
+          call.target === "campaign_updates" ||
+          call.target === "campaign_media"
+        )
+          return { data: [] }
+        return undefined
+      }
+      const haltedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      expect(haltedDoc.querySelector("[data-production-timeline]"), status).toBeNull()
+      expect(haltedDoc.querySelector("[data-reward-comparison-matrix]"), status).toBeNull()
+    }
+    state.session = null
+    state.userHandler = () => undefined
+
+    // 5. Live `give` campaign -> renders none of the 3 crowdfunding blocks
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: { ...campaignFixture("live"), type: "give" } }
+      return baseAnon(call)
+    }
+    const liveGiveDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(liveGiveDoc.querySelector("[data-production-timeline]")).toBeNull()
+    expect(liveGiveDoc.querySelector("[data-reward-comparison-matrix]")).toBeNull()
+    expect(liveGiveDoc.querySelector("[data-transparent-production-trust]")).toBeNull()
+  })
+})

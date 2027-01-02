@@ -72,6 +72,7 @@ describe("RewardTiers", () => {
     expect(html).toContain(`href="${pledgeHref("du-an-sach", limited.id)}"`)
     expect(html).toContain(`href="${pledgeHref("du-an-sach", unlimited.id)}"`)
     expect(html).toContain(minAmountLabel(350_000))
+    expect(html).toContain("Phổ biến nhất")
     expect(html).toContain("Còn 3/10 suất")
     expect(html).toContain("Không giới hạn số suất")
     expect(html).toContain("Giao dự kiến tháng 3/2027 · Giao tận nơi (cần địa chỉ nhận) · 7 người đã chọn")

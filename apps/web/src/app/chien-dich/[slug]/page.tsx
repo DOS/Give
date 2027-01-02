@@ -16,9 +16,12 @@ import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignV
 import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
 import { DonateSheet, DonateSheetTrigger, MONTHLY_PLAIN_COPY } from "@/components/campaign/DonateSheet"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
+import { ProductionTimelineCard } from "@/components/campaign/ProductionTimelineCard"
+import { RewardTierComparisonMatrix } from "@/components/campaign/RewardTierComparisonMatrix"
 import { SponsorMatchCard } from "@/components/campaign/SponsorMatchCard"
 import { StickyAside } from "@/components/campaign/StickyAside"
 import { StoryWithToc } from "@/components/campaign/StoryWithToc"
+import { TransparentProductionTrustBlock } from "@/components/campaign/TransparentProductionTrustBlock"
 import { campaignCoverTransitionName } from "@/components/CampaignCard"
 import { FollowButton } from "@/components/FollowButton"
 import { ProgressBar } from "@/components/ProgressBar"
@@ -1158,6 +1161,34 @@ export default async function CampaignPage({
             </div>
 
             <div className="min-w-0 space-y-12 max-lg:order-6 lg:col-span-8 lg:row-start-4 lg:pt-6">
+              {!isGive && !halted && (
+                <div className="space-y-8">
+                  {campaign.status !== "failed" && (
+                    <ProductionTimelineCard tiers={tiers} campaignStatus={campaign.status} />
+                  )}
+                  {!publicPrelaunch && tiers.length > 0 && (
+                    <RewardTierComparisonMatrix
+                      tiers={tiers}
+                      slug={campaign.slug}
+                      open={canPledge}
+                      now={now}
+                      ambassadorRef={validAmbassadorRef}
+                      closedNote={
+                        ownProject
+                          ? "Đây là dự án của bạn nên bạn không chọn mức được."
+                          : preLaunch
+                            ? "Bản xem trước: người ủng hộ chọn được mức khi dự án mở gây quỹ."
+                            : closedNote
+                      }
+                    />
+                  )}
+                  <TransparentProductionTrustBlock
+                    goalAmount={campaign.goal_amount}
+                    endsAt={campaign.ends_at}
+                    paymentWindowDays={campaign.payment_window_days}
+                  />
+                </div>
+              )}
               {canHaveImpactReport && (
                 <Suspense fallback={<ImpactReportSkeleton />}>
                   <CampaignImpactReportSection loaders={loaders} />

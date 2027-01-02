@@ -2032,6 +2032,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
     supportersCount: 165,
     unexplainedOutCount: 0,
     needsReviewCount: 0,
+    stretchGoalVnd: 135_000_000,
     evidenceDocumentCount: 7,
   },
   bankAccount: {
@@ -2041,6 +2042,46 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
   sponsorMatches: [],
   simulatorMatch: null,
   fulfilledSponsorMatch: null,
+  transparentProductionNote:
+    "Đã khóa lịch xưởng in đợt 1 (500 bộ) và bao bì carton 5 lớp chống móp góc. Giao hàng dự kiến từ 05/01/2027 kèm cam kết đổi mới 1-đổi-1 trong 14 ngày nếu lỗi sản xuất.",
+  productionStages: [
+    {
+      id: "prototype",
+      step: 1,
+      title: "Nguyên mẫu",
+      subtitle: "Thiết kế & bản mẫu",
+      status: "completed",
+      dateLabel: "Hoàn tất 10/2026",
+      detail: "Hoàn thiện 120 lá bài vẽ tay và 20 bộ in thử nghiệm.",
+    },
+    {
+      id: "pilot",
+      step: 2,
+      title: "Sản xuất thử",
+      subtitle: "Duyệt khuôn & màu in",
+      status: "completed",
+      dateLabel: "Hoàn tất 11/2026",
+      detail: "Đã ký chốt duyệt màu bản in mẫu tại xưởng.",
+    },
+    {
+      id: "mass-production",
+      step: 3,
+      title: "Sản xuất hàng loạt",
+      subtitle: "Chạy xưởng theo mốc",
+      status: "active",
+      dateLabel: "Đang thực hiện",
+      detail: "Đang in 500 bộ đợt 1 và làm hộp bìa cứng ép kim.",
+    },
+    {
+      id: "fulfillment",
+      step: 4,
+      title: "Đóng gói & Giao hàng",
+      subtitle: "Kiểm kê & gửi quà",
+      status: "upcoming",
+      dateLabel: "Dự kiến 01/2027",
+      detail: "Kiểm kê từng hộp và gửi quà tới 165 người đồng hành.",
+    },
+  ],
   rewardTiers: [
     {
       id: "tier-ks-1",
@@ -2051,6 +2092,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
       backersCount: 92,
       deliveryLabel: "Giao dự kiến: 01/2027",
       limitedSlots: null,
+      includesItems: ["1 hộp game bản tiêu chuẩn (120 lá bài)", "1 bản đồ vải canvas", "Tên trong danh sách tri ân"],
     },
     {
       id: "tier-ks-2",
@@ -2061,6 +2103,13 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
       backersCount: 58,
       deliveryLabel: "Giao dự kiến: 01/2027",
       limitedSlots: 100,
+      isEarlyBird: true,
+      isCombo: true,
+      includesItems: [
+        "1 hộp bìa cứng ép kim + quân cờ gỗ khắc laser",
+        "1 sách Artbook khảo cứu 96 trang in màu",
+        "Bộ bài mở rộng độc quyền trên Give",
+      ],
     },
     {
       id: "tier-ks-3",
@@ -2071,6 +2120,12 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
       backersCount: 15,
       deliveryLabel: "Giao dự kiến: 01/2027",
       limitedSlots: 30,
+      isCombo: true,
+      includesItems: [
+        "Trọn bộ Bản Đặc biệt đánh số thứ tự",
+        "Tranh in mỹ thuật đóng khung có chữ ký",
+        "Vé mời buổi chơi thử nghiệm cùng tác giả",
+      ],
     },
   ],
   statementRows: [
@@ -2535,6 +2590,46 @@ const LANG_GOM_CAMPAIGN: DemoCampaignDataset = {
   sponsorMatches: [],
   simulatorMatch: null,
   fulfilledSponsorMatch: null,
+  transparentProductionNote:
+    "Lịch quay 4K tại làng gốm Bàu Trúc phụ thuộc thời tiết nung gốm lộ thiên; mọi thay đổi lịch công chiếu sớm và gửi tác phẩm gốm thủ công sẽ được cập nhật công khai kèm chứng từ.",
+  productionStages: [
+    {
+      id: "pre-production",
+      step: 1,
+      title: "Tiền kỳ & khảo sát",
+      subtitle: "Kịch bản & nghệ nhân",
+      status: "completed",
+      dateLabel: "Hoàn tất 10/2026",
+      detail: "Chốt kịch bản quay và lịch làm việc cùng nghệ nhân.",
+    },
+    {
+      id: "filming",
+      step: 2,
+      title: "Ghi hình 4K",
+      subtitle: "Bối cảnh lò gốm",
+      status: "completed",
+      dateLabel: "Hoàn tất 11/2026",
+      detail: "Ghi hình các phiên nặn gốm không bàn xoay và nung lộ thiên.",
+    },
+    {
+      id: "post-production",
+      step: 3,
+      title: "Dựng phim & hậu kỳ",
+      subtitle: "Âm thanh & chỉnh màu",
+      status: "active",
+      dateLabel: "Đang thực hiện",
+      detail: "Hoàn thiện bản dựng 4K và phụ đề song ngữ Việt - Anh.",
+    },
+    {
+      id: "screening",
+      step: 4,
+      title: "Công chiếu & gửi quà",
+      subtitle: "Suất chiếu & gốm thủ công",
+      status: "upcoming",
+      dateLabel: "Dự kiến 02/2027",
+      detail: "Tổ chức công chiếu sớm và bàn giao gốm có chứng nhận nguồn gốc.",
+    },
+  ],
   rewardTiers: [
     {
       id: "tier-lg-1",

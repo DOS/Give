@@ -50,6 +50,11 @@ describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536 & #671)", ()
 
     expect(container.querySelector("#du-an-mau-heading")?.textContent?.trim()).toBe("Khám phá các chiến dịch trên Give")
     expect(container.querySelector("[data-sample-showcase-notice]")).toBeNull()
+    const spotlightLink = container.querySelector(
+      '[data-sample-crowdfunding-spotlight] a[href="/trai-nghiem/ky-su-dai-viet"]'
+    )
+    expect(spotlightLink).not.toBeNull()
+    expect(spotlightLink?.className).toContain("min-h-11")
     expect(container.textContent).not.toContain("Mẫu minh họa")
     expect(container.textContent).not.toContain("Dữ liệu mẫu minh họa")
 
