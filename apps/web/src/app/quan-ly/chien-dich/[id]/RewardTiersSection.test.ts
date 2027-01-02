@@ -836,10 +836,14 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
 
         expect(titleInput.value).toBe("Gói tự thiết kế - gọi 0912345678")
         expect(minAmountInput.value).toBe("450000")
-        const confirmBar = container.querySelector('[data-tier-preset-overwrite-confirm="boardgame_early_bird"]')
+        const confirmBar = container.querySelector<HTMLElement>(
+          '[data-tier-preset-overwrite-confirm="boardgame_early_bird"]'
+        )
         expect(confirmBar).not.toBeNull()
+        expect(document.activeElement).toBe(confirmBar)
+        expect(container.querySelector('[data-tier-preset-status="true"]')?.textContent).toContain("Early Bird")
 
-        // Cancel preserves custom input and closes confirmation bar.
+        // Cancel preserves custom input, closes confirmation bar, and returns focus to the triggering preset chip.
         const cancelBtn = container.querySelector<HTMLButtonElement>('[data-tier-preset-confirm-cancel="true"]')!
         act(() => {
           cancelBtn.click()
@@ -847,8 +851,9 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
         expect(titleInput.value).toBe("Gói tự thiết kế - gọi 0912345678")
         expect(minAmountInput.value).toBe("450000")
         expect(container.querySelector("[data-tier-preset-overwrite-confirm]")).toBeNull()
+        expect(document.activeElement).toBe(earlyBirdBtn)
 
-        // Click again and confirm overwrite -> prefills preset (clamped to campaign minContribution = 300_000) and clears PII warning.
+        // Click again and confirm overwrite -> prefills preset (clamped to campaign minContribution = 300_000), clears PII warning, and marks checkmark aria-hidden.
         act(() => {
           earlyBirdBtn.click()
         })
@@ -861,6 +866,7 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
         expect(minAmountInput.value).toBe("300000")
         expect(container.querySelector("[data-tier-preset-overwrite-confirm]")).toBeNull()
         expect(container.querySelector("#new_tier_title_pii_warning")).toBeNull()
+        expect(earlyBirdBtn.querySelector('[aria-hidden="true"]')?.textContent).toContain("✓")
 
         // Native form reset (used by ActionForm resetOnSuccess) clears active preset state cleanly.
         act(() => {

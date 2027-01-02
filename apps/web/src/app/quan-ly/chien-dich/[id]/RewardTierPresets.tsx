@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { InfoTip } from "@/components/ui/InfoTip"
@@ -96,7 +96,17 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
   const [pendingOverwrite, setPendingOverwrite] = useState<RewardTierPreset | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
 
+  const containerRef = useRef<HTMLDivElement>(null)
+  const confirmRef = useRef<HTMLDivElement>(null)
+  const isApplyingRef = useRef(false)
+
   const activeFamily = getRewardTierVerticalFamily(selectedVertical)
+
+  useEffect(() => {
+    if (pendingOverwrite) {
+      confirmRef.current?.focus()
+    }
+  }, [pendingOverwrite])
 
   const syncFromDom = useCallback(() => {
     const draft = readFormDraft(prefix)
@@ -128,6 +138,7 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
     let resetTimer: ReturnType<typeof setTimeout> | undefined
 
     const handleFieldEvent = () => {
+      if (isApplyingRef.current) return
       syncFromDom()
     }
     const handleReset = () => {
@@ -171,14 +182,19 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
       const requiresShippingEl = document.getElementById(`${prefix}_requires_shipping`) as HTMLInputElement | null
       const shippingNoteEl = document.getElementById(`${prefix}_shipping_note`) as HTMLInputElement | null
 
-      if (titleEl) setDomTextValue(titleEl, next.title)
-      if (minAmountEl) setDomTextValue(minAmountEl, next.min_amount)
-      if (quantityLimitEl) setDomTextValue(quantityLimitEl, next.quantity_limit)
-      if (descriptionEl) setDomTextValue(descriptionEl, next.description)
-      if (isEarlyBirdEl) setDomCheckboxValue(isEarlyBirdEl, next.is_early_bird)
-      if (availableUntilEl) setDomTextValue(availableUntilEl, next.available_until ?? "")
-      if (requiresShippingEl) setDomCheckboxValue(requiresShippingEl, next.requires_shipping)
-      if (shippingNoteEl) setDomTextValue(shippingNoteEl, next.shipping_note)
+      isApplyingRef.current = true
+      try {
+        if (titleEl) setDomTextValue(titleEl, next.title)
+        if (minAmountEl) setDomTextValue(minAmountEl, next.min_amount)
+        if (quantityLimitEl) setDomTextValue(quantityLimitEl, next.quantity_limit)
+        if (descriptionEl) setDomTextValue(descriptionEl, next.description)
+        if (isEarlyBirdEl) setDomCheckboxValue(isEarlyBirdEl, next.is_early_bird)
+        if (availableUntilEl) setDomTextValue(availableUntilEl, next.available_until ?? "")
+        if (requiresShippingEl) setDomCheckboxValue(requiresShippingEl, next.requires_shipping)
+        if (shippingNoteEl) setDomTextValue(shippingNoteEl, next.shipping_note)
+      } finally {
+        isApplyingRef.current = false
+      }
 
       setActivePresetId(preset.id)
       setPendingOverwrite(null)
@@ -195,7 +211,9 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
       const draft = readFormDraft(prefix)
       if (hasCustomTierFormInput(draft, minContribution)) {
         setPendingOverwrite(preset)
-        setStatusMessage("")
+        setStatusMessage(
+          `Biểu mẫu đang có nội dung bạn tự nhập. Hãy xác nhận ghi đè bằng mẫu "${preset.chipLabel}" hoặc giữ nội dung đang nhập.`
+        )
         return
       }
       applyPreset(preset)
@@ -206,123 +224,134 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
   const handleCancelOverwrite = useCallback(() => {
     const cancelledId = pendingOverwrite?.id
     setPendingOverwrite(null)
-    if (typeof document === "undefined") return
+    setStatusMessage("")
     const chipEl = cancelledId
-      ? (document.querySelector(
-          `[data-tier-presets-prefix="${prefix}"] [data-tier-preset-chip="${cancelledId}"]`
-        ) as HTMLButtonElement | null)
+      ? (Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>("[data-tier-preset-chip]") ?? []).find(
+          (btn) => btn.dataset.tierPresetChip === cancelledId
+        ) ?? null)
       : null
     if (chipEl) {
       chipEl.focus()
       return
     }
-    const titleEl = document.getElementById(`${prefix}_title`) as HTMLInputElement | null
-    titleEl?.focus()
+    if (typeof document !== "undefined") {
+      const titleEl = document.getElementById(`${prefix}_title`) as HTMLInputElement | null
+      titleEl?.focus()
+    }
   }, [pendingOverwrite, prefix])
 
   return (
     <div
+      ref={containerRef}
       data-reward-tier-presets="true"
       data-tier-presets-prefix={prefix}
-      className="min-w-0 space-y-3 border-b border-border pb-4"
+      className="min-w-0 border-b border-border pb-4"
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <p className="text-sm font-medium text-fg">Điền nhanh từ mẫu phần thưởng gợi ý</p>
-        <InfoTip label="Cách dùng mẫu phần thưởng gợi ý">
-          Chọn nhóm sản phẩm phù hợp rồi chạm một mẫu để điền sẵn biểu mẫu bên dưới. Hệ thống không tự lưu; bạn có thể
-          tùy chỉnh tên, giá tiền, số suất và mô tả trước khi bấm Thêm mức.
-        </InfoTip>
-      </div>
+      <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium text-fg">Điền nhanh từ mẫu phần thưởng gợi ý</p>
+          <InfoTip label="Cách dùng mẫu phần thưởng gợi ý">
+            Chọn nhóm sản phẩm phù hợp rồi chạm một mẫu để điền sẵn biểu mẫu bên dưới. Hệ thống không tự lưu; bạn có thể
+            tùy chỉnh tên, giá tiền, số suất và mô tả trước khi bấm Thêm mức.
+          </InfoTip>
+        </div>
 
-      <div role="group" aria-label="Nhóm ngành dự án" className="flex min-w-0 flex-wrap gap-2">
-        {REWARD_TIER_VERTICAL_FAMILIES.map((family) => {
-          const isSelected = family.id === activeFamily.id
-          return (
-            <button
-              key={family.id}
-              type="button"
-              data-tier-preset-vertical={family.id}
-              aria-pressed={isSelected}
-              onClick={() => {
-                setSelectedVertical(family.id)
-                setPendingOverwrite(null)
-              }}
-              className={clsx(
-                "inline-flex min-h-11 max-w-full min-w-0 cursor-pointer items-center rounded px-3 py-2 text-left text-sm font-medium break-words transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                isSelected ? "bg-primary-soft font-semibold text-primary" : "bg-surface text-fg hover:bg-border"
-              )}
-            >
-              {family.label}
-            </button>
-          )
-        })}
-      </div>
+        <div role="group" aria-label="Nhóm ngành dự án" className="flex min-w-0 flex-wrap gap-2">
+          {REWARD_TIER_VERTICAL_FAMILIES.map((family) => {
+            const isSelected = family.id === activeFamily.id
+            return (
+              <button
+                key={family.id}
+                type="button"
+                data-tier-preset-vertical={family.id}
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setSelectedVertical(family.id)
+                  setPendingOverwrite(null)
+                }}
+                className={clsx(
+                  "inline-flex min-h-11 max-w-full min-w-0 cursor-pointer items-center rounded px-3 py-2 text-left text-sm font-medium break-words transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                  isSelected ? "bg-primary-soft font-semibold text-primary" : "bg-surface text-fg hover:bg-border"
+                )}
+              >
+                {family.label}
+              </button>
+            )
+          })}
+        </div>
 
-      <div
-        role="group"
-        aria-label={`Mẫu phần thưởng cho ${activeFamily.label}`}
-        className="flex min-w-0 flex-wrap gap-2"
-      >
-        {activeFamily.presets.map((preset) => {
-          const isActive = activePresetId === preset.id
-          const effectiveAmount = resolvePresetMinAmount(preset, minContribution)
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              data-tier-preset-chip={preset.id}
-              aria-pressed={isActive}
-              onClick={() => handlePresetClick(preset)}
-              className={clsx(
-                "inline-flex min-h-11 max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 rounded px-3 py-2 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
-                isActive ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
-              )}
-            >
-              <span className="font-medium break-words">
-                {isActive ? "✓ " : ""}
-                {preset.chipLabel}
-              </span>
-              <span className={clsx("text-sm tabular-nums", isActive ? "text-primary" : "text-muted")}>
-                {formatVnd(effectiveAmount)}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      {pendingOverwrite && (
         <div
           role="group"
-          aria-label="Xác nhận ghi đè nội dung phần thưởng"
-          data-tier-preset-overwrite-confirm={pendingOverwrite.id}
-          className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-md bg-warning-soft p-3 text-sm text-fg"
+          aria-label={`Mẫu phần thưởng cho ${activeFamily.label}`}
+          className="flex min-w-0 flex-wrap gap-2"
         >
-          <p className="min-w-0 flex-1 break-words">
-            Biểu mẫu đang có nội dung bạn tự nhập. Ghi đè bằng mẫu &ldquo;{pendingOverwrite.chipLabel}&rdquo;?
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-tier-preset-confirm-apply="true"
-              onClick={() => applyPreset(pendingOverwrite)}
-              className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}
-            >
-              Ghi đè bằng mẫu này
-            </button>
-            <button
-              type="button"
-              data-tier-preset-confirm-cancel="true"
-              onClick={handleCancelOverwrite}
-              className="inline-flex min-h-11 cursor-pointer items-center rounded px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
-            >
-              Giữ nội dung đang nhập
-            </button>
-          </div>
+          {activeFamily.presets.map((preset) => {
+            const isActive = activePresetId === preset.id
+            const effectiveAmount = resolvePresetMinAmount(preset, minContribution)
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                data-tier-preset-chip={preset.id}
+                aria-pressed={isActive}
+                onClick={() => handlePresetClick(preset)}
+                className={clsx(
+                  "inline-flex min-h-11 max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded px-3 py-2 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                  isActive ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                )}
+              >
+                <span className="font-medium break-words">
+                  {isActive && <span aria-hidden="true">✓ </span>}
+                  {preset.chipLabel}
+                </span>
+                <span className={clsx("text-sm tabular-nums", isActive ? "text-primary" : "text-muted")}>
+                  {formatVnd(effectiveAmount)}
+                </span>
+              </button>
+            )
+          })}
         </div>
-      )}
 
-      <div role="status" aria-live="polite" className="text-sm text-primary">
-        {statusMessage && <p data-tier-preset-status="true">{statusMessage}</p>}
+        {pendingOverwrite && (
+          <div
+            ref={confirmRef}
+            tabIndex={-1}
+            role="group"
+            aria-label="Xác nhận ghi đè nội dung phần thưởng"
+            data-tier-preset-overwrite-confirm={pendingOverwrite.id}
+            className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-md bg-warning-soft p-3 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <p className="min-w-0 flex-1 basis-60 break-words">
+              Biểu mẫu đang có nội dung bạn tự nhập. Ghi đè bằng mẫu &ldquo;{pendingOverwrite.chipLabel}&rdquo;?
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-tier-preset-confirm-apply="true"
+                onClick={() => applyPreset(pendingOverwrite)}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}
+              >
+                Ghi đè bằng mẫu này
+              </button>
+              <button
+                type="button"
+                data-tier-preset-confirm-cancel="true"
+                onClick={handleCancelOverwrite}
+                className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11" })}
+              >
+                Giữ nội dung đang nhập
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div role="status" aria-live="polite">
+        {statusMessage && (
+          <p data-tier-preset-status="true" className="mt-3 text-sm text-primary">
+            {statusMessage}
+          </p>
+        )}
       </div>
     </div>
   )
