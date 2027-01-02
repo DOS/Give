@@ -1,6 +1,7 @@
 import clsx from "clsx"
 import Link from "next/link"
 
+import { findMostPopularTierId } from "@/components/campaign/RewardTierComparisonMatrix"
 import { Badge } from "@/components/ui/Badge"
 import { formatDateTime } from "@/lib/format"
 import { deliveryMonth, isSoldOut, isTierExpired, type PublicRewardTier } from "@/lib/pledges"
@@ -32,6 +33,7 @@ export function RewardTiers({
   ambassadorRef?: string | null
 }) {
   if (tiers.length === 0) return null
+  const mostPopularId = findMostPopularTierId(tiers)
   return (
     <section aria-labelledby="reward-tiers">
       <h2 id="reward-tiers" className="text-h3">
@@ -44,6 +46,7 @@ export function RewardTiers({
           const expired = isTierExpired(tier, now)
           const delivery = deliveryMonth(tier.estimated_delivery)
           const choosable = open && !soldOut && !expired
+          const isPopular = tier.id === mostPopularId
           const body = (
             <>
               <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
@@ -52,6 +55,11 @@ export function RewardTiers({
                   {tier.is_early_bird && (
                     <Badge tone="warning" wrap>
                       Ưu đãi Early Bird
+                    </Badge>
+                  )}
+                  {isPopular && (
+                    <Badge tone="accent" wrap>
+                      Phổ biến nhất
                     </Badge>
                   )}
                 </div>

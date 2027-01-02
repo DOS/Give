@@ -4,6 +4,8 @@ import Link from "next/link"
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
+import { ProductionTimelineCard } from "@/components/campaign/ProductionTimelineCard"
+import { TransparentProductionTrustBlock } from "@/components/campaign/TransparentProductionTrustBlock"
 import { DemoCommentsPanel } from "@/components/demo/DemoCommentsPanel"
 import {
   DEMO_OPEN_SIMULATOR_EVENT,
@@ -17,6 +19,7 @@ import { DemoFaqPanel } from "@/components/demo/DemoFaqPanel"
 import { DemoStoryPanel } from "@/components/demo/DemoStoryPanel"
 import { DemoUpdatesPanel } from "@/components/demo/DemoUpdatesPanel"
 import { ProgressBar } from "@/components/ProgressBar"
+import { StretchGoalProgressCard } from "@/components/StretchGoalProgressCard"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
@@ -595,6 +598,13 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                 </CardHeader>
 
                 <CardContent className="space-y-4">
+                  {overview.stretchGoalVnd && overview.stretchGoalVnd > overview.goalVnd && (
+                    <StretchGoalProgressCard
+                      goalAmount={overview.goalVnd}
+                      stretchGoalAmount={overview.stretchGoalVnd}
+                      committedAmount={overview.totalResourcesVnd}
+                    />
+                  )}
                   <div role="group" aria-label="Danh sách gói quà tri ân" className="space-y-3">
                     {rewardTiers.map((tier) => {
                       const active = selectedTier?.id === tier.id
@@ -611,6 +621,21 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                             active ? "bg-accent-soft text-fg" : "bg-surface text-fg hover:bg-border"
                           )}
                         >
+                          {(tier.isEarlyBird || tier.isCombo) && (
+                            <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+                              {tier.isEarlyBird && (
+                                <Badge tone="warning" wrap>
+                                  Early Bird
+                                  {tier.earlyBirdEndsAt ? ` · Hạn ${formatDate(tier.earlyBirdEndsAt)}` : ""}
+                                </Badge>
+                              )}
+                              {tier.isCombo && (
+                                <Badge tone="accent" wrap>
+                                  Combo tiết kiệm
+                                </Badge>
+                              )}
+                            </div>
+                          )}
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <span className="text-base font-semibold text-fg">{tier.title}</span>
                             <span className="text-lg font-bold text-accent tabular-nums">
@@ -618,6 +643,13 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                             </span>
                           </div>
                           <p className="mt-2 max-w-[68ch] text-sm text-muted">{tier.description}</p>
+                          {tier.includesItems && tier.includesItems.length > 0 && (
+                            <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-fg">
+                              {tier.includesItems.map((item) => (
+                                <li key={item}>{item}</li>
+                              ))}
+                            </ul>
+                          )}
                           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
                             <span>{tier.backersCount} người đồng hành</span>
                             <span>{tier.deliveryLabel}</span>
@@ -1591,6 +1623,57 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
               </Card>
             </div>
           </div>
+
+          {isBack && (
+            <div className="mt-6 space-y-6">
+              <ProductionTimelineCard
+                stages={[
+                  {
+                    id: "prototype",
+                    step: 1,
+                    title: "Nguyên mẫu",
+                    subtitle: "Thiết kế & bản mẫu",
+                    status: "completed",
+                    dateLabel: "Đã hoàn tất",
+                    detail: milestones[0]?.title ?? null,
+                  },
+                  {
+                    id: "pilot",
+                    step: 2,
+                    title: "Sản xuất thử",
+                    subtitle: "Duyệt khuôn & màu in",
+                    status: "completed",
+                    dateLabel: "Đã duyệt mẫu",
+                    detail: "Đã kiểm tra chất lượng bản mẫu tại xưởng.",
+                  },
+                  {
+                    id: "mass-production",
+                    step: 3,
+                    title: "Sản xuất hàng loạt",
+                    subtitle: "Chạy xưởng theo mốc",
+                    status: "active",
+                    dateLabel: "Đang thực hiện",
+                    detail: milestones[1]?.title ?? null,
+                  },
+                  {
+                    id: "fulfillment",
+                    step: 4,
+                    title: "Đóng gói & Giao hàng",
+                    subtitle: "Kiểm kê & gửi quà",
+                    status: "upcoming",
+                    dateLabel: rewardTiers[0]?.deliveryLabel ?? null,
+                    detail: milestones[2]?.title ?? null,
+                  },
+                ]}
+                headingLevel={3}
+              />
+              <TransparentProductionTrustBlock
+                goalAmount={overview.goalVnd}
+                customRiskNote={dataset.transparentProductionNote ?? null}
+                headingLevel={3}
+              />
+            </div>
+          )}
         </ClientTabsContent>
 
         {/* TAB 4: Decree 93/2021 Executive Closing Dossier / Back Transparency Report */}

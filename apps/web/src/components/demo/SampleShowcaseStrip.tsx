@@ -5,7 +5,9 @@ import { useState } from "react"
 
 import { SampleCampaignCard } from "@/components/demo/SampleCampaignCard"
 import { SAMPLE_CARD_COVER_SIZES } from "@/components/demo/SampleProjectCover"
+import { Badge } from "@/components/ui/Badge"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
+import { SparkIcon } from "@/components/ui/icons"
 import { filterSampleCampaignCards, SAMPLE_CAMPAIGN_CARDS, type DemoCampaignType } from "@/lib/demo-campaign-cards"
 
 type SampleFilterTab = "all" | DemoCampaignType
@@ -48,6 +50,31 @@ export function SampleShowcaseStrip() {
           className="inline-flex min-h-11 shrink-0 items-center text-sm link whitespace-nowrap sm:text-base"
         >
           Mở trang trải nghiệm →
+        </Link>
+      </div>
+
+      <div
+        data-sample-crowdfunding-spotlight
+        className="mt-6 flex flex-col gap-3 rounded-md bg-accent-soft p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+      >
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="accent" icon={<SparkIcon width={12} height={12} />}>
+              Gọi vốn cộng đồng nổi bật
+            </Badge>
+          </div>
+          <p className="mt-1.5 text-sm font-semibold text-fg sm:text-base">
+            Kỳ Sử Đại Việt: Boardgame lịch sử thời Trần (Dự án mẫu)
+          </p>
+          <p className="mt-0.5 text-sm text-muted">
+            Ưu đãi Early Bird, mục tiêu mở rộng, so sánh gói quà, lộ trình sản xuất &amp; sao kê xưởng công khai.
+          </p>
+        </div>
+        <Link
+          href="/trai-nghiem/ky-su-dai-viet"
+          className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold whitespace-nowrap text-accent hover:underline"
+        >
+          Xem dự án gọi vốn →
         </Link>
       </div>
 

@@ -2032,6 +2032,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
     supportersCount: 165,
     unexplainedOutCount: 0,
     needsReviewCount: 0,
+    stretchGoalVnd: 150_000_000,
     evidenceDocumentCount: 7,
   },
   bankAccount: {
@@ -2041,6 +2042,8 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
   sponsorMatches: [],
   simulatorMatch: null,
   fulfilledSponsorMatch: null,
+  transparentProductionNote:
+    "Đã khóa lịch xưởng in đợt 1 (500 bộ) và bao bì carton 5 lớp chống móp góc. Giao hàng dự kiến từ 05/01/2027 kèm cam kết đổi mới 1-đổi-1 trong 14 ngày nếu lỗi sản xuất.",
   rewardTiers: [
     {
       id: "tier-ks-1",
@@ -2051,6 +2054,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
       backersCount: 92,
       deliveryLabel: "Giao dự kiến: 01/2027",
       limitedSlots: null,
+      includesItems: ["1 hộp game bản tiêu chuẩn (120 lá bài)", "1 bản đồ vải canvas", "Tên trong danh sách tri ân"],
     },
     {
       id: "tier-ks-2",
@@ -2061,6 +2065,14 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
       backersCount: 58,
       deliveryLabel: "Giao dự kiến: 01/2027",
       limitedSlots: 100,
+      isEarlyBird: true,
+      earlyBirdEndsAt: "2026-12-05T16:59:59Z",
+      isCombo: true,
+      includesItems: [
+        "1 hộp bìa cứng ép kim + quân cờ gỗ khắc laser",
+        "1 sách Artbook khảo cứu 96 trang in màu",
+        "Bộ bài mở rộng độc quyền trên Give",
+      ],
     },
     {
       id: "tier-ks-3",
@@ -2071,6 +2083,12 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
       backersCount: 15,
       deliveryLabel: "Giao dự kiến: 01/2027",
       limitedSlots: 30,
+      isCombo: true,
+      includesItems: [
+        "Trọn bộ Bản Đặc biệt đánh số thứ tự",
+        "Tranh in mỹ thuật đóng khung có chữ ký",
+        "Vé mời buổi chơi thử nghiệm cùng tác giả",
+      ],
     },
   ],
   statementRows: [
