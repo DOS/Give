@@ -307,5 +307,26 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
     expect(discrepancySummary.headlineVi).toContain("2 điểm lệch số dư lũy kế")
     expect(discrepancySummary.watchoutsVi[0]).toContain("2 dòng lệch số dư lũy kế")
     expect(discrepancySummary.shareableSummaryVi).toContain("https://give.vn/kiem-tra-sao-ke")
+
+    const genericSummary = buildDeterministicStatementAiSummary({
+      mode: "local_checker",
+      bankName: "Chưa xác định ngân hàng",
+      totalRows: 2,
+      totalInboundVnd: 100_000,
+      matchedGvCount: 0,
+      matchedGvVnd: 0,
+      unmatchedInboundCount: 1,
+      unmatchedInboundVnd: 100_000,
+      outboundCount: 1,
+      totalOutboundVnd: 20_000,
+      balanceStatus: "no_balance_column",
+      discrepancyCount: 0,
+      piiRedactedItemsCount: 0,
+      piiRedactedRowsCount: 0,
+    })
+    expect(genericSummary.headlineVi).toMatch(/^Sao kê \(2 giao dịch\)/)
+    expect(genericSummary.headlineVi).not.toMatch(/sacombank|Chưa xác định ngân hàng/i)
+    expect(genericSummary.transparencyHighlightsVi[0]).not.toContain("ngân hàng Chưa xác định ngân hàng")
+    expect(genericSummary.shareableSummaryVi).toContain("[Give.vn · Tóm tắt kiểm tra sao kê]")
   })
 })

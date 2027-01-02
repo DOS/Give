@@ -719,5 +719,22 @@ describe("buildReconciliationPrintModel A4 report builder (DOS/Give#797)", () =>
     })
     expect(redactedSampleModel.piiSummaryText).toContain("mục SĐT/CCCD/STK")
     expect(JSON.stringify(redactedSampleModel)).not.toMatch(jargonRe)
+
+    const genericThuChiResult = analyzeStatementCsv(
+      ["Ngày,Mô tả,Thu,Chi", "02/01/2027,DEMO-THU,100000,0", "02/01/2027,DEMO-CHI,0,20000"].join("\n"),
+      {
+        sourceKind: "local_file",
+        sourceLabel: "Dữ liệu dán trực tiếp (chỉ xử lý cục bộ)",
+      }
+    )
+    const genericPrintModel = buildReconciliationPrintModel(genericThuChiResult, {
+      inputOrigin: "paste",
+      fileKind: "csv",
+      printedAt: new Date("2027-01-02T08:00:00.000Z"),
+    })
+    expect(genericPrintModel.bankName).toBe("Chưa xác định ngân hàng")
+    expect(genericPrintModel.bankBin).toBeNull()
+    expect(genericPrintModel.bankDisplay).toBe("Chưa xác định ngân hàng")
+    expect(JSON.stringify(genericPrintModel)).not.toMatch(/sacombank/i)
   })
 })

@@ -2603,4 +2603,238 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     })
     expect(container.querySelector("[data-ai-mapper-panel]")).not.toBeNull()
   })
+
+  it("avoids false Sacombank attribution on generic CSV/TSV pastes, clears all stale paste results on Xóa nội dung, and keeps second paste isolated (DOS/Give#1846)", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+      writable: true,
+    })
+
+    renderChecker()
+
+    const switchTab = (tab: "file" | "paste") => {
+      const btn = container.querySelector<HTMLButtonElement>(`[data-input-tab="${tab}"]`)!
+      act(() => {
+        btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+        btn.click()
+      })
+    }
+
+    const setTextareaValue = (textarea: HTMLTextAreaElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+      act(() => {
+        setter?.call(textarea, value)
+        textarea.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    }
+
+    switchTab("paste")
+    const textarea = container.querySelector<HTMLTextAreaElement>("[data-paste-textarea]")!
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-paste-submit]")!
+    const clearBtn = container.querySelector<HTMLButtonElement>("[data-paste-clear]")!
+
+    const variants = [
+      {
+        label: "CSV",
+        delimiterLabel: "CSV (dấu phẩy)",
+        firstPaste: ["Ngày,Mô tả,Thu,Chi", "02/01/2027,DEMO-THU,100000,0", "02/01/2027,DEMO-CHI,0,20000"].join("\n"),
+        secondPaste: ["Ngày,Mô tả,Thu,Chi", "03/01/2027,SECOND-ONLY-CSV,50000,0"].join("\n"),
+        secondMarker: "SECOND-ONLY-CSV",
+      },
+      {
+        label: "TSV",
+        delimiterLabel: "TSV (dấu Tab)",
+        firstPaste: ["Ngày\tMô tả\tThu\tChi", "02/01/2027\tDEMO-THU\t100000\t0", "02/01/2027\tDEMO-CHI\t0\t20000"].join(
+          "\n"
+        ),
+        secondPaste: ["Ngày\tMô tả\tThu\tChi", "03/01/2027\tSECOND-ONLY-TSV\t50000\t0"].join("\n"),
+        secondMarker: "SECOND-ONLY-TSV",
+      },
+    ] as const
+
+    for (const variant of variants) {
+      writeTextMock.mockClear()
+
+      // 1. Paste generic Thu/Chi fixture without bank information
+      setTextareaValue(textarea, variant.firstPaste)
+      act(() => {
+        submitBtn.click()
+      })
+
+      expect(container.querySelector("[data-paste-error]")).toBeNull()
+      expect(container.querySelector("[data-paste-active-note]")?.textContent).toContain(variant.delimiterLabel)
+      expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(2)
+
+      // Totals are accurate: 100.000 ₫ in, 20.000 ₫ out (net 80.000 ₫)
+      expect(normalizeText(container.querySelector("[data-kpi-total]")?.textContent)).toContain("2 giao dịch")
+      expect(normalizeText(container.querySelector("[data-kpi-total]")?.textContent)).toContain("100.000 ₫")
+      expect(normalizeText(container.querySelector("[data-kpi-outbound]")?.textContent)).toContain("20.000 ₫")
+
+      // Badge explicitly says "Chưa xác định ngân hàng" — NEVER Sacombank anywhere in UI, share kit, bottom share, or print report
+      const bankBadge = container.querySelector('[data-detected-bank="generic"]')
+      expect(bankBadge, `${variant.label} generic bank badge`).not.toBeNull()
+      expect(normalizeText(bankBadge?.textContent)).toBe("Chưa xác định ngân hàng")
+      expect(normalizeText(container.querySelector("[data-statement-kpi-card]")?.textContent)).not.toMatch(/sacombank/i)
+      expect(normalizeText(container.querySelector("[data-statement-print-report]")?.textContent)).toContain(
+        "Chưa xác định ngân hàng"
+      )
+      expect(normalizeText(container.querySelector("[data-statement-print-report]")?.textContent)).not.toMatch(
+        /sacombank/i
+      )
+
+      const zaloPreview = container.querySelector('[data-audit-share-preview="zalo"]')?.textContent ?? ""
+      expect(zaloPreview).toContain("100.000 ₫")
+      expect(zaloPreview).toContain("20.000 ₫")
+      expect(zaloPreview).not.toMatch(/sacombank/i)
+      expect(zaloPreview).not.toContain("\u2014")
+
+      // Bottom contextual Zalo share text omits bank name cleanly and has zero U+2014 em-dashes
+      const bottomZaloBtn = container.querySelector<HTMLButtonElement>(
+        '[data-statement-result-share] [data-share-action="zalo"]'
+      )!
+      await act(async () => {
+        bottomZaloBtn.click()
+      })
+      const copiedShare = String(writeTextMock.mock.calls[0]?.[0] ?? "")
+      expect(copiedShare).toContain("Đã đối soát cục bộ sao kê:")
+      expect(copiedShare).not.toMatch(/sacombank/i)
+      expect(copiedShare).not.toContain("\u2014")
+
+      // 2. Click Xóa nội dung -> clears textarea AND all paste-originated rows, totals, share text, and exports
+      expect(clearBtn.disabled).toBe(false)
+      act(() => {
+        clearBtn.click()
+      })
+
+      expect(textarea.value).toBe("")
+      expect(clearBtn.disabled).toBe(true)
+      expect(document.activeElement).toBe(textarea)
+      expect(container.querySelector("[data-paste-active-note]")).toBeNull()
+      expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(0)
+      expect(container.querySelector("[data-statement-kpi-card]")).toBeNull()
+      expect(container.querySelector("[data-statement-ledger-card]")).toBeNull()
+      expect(container.querySelector("[data-statement-audit-share-kit]")).toBeNull()
+      expect(container.querySelector("[data-statement-result-share]")).toBeNull()
+      expect(container.querySelector("[data-statement-ai-summary]")).toBeNull()
+      expect(container.querySelector("[data-statement-print-report]")).toBeNull()
+      expect(container.querySelector("[data-export-redacted-csv]")).toBeNull()
+      expect(container.querySelector("[data-print-reconciliation-report]")).toBeNull()
+      expect(container.querySelector("[data-export-statement-audit-card]")).toBeNull()
+
+      const clearedState = container.querySelector("[data-statement-cleared-state]")
+      expect(clearedState).not.toBeNull()
+      expect(clearedState?.textContent ?? "").not.toContain("\u2014")
+      expect(container.textContent ?? "").not.toContain("DEMO-THU")
+      expect(container.textContent ?? "").not.toContain("DEMO-CHI")
+      expect(container.textContent ?? "").not.toContain("100.000")
+      expect(container.textContent ?? "").not.toContain("20.000")
+      expect(container.innerHTML).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+      )
+
+      // 3. Second paste after clearing contains ONLY the new rows
+      setTextareaValue(textarea, variant.secondPaste)
+      act(() => {
+        submitBtn.click()
+      })
+      expect(container.querySelector("[data-statement-cleared-state]")).toBeNull()
+      expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(1)
+      expect(normalizeText(container.querySelector("[data-kpi-total]")?.textContent)).toContain("1 giao dịch")
+      expect(normalizeText(container.querySelector("[data-kpi-total]")?.textContent)).toContain("50.000 ₫")
+      expect(normalizeText(container.querySelector("[data-kpi-outbound]")?.textContent)).toContain("0 ₫")
+      const ledgerText = normalizeText(container.querySelector("[data-statement-ledger-card]")?.textContent)
+      expect(ledgerText).toContain(variant.secondMarker)
+      expect(ledgerText).not.toContain("DEMO-THU")
+      expect(ledgerText).not.toContain("DEMO-CHI")
+      expect(container.querySelector('[data-detected-bank="generic"]')).not.toBeNull()
+
+      // 4. Even if user manually clears textarea text via Backspace, Xóa nội dung stays enabled while paste result is active
+      setTextareaValue(textarea, "")
+      expect(clearBtn.disabled).toBe(false)
+      act(() => {
+        clearBtn.click()
+      })
+      expect(container.querySelector("[data-statement-cleared-state]")).not.toBeNull()
+      expect(clearBtn.disabled).toBe(true)
+    }
+
+    // Genuine Sacombank statement pasted directly still detects Sacombank accurately
+    const genuineSacombankPaste = [
+      "NGAN HANG TMCP SAI GON THUONG TIN - SACOMBANK",
+      "Ngày chứng từ\tSố chứng từ\tRút tiền (VND)\tNộp tiền (VND)\tSố dư cuối\tChi tiết giao dịch",
+      "02/01/2027\tSTB001\t0\t100.000\t1.100.000\tUNG HO NUOC SACH",
+    ].join("\n")
+    setTextareaValue(textarea, genuineSacombankPaste)
+    act(() => {
+      submitBtn.click()
+    })
+    expect(normalizeText(container.querySelector('[data-detected-bank="sacombank"]')?.textContent)).toBe(
+      "Nhận diện: Sacombank"
+    )
+    expect(container.querySelector('[data-audit-share-preview="zalo"]')?.textContent ?? "").toContain("Sacombank")
+  })
+
+  it("does NOT clear an unrelated active local file-upload result when clicking Xóa nội dung on the Paste tab (DOS/Give#1846)", async () => {
+    renderChecker()
+
+    const localCsv = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch",
+      '02/01/2027,VCB-FILE-01,0,3.000.000,13.000.000,"FILE-UPLOAD-ROW-ALPHA"',
+      '03/01/2027,VCB-FILE-02,500.000,0,12.500.000,"FILE-UPLOAD-ROW-BETA"',
+    ].join("\n")
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File([localCsv], "vcb-active-upload.csv", { type: "text/csv" }))
+    await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-value]")))
+    const expectedSha = container.querySelector("[data-file-sha256-value]")?.textContent?.trim() ?? ""
+    expect(expectedSha).toMatch(/^[a-f0-9]{64}$/)
+
+    // Switch to Paste tab, type draft text, and trigger an invalid submit error
+    const pasteTab = container.querySelector<HTMLButtonElement>('[data-input-tab="paste"]')!
+    act(() => {
+      pasteTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      pasteTab.click()
+    })
+
+    const textarea = container.querySelector<HTMLTextAreaElement>("[data-paste-textarea]")!
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-paste-submit]")!
+    const clearBtn = container.querySelector<HTMLButtonElement>("[data-paste-clear]")!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+    act(() => {
+      setter?.call(textarea, "Tin nhắn Zalo không phải bảng sao kê")
+      textarea.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    act(() => {
+      submitBtn.click()
+    })
+    expect(container.querySelector("[data-paste-error]")).not.toBeNull()
+
+    // Click Xóa nội dung -> clears textarea & paste error, but preserves the active file-upload result completely!
+    act(() => {
+      clearBtn.click()
+    })
+
+    expect(textarea.value).toBe("")
+    expect(container.querySelector("[data-paste-error]")).toBeNull()
+    expect(container.querySelector("[data-statement-cleared-state]")).toBeNull()
+    expect(container.querySelector('[data-detected-bank="vcb"]')).not.toBeNull()
+    expect(container.querySelector("[data-file-sha256-value]")?.textContent?.trim()).toBe(expectedSha)
+    expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(2)
+    expect(normalizeText(container.querySelector("[data-statement-ledger-card]")?.textContent)).toContain(
+      "FILE-UPLOAD-ROW-ALPHA"
+    )
+    expect(container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")?.disabled).toBe(false)
+    expect(container.querySelector('[data-audit-share-preview="zalo"]')?.textContent ?? "").toContain("Vietcombank")
+
+    // Switching back to File tab still shows the active uploaded filename
+    const fileTab = container.querySelector<HTMLButtonElement>('[data-input-tab="file"]')!
+    act(() => {
+      fileTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      fileTab.click()
+    })
+    expect(container.querySelector("[data-local-file-name]")?.textContent).toContain("vcb-active-upload.csv")
+  })
 })
