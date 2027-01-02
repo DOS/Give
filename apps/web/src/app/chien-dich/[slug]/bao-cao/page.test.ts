@@ -1283,6 +1283,7 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
   })
 
   it("renders 1-click ShareButtons inside the screen-only header (DOS/Give#1144, #1547)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 

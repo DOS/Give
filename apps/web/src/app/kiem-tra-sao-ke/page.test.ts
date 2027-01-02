@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
@@ -16,6 +16,10 @@ function renderCheckerPage() {
   const doc = new DOMParser().parseFromString(html, "text/html")
   return { html, doc }
 }
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DOS/Give#617, DOS/Give#625, DOS/Give#755)", () => {
   it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical, PDF + CSV/TSV/Excel, 47 Vietnamese banks coverage, Decree 13, and OpenGraph", () => {
@@ -67,6 +71,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
   })
 
   it("renders compact above-the-fold header, dashed dropzone + 9 bank quick-chips, single result share bar, secondary links below workspace, FAQ accordion + JSON-LD, and bottom conversion strip", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     const { html, doc } = renderCheckerPage()
 
     // Single H1 inside the above-the-fold workspace section

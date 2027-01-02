@@ -316,6 +316,13 @@ describe("GA4 pure helpers (DOS/Give#744)", () => {
         surface: "organizer_profile",
       })
 
+      for (const channel of ["telegram", "threads", "linkedin"] as const) {
+        expect(sanitizeGaPublicEventPayload("share_click", { channel, surface: "campaign" })).toEqual({
+          channel,
+          surface: "campaign",
+        })
+      }
+
       // Invalid optional surface is dropped rather than forwarded.
       expect(
         sanitizeGaPublicEventPayload("share_click", {
@@ -409,7 +416,7 @@ describe("GA4 pure helpers (DOS/Give#744)", () => {
       expect(recordGaPublicEvent("custom_leak" as never, { q: "secret" } as never)).toBe(false)
       expect(recordGaPublicEvent("share_click", null as never)).toBe(false)
       expect(recordGaPublicEvent("share_click", ["native"] as never)).toBe(false)
-      expect(recordGaPublicEvent("share_click", { channel: "telegram" as never })).toBe(false)
+      expect(recordGaPublicEvent("share_click", { channel: "unknown_channel" as never })).toBe(false)
       expect(recordGaPublicEvent("report_print_click", { doc_type: "invoice" as never })).toBe(false)
       expect(
         recordGaPublicEvent("explore_filter_apply", {
