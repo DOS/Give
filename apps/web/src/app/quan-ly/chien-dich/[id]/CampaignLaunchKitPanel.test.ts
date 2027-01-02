@@ -838,8 +838,89 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(
       host.querySelector("[data-crowdfunding-launch-kit]")?.getAttribute("data-crowdfunding-active-milestone")
     ).toBe("milestone_stretch")
+    expect(host.querySelector("[data-crowdfunding-press-kit]")).not.toBeNull()
     expect(errorSpy).not.toHaveBeenCalled()
     act(() => hydrated?.unmount())
     host.remove()
+  })
+
+  it("renders the progressive-disclosure Creator Press Kit on active back campaigns and hides it on give/ended campaigns (Give v142F, DOS/Give#1853)", async () => {
+    // 1. give campaign does NOT render Press Kit
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ type: "give", status: "live" }),
+          totals: { raisedVnd: 100_000_000, supportersCount: 50, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-crowdfunding-press-kit]")).toBeNull()
+
+    // 2. Active live back campaign renders collapsed Press Kit disclosure with all 4 VN channels when expanded
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            type: "back",
+            status: "live",
+            title: "Kỳ Sử Đại Việt — LH 0912345678",
+            slug: "ky-su-dai-viet-2027",
+            summary: "Boardgame lịch sử thời Trần kèm artbook 96 trang.",
+            categoryLabel: "Trò chơi & Văn hóa",
+            goal_amount: 120_000_000,
+            hasActiveTiers: true,
+            earlyBirdAvailable: true,
+            pressKitTiers: [
+              {
+                title: "Gói Early Bird",
+                amountVnd: 850_000,
+                isEarlyBird: true,
+                deliveryLabel: "Dự kiến giao 03/2027",
+                remainingSlots: 15,
+              },
+            ],
+            starts_at: "2026-12-01T00:00:00.000Z",
+            ends_at: "2027-01-31T00:00:00.000Z",
+          }),
+          totals: { raisedVnd: 60_000_000, supportersCount: 70, payments_stopped_at: null },
+          isOwner: false,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+
+    const pressKit = container.querySelector<HTMLElement>("[data-crowdfunding-press-kit]")!
+    expect(pressKit).not.toBeNull()
+    expect(pressKit.textContent).not.toContain("\u2014")
+    const details = pressKit.querySelector<HTMLDetailsElement>("details[data-crowdfunding-press-kit-disclosure]")!
+    expect(details).not.toBeNull()
+    await act(async () => {
+      details.open = true
+      details.dispatchEvent(new Event("toggle"))
+    })
+    expect(pressKit.querySelectorAll('[role="tab"]')).toHaveLength(4)
+    expect(pressKit.textContent).toContain("Chào cả nhà trong group")
+    expect(pressKit.textContent).not.toContain("0912345678")
+    expect(pressKit.textContent).not.toContain("\u2014")
+    expect(pressKit.querySelector('[data-press-kit-download="md"]')).not.toBeNull()
+    expect(pressKit.querySelector('[data-press-kit-download="txt"]')).not.toBeNull()
+
+    // 3. Ended back campaign hides Press Kit
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ type: "back", status: "succeeded" }),
+          totals: { raisedVnd: 120_000_000, supportersCount: 80, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-crowdfunding-press-kit]")).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ import {
   type CampaignStatus,
   type CampaignType,
 } from "./campaigns"
+import type { CrowdfundingPressKitMilestoneInput, CrowdfundingPressKitTierInput } from "./crowdfunding-press-kit"
 import {
   buildCsrProposalHref,
   normalizeCsrFunnelScenario,
@@ -56,6 +57,10 @@ export interface OrganizerLaunchKitCampaignInput {
   readonly stretch_goal_amount?: number | null
   readonly hasActiveTiers?: boolean
   readonly earlyBirdAvailable?: boolean
+  readonly summary?: string | null
+  readonly categoryLabel?: string | null
+  readonly pressKitTiers?: readonly CrowdfundingPressKitTierInput[] | null
+  readonly pressKitMilestones?: readonly CrowdfundingPressKitMilestoneInput[] | null
   readonly starts_at: string | null
   readonly ends_at: string | null
   readonly prelaunch_public?: boolean | null
