@@ -49,7 +49,7 @@ export interface TransparencyBadgeSvgInput {
   lang?: EmbedBadgeLang
 }
 
-const XML_ILLEGAL_CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]+/g
+const XML_ILLEGAL_CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffe\uffff]+/g
 const NARROW_GLYPH_RE = /[ilI1.,:;!| '\u00ec\u00ed\u1ec9\u0129\u1ecb]/
 const WIDE_GLYPH_RE = /[mwMW@%\u0110]/
 const UPPER_GLYPH_RE = /[A-Z\u00C0-\u00DE\u0102\u0110\u0128\u0168\u01A0\u01AF\u1EA0-\u1EFE]/
@@ -149,10 +149,28 @@ export function buildEmbedIframeCode({
   return `<iframe src="${escapeHtmlAttr(src)}" title="${escapeHtmlAttr(iframeTitle)}" width="100%" height="${height}" style="border:0;border-radius:6px;overflow:hidden" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
 }
 
-/** Escapes special XML characters and strips illegal XML 1.0 control characters. */
+/** Strips illegal XML 1.0 control chars, noncharacters (U+FFFE/U+FFFF), and lone surrogates (lookbehind-free). */
+function stripIllegalXmlChars(value: string): string {
+  let out = ""
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += value[i] + value[i + 1]
+        i += 1
+      }
+      continue
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) continue
+    out += value[i]
+  }
+  return out.replace(XML_ILLEGAL_CONTROL_RE, "")
+}
+
+/** Escapes special XML characters and strips illegal XML 1.0 characters. */
 export function escapeXml(value: string): string {
-  return value
-    .replace(XML_ILLEGAL_CONTROL_RE, "")
+  return stripIllegalXmlChars(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

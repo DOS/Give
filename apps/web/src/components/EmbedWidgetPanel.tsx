@@ -253,8 +253,8 @@ export function EmbedWidgetPanel({
           <div className="space-y-1">
             <h3 className="text-sm font-semibold text-fg">Huy hiệu minh bạch (SVG)</h3>
             <p className="text-sm text-muted">
-              Nhẹ hơn thẻ iframe. Dán vào GitHub README, Notion, Substack hoặc blog cá nhân để dẫn về trang sao kê công
-              khai.
+              Nhẹ hơn thẻ iframe. Dán vào GitHub README, Notion, Substack hoặc blog cá nhân để dẫn về trang chiến dịch
+              công khai.
             </p>
           </div>
 

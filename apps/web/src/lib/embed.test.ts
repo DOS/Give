@@ -145,7 +145,9 @@ describe("transparency badge SVG helpers (Give v138E, DOS/Give#1807)", () => {
   })
 
   it("escapes XML cleanly and respects showProgressBar flag without leaking % when hidden", () => {
-    expect(escapeXml(`a & <b> "c" 'd'\u0000\u0007`)).toBe("a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;")
+    expect(escapeXml(`a & <b> "c" 'd'\u0000\u0007\ufffe\uffff\ud800x\udc00\ud83d\ude00`)).toBe(
+      "a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;x\ud83d\ude00"
+    )
 
     const shown = renderTransparencyBadgeSvg({
       title: "Xây trường <mới>",
