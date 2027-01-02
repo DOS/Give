@@ -219,6 +219,85 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("số nguyên không âm")
   })
 
+  it("prevents launch handoff navigation and shows an alert when staging fails (unavailable or invalid), while preserving navigation for staged and preserved", () => {
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    const launchCta = container.querySelector<HTMLAnchorElement>("[data-cf-launch-cta]")!
+
+    // 1. "staged" preserves navigation (listen on document bubbling so we observe after React's root listener)
+    let seenDefaultPrevented = true
+    const captureDefaultPrevented = (e: Event) => {
+      seenDefaultPrevented = e.defaultPrevented
+      e.preventDefault()
+    }
+    document.addEventListener("click", captureDefaultPrevented)
+    try {
+      act(() => {
+        launchCta.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+      })
+      expect(seenDefaultPrevented).toBe(false)
+      expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã chuyển mục tiêu dự toán")
+
+      // 2. "preserved" preserves navigation (defaultPrevented === false)
+      seenDefaultPrevented = true
+      act(() => {
+        launchCta.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+      })
+      expect(seenDefaultPrevented).toBe(false)
+      expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã giữ nguyên bản nháp")
+    } finally {
+      document.removeEventListener("click", captureDefaultPrevented)
+    }
+
+    // 3. "unavailable" prevents navigation and displays role="alert"
+    window.sessionStorage.clear()
+    const setItemSpy = vi.spyOn(window.sessionStorage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError")
+    })
+    const unavailableEvent = new MouseEvent("click", { bubbles: true, cancelable: true })
+    act(() => {
+      launchCta.dispatchEvent(unavailableEvent)
+    })
+    setItemSpy.mockRestore()
+    expect(unavailableEvent.defaultPrevented).toBe(true)
+    const unavailableAlert = container.querySelector('[role="alert"]')
+    expect(unavailableAlert?.textContent).toContain("sessionStorage")
+    expect(unavailableAlert?.textContent).not.toContain("\u2014")
+
+    // 4. "invalid" (minimumGoalVnd === 0) prevents navigation and displays role="alert"
+    const setNumeric = (selector: string, val: string) => {
+      const el = container.querySelector<HTMLInputElement>(selector)!
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      act(() => {
+        setter?.call(el, val)
+        el.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      act(() => {
+        el.focus()
+        el.blur()
+      })
+    }
+    setNumeric("#cf-moq", "0")
+    setNumeric("#cf-fixed-cost", "0")
+    const invalidEvent = new MouseEvent("click", { bubbles: true, cancelable: true })
+    act(() => {
+      launchCta.dispatchEvent(invalidEvent)
+    })
+    expect(invalidEvent.defaultPrevented).toBe(true)
+    const invalidAlert = container.querySelector('[role="alert"]')
+    expect(invalidAlert?.textContent).toContain("lớn hơn 0")
+    expect(invalidAlert?.textContent).not.toContain("\u2014")
+
+    // 5. Loading a preset clears error alert state back to status
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="art-book"]')?.click()
+    })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã nạp mẫu")
+  })
+
   it("renders pure Server Component loading.tsx shimmer skeleton", () => {
     const src = readFileSync(resolve(__dirname, "loading.tsx"), "utf8")
     expect(src).not.toMatch(/["']use client["']/)

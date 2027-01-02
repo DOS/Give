@@ -140,6 +140,7 @@ export function CrowdfundingCalculatorClient() {
     setCalcInput(preset.input)
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
+    setStatusIsError(false)
     setStatusMessage(`Đã nạp mẫu "${preset.label}".`)
   }
 
@@ -149,6 +150,7 @@ export function CrowdfundingCalculatorClient() {
     setCalcInput(preset.input)
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
+    setStatusIsError(false)
     setStatusMessage("Đã khôi phục thông số mẫu mặc định.")
   }
 
@@ -270,10 +272,24 @@ export function CrowdfundingCalculatorClient() {
       return
     }
     const outcome = stageCrowdfundingLaunchDraft(result.minimumGoalVnd)
+    if (outcome === "invalid") {
+      e?.preventDefault()
+      setStatusIsError(true)
+      setStatusMessage("Chưa thể chuyển sang bản nháp vì mục tiêu dự toán chưa hợp lệ (cần lớn hơn 0 đ).")
+      return
+    }
+    if (outcome === "unavailable") {
+      e?.preventDefault()
+      setStatusIsError(true)
+      setStatusMessage(
+        "Chưa thể lưu bản nháp vào bộ nhớ tạm của trình duyệt (sessionStorage). Hãy kiểm tra quyền lưu trữ của trình duyệt rồi thử lại."
+      )
+      return
+    }
     setStatusIsError(false)
     if (outcome === "preserved") {
       setStatusMessage("Đã giữ nguyên bản nháp đang có trong tab này khi mở /tao-chien-dich.")
-    } else if (outcome === "staged") {
+    } else {
       setStatusMessage("Đã chuyển mục tiêu dự toán vào bản nháp gọi vốn trong tab này.")
     }
   }

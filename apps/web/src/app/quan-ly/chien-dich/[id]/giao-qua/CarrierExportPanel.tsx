@@ -131,14 +131,16 @@ export function CarrierExportPanel({
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h2 id="carrier-export-heading" className="text-h3 text-fg">
-              Xuất vận đơn hàng loạt &amp; phân vùng giao hàng
+              Xuất dữ liệu giao hàng (CSV) &amp; phân vùng
             </h2>
-            <InfoTip variant="info" label="Cách tạo file CSV vận đơn GHTK, GHN và Viettel Post">
-              File CSV được tạo trực tiếp trên trình duyệt theo định dạng UTF-8 BOM, không gửi thông tin người nhận qua
-              URL hay máy chủ trung gian. Các đơn thiếu địa chỉ, đã gửi/giao hoặc đang có vấn đề sẽ tự động được bỏ qua,
-              COD luôn đặt bằng 0 đồng và giá trị khai báo lấy theo mức giá phần thưởng. Mẹo mở bằng Excel không mất số
-              0 đầu số điện thoại: tải thẳng file lên cổng GHTK/GHN/Viettel Post, hoặc mở qua Data &gt; From Text/CSV và
-              đặt cột số điện thoại ở định dạng Text.
+            <InfoTip variant="info" label="Cách dùng file CSV dữ liệu đã chuẩn hóa cho GHTK, GHN và Viettel Post">
+              File CSV là dữ liệu đã chuẩn hóa sẵn (UTF-8 BOM, mở bằng Excel) tạo trực tiếp trên trình duyệt, không gửi
+              thông tin người nhận qua URL hay máy chủ trung gian. Mẫu nhập chính thức của GHTK, GHN và Viettel Post có
+              thể khác tên cột hoặc yêu cầu mã địa chính riêng, vì vậy hãy mở file CSV để sao chép hoặc ghép cột vào mẫu
+              Excel chính thức trên cổng hãng vận chuyển. Các đơn thiếu địa chỉ, đã gửi/giao hoặc đang có vấn đề sẽ tự
+              động được bỏ qua, COD luôn đặt bằng 0 đồng và giá trị khai báo lấy theo mức giá phần thưởng. Mẹo mở bằng
+              Excel không mất số 0 đầu số điện thoại: mở qua Data &gt; From Text/CSV và đặt cột số điện thoại ở định
+              dạng Text.
             </InfoTip>
           </div>
           <p className="text-sm text-muted tabular-nums">
@@ -357,10 +359,15 @@ export function CarrierExportPanel({
 
         <p className="text-sm text-muted tabular-nums">
           {summary.readyCount === 0
-            ? "Cần ít nhất 1 lượt đủ tên, số điện thoại và địa chỉ giao hàng để xuất file vận đơn."
+            ? "Cần ít nhất 1 lượt đủ tên, số điện thoại và địa chỉ giao hàng để xuất file CSV."
             : summary.missingAddressCount > 0
               ? `Sẽ xuất ${COUNT.format(summary.readyCount)} đơn sẵn sàng giao (${COUNT.format(effectiveWeightGrams)}g/đơn) và tự động bỏ qua ${COUNT.format(summary.missingAddressCount)} lượt thiếu địa chỉ giao hàng.`
               : `Sẵn sàng xuất ${COUNT.format(summary.readyCount)} đơn vận chuyển (${COUNT.format(effectiveWeightGrams)}g/đơn) với tiền thu hộ COD = 0 đồng.`}
+        </p>
+
+        <p className="text-sm text-muted">
+          Dữ liệu đã chuẩn hóa sẵn (CSV mở bằng Excel) để sao chép hoặc ghép cột vào mẫu Excel chính thức trên cổng
+          GHTK, GHN hoặc Viettel Post.
         </p>
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -405,7 +412,7 @@ export function CarrierExportPanel({
               {exportStatus.skippedNoShippingCount > 0
                 ? ` và ${COUNT.format(exportStatus.skippedNoShippingCount)} lượt không cần vận chuyển`
                 : ""}
-              .
+              . Mở bằng Excel để sao chép hoặc ghép cột vào mẫu Excel chính thức của hãng.
             </>
           ) : null}
         </p>
