@@ -449,7 +449,7 @@ export default async function EditCampaignPage({
   // Failed back campaigns cancel all open pledges via finalize_campaign, so non-cancelled
   // counts would falsely display 0 pledges / 0% conversion (hide funnel & TOC instead).
   const isFailedBackCampaign = !isGive && campaign.status === "failed"
-  const isLiveBackCampaign = !isGive && campaign.status === "live"
+  const isBackPaymentPending = !isGive && (campaign.status === "live" || campaign.status === "settling")
   const showConversionFunnel = isOwner && !isFailedBackCampaign && (isPublicCampaign || isPrelaunchApproved)
   const realtimeSummary = getPublicTingeeRealtimeSummary()
   const isRealtimeEnabled = realtimeSummary.isRealtimeEnabled
@@ -516,7 +516,7 @@ export default async function EditCampaignPage({
           isGive ? undefined : "non_cancelled"
         )
       : Promise.resolve<number | null>(null),
-    showConversionFunnel && isPublicCampaign && !isGive && !isLiveBackCampaign
+    showConversionFunnel && isPublicCampaign && !isGive && !isBackPaymentPending
       ? countCampaignContributions(db, campaign.id, "pledge", "paid")
       : Promise.resolve<number | null>(null),
     // Structured FAQs (DOS/Give#316); a failed read degrades its section only.

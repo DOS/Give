@@ -140,6 +140,8 @@ describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
     "/trai-nghiem",
     "/trai-nghiem/bua-com-vung-cao",
     "/trai-nghiem/nuoc-sach-ban-may",
+    "/nha-sang-tao",
+    "/du-toan-goi-von",
     "/bao-mat",
     "/dieu-khoan",
     "/gioi-thieu",
