@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils"
 export interface CampaignStarterTemplatesProps {
   /** Currently active starter template ID, if any. */
   activeTemplateId?: CampaignStarterTemplateId | null
+  /** Campaign type controlling the initial/synced template tab (`back` by default). */
+  defaultGroup?: CampaignType
   /** Current form field values used to guard against silently overwriting user input. */
   currentDraft: UserDraftContentInput
   /** Called immediately on empty/untouched drafts, or after inline confirmation on user-typed drafts. */
@@ -43,6 +45,7 @@ const STARTER_GROUP_TABS: readonly { type: CampaignType; label: string }[] = [
  */
 export function CampaignStarterTemplates({
   activeTemplateId = null,
+  defaultGroup,
   currentDraft,
   onApplyTemplate,
   className,
@@ -54,8 +57,16 @@ export function CampaignStarterTemplates({
   const giveTabId = `${baseId}-tab-give`
 
   const activeTemplate = getCampaignStarterTemplate(activeTemplateId)
+  const fallbackGroup: CampaignType = defaultGroup ?? activeTemplate?.type ?? "back"
   const [userSelectedGroup, setUserSelectedGroup] = useState<CampaignType | null>(null)
-  const activeGroup: CampaignType = userSelectedGroup ?? activeTemplate?.type ?? "back"
+  const [prevDefaultGroup, setPrevDefaultGroup] = useState<CampaignType | undefined>(defaultGroup)
+  if (prevDefaultGroup !== defaultGroup) {
+    setPrevDefaultGroup(defaultGroup)
+    if (userSelectedGroup !== null) {
+      setUserSelectedGroup(null)
+    }
+  }
+  const activeGroup: CampaignType = userSelectedGroup ?? fallbackGroup
 
   const [pendingTemplate, setPendingTemplate] = useState<CampaignStarterTemplate | null>(null)
   const [announcement, setAnnouncement] = useState<{ text: string; seq: number }>({ text: "", seq: 0 })

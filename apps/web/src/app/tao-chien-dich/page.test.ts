@@ -163,7 +163,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     const loginCta = doc.querySelector("[data-launch-login-cta]")
     expect(loginCta).not.toBeNull()
     expect(loginCta?.textContent?.trim()).toBe("Tiếp tục đăng nhập để tạo chiến dịch")
-    expect(loginCta?.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
+    expect(loginCta?.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative")
 
     // Live campaign card preview on Step 1 (DOS/Give#1191): collapsed mobile <details> + desktop sticky <aside>
     const cardPreview = doc.querySelector("[data-draft-campaign-preview]")
@@ -531,7 +531,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       "/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative%26goal%3D60000000"
     )
 
-    // 1c. Explicit ?type=give switches Step 1 preview to charity
+    // 1c. Explicit ?type=give switches Step 1 preview and template tab to charity
     vi.mocked(getSession).mockResolvedValueOnce(null)
     const giveTypeHtml = await renderAsync(
       await StartPage({
@@ -543,6 +543,12 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(
       giveTypeDoc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")
     ).toBe(true)
+    expect(
+      giveTypeDoc.querySelector('button[role="tab"][data-starter-group-tab="give"]')?.getAttribute("aria-selected")
+    ).toBe("true")
+    expect(
+      giveTypeDoc.querySelector('button[role="tab"][data-starter-group-tab="back"]')?.getAttribute("aria-selected")
+    ).toBe("false")
 
     // 2. Anonymous visitor with invalid/XSS ?template= -> ignored cleanly
     vi.mocked(getSession).mockResolvedValueOnce(null)

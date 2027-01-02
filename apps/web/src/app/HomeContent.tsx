@@ -47,7 +47,7 @@ const ROLE_QUICK_PATHS: readonly {
     title: "Nhà sáng tạo / Dự án",
     summary: "Gọi vốn sản phẩm, sách, boardgame hay sự kiện với 0% phí nền tảng và đối soát sao kê tự động.",
     links: [
-      { href: "/tao-chien-dich", label: "Tạo dự án gọi vốn 0% phí →" },
+      { href: "/tao-chien-dich?kind=creative", label: "Tạo dự án gọi vốn 0% phí →" },
       { href: "/don-vi-to-chuc", label: "Hướng dẫn cho nhà sáng tạo & tổ chức →" },
     ],
   },

@@ -179,28 +179,18 @@ export function PublicLaunchStepPreview({
     }
   }
 
-  const hasDraftInput =
-    kindOverride !== null ||
-    hasExplicitOrStoredKind ||
-    title.trim().length > 0 ||
-    goalVnd !== null ||
-    summary.trim().length > 0 ||
-    story.trim().length > 0
-  const loginDraftKind = hasDraftInput ? kind : undefined
-
   const returnPath = buildLaunchReturnPath({
-    kind: loginDraftKind,
+    kind,
     title,
     goal: goalVnd,
   })
   const loginHref = buildLaunchLoginHref({
-    kind: loginDraftKind,
+    kind,
     title,
     goal: goalVnd,
   })
 
   function persistDraftToSession() {
-    if (!hasDraftInput) return
     writeLaunchDraftSession({
       kind,
       title,
@@ -242,6 +232,7 @@ export function PublicLaunchStepPreview({
 
           <CampaignStarterTemplates
             activeTemplateId={activeStarter && activeStarter.type === previewType ? activeStarter.id : null}
+            defaultGroup={previewType}
             currentDraft={currentDraft}
             onApplyTemplate={handleApplyStarterTemplate}
           />

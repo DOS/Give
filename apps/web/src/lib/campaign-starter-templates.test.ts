@@ -70,11 +70,15 @@ describe("campaign-starter-templates (Give v103C, DOS/Give#1413; Give v139A, DOS
       expect(template.durationDays).toBeGreaterThanOrEqual(7)
       expect(template.durationDays).toBeLessThanOrEqual(90)
 
-      // Maps cleanly to a compatible server template and DraftCampaignCardPreview category label
+      // Maps cleanly to a compatible server template and optional DraftCampaignCardPreview category label
       const mapped = getCampaignTemplate(template.campaignTemplateId)
       expect(mapped).not.toBeNull()
       expect(mapped?.type).toBe(template.type)
-      expect(draftCategoryLabelFromSlug(template.categorySlug)).not.toBeNull()
+      if (template.categorySlug !== null) {
+        expect(draftCategoryLabelFromSlug(template.categorySlug)).not.toBeNull()
+      } else {
+        expect(draftCategoryLabelFromSlug(template.categorySlug)).toBeNull()
+      }
 
       // Compatible with Step 2 campaign creation schema
       const parsed = newCampaignSchema.safeParse({

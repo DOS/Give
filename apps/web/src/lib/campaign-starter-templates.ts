@@ -23,8 +23,8 @@ export interface CampaignStarterTemplate {
   type: CampaignType
   /** Matching curated server template ID for Step 2 draft creation and starter FAQs. */
   campaignTemplateId: Exclude<CampaignTemplateId, "blank">
-  /** Matching category slug for live DraftCampaignCardPreview badge. */
-  categorySlug: string
+  /** Matching category slug for live DraftCampaignCardPreview badge, or null when no exact badge label exists. */
+  categorySlug: string | null
   /** Plain-Vietnamese starter title (5–120 chars, bracketed placeholders, zero PII). */
   title: string
   /** Plain-Vietnamese short summary (<= 200 chars, bracketed placeholders, zero PII). */
@@ -60,7 +60,7 @@ export const CAMPAIGN_STARTER_TEMPLATES: readonly CampaignStarterTemplate[] = [
     shortDescription: "Xuất bản boardgame, truyện tranh, sách in hoặc artbook Việt.",
     type: "back",
     campaignTemplateId: "creative_product",
-    categorySlug: "technology",
+    categorySlug: null,
     title: "[Tên tác phẩm]: In ấn và ra mắt cùng cộng đồng tại [Tên địa phương]",
     summary:
       "Gọi vốn xuất bản [Tên tác phẩm] (boardgame / truyện tranh / sách in) tại [Tên địa phương], chỉ thu tiền khi đạt 100% mục tiêu.",
@@ -116,7 +116,7 @@ export const CAMPAIGN_STARTER_TEMPLATES: readonly CampaignStarterTemplate[] = [
     shortDescription: "Phim ngắn, album độc lập, đêm nhạc hoặc sự kiện cộng đồng.",
     type: "back",
     campaignTemplateId: "creative_product",
-    categorySlug: "technology",
+    categorySlug: null,
     title: "[Tên dự án]: Sản xuất và tổ chức tại [Tên địa phương]",
     summary:
       "Đồng hành sản xuất [phim ngắn / album / sự kiện cộng đồng] tại [Tên địa phương], chỉ thu tiền khi đạt 100% mục tiêu.",
@@ -172,7 +172,7 @@ export const CAMPAIGN_STARTER_TEMPLATES: readonly CampaignStarterTemplate[] = [
     shortDescription: "Đặc sản vùng miền, nông sản sạch OCOP hoặc thời trang bền vững.",
     type: "back",
     campaignTemplateId: "creative_product",
-    categorySlug: "technology",
+    categorySlug: null,
     title: "[Tên sản phẩm]: Ra mắt mùa vụ bền vững tại [Tên địa phương]",
     summary:
       "Đặt trước [đặc sản / nông sản OCOP / sản phẩm bền vững] từ [Tên địa phương], chỉ thu tiền khi đạt 100% mục tiêu.",

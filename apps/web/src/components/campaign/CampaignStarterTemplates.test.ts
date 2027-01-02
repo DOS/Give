@@ -25,6 +25,7 @@ let root: Root
 
 function renderStrip(props: {
   activeTemplateId?: CampaignStarterTemplateId | null
+  defaultGroup?: CampaignType
   currentDraft: UserDraftContentInput
   onApplyTemplate: (template: CampaignStarterTemplate) => void
 }) {
@@ -163,6 +164,40 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413; Give v139A, DOS/G
     expect(onApplyTemplate).toHaveBeenCalledTimes(1)
     expect(onApplyTemplate).toHaveBeenCalledWith(creative)
     expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
+  })
+
+  it("syncs the active tab with defaultGroup when campaign type changes even after manual tab browsing", () => {
+    const onApplyTemplate = vi.fn()
+    renderStrip({
+      defaultGroup: "back",
+      currentDraft: { title: "", summary: "", story: "" },
+      onApplyTemplate,
+    })
+    expect(groupTab("back").getAttribute("aria-selected")).toBe("true")
+
+    act(() => {
+      groupTab("give").click()
+    })
+    expect(groupTab("give").getAttribute("aria-selected")).toBe("true")
+
+    renderStrip({
+      defaultGroup: "give",
+      currentDraft: { title: "", summary: "", story: "" },
+      onApplyTemplate,
+    })
+    expect(groupTab("give").getAttribute("aria-selected")).toBe("true")
+
+    act(() => {
+      groupTab("back").click()
+    })
+    expect(groupTab("back").getAttribute("aria-selected")).toBe("true")
+
+    renderStrip({
+      defaultGroup: "back",
+      currentDraft: { title: "", summary: "", story: "" },
+      onApplyTemplate,
+    })
+    expect(groupTab("back").getAttribute("aria-selected")).toBe("true")
   })
 
   it("shows an accessible inline role=group confirmation bar (never window.confirm) when overwriting user-typed content", () => {

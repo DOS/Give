@@ -832,7 +832,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       )
 
       expect(linksByRole.organizer.map(({ href, label }) => ({ href, label }))).toEqual([
-        { href: "/tao-chien-dich", label: "Tạo dự án gọi vốn 0% phí →" },
+        { href: "/tao-chien-dich?kind=creative", label: "Tạo dự án gọi vốn 0% phí →" },
         { href: "/don-vi-to-chuc", label: "Hướng dẫn cho nhà sáng tạo & tổ chức →" },
       ])
       expect(linksByRole.donor.map(({ href, label }) => ({ href, label }))).toEqual([

@@ -460,7 +460,7 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     })
 
     const loginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
-    expect(loginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
+    expect(loginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative")
     const trustText = container.querySelector("[data-launch-trust-note]")?.textContent ?? ""
     expect(trustText).toContain("0% phí nền tảng")
     expect(trustText).toContain("Give không giữ tiền")
@@ -468,12 +468,41 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     expect(container.querySelector("[data-bank-readiness-preview]")).toBeNull()
     expect(container.textContent).not.toMatch(/zero-custody|0% giữ hộ tiền|Tài khoản định danh VA|47 ngân hàng NAPAS/i)
 
+    // Clicking login on untouched default Step 1 persists kind=creative so Step 2 opens with back checked
+    const preventDefaultNav = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener("click", preventDefaultNav)
+    try {
+      act(() => {
+        loginCta.click()
+      })
+    } finally {
+      document.removeEventListener("click", preventDefaultNav)
+    }
+    expect(readLaunchDraftSession()).toMatchObject({ kind: "creative", campaignType: "back" })
+    window.sessionStorage.clear()
+
+    // Switch to Từ thiện radio -> starter template tab follows campaign type to charity
+    const charityRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="charity"]')!
+    act(() => {
+      charityRadio.click()
+    })
+    expect(
+      container
+        .querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="give"]')
+        ?.getAttribute("aria-selected")
+    ).toBe("true")
+
     // Switch to Dự án sáng tạo (creative)
     const creativeRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="creative"]')!
     act(() => {
       creativeRadio.click()
     })
     expect(creativeRadio.checked).toBe(true)
+    expect(
+      container
+        .querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="back"]')
+        ?.getAttribute("aria-selected")
+    ).toBe("true")
 
     // Type working title & VND goal digits -> live thousand-dot formatting + updated loginHref
     const previewTitle = container.querySelector<HTMLInputElement>("#preview_title")!
@@ -1037,7 +1066,20 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(summaryEl().hasAttribute("name")).toBe(false)
     expect(storyEl().hasAttribute("name")).toBe(false)
 
-    // 1. Empty form -> switch to charity tab & clicking a starter template fills all fields and live-updates DraftCampaignCardPreview immediately
+    // 1. Empty form -> clicking login on untouched default Step 1 preserves `back` in StartCampaignForm
+    const initialLoginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
+    expect(initialLoginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative")
+    const preventInitNav = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener("click", preventInitNav)
+    try {
+      act(() => initialLoginCta.click())
+    } finally {
+      document.removeEventListener("click", preventInitNav)
+    }
+    expect(readLaunchDraftSession()).toMatchObject({ kind: "creative", campaignType: "back" })
+    window.sessionStorage.clear()
+
+    // Switch to charity tab & clicking a starter template fills all fields and live-updates DraftCampaignCardPreview immediately
     act(() => {
       container.querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="give"]')!.click()
     })
