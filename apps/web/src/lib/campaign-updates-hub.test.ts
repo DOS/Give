@@ -475,6 +475,20 @@ describe("SEO metadata & Schema.org JSON-LD", () => {
     const meta = buildUpdatesHubMetadata(makeCampaign())
     expect(meta.title).toBe("Hành trình & Cập nhật: Xây trường Bản Mây")
     expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/cap-nhat`)
+    expect(meta.alternates?.types).toEqual({
+      "application/rss+xml": [
+        {
+          url: `/chien-dich/${SLUG}/cap-nhat/feed.xml`,
+          title: "Cập nhật: Xây trường Bản Mây · Give.vn",
+        },
+      ],
+      "application/feed+json": [
+        {
+          url: `/chien-dich/${SLUG}/cap-nhat/feed.json`,
+          title: "Cập nhật: Xây trường Bản Mây · Give.vn",
+        },
+      ],
+    })
     expect(meta.openGraph).toMatchObject({
       title: "Hành trình & Cập nhật: Xây trường Bản Mây · Give",
       description: meta.description,

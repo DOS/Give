@@ -290,6 +290,24 @@ describe("/chien-dich/[slug]/cap-nhat — Slug validation, 404 & noindex", () =>
       expect(state.dbServiceCalls).toBe(0)
     }
   )
+
+  it("exposes RSS 2.0 and JSON Feed 1.1 alternate discovery links for public campaigns (Give v138A, DOS/Give#1803)", async () => {
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.alternates?.types).toEqual({
+      "application/rss+xml": [
+        {
+          url: `/chien-dich/${SLUG}/cap-nhat/feed.xml`,
+          title: "Cập nhật: Xây trường Bản Mây · Give.vn",
+        },
+      ],
+      "application/feed+json": [
+        {
+          url: `/chien-dich/${SLUG}/cap-nhat/feed.json`,
+          title: "Cập nhật: Xây trường Bản Mây · Give.vn",
+        },
+      ],
+    })
+  })
 })
 
 describe("/chien-dich/[slug]/cap-nhat — Public campaign rendering, SEO & privacy", () => {
