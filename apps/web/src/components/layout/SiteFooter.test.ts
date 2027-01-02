@@ -55,6 +55,9 @@ describe("SiteFooter", () => {
     const gayQuyNav = html.match(/<nav aria-label="Gây quỹ"[^>]*>([\s\S]*?)<\/nav>/)
     expect(gayQuyNav).not.toBeNull()
     expect(gayQuyNav?.[1]).toMatch(
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/nha-sang-tao">Nhà sáng tạo tiên phong<\\/a><\\/li>`)
+    )
+    expect(gayQuyNav?.[1]).toMatch(
       new RegExp(
         `<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/don-vi-to-chuc">Dành cho tổ chức gây quỹ<\\/a><\\/li>`
       )
