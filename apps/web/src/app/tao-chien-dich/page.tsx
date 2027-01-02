@@ -289,6 +289,12 @@ function SupportToolsSection() {
         <span aria-hidden className="text-border">
           ·
         </span>
+        <Link href="/du-toan-goi-von" className="inline-flex min-h-11 items-center link">
+          Dự toán gọi vốn
+        </Link>
+        <span aria-hidden className="text-border">
+          ·
+        </span>
         <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
           Checklist Nghị định 93
         </Link>
