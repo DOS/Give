@@ -53,7 +53,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
   it("exports canonical Vietnamese SEO metadata, OpenGraph image, and Twitter card for /huong-dan", () => {
     expect(String(metadata.title ?? "")).toContain("Hướng dẫn")
     expect(String(metadata.title ?? "")).toContain("gọi vốn cộng đồng")
-    expect(String(metadata.description ?? "")).toContain("9 hướng dẫn")
+    expect(String(metadata.description ?? "")).toContain("10 hướng dẫn")
     expect(String(metadata.description ?? "")).toContain("gọi vốn cộng đồng")
     expect(String(metadata.description ?? "")).toContain("Nghị định 93/2021")
     expect(metadata.alternates?.canonical).toBe("/huong-dan")
@@ -89,7 +89,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     })
   })
 
-  it("renders all 9 guides (featuring goi-von-cong-dong first), quick jump anchors, progressive-disclosure <details>, canonical CTAs, and BreadcrumbList + HowTo + FAQPage JSON-LD", () => {
+  it("renders all 10 guides (featuring goi-von-cong-dong and nguoi-ung-ho-goi-von first), quick jump anchors, progressive-disclosure <details>, canonical CTAs, and BreadcrumbList + HowTo + FAQPage JSON-LD", () => {
     const { html, doc } = renderGuideHubPage()
 
     // Single H1 + sequential headings
@@ -122,16 +122,18 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     expect(doc.querySelector('[role="search"][aria-label="Tìm kiếm hướng dẫn"]')).not.toBeNull()
     expect(doc.querySelector("[data-guides-search-input]")).not.toBeNull()
     expect(doc.querySelector('[data-guides-result-count][role="status"][aria-live="polite"]')?.textContent).toBe(
-      "Hiển thị 9/9 hướng dẫn"
+      "Hiển thị 10/10 hướng dẫn"
     )
     expect(doc.querySelectorAll("[data-guide-role-chip]")).toHaveLength(5)
     expect(doc.querySelectorAll("[data-guide-card][hidden]")).toHaveLength(0)
 
-    // 9 guide cards with goi-von-cong-dong featured first, <details> checklists, dedicated sub-page links, and required target CTAs
+    // 10 guide cards with goi-von-cong-dong and nguoi-ung-ho-goi-von featured first, <details> checklists, dedicated sub-page links, and required target CTAs
     const guideCards = Array.from(doc.querySelectorAll("[data-guide-card]"))
-    expect(guideCards).toHaveLength(9)
+    expect(guideCards).toHaveLength(10)
     expect(guideCards[0]?.getAttribute("data-guide-card")).toBe("goi-von-cong-dong")
     expect(guideCards[0]?.getAttribute("data-guide-featured")).toBe("true")
+    expect(guideCards[1]?.getAttribute("data-guide-card")).toBe("nguoi-ung-ho-goi-von")
+    expect(guideCards[1]?.getAttribute("data-guide-featured")).toBe("true")
     for (const guide of PUBLIC_GUIDES) {
       const card = doc.querySelector(`[data-guide-card="${guide.id}"]`)
       expect(card).not.toBeNull()
@@ -176,7 +178,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       expect(html).toContain(faq.answer)
     }
 
-    // Valid @graph JSON-LD with BreadcrumbList + 9 HowTo + FAQPage
+    // Valid @graph JSON-LD with BreadcrumbList + 10 HowTo + FAQPage
     const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
     expect(jsonLdScript).not.toBeNull()
     const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
@@ -185,7 +187,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     }
     expect(jsonLd["@context"]).toBe("https://schema.org")
     expect(jsonLd["@graph"].filter((n) => n["@type"] === "BreadcrumbList")).toHaveLength(1)
-    expect(jsonLd["@graph"].filter((n) => n["@type"] === "HowTo")).toHaveLength(9)
+    expect(jsonLd["@graph"].filter((n) => n["@type"] === "HowTo")).toHaveLength(10)
     expect(jsonLd["@graph"].filter((n) => n["@type"] === "FAQPage")).toHaveLength(1)
 
     // Strict DESIGN.md visual invariants
@@ -250,11 +252,12 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     expect(container.innerHTML).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
   })
 
-  it("ensures all 13 contextual internal SEO links on tool/funnel pages point to canonical /huong-dan/<slug> pages covering all 9 guides with print:hidden and zero stale /huong-dan# anchors (Give v109E #1484, v110C #1493 & v141B #1835)", () => {
+  it("ensures all 14 contextual internal SEO links on tool/funnel pages point to canonical /huong-dan/<slug> pages covering all 10 guides with print:hidden and zero stale /huong-dan# anchors (Give v109E #1484, v110C #1493, v141B #1835 & v142E #1852)", () => {
     const validGuideIds = new Set<string>(PUBLIC_GUIDES.map((guide) => guide.id))
     const toolGuideLinks: readonly { pageRelPath: string; slug: string }[] = [
       { pageRelPath: "../du-toan-goi-von/page.tsx", slug: "goi-von-cong-dong" },
       { pageRelPath: "../nha-sang-tao/page.tsx", slug: "goi-von-cong-dong" },
+      { pageRelPath: "../trai-nghiem/[slug]/page.tsx", slug: "nguoi-ung-ho-goi-von" },
       { pageRelPath: "../kiem-tra/page.tsx", slug: "kiem-tra-tu-thien" },
       { pageRelPath: "../nghi-dinh-93/page.tsx", slug: "gay-quy-nghi-dinh-93" },
       { pageRelPath: "../kiem-tra-sao-ke/page.tsx", slug: "sao-ke-cong-khai" },
@@ -268,7 +271,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       { pageRelPath: "../minh-bach/page.tsx", slug: "sao-ke-cong-khai" },
     ]
 
-    expect(toolGuideLinks).toHaveLength(13)
+    expect(toolGuideLinks).toHaveLength(14)
     expect(new Set(toolGuideLinks.map((entry) => entry.slug))).toEqual(validGuideIds)
 
     for (const { pageRelPath, slug } of toolGuideLinks) {

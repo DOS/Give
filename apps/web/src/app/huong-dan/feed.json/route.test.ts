@@ -41,7 +41,7 @@ describe("GET & HEAD /huong-dan/feed.json (Give v116D, DOS/Give#1558)", () => {
     const doc = JSON.parse(raw) as JsonFeedDocument
     expect(doc.version).toBe(JSON_FEED_VERSION)
     expect(doc.items).toHaveLength(PUBLIC_GUIDES.length)
-    expect(PUBLIC_GUIDES).toHaveLength(9)
+    expect(PUBLIC_GUIDES).toHaveLength(10)
     for (const guide of PUBLIC_GUIDES) {
       expect(doc.items.some((item) => item.url === `https://give.vn${publicGuideHref(guide.id)}`)).toBe(true)
     }

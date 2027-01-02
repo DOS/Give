@@ -376,6 +376,15 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                       >
                         Tạo chiến dịch giống mẫu này
                       </Link>
+                      {!isGive && (
+                        <Link
+                          href="/huong-dan/nguoi-ung-ho-goi-von"
+                          data-backer-safety-guide-link
+                          className="inline-flex min-h-11 items-center justify-center link print:hidden"
+                        >
+                          Cách gọi vốn cộng đồng hoạt động an toàn?
+                        </Link>
+                      )}
                       <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
                         Thử đối soát file sao kê ngân hàng
                       </Link>

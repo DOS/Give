@@ -409,4 +409,26 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       expect(doc.querySelector("[data-crowdfunding-press-kit]"), giveSlug).toBeNull()
     }
   })
+
+  it("renders subtle backer safety guide link on back sample campaigns only and omits it on give charity samples (Give v142E, DOS/Give#1852)", async () => {
+    for (const backSlug of ["ky-su-dai-viet", "lang-gom-cham"] as const) {
+      const { doc } = await renderDemoSlugPage(backSlug)
+      const guideLink = doc.querySelector<HTMLAnchorElement>("[data-backer-safety-guide-link]")
+      expect(guideLink, backSlug).not.toBeNull()
+      expect(guideLink?.getAttribute("href"), backSlug).toBe("/huong-dan/nguoi-ung-ho-goi-von")
+      expect(guideLink?.textContent?.trim(), backSlug).toBe("Cách gọi vốn cộng đồng hoạt động an toàn?")
+      expect(guideLink?.className, backSlug).toContain("min-h-11")
+      expect(guideLink?.className, backSlug).toContain("print:hidden")
+    }
+
+    for (const giveSlug of [
+      "nuoc-sach-ban-may",
+      "bua-com-vung-cao",
+      "nhip-cau-dan-sinh",
+      "anh-sang-hoc-duong",
+    ] as const) {
+      const { doc } = await renderDemoSlugPage(giveSlug)
+      expect(doc.querySelector("[data-backer-safety-guide-link]"), giveSlug).toBeNull()
+    }
+  })
 })

@@ -650,18 +650,18 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
 
     const publicGuides = buildPublicGuidesOgCardModel()
     expect(publicGuides).toEqual({
-      eyebrow: "Trung tâm 9 hướng dẫn · Miễn phí",
+      eyebrow: "Trung tâm 10 hướng dẫn · Miễn phí",
       headline: "Hướng dẫn gọi vốn & thiện nguyện minh bạch · Give.vn",
       subtitle:
-        "9 hướng dẫn từng bước: gọi vốn cộng đồng 30 ngày, kiểm tra bài kêu gọi, NĐ 93, sao kê, dự toán, VietQR & CSR 1:1",
-      stats: ["Gọi vốn cộng đồng 30 ngày", "Kiểm tra, NĐ 93 & VietQR", "Sao kê công khai & CSR 1:1"],
+        "10 hướng dẫn từng bước: gọi vốn cộng đồng, ủng hộ gọi vốn an toàn, kiểm tra bài kêu gọi, NĐ 93, sao kê, dự toán, VietQR & CSR 1:1",
+      stats: ["Gọi vốn & Ủng hộ an toàn", "Kiểm tra, NĐ 93 & VietQR", "Sao kê công khai & CSR 1:1"],
       footer: "give.vn/huong-dan",
       footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
     })
     expect(JSON.stringify(publicGuides)).not.toContain("…")
   })
 
-  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 9 /huong-dan/[slug] guides without truncation or PII (Give v107B #1458, v108B #1469, v110C #1493 & v141B #1835)", () => {
+  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 10 /huong-dan/[slug] guides without truncation or PII (Give v107B #1458, v108B #1469, v110C #1493, v141B #1835 & v142E #1852)", () => {
     const forbiddenJargon =
       /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
     const forbiddenCsrTaxClaims = /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i
@@ -691,8 +691,8 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       ).toEqual([])
     }
 
-    expect(footers.size).toBe(9)
-    expect(headlines.size).toBe(9)
+    expect(footers.size).toBe(10)
+    expect(headlines.size).toBe(10)
 
     // Defensive fallback for unknown or prototype-key guide id at runtime
     const malformedGuide = { ...PUBLIC_GUIDES[0], id: "__proto__" } as unknown as PublicGuide

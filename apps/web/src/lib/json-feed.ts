@@ -306,7 +306,7 @@ export function buildCampaignsJsonFeedJson(
 
 /**
  * Builds the 100% static `/huong-dan/feed.json` JSON Feed 1.1 document object
- * covering all 8 canonical `PUBLIC_GUIDES` with `/huong-dan/[slug]` links.
+ * covering all 10 canonical `PUBLIC_GUIDES` with `/huong-dan/[slug]` links.
  */
 export function buildGuidesJsonFeed(origin?: string | null): JsonFeedDocument {
   const items: JsonFeedItemInput[] = PUBLIC_GUIDES.map((guide) => ({
