@@ -558,4 +558,176 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     })
     expect(container.querySelector("[data-launch-kit-obs]")).toBeNull()
   })
+
+  it("renders the 5-milestone Crowdfunding Social Launch Kit strictly for back campaigns with auto-selected default tab, 1-tap copy, and DESIGN.md invariants (Give v141D, DOS/Give#1837)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    // 1. give charity campaign MUST NOT render the crowdfunding 5-milestone kit
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ type: "give", status: "live" }),
+          totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-crowdfunding-launch-kit]")).toBeNull()
+
+    // 2. approved pre-launch back campaign auto-selects Pre-Launch VIP Waitlist tab
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            type: "back",
+            status: "approved",
+            prelaunch_public: true,
+            title: "Boardgame Việt — liên hệ 0912345678 GVA7K3M9P",
+            slug: "boardgame-viet-2027",
+            starts_at: "2027-01-15T00:00:00.000Z",
+            ends_at: "2027-02-15T00:00:00.000Z",
+          }),
+          totals: null,
+          isOwner: true,
+          origin: "https://beta.give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+
+    const prelaunchSection = container.querySelector<HTMLElement>("[data-crowdfunding-launch-kit]")!
+    expect(prelaunchSection).not.toBeNull()
+    expect(prelaunchSection.className.split(/\s+/)).toContain("print:hidden")
+    expect(prelaunchSection.getAttribute("data-crowdfunding-default-milestone")).toBe("prelaunch_waitlist")
+    expect(prelaunchSection.getAttribute("data-crowdfunding-active-milestone")).toBe("prelaunch_waitlist")
+
+    const prelaunchTabs = [...prelaunchSection.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(prelaunchTabs).toHaveLength(5)
+    expect(prelaunchTabs[0].getAttribute("aria-selected")).toBe("true")
+    expect(prelaunchTabs[0].getAttribute("data-crowdfunding-milestone-tab")).toBe("prelaunch_waitlist")
+
+    const prelaunchPreview = prelaunchSection.querySelector<HTMLElement>(
+      '[data-crowdfunding-milestone-preview="prelaunch_waitlist"]'
+    )!
+    expect(prelaunchPreview.textContent).toContain("VIP Waitlist")
+    expect(prelaunchPreview.textContent).toContain("https://beta.give.vn/chien-dich/boardgame-viet-2027")
+    expect(prelaunchPreview.textContent).not.toContain("0912345678")
+    expect(prelaunchPreview.textContent).not.toContain("GVA7K3M9P")
+    expect(prelaunchPreview.textContent).not.toContain("\u2014")
+    expect(prelaunchSection.textContent).not.toContain("\u2014")
+
+    // 3. live back campaign auto-selects Launch Day (Early Bird) when <50% funded and switches cleanly across tabs
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            type: "back",
+            status: "live",
+            title: "Bàn phím cơ thuần Việt 2027",
+            slug: "ban-phim-co-2027",
+            goal_amount: 200_000_000,
+            starts_at: "2026-12-10T00:00:00.000Z",
+            ends_at: "2027-01-31T00:00:00.000Z",
+          }),
+          totals: { raisedVnd: 40_000_000, supportersCount: 35, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+
+    const liveSection = container.querySelector<HTMLElement>("[data-crowdfunding-launch-kit]")!
+    expect(liveSection.getAttribute("data-crowdfunding-default-milestone")).toBe("launch_day")
+    expect(liveSection.getAttribute("data-crowdfunding-active-milestone")).toBe("launch_day")
+
+    const launchCopyBtn = liveSection.querySelector<HTMLButtonElement>(
+      '[data-crowdfunding-milestone-copy="launch_day"] button'
+    )!
+    expect(launchCopyBtn.className.split(/\s+/)).toContain("min-h-11")
+    await act(async () => {
+      launchCopyBtn.click()
+    })
+    expect(launchCopyBtn.textContent).toContain("Đã chép")
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("Early Bird"))
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("https://give.vn/chien-dich/ban-phim-co-2027"))
+
+    // Switch to Milestone 5 (48h Last Call) via pointer activation (Radix Tabs activates on mouseDown)
+    const lastCallTab = liveSection.querySelector<HTMLButtonElement>(
+      '[data-crowdfunding-milestone-tab="last_call_48h"]'
+    )!
+    act(() => {
+      lastCallTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      lastCallTab.click()
+    })
+    expect(lastCallTab.getAttribute("aria-selected")).toBe("true")
+    expect(liveSection.getAttribute("data-crowdfunding-active-milestone")).toBe("last_call_48h")
+    const lastCallPreview = liveSection.querySelector<HTMLElement>(
+      '[data-crowdfunding-milestone-preview="last_call_48h"]'
+    )!
+    expect(lastCallPreview.textContent).toContain("48 giờ cuối")
+
+    // Keyboard ArrowLeft from tab 5 moves focus and selects tab 4 (Milestone 50% / 100%)
+    await act(async () => {
+      lastCallTab.focus()
+      lastCallTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))
+      await new Promise((resolveFn) => setTimeout(resolveFn, 0))
+    })
+    const milestoneTab = liveSection.querySelector<HTMLButtonElement>(
+      '[data-crowdfunding-milestone-tab="milestone_stretch"]'
+    )!
+    expect(milestoneTab.getAttribute("aria-selected")).toBe("true")
+
+    // Existing launch kit tools (QR poster, templates, embed, OBS) stay intact on back campaigns
+    expect(container.querySelectorAll("[data-launch-kit-template]")).toHaveLength(3)
+    expect(container.querySelector("[data-launch-kit-embed]")).not.toBeNull()
+    expect(container.querySelector("[data-launch-kit-obs]")).not.toBeNull()
+
+    // DESIGN.md v2 invariants & Safari < 16.4 lookbehind-free check
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
+    expect(container.querySelectorAll(".card")).toHaveLength(0)
+    expect(container.innerHTML).not.toContain("rounded-full")
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+    const panelSrc = readFileSync(resolve(__dirname, "./CampaignLaunchKitPanel.tsx"), "utf8")
+    expect(panelSrc).not.toMatch(/\(\?<[=!]/)
+
+    // 4. SSR + hydrateRoot on a back campaign produces zero hydration mismatches
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const backProps = {
+      campaign: sampleCampaign({
+        type: "back",
+        status: "live",
+        title: "Bàn phím cơ thuần Việt 2027",
+        slug: "ban-phim-co-2027",
+        goal_amount: 200_000_000,
+        starts_at: "2026-12-10T00:00:00.000Z",
+        ends_at: "2027-01-31T00:00:00.000Z",
+      }),
+      totals: { raisedVnd: 120_000_000, supportersCount: 80, payments_stopped_at: null },
+      isOwner: true,
+      origin: "https://give.vn",
+      nowIso: NOW_ISO,
+    }
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(createElement(CampaignLaunchKitPanel, backProps))
+    document.body.append(host)
+    let hydrated: Root | undefined
+    await act(async () => {
+      hydrated = hydrateRoot(host, createElement(CampaignLaunchKitPanel, backProps))
+    })
+    expect(
+      host.querySelector("[data-crowdfunding-launch-kit]")?.getAttribute("data-crowdfunding-active-milestone")
+    ).toBe("milestone_stretch")
+    expect(errorSpy).not.toHaveBeenCalled()
+    act(() => hydrated?.unmount())
+    host.remove()
+  })
 })

@@ -1,0 +1,291 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { describe, expect, it } from "vitest"
+
+import {
+  buildCrowdfundingLaunchKit,
+  CROWDFUNDING_FALLBACK_TITLE,
+  CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN,
+  resolveCrowdfundingLaunchUrl,
+  sanitizeCrowdfundingOrigin,
+  sanitizeCrowdfundingSlug,
+  scrubCrowdfundingTitle,
+  selectDefaultCrowdfundingMilestone,
+  type CrowdfundingLaunchKitInput,
+} from "./crowdfunding-launch-kit"
+import { containsGvCode } from "./give-share-origin"
+import { detectTextPiiKinds } from "./pii-guard"
+
+const NOW = new Date("2027-01-02T10:00:00.000Z")
+
+function sampleInput(overrides: Partial<CrowdfundingLaunchKitInput> = {}): CrowdfundingLaunchKitInput {
+  return {
+    title: "Bàn phím cơ thuần Việt Lạc Hồng 2027",
+    slug: "ban-phim-co-lac-hong-2027",
+    type: "back",
+    status: "live",
+    goalVnd: 200_000_000,
+    raisedVnd: 45_000_000,
+    backersCount: 68,
+    startsAt: "2027-01-01T00:00:00.000Z",
+    endsAt: "2027-01-30T00:00:00.000Z",
+    origin: "https://give.vn",
+    now: NOW,
+    ...overrides,
+  }
+}
+
+describe("crowdfunding-launch-kit (Give v141D, DOS/Give#1837)", () => {
+  it("returns null for give charity campaigns and builds all 5 milestones for back campaigns", () => {
+    expect(buildCrowdfundingLaunchKit(sampleInput({ type: "give" }))).toBeNull()
+
+    const kit = buildCrowdfundingLaunchKit(sampleInput())
+    expect(kit).not.toBeNull()
+    expect(kit!.milestones).toHaveLength(5)
+    expect(kit!.milestones.map((m) => m.id)).toEqual([
+      "prelaunch_waitlist",
+      "countdown_24h",
+      "launch_day",
+      "milestone_stretch",
+      "last_call_48h",
+    ])
+    expect(kit!.milestones.map((m) => m.stepNumber)).toEqual([1, 2, 3, 4, 5])
+
+    expect(kit!.milestones[0].title).toBe("Mở trang Sắp ra mắt (Pre-Launch VIP Waitlist)")
+    expect(kit!.milestones[1].title).toBe("Đếm ngược 24 giờ trước giờ G")
+    expect(kit!.milestones[2].title).toBe("Ngày ra mắt (Mở suất Early Bird)")
+    expect(kit!.milestones[3].title).toBe("Đạt mốc 50% / 100% & Mở khóa Stretch Goal")
+    expect(kit!.milestones[4].title).toBe("48 giờ cuối (Last Call trước khi đóng gọi vốn)")
+
+    for (const milestone of kit!.milestones) {
+      expect(milestone.body).toContain("Bàn phím cơ thuần Việt Lạc Hồng 2027")
+      expect(milestone.body).toContain("https://give.vn/chien-dich/ban-phim-co-lac-hong-2027")
+      expect(milestone.body).toContain("0% phí nền tảng")
+      expect(milestone.body).not.toContain("\u2014")
+      expect(milestone.title).not.toContain("\u2014")
+      expect(milestone.tabLabel).not.toContain("\u2014")
+      expect(milestone.hint).not.toContain("\u2014")
+      expect(milestone.copyLabel).not.toContain("\u2014")
+      expect(milestone.copyName).not.toContain("\u2014")
+      expect(containsGvCode(milestone.body)).toBe(false)
+      expect(detectTextPiiKinds(milestone.body)).toEqual([])
+    }
+
+    // Live public status includes /sao-ke link on live/milestone/last-call templates
+    expect(kit!.statementUrl).toBe("https://give.vn/chien-dich/ban-phim-co-lac-hong-2027/sao-ke")
+    expect(kit!.milestones[2].body).toContain("https://give.vn/chien-dich/ban-phim-co-lac-hong-2027/sao-ke")
+    expect(kit!.milestones[3].body).toContain("https://give.vn/chien-dich/ban-phim-co-lac-hong-2027/sao-ke")
+    expect(kit!.milestones[4].body).toContain("https://give.vn/chien-dich/ban-phim-co-lac-hong-2027/sao-ke")
+
+    // Pre-launch approved campaign omits /sao-ke URL so no 404 link is generated
+    const approvedKit = buildCrowdfundingLaunchKit(
+      sampleInput({
+        status: "approved",
+        raisedVnd: null,
+        backersCount: null,
+        startsAt: "2027-01-15T00:00:00.000Z",
+      })
+    )!
+    expect(approvedKit.statementUrl).toBeNull()
+    for (const milestone of approvedKit.milestones) {
+      expect(milestone.body).not.toContain("/sao-ke")
+    }
+    expect(approvedKit.milestones[0].body).toContain("15/01/2027")
+    expect(approvedKit.milestones[0].body).toContain("VIP Waitlist")
+  })
+
+  it("auto-selects the default milestone tab based on campaign status, timing, and progress", () => {
+    // approved (> 24h before launch or without startsAt) -> Pre-Launch VIP Waitlist
+    expect(
+      selectDefaultCrowdfundingMilestone({
+        status: "approved",
+        startsAt: "2027-01-10T10:00:00.000Z",
+        now: NOW,
+      })
+    ).toBe("prelaunch_waitlist")
+    expect(selectDefaultCrowdfundingMilestone({ status: "approved", startsAt: null, now: NOW })).toBe(
+      "prelaunch_waitlist"
+    )
+
+    // approved within 24h before startsAt -> Countdown 24h
+    expect(
+      selectDefaultCrowdfundingMilestone({
+        status: "approved",
+        startsAt: "2027-01-03T06:00:00.000Z",
+        now: NOW,
+      })
+    ).toBe("countdown_24h")
+
+    // live (< 50% funded, > 48h left) -> Launch Day (Early Bird)
+    expect(
+      selectDefaultCrowdfundingMilestone({
+        status: "live",
+        goalVnd: 200_000_000,
+        raisedVnd: 45_000_000,
+        endsAt: "2027-01-30T00:00:00.000Z",
+        now: NOW,
+      })
+    ).toBe("launch_day")
+
+    // live without totals (e.g. #264 co-organizer) -> Launch Day
+    expect(
+      selectDefaultCrowdfundingMilestone({
+        status: "live",
+        goalVnd: 200_000_000,
+        raisedVnd: null,
+        endsAt: "2027-01-30T00:00:00.000Z",
+        now: NOW,
+      })
+    ).toBe("launch_day")
+
+    // live (>= 50% funded, > 48h left) -> Milestone 50%/100% & Stretch Goal
+    expect(
+      selectDefaultCrowdfundingMilestone({
+        status: "live",
+        goalVnd: 200_000_000,
+        raisedVnd: 120_000_000,
+        endsAt: "2027-01-30T00:00:00.000Z",
+        now: NOW,
+      })
+    ).toBe("milestone_stretch")
+
+    // live (within final 48h before endsAt) -> 48h Last Call
+    expect(
+      selectDefaultCrowdfundingMilestone({
+        status: "live",
+        goalVnd: 200_000_000,
+        raisedVnd: 160_000_000,
+        endsAt: "2027-01-03T18:00:00.000Z",
+        now: NOW,
+      })
+    ).toBe("last_call_48h")
+
+    // succeeded / settling -> Milestone & Stretch Goal
+    expect(selectDefaultCrowdfundingMilestone({ status: "succeeded", now: NOW })).toBe("milestone_stretch")
+    expect(selectDefaultCrowdfundingMilestone({ status: "settling", now: NOW })).toBe("milestone_stretch")
+  })
+
+  it("tailors Milestone 4 headline honestly for <50%, 50%-99%, and >=100% without fabricating totals", () => {
+    const under50 = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: 50_000_000, goalVnd: 200_000_000 }))!
+    expect(under50.milestones[3].body).toContain("[Cập nhật cột mốc 50% / 100% & Stretch Goal]")
+    expect(under50.milestones[3].body).toContain("25%")
+
+    const over50 = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: 130_000_000, goalVnd: 200_000_000 }))!
+    expect(over50.defaultMilestone).toBe("milestone_stretch")
+    expect(over50.milestones[3].body).toContain("[Vượt mốc 65% - Hướng tới 100% & Stretch Goal]")
+
+    const reached100 = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: 240_000_000, goalVnd: 200_000_000 }))!
+    expect(reached100.milestones[3].body).toContain("[Đạt 100% mục tiêu - Mở khóa Stretch Goal]")
+    expect(reached100.milestones[3].body).toContain("chặng Stretch Goal")
+
+    const noTotals = buildCrowdfundingLaunchKit(sampleInput({ raisedVnd: null, backersCount: null }))!
+    expect(noTotals.milestones[3].body).toContain("Mục tiêu gọi vốn: 200.000.000 ₫")
+    expect(noTotals.milestones[3].body).not.toContain("Tiến độ hiện tại:")
+  })
+
+  it("scrubs Decree-13 PII, GV codes, U+2014 em-dashes, URLs, and vendor jargon from titles", () => {
+    const adversarialTitles = [
+      "Boardgame Việt — liên hệ 0912 345 678 hoặc creator@example.com (STK VCB 19034567890123)",
+      "Dự án phim (+84) 912.345.678 CCCD 001203045678 mã GVA7K3M9P GV-DEMO-204",
+      "Sách ảnh +84.912.345.678 https://evil.example/phish qua Tingee & PayOS",
+      "Đèn gốm 0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣ và 0912 🌱 345 678",
+    ]
+
+    for (const rawTitle of adversarialTitles) {
+      const kit = buildCrowdfundingLaunchKit(sampleInput({ title: rawTitle }))!
+      expect(kit.cleanTitle).not.toContain("\u2014")
+      expect(containsGvCode(kit.cleanTitle)).toBe(false)
+      expect(detectTextPiiKinds(kit.cleanTitle)).toEqual([])
+      expect(kit.cleanTitle).not.toMatch(
+        /0912|19034567890123|001203045678|example\.com|GVA7K3M9P|GV-DEMO|Tingee|PayOS/i
+      )
+
+      for (const milestone of kit.milestones) {
+        expect(milestone.body).not.toContain("\u2014")
+        expect(containsGvCode(milestone.body)).toBe(false)
+        expect(detectTextPiiKinds(milestone.body)).toEqual([])
+        expect(milestone.body).not.toContain("evil.example")
+        expect(milestone.body).not.toContain("0912")
+        expect(milestone.body).not.toContain("GVA7K3M9P")
+      }
+    }
+
+    // Pure-PII title falls back cleanly to generic Vietnamese title
+    const purePiiKit = buildCrowdfundingLaunchKit(sampleInput({ title: "STK 19034567890123 0912345678 GVA7K3M9P" }))!
+    expect(purePiiKit.cleanTitle).toBe(CROWDFUNDING_FALLBACK_TITLE)
+    expect(detectTextPiiKinds(purePiiKit.milestones[0].body)).toEqual([])
+
+    // Benign dates, year ranges, and formatted VND amounts in titles survive intact
+    expect(scrubCrowdfundingTitle("Sách nghệ thuật 2026-2027 (mục tiêu 150.000.000 ₫)")).toBe(
+      "Sách nghệ thuật 2026-2027 (mục tiêu 150.000.000 ₫)"
+    )
+  })
+
+  it("enforces strict canonical HTTPS URL allowlisting and safe fallback for unsafe origins or slugs", () => {
+    // Canonical valid origins
+    expect(sanitizeCrowdfundingOrigin("https://give.vn")).toBe("https://give.vn")
+    expect(sanitizeCrowdfundingOrigin("https://www.give.vn")).toBe("https://give.vn")
+    expect(sanitizeCrowdfundingOrigin("https://beta.give.vn")).toBe("https://beta.give.vn")
+
+    // Unsafe origins all fall back to https://give.vn
+    for (const unsafeOrigin of [
+      "http://give.vn",
+      "https://evil.example",
+      "javascript:alert(1)",
+      "https://give-git-feat-1837-metados.vercel.app",
+      "http://localhost:3000",
+      "https://user:pass@give.vn",
+      "https://give.vn:8443",
+      "https://0912345678.give.vn",
+      "https://gva7k3m9p.give.vn",
+      "not-a-url",
+      "",
+      null,
+    ]) {
+      expect(sanitizeCrowdfundingOrigin(unsafeOrigin)).toBe(CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN)
+    }
+
+    // Unsafe or PII/GV slugs reject cleanly and fall back to https://give.vn root
+    for (const unsafeSlug of [
+      "",
+      "../admin",
+      "javascript:alert(1)",
+      "du-an-0912345678",
+      "du-an-0912-345-678",
+      "du-an-gva7k3m9p",
+      "du-an-gv-demo-204",
+      "UpperCase-Slug",
+      "a".repeat(81),
+    ]) {
+      expect(sanitizeCrowdfundingSlug(unsafeSlug)).toBeNull()
+      const resolved = resolveCrowdfundingLaunchUrl(unsafeSlug, "https://evil.example")
+      expect(resolved.campaignUrl).toBe("https://give.vn")
+      expect(resolved.hasCanonicalCampaignUrl).toBe(false)
+
+      const kit = buildCrowdfundingLaunchKit(sampleInput({ slug: unsafeSlug, origin: "http://evil.example" }))!
+      expect(kit.campaignUrl).toBe("https://give.vn")
+      expect(kit.statementUrl).toBeNull()
+      for (const milestone of kit.milestones) {
+        expect(milestone.body).toContain("https://give.vn")
+        expect(milestone.body).not.toContain("evil.example")
+        expect(milestone.body).not.toContain("javascript:")
+        expect(containsGvCode(milestone.body)).toBe(false)
+        expect(detectTextPiiKinds(milestone.body)).toEqual([])
+      }
+    }
+
+    // Benign dated slug survives cleanly
+    expect(sanitizeCrowdfundingSlug("du-an-sach-2026-2027")).toBe("du-an-sach-2026-2027")
+    const betaKit = buildCrowdfundingLaunchKit(
+      sampleInput({ slug: "du-an-sach-2026-2027", origin: "https://beta.give.vn" })
+    )!
+    expect(betaKit.campaignUrl).toBe("https://beta.give.vn/chien-dich/du-an-sach-2026-2027")
+  })
+
+  it("contains zero Safari < 16.4 lookbehind regexes and zero U+2014 em-dashes in source", () => {
+    const src = readFileSync(resolve(__dirname, "./crowdfunding-launch-kit.ts"), "utf8")
+    expect(src).not.toMatch(/\(\?<[=!]/)
+    expect(src).not.toContain("\u2014")
+  })
+})
