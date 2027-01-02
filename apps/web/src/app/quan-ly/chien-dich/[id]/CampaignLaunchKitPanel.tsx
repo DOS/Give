@@ -391,6 +391,7 @@ export function CampaignLaunchKitPanel({
                   slug={campaign.slug}
                   title={model.cleanTitle}
                   origin={model.origin}
+                  showBadge={Boolean(model.statementPath && isVndCampaign)}
                   className="mt-3 space-y-4 rounded bg-raised p-3 sm:p-4"
                 />
               </EmbedWidgetErrorBoundary>

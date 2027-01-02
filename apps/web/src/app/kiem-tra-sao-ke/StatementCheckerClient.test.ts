@@ -2421,4 +2421,186 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(statusRegion.getAttribute("aria-live")).toBe("polite")
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
   })
+
+  it("supports direct paste-from-Excel/Sheets/Zalo (TSV/CSV) 100% locally with zero network requests, bounds, error states, and 1-tap clear (Give v138B, DOS/Give#1804)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    renderChecker()
+
+    const switchTab = (tab: "file" | "paste") => {
+      const btn = container.querySelector<HTMLButtonElement>(`[data-input-tab="${tab}"]`)!
+      act(() => {
+        btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+        btn.click()
+      })
+    }
+
+    const setTextareaValue = (textarea: HTMLTextAreaElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+      act(() => {
+        setter?.call(textarea, value)
+        textarea.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    }
+
+    // 1. Switch to paste tab; verify initial accessibility & zero U+2014 em-dashes in new UI copy
+    switchTab("paste")
+    const pastePanel = container.querySelector<HTMLFormElement>("[data-paste-panel]")!
+    const textarea = pastePanel.querySelector<HTMLTextAreaElement>("[data-paste-textarea]")!
+    const submitBtn = pastePanel.querySelector<HTMLButtonElement>("[data-paste-submit]")!
+    const clearBtn = pastePanel.querySelector<HTMLButtonElement>("[data-paste-clear]")!
+
+    expect(pastePanel.textContent).not.toContain("\u2014")
+    expect(textarea.className).toContain("[field-sizing:fixed]")
+    expect(textarea.getAttribute("aria-invalid")).toBe("false")
+    expect(submitBtn.className.split(/\s+/)).toContain("min-h-11")
+    expect(clearBtn.className.split(/\s+/)).toContain("min-h-11")
+    expect(clearBtn.disabled).toBe(true)
+
+    // 2. Empty paste submit shows Vietnamese error, links aria-describedby, focuses textarea
+    act(() => {
+      submitBtn.click()
+    })
+    const emptyError = container.querySelector("[data-paste-error]")!
+    expect(emptyError).not.toBeNull()
+    expect(emptyError.textContent).not.toContain("\u2014")
+    expect(textarea.getAttribute("aria-invalid")).toBe("true")
+    expect(textarea.getAttribute("aria-describedby")).toContain(emptyError.id)
+    expect(document.activeElement).toBe(textarea)
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // 3. Invalid non-tabular Zalo message shows clear Vietnamese error without AI mapper
+    setTextareaValue(textarea, "Xin chào anh chị, em gửi tạm danh sách nha")
+    expect(container.querySelector("[data-paste-error]")).toBeNull()
+    act(() => {
+      submitBtn.click()
+    })
+    const invalidError = container.querySelector("[data-paste-error]")!
+    expect(invalidError.textContent).toContain("Chưa nhận diện được các cột sao kê")
+    expect(invalidError.textContent).not.toContain("\u2014")
+    expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+
+    // 4. Oversized clipboard paste (> 5 MB) is prevented immediately with alert
+    const oversizedPaste = "a".repeat(5 * 1024 * 1024 + 10)
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: { getData: (type: string) => (type === "text" ? oversizedPaste : "") },
+    })
+    act(() => {
+      textarea.dispatchEvent(pasteEvent)
+    })
+    expect(pasteEvent.defaultPrevented).toBe(true)
+    expect(container.querySelector("[data-paste-error]")?.textContent).toContain("5 MB")
+    expect(textarea.value).not.toBe(oversizedPaste)
+
+    // 5. Valid Excel/Sheets TSV paste runs full local audit with zero network requests & PII masking
+    const gvCode = makeReferenceCode("5M7K2P")
+    const tsvStatement = [
+      "NGAN HANG TMCP QUAN DOI - MB BANK",
+      "Ngày giao dịch\tSố bút toán\tPhát sinh nợ\tPhát sinh có\tSố dư\tNội dung giao dịch\tTài khoản đối ứng",
+      `01/11/2026\tFT001\t0\t1.000.000\t11.000.000\t${gvCode} NGUYEN A SDT 0909123456\t190011223344`,
+      "02/11/2026\tFT002\t0\t2.000.000\t13.000.000\tUNG HO NUOC SACH\t190055667788",
+    ].join("\n")
+
+    setTextareaValue(textarea, tsvStatement)
+    act(() => {
+      submitBtn.click()
+    })
+
+    expect(container.querySelector("[data-paste-error]")).toBeNull()
+    expect(container.querySelector("[data-paste-active-note]")?.textContent).toContain("TSV (dấu Tab)")
+    expect(container.querySelector('[data-source-badge="local_file"]')?.textContent).toContain(
+      "Dữ liệu dán trực tiếp (chỉ xử lý cục bộ)"
+    )
+    expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
+    expect(container.querySelector("[data-kpi-total]")?.textContent).toContain("2 giao dịch")
+    expect(container.querySelector("[data-kpi-matched]")?.textContent).toContain("1 giao dịch")
+    expect(container.querySelector("[data-file-sha256-row]")).toBeNull()
+    expect(container.querySelector("[data-statement-ledger-card]")?.textContent).not.toContain("0909123456")
+    expect(container.querySelector("[data-statement-ledger-card]")?.textContent).toContain("09****456")
+    expect(container.querySelector("[data-statement-ledger-card]")?.textContent).toContain("****3344")
+    expect(container.querySelector("[data-statement-print-report]")?.textContent).not.toContain("0909123456")
+    const printReport = container.querySelector("[data-statement-print-report]")!
+    expect(printReport.querySelector("[data-print-source]")?.textContent).toContain("Dữ liệu dán trực tiếp (TSV)")
+    expect(printReport.querySelector("[data-print-source]")?.textContent).not.toContain("Tệp TSV")
+    expect(printReport.querySelector("[data-print-sha256]")?.textContent).toContain(
+      "Không áp dụng (dữ liệu dán trực tiếp, không có tệp gốc)"
+    )
+    expect(printReport.querySelector("[data-print-sha256]")?.textContent).not.toContain("trình duyệt chưa hỗ trợ")
+    expect(printReport.textContent).not.toContain("chưa tạo được mã băm SHA-256")
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // 6. Ctrl+Enter submits quoted CSV paste cleanly (and skips IME composition)
+    const csvStatement = [
+      "Ngày giao dịch,Phát sinh nợ,Phát sinh có,Số dư,Nội dung",
+      '03/11/2026,0,500.000,10.500.000,"Ủng hộ đợt 1, nước sạch"',
+      '04/11/2026,200.000,0,10.300.000,"Chi vận chuyển"',
+    ].join("\n")
+    setTextareaValue(textarea, csvStatement)
+
+    const composingEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(composingEnter, "isComposing", { value: true })
+    act(() => {
+      textarea.dispatchEvent(composingEnter)
+    })
+    // Still showing previous TSV note because IME composition was active
+    expect(container.querySelector("[data-paste-active-note]")?.textContent).toContain("TSV (dấu Tab)")
+
+    act(() => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true })
+      )
+    })
+    expect(container.querySelector("[data-paste-active-note]")?.textContent).toContain("CSV (dấu phẩy)")
+    expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // 7. 1-tap clear empties textarea, resets error, and returns focus to textarea
+    act(() => {
+      clearBtn.click()
+    })
+    expect(textarea.value).toBe("")
+    expect(clearBtn.disabled).toBe(true)
+    expect(document.activeElement).toBe(textarea)
+
+    // 8. File upload dropzone mode remains intact when switching back
+    switchTab("file")
+    expect(container.querySelector("[data-dropzone]")).not.toBeNull()
+    expect(container.querySelector<HTMLInputElement>('input[type="file"]')?.getAttribute("accept")).toBe(
+      ".csv,.tsv,.txt,.xlsx,.pdf"
+    )
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it("preserves File-tab pending AI mapper state when Paste tab submits empty/invalid text (Give v138B, DOS/Give#1804)", async () => {
+    renderChecker()
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(
+      fileInput,
+      new File(["ColA,ColB,ColC\n01/11/2026,100000,NOTE"], "exotic-paste-preserve.csv", { type: "text/csv" })
+    )
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-mapper-panel]")))
+
+    const pasteTab = container.querySelector<HTMLButtonElement>('[data-input-tab="paste"]')!
+    act(() => {
+      pasteTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      pasteTab.click()
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-paste-submit]")!.click()
+    })
+    expect(container.querySelector("[data-paste-error]")).not.toBeNull()
+
+    const fileTab = container.querySelector<HTMLButtonElement>('[data-input-tab="file"]')!
+    act(() => {
+      fileTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      fileTab.click()
+    })
+    expect(container.querySelector("[data-ai-mapper-panel]")).not.toBeNull()
+  })
 })

@@ -302,7 +302,7 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     expect(zeroGoalHref).toBe("/tao-chien-dich?kind=creative")
 
     const overflowHref = buildBudgetLaunchHref({ campaignType: "charity", campaignTitle: "" }, 1_000_000_000_000n)
-    expect(overflowHref).toBe("/tao-chien-dich")
+    expect(overflowHref).toBe("/tao-chien-dich?kind=charity")
 
     const preventAnchorNav = (event: MouseEvent) => event.preventDefault()
     document.addEventListener("click", preventAnchorNav)

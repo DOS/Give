@@ -22,6 +22,7 @@ import { DraftCampaignCardPreview, draftCategoryLabelFromSlug } from "./DraftCam
 import {
   buildLaunchLoginHref,
   buildLaunchReturnPath,
+  clearLaunchDraftSession,
   getBrowserSearchSnapshot,
   getClientHydratedSnapshot,
   getServerHydratedSnapshot,
@@ -78,7 +79,10 @@ export function PreservedLaunchDraftNotice({
     persistAndScrubLegacyUrlTitle(initialDraft)
   }, [initialDraft, isHydrated])
 
-  if (!draft.hasUserChoices) return null
+  const hasSavedDraftContent = Boolean(
+    draft.title || draft.goalVnd !== null || draft.starterTemplateId || draft.summary?.trim() || draft.story?.trim()
+  )
+  if (!hasSavedDraftContent) return null
 
   return (
     <div data-preserved-draft-notice className="rounded-md bg-primary-soft p-4 text-sm text-fg">
@@ -132,7 +136,10 @@ export function PublicLaunchStepPreview({
   const [goalBlurred, setGoalBlurred] = useState(false)
   const outlineDetailsRef = useRef<HTMLDetailsElement>(null)
 
-  const kind = kindOverride ?? hydratedDraft.kind
+  const hasExplicitOrStoredKind =
+    Boolean(hydratedDraft.hasExplicitKind) || Boolean(hydratedDraft.starterTemplateId) || hydratedDraft.hasUserChoices
+  const defaultPreviewKind: LaunchDraftKind = hasExplicitOrStoredKind ? hydratedDraft.kind : "creative"
+  const kind = kindOverride ?? defaultPreviewKind
   const title = titleOverride ?? hydratedDraft.title
   const goalInput = goalOverride ?? hydratedDraft.formattedGoal
   const summary = summaryOverride ?? hydratedDraft.summary ?? ""
@@ -176,18 +183,35 @@ export function PublicLaunchStepPreview({
     }
   }
 
+  const hasDraftPayload =
+    title.trim().length > 0 ||
+    goalVnd !== null ||
+    Boolean(activeStarter && activeStarter.type === previewType) ||
+    summary.trim().length > 0 ||
+    story.trim().length > 0
+  const explicitCharity = kind === "charity" && (kindOverride === "charity" || Boolean(hydratedDraft.hasExplicitKind))
+
   const returnPath = buildLaunchReturnPath({
     kind,
     title,
     goal: goalVnd,
+    explicitKind: explicitCharity,
   })
   const loginHref = buildLaunchLoginHref({
     kind,
     title,
     goal: goalVnd,
+    explicitKind: explicitCharity,
   })
 
   function persistDraftToSession() {
+    // Only persist to sessionStorage when the user entered draft content or picked a starter template;
+    // bare kind choices (`creative` or explicit `charity`) travel safely in `?kind=` without blocking later handoffs.
+    if (!hasDraftPayload) {
+      setKindOverride(kind)
+      clearLaunchDraftSession()
+      return
+    }
     writeLaunchDraftSession({
       kind,
       title,
@@ -229,6 +253,7 @@ export function PublicLaunchStepPreview({
 
           <CampaignStarterTemplates
             activeTemplateId={activeStarter && activeStarter.type === previewType ? activeStarter.id : null}
+            defaultGroup={previewType}
             currentDraft={currentDraft}
             onApplyTemplate={handleApplyStarterTemplate}
           />
@@ -254,24 +279,6 @@ export function PublicLaunchStepPreview({
                 <input
                   type="radio"
                   name="kind"
-                  value="charity"
-                  checked={isCharity}
-                  onChange={() => handleKindChange("charity")}
-                  className="mt-1 size-5 shrink-0 accent-primary"
-                />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2 font-semibold text-fg">
-                    <HeartIcon className="shrink-0 text-primary" />
-                    Từ thiện
-                  </span>
-                  <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
-                </span>
-              </label>
-
-              <label className={TYPE_CHOICE}>
-                <input
-                  type="radio"
-                  name="kind"
                   value="creative"
                   checked={!isCharity}
                   onChange={() => handleKindChange("creative")}
@@ -285,6 +292,24 @@ export function PublicLaunchStepPreview({
                   <span className="mt-1 block text-sm text-fg">
                     Có gói quà tri ân; người ủng hộ chỉ chuyển tiền khi dự án đạt 100% mục tiêu.
                   </span>
+                </span>
+              </label>
+
+              <label className={TYPE_CHOICE}>
+                <input
+                  type="radio"
+                  name="kind"
+                  value="charity"
+                  checked={isCharity}
+                  onChange={() => handleKindChange("charity")}
+                  className="mt-1 size-5 shrink-0 accent-primary"
+                />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-semibold text-fg">
+                    <HeartIcon className="shrink-0 text-primary" />
+                    Từ thiện
+                  </span>
+                  <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
                 </span>
               </label>
             </div>

@@ -50,6 +50,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   act(() => root.unmount())
   container.remove()
 })
@@ -96,6 +97,7 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
   it.each(PUBLIC_GUIDES)(
     "renders /huong-dan/$id with breadcrumb, 4 steps, checklist, topic FAQs, single primary tool CTA, 3 related guides, JSON-LD, and DESIGN.md invariants",
     async (guide) => {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
       const element = await PublicGuideDetailPage({ params: Promise.resolve({ slug: guide.id }) })
       const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
       const doc = new DOMParser().parseFromString(html, "text/html")

@@ -102,6 +102,16 @@ export interface DemoDisbursementMilestone {
   proof: DemoDisbursementProof
 }
 
+export interface DemoProductionStage {
+  id: string
+  step: 1 | 2 | 3 | 4
+  title: string
+  subtitle: string
+  status: "completed" | "active" | "upcoming"
+  dateLabel: string | null
+  detail: string | null
+}
+
 export interface DemoRewardTier {
   id: string
   title: string
@@ -110,6 +120,14 @@ export interface DemoRewardTier {
   backersCount: number
   deliveryLabel: string
   limitedSlots: number | null
+  /** True when the demo tier highlights Early Bird pricing/countdown. */
+  isEarlyBird?: boolean
+  /** Illustrative ISO deadline for Early Bird countdown badge. */
+  earlyBirdEndsAt?: string
+  /** True when the demo tier bundles multiple items as a combo. */
+  isCombo?: boolean
+  /** Short list of included items shown in the interactive tier showcase. */
+  includesItems?: readonly string[]
 }
 
 export interface DemoCampaignOverview {
@@ -149,6 +167,8 @@ export interface DemoCampaignOverview {
   unexplainedOutCount: number
   /** Inbound transactions missing a reference code and publicly flagged for review. */
   needsReviewCount: number
+  /** Illustrative stretch goal amount in VND (`back` crowdfunding demos). */
+  stretchGoalVnd?: number
   /** Total illustrative invoice/receipt proof documents attached to disbursements. */
   evidenceDocumentCount: number
 }
@@ -258,6 +278,10 @@ export interface DemoCampaignDataset {
   updates: readonly DemoCampaignUpdate[]
   /** Project-specific Vietnamese FAQs rendered inside Radix Accordion. */
   faqs: readonly DemoFaqItem[]
+  /** Optional creator risk/fulfillment commitment note (`back` demos). */
+  transparentProductionNote?: string
+  /** Optional explicit production stages (`back` demos only, matching each project's medium). */
+  productionStages?: readonly DemoProductionStage[]
   /** Illustrative community comments/wishes with optional organizer replies. */
   comments: readonly DemoComment[]
 }

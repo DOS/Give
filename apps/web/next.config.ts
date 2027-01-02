@@ -334,7 +334,7 @@ const nextConfig: NextConfig = {
         // embed, authenticated/private/mutating routes, Next.js internals, static
         // assets, crawler/OG metadata endpoints, and raw CSV/JSON exports.
         source:
-          "/((?!(?:api|embed|admin|quan-ly|me|auth|donations|invites|plans|email|media|images|tao-chien-dich|start|_next)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon(?:-512(?:-maskable)?)?|apple-icon|llms\\.txt|llms-full\\.txt|opensearch\\.xml|\\.well-known/security\\.txt)(?:/|$)|(?:chien-dich|huong-dan|danh-muc/[^/]+)/feed\\.(?:xml|json)(?:/|$)|(?:[^/]+/)*opengraph-image(?:/|$)|minh-bach/(?:export|ledger\\.json)(?:/|$)|to-chuc/(?:export|organizers\\.json)(?:/|$)|chien-dich/[^/]+/(?:sao-ke|bao-cao)/export(?:/|$)|u/[^/]+/ledger\\.csv(?:/|$)).*)",
+          "/((?!(?:api|embed|admin|quan-ly|me|auth|donations|invites|plans|email|media|images|tao-chien-dich|start|_next)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon(?:-512(?:-maskable)?)?|apple-icon|llms\\.txt|llms-full\\.txt|opensearch\\.xml|\\.well-known/security\\.txt)(?:/|$)|(?:chien-dich|huong-dan|danh-muc/[^/]+|chien-dich/[^/]+/cap-nhat)/feed\\.(?:xml|json)(?:/|$)|(?:[^/]+/)*opengraph-image(?:/|$)|minh-bach/(?:export|ledger\\.json)(?:/|$)|to-chuc/(?:export|organizers\\.json)(?:/|$)|chien-dich/[^/]+/(?:sao-ke|bao-cao)/export(?:/|$)|u/[^/]+/ledger\\.csv(?:/|$)).*)",
         headers: [{ key: "Speculation-Rules", value: '"/api/speculation-rules"' }],
       },
       {
@@ -352,6 +352,16 @@ const nextConfig: NextConfig = {
         // like /embed/doi-ung/[slug] keep their deliberate `follow: true` (DOS/Give#1777).
         source: "/embed/:slug/live",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
+        // Dynamic SVG transparency badge (DOS/Give#1807): override /embed/:path*
+        // CSP so Next.js config headers never shadow the route handler's strict
+        // SVG sandbox CSP.
+        source: "/embed/:slug/badge.svg",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
       },
       {
         // Media routes (/media/public/*, /media/private/*, /media/evidence/*)

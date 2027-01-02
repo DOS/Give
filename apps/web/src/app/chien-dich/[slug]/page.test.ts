@@ -1034,6 +1034,17 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
   it("emits absolute schema.org BreadcrumbList and WebPage/Project JSON-LD with category when siteOrigin() is configured", async () => {
     const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
     process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn/ignored-path"
+    state.serviceHandler = (call) =>
+      call.target === "rpc:payment_account"
+        ? {
+            data: {
+              channel: "statement_import",
+              bank_bin: "970436",
+              account_number: "0123456789",
+              account_name: "QUY BAN MAY",
+            },
+          }
+        : undefined
 
     try {
       const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
@@ -1058,6 +1069,23 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
         ],
       })
 
+      const expectedOrganizer = {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây",
+      }
+      const expectedDonateAction = {
+        "@type": "DonateAction",
+        target: {
+          "@type": "EntryPoint",
+          urlTemplate: `https://give.vn/chien-dich/${SLUG}`,
+          inLanguage: "vi",
+          actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
+        },
+        endTime: "2099-12-31T00:00:00.000Z",
+        priceCurrency: "VND",
+        recipient: expectedOrganizer,
+      }
+
       expect(JSON.parse(scripts[1].textContent ?? "")).toStrictEqual({
         "@context": "https://schema.org",
         "@type": "WebPage",
@@ -1065,20 +1093,26 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
         description: "Cùng dựng lớp học mới.",
         image: `https://give.vn/chien-dich/${SLUG}/opengraph-image`,
         url: `https://give.vn/chien-dich/${SLUG}`,
-        organizer: {
-          "@type": "Organization",
-          name: "Quỹ Bản Mây",
-        },
+        organizer: expectedOrganizer,
+        potentialAction: expectedDonateAction,
         mainEntity: {
           "@type": "Project",
           name: "Xây trường Bản Mây",
           description: "Cùng dựng lớp học mới.",
           image: `https://give.vn/chien-dich/${SLUG}/opengraph-image`,
           url: `https://give.vn/chien-dich/${SLUG}`,
-          organizer: {
-            "@type": "Organization",
-            name: "Quỹ Bản Mây",
+          endDate: "2099-12-31T00:00:00.000Z",
+          funding: {
+            "@type": "MonetaryGrant",
+            name: "Mục tiêu gây quỹ",
+            amount: {
+              "@type": "MonetaryAmount",
+              currency: "VND",
+              value: 100_000_000,
+            },
           },
+          organizer: expectedOrganizer,
+          potentialAction: expectedDonateAction,
         },
       })
     } finally {
@@ -1192,7 +1226,98 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
           { "@type": "ListItem", position: 4, name: "Xây trường Bản Mây" },
         ],
       })
-      expect(JSON.parse(scripts[1].textContent ?? "").url).toBe(`/chien-dich/${SLUG}`)
+      const campaignLd = JSON.parse(scripts[1].textContent ?? "")
+      expect(campaignLd.url).toBe(`/chien-dich/${SLUG}`)
+      expect("potentialAction" in campaignLd).toBe(false)
+      expect("potentialAction" in campaignLd.mainEntity).toBe(false)
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
+  })
+
+  it("omits DonateAction on live campaigns without a usable payment account, on payment-stopped campaigns, and on ended campaigns even when siteOrigin() is set", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+
+    try {
+      state.serviceHandler = (call) => (call.target === "rpc:payment_account" ? { data: null } : undefined)
+      const noAccountDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const noAccountLd = JSON.parse(
+        noAccountDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? ""
+      )
+      expect("potentialAction" in noAccountLd).toBe(false)
+      expect("potentialAction" in noAccountLd.mainEntity).toBe(false)
+      expect(noAccountLd.mainEntity.endDate).toBe("2099-12-31T00:00:00.000Z")
+      expect(noAccountLd.mainEntity.funding).toStrictEqual({
+        "@type": "MonetaryGrant",
+        name: "Mục tiêu gây quỹ",
+        amount: { "@type": "MonetaryAmount", currency: "VND", value: 100_000_000 },
+      })
+
+      const baseAnon = state.anonHandler
+      state.serviceHandler = (call) =>
+        call.target === "rpc:payment_account"
+          ? {
+              data: {
+                channel: "statement_import",
+                bank_bin: "970436",
+                account_number: "0123456789",
+                account_name: "QUY BAN MAY",
+              },
+            }
+          : undefined
+      state.anonHandler = (call) =>
+        call.target === "campaigns"
+          ? { data: { ...campaignFixture("live"), payments_stopped_at: "2026-12-01T00:00:00Z" } }
+          : baseAnon(call)
+      const stoppedCampaignDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const stoppedCampaignLd = JSON.parse(
+        stoppedCampaignDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? ""
+      )
+      expect("potentialAction" in stoppedCampaignLd).toBe(false)
+      expect("potentialAction" in stoppedCampaignLd.mainEntity).toBe(false)
+
+      state.anonHandler = (call) => {
+        if (call.target === "public_campaigns") {
+          return {
+            data: {
+              campaign_id: CAMPAIGN,
+              received_amount: 10_000_000,
+              spent_amount: 0,
+              refunded_amount: 0,
+              supporters_count: 5,
+              pledged_amount: 0,
+              paid_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 0,
+              payments_stopped_at: "2026-12-02T00:00:00Z",
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+          }
+        }
+        return baseAnon(call)
+      }
+      const stoppedTotalsDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const stoppedTotalsLd = JSON.parse(
+        stoppedTotalsDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? ""
+      )
+      expect("potentialAction" in stoppedTotalsLd).toBe(false)
+      expect("potentialAction" in stoppedTotalsLd.mainEntity).toBe(false)
+
+      state.anonHandler = (call) =>
+        call.target === "campaigns" ? { data: campaignFixture("succeeded") } : baseAnon(call)
+      const endedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const endedLd = JSON.parse(endedDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? "")
+      expect("potentialAction" in endedLd).toBe(false)
+      expect("potentialAction" in endedLd.mainEntity).toBe(false)
     } finally {
       if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
       else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
@@ -2661,7 +2786,7 @@ describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] 
       })
     )
     const liveShareProps = findShareSheetProps(resolvedLiveTree)
-    expect(liveShareProps).toMatchObject({ slug: SLUG, showEmbed: true, ambassadorRef: "ab23cd45ef" })
+    expect(liveShareProps).toMatchObject({ slug: SLUG, showEmbed: true, showBadge: true, ambassadorRef: "ab23cd45ef" })
     const expandedEmbedDoc = parseDoc(
       renderToStaticMarkup(
         createElement(EmbedWidgetPanel, {
@@ -2691,6 +2816,7 @@ describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] 
     const preTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const preShareProps = findShareSheetProps(preTree)
     expect(preShareProps?.showEmbed).toBe(true)
+    expect(preShareProps?.showBadge).toBe(false)
     expect(preShareProps?.campaignCaption).toBeNull()
 
     // Closed give, failed back, and payments-stopped campaigns suppress the live fundraising invite caption (Give v108C).
@@ -5561,6 +5687,244 @@ describe("CampaignPage calendar reminder button (DOS/Give#1677, Give v127B)", ()
       }
       const draftDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
       expect(draftDoc.querySelector('[data-slot="campaign-calendar-reminder-button"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe("CampaignPage Crowdfunding Pro blocks gating (DOS/Give#1809)", () => {
+  const TIER_ID = "18090000-0000-4000-8000-000000000001"
+  const backTierRow = {
+    id: TIER_ID,
+    campaign_id: CAMPAIGN,
+    title: "Gói Đồng Hành Mẫu",
+    description: "Quà tri ân",
+    min_amount: 500_000,
+    quantity_limit: 50,
+    quantity_claimed: 10,
+    quantity_remaining: 40,
+    estimated_delivery: "2027-06-01",
+    requires_shipping: true,
+    shipping_note: null,
+    sort_order: 0,
+    is_early_bird: false,
+    available_until: null,
+  }
+
+  it("renders timeline, comparison matrix, and trust block on live back campaigns, gates pre-launch/failed/halted, and hides on give", async () => {
+    const baseAnon = state.anonHandler
+
+    // 1. Live `back` campaign -> renders all 3 blocks
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: { ...campaignFixture("live"), type: "back" } }
+      if (call.target === "public_reward_tiers") return { data: [backTierRow] }
+      return baseAnon(call)
+    }
+    const liveBackDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(liveBackDoc.querySelector("[data-production-timeline]")).not.toBeNull()
+    expect(liveBackDoc.querySelector("[data-reward-comparison-matrix]")).not.toBeNull()
+    expect(liveBackDoc.querySelector("[data-transparent-production-trust]")).not.toBeNull()
+
+    // 2. Public pre-launch `back` campaign (`approved`, `prelaunch_public: true`) -> hides comparison matrix
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("approved"),
+            type: "back",
+            prelaunch_public: true,
+            starts_at: "2027-06-01T00:00:00.000Z",
+          },
+        }
+      }
+      if (call.target === "public_reward_tiers") return { data: [backTierRow] }
+      return baseAnon(call)
+    }
+    const prelaunchDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(prelaunchDoc.querySelector("[data-production-timeline]")).not.toBeNull()
+    expect(prelaunchDoc.querySelector("[data-reward-comparison-matrix]")).toBeNull()
+    expect(prelaunchDoc.querySelector("[data-transparent-production-trust]")).not.toBeNull()
+
+    // 3. Failed `back` campaign -> hides timeline
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: { ...campaignFixture("failed"), type: "back" } }
+      if (call.target === "public_reward_tiers") return { data: [backTierRow] }
+      return baseAnon(call)
+    }
+    const failedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(failedDoc.querySelector("[data-production-timeline]")).toBeNull()
+    expect(failedDoc.querySelector("[data-transparent-production-trust]")).not.toBeNull()
+
+    // 4. Suspended & cancelled `back` campaigns (organizer preview) -> hide timeline & comparison matrix
+    for (const status of ["suspended", "cancelled"] as const) {
+      state.session = { user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" }, accessToken: "org-token" }
+      state.anonHandler = () => ({ data: null })
+      state.userHandler = (call) => {
+        if (call.target === "campaigns") return { data: { ...campaignFixture(status), type: "back" } }
+        if (call.target === "reward_tiers") return { data: [backTierRow] }
+        if (
+          call.target === "campaign_milestones" ||
+          call.target === "campaign_updates" ||
+          call.target === "campaign_media"
+        )
+          return { data: [] }
+        return undefined
+      }
+      const haltedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      expect(haltedDoc.querySelector("[data-production-timeline]"), status).toBeNull()
+      expect(haltedDoc.querySelector("[data-reward-comparison-matrix]"), status).toBeNull()
+    }
+    state.session = null
+    state.userHandler = () => undefined
+
+    // 5. Live `give` campaign -> renders none of the 3 crowdfunding blocks
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: { ...campaignFixture("live"), type: "give" } }
+      return baseAnon(call)
+    }
+    const liveGiveDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(liveGiveDoc.querySelector("[data-production-timeline]")).toBeNull()
+    expect(liveGiveDoc.querySelector("[data-reward-comparison-matrix]")).toBeNull()
+    expect(liveGiveDoc.querySelector("[data-transparent-production-trust]")).toBeNull()
+  })
+})
+
+describe("CampaignPage pre-launch VIP panel & live group-buy share booster (DOS/Give#1812, Give v139E)", () => {
+  const findSharePropsDeep = (node: ReactNode): CampaignShareSheetProps | null => {
+    if (!node || typeof node !== "object") return null
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const hit = findSharePropsDeep(child)
+        if (hit) return hit
+      }
+      return null
+    }
+    if (isValidElement(node)) {
+      if (node.type === CampaignShareSheet) return node.props as CampaignShareSheetProps
+      const props = node.props as { children?: ReactNode; secondaryActions?: ReactNode }
+      if (props?.secondaryActions !== undefined) {
+        const hit = findSharePropsDeep(props.secondaryActions)
+        if (hit) return hit
+      }
+      if (props?.children !== undefined) return findSharePropsDeep(props.children)
+    }
+    return null
+  }
+
+  it("renders CampaignPrelaunchVipPanel with Early Bird tier preview for pre-launch back campaigns and wires groupBuy only for live back campaigns", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const baseAnon = state.anonHandler
+      const earlyBirdRow = {
+        id: "eb-tier-1",
+        campaign_id: CAMPAIGN,
+        title: "Super Early Bird",
+        description: "Ưu đãi mở bán",
+        min_amount: 399_000,
+        quantity_limit: 25,
+        quantity_claimed: 0,
+        quantity_remaining: 25,
+        estimated_delivery: "2027-06-01",
+        requires_shipping: true,
+        shipping_note: null,
+        sort_order: 0,
+        is_early_bird: true,
+        available_until: "2027-01-15T16:59:00.000Z",
+      }
+
+      // 1. Public pre-launch `back` campaign -> VIP panel + read-only Early Bird preview, NO groupBuy
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("approved"),
+              type: "back",
+              prelaunch_public: true,
+              starts_at: "2027-01-03T03:00:00.000Z",
+              ends_at: "2027-02-02T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "public_reward_tiers") return { data: [earlyBirdRow] }
+        if (call.target === "rpc:campaign_follower_count") return { data: 9 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const prelaunchBackTree = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+      const prelaunchBackDoc = parseDoc(await renderPageHtml(prelaunchBackTree))
+      expect(prelaunchBackDoc.querySelector('[data-slot="campaign-prelaunch-vip-panel"]')).not.toBeNull()
+      expect(prelaunchBackDoc.querySelector('[data-slot="prelaunch-vip-countdown"]')?.textContent).toContain(
+        "Mở sau 4 ngày"
+      )
+      expect(prelaunchBackDoc.body.textContent).toContain("Đặt gạch nhận thông báo mở suất Early Bird")
+      expect(prelaunchBackDoc.querySelector('[data-slot="prelaunch-vip-tiers"]')?.textContent).toContain(
+        "Super Early Bird"
+      )
+      expect(prelaunchBackDoc.querySelector('[data-slot="campaign-calendar-reminder-button"]')).not.toBeNull()
+      expect(prelaunchBackDoc.querySelector(`a[href="/chien-dich/${SLUG}/dong-hanh"]`)).toBeNull()
+      // Avoid dead #reward-tiers tab link when RewardTiers is hidden on pre-launch
+      expect(prelaunchBackDoc.querySelector('a[href="#reward-tiers"]')).toBeNull()
+      const prelaunchShareProps = findSharePropsDeep(prelaunchBackTree)
+      expect(prelaunchShareProps).not.toBeNull()
+      expect(prelaunchShareProps?.groupBuy).toBeNull()
+
+      // 1b. Pre-launch `back` campaign with empty public_reward_tiers (current DB view behavior) renders cleanly
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("approved"),
+              type: "back",
+              prelaunch_public: true,
+              starts_at: "2027-01-03T03:00:00.000Z",
+              ends_at: "2027-02-02T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "public_reward_tiers") return { data: [] }
+        if (call.target === "rpc:campaign_follower_count") return { data: 9 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const emptyTierPrelaunchDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      expect(emptyTierPrelaunchDoc.querySelector('[data-slot="campaign-prelaunch-vip-panel"]')).not.toBeNull()
+      expect(emptyTierPrelaunchDoc.querySelector('[data-slot="prelaunch-vip-tiers"]')).toBeNull()
+      expect(emptyTierPrelaunchDoc.querySelector('a[href="#reward-tiers"]')).toBeNull()
+
+      // 2. Live `back` campaign -> wires groupBuy with earlyBirdAvailable=true
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live"),
+              type: "back",
+              ends_at: "2027-02-02T03:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "public_reward_tiers") return { data: [earlyBirdRow] }
+        return baseAnon(call)
+      }
+      const liveBackShareProps = findSharePropsDeep(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(liveBackShareProps?.groupBuy).toMatchObject({
+        slug: SLUG,
+        campaignType: "back",
+        earlyBirdAvailable: true,
+      })
+
+      // 3. Live `give` campaign -> groupBuy is null
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return { data: { ...campaignFixture("live"), type: "give" } }
+        }
+        return baseAnon(call)
+      }
+      const liveGiveShareProps = findSharePropsDeep(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(liveGiveShareProps?.groupBuy).toBeNull()
     } finally {
       vi.useRealTimers()
     }

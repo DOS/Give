@@ -56,8 +56,10 @@ const EXACT_PUBLIC_ORGANIZER_LEDGER_RE = /^\/u\/[a-z0-9-]+\/(?:ledger\.csv|dossi
 const EXACT_PUBLIC_SPECULATION_RULES_RE = /^\/api\/speculation-rules\/?$/
 const EXACT_PUBLIC_EMBED_LIVE_API_RE = /^\/api\/embed\/[a-z0-9-]+\/live\/?$/
 const EXACT_PUBLIC_LLMS_TXT_RE = /^\/llms(?:-full)?\.txt\/?$/
-const EXACT_PUBLIC_RSS_FEED_RE = /^\/(?:(?:chien-dich|huong-dan)|danh-muc\/[a-z0-9-]+)\/feed\.xml\/?$/
-const EXACT_PUBLIC_JSON_FEED_RE = /^\/(?:(?:chien-dich|huong-dan)|danh-muc\/[a-z0-9-]+)\/feed\.json\/?$/
+const EXACT_PUBLIC_RSS_FEED_RE =
+  /^\/(?:(?:chien-dich|huong-dan)|danh-muc\/[a-z0-9-]+|chien-dich\/[a-z0-9-]+\/cap-nhat)\/feed\.xml\/?$/
+const EXACT_PUBLIC_JSON_FEED_RE =
+  /^\/(?:(?:chien-dich|huong-dan)|danh-muc\/[a-z0-9-]+|chien-dich\/[a-z0-9-]+\/cap-nhat)\/feed\.json\/?$/
 const EXACT_PUBLIC_WEB_MANIFEST_RE = /^\/manifest\.webmanifest\/?$/
 const EXACT_PUBLIC_BRAND_ICON_RE = /^\/(?:icon(?:-512(?:-maskable)?)?|apple-icon)\/?$/
 const EXACT_PUBLIC_SECURITY_TXT_RE = /^\/\.well-known\/security\.txt\/?$/
@@ -162,7 +164,7 @@ export async function proxy(request: NextRequest) {
   // so CDN-cached responses never trigger token refresh or carry Set-Cookie
   // headers (DOS/Give#396, DOS/Give#429, DOS/Give#441, DOS/Give#1045,
   // DOS/Give#1504, DOS/Give#1517, DOS/Give#1525, DOS/Give#1558, DOS/Give#1563,
-  // DOS/Give#1626).
+  // DOS/Give#1626, DOS/Give#1803).
   if (
     EXACT_PUBLIC_OG_IMAGE_RE.test(pathname) ||
     EXACT_PUBLIC_TRANSPARENCY_DATA_RE.test(pathname) ||
@@ -230,6 +232,6 @@ export const config = {
   // exports, crawlers, and anonymous analytics ignore the session, so they must never
   // trigger token refresh or carry rotated session cookies.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|manifest\\.webmanifest/?(?:\\?|$)|\\.well-known/security\\.txt/?(?:\\?|$)|opensearch\\.xml/?(?:\\?|$)|(?:icon(?:-512(?:-maskable)?)?|apple-icon)/?(?:\\?|$)|llms(?:-full)?\\.txt/?(?:\\?|$)|(?:(?:chien-dich|huong-dan)|danh-muc/[a-z0-9-]+)/feed\\.(?:xml|json)/?(?:\\?|$)|api/speculation-rules/?(?:\\?|$)|api/embed/[a-z0-9-]+/live/?(?:\\?|$)|api/cron|api/webhooks/|api/analytics/|auth/|media/public/|chien-dich/[a-z0-9-]+/sao-ke/(?:export|ledger\\.json)/?(?:\\?|$)|chien-dich/[a-z0-9-]+/bao-cao/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|to-chuc/(?:export|organizers\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/(?:ledger\\.csv|dossier\\.json)/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|tao-chien-dich|chien-dich|danh-muc|to-chuc|huong-dan)/opengraph-image|huong-dan/(?:kiem-tra-tu-thien|gay-quy-nghi-dinh-93|sao-ke-cong-khai|tai-tro-doi-ung-csr|ung-ho-an-toan|tao-chien-dich-minh-bach|lap-du-toan-giai-ngan|tao-poster-vietqr)/opengraph-image|(?:u|chien-dich|danh-muc|trai-nghiem)/[a-z0-9-]+/opengraph-image|u/[a-z0-9-]+/report/opengraph-image|chien-dich/[a-z0-9-]+/(?:sao-ke|bao-cao|doi-ung|cap-nhat)/opengraph-image)/?(?:\\?|$)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|manifest\\.webmanifest/?(?:\\?|$)|\\.well-known/security\\.txt/?(?:\\?|$)|opensearch\\.xml/?(?:\\?|$)|(?:icon(?:-512(?:-maskable)?)?|apple-icon)/?(?:\\?|$)|llms(?:-full)?\\.txt/?(?:\\?|$)|(?:(?:chien-dich|huong-dan)|danh-muc/[a-z0-9-]+|chien-dich/[a-z0-9-]+/cap-nhat)/feed\\.(?:xml|json)/?(?:\\?|$)|api/speculation-rules/?(?:\\?|$)|api/embed/[a-z0-9-]+/live/?(?:\\?|$)|api/cron|api/webhooks/|api/analytics/|auth/|media/public/|chien-dich/[a-z0-9-]+/sao-ke/(?:export|ledger\\.json)/?(?:\\?|$)|chien-dich/[a-z0-9-]+/bao-cao/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|to-chuc/(?:export|organizers\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/(?:ledger\\.csv|dossier\\.json)/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|tao-chien-dich|chien-dich|danh-muc|to-chuc|huong-dan)/opengraph-image|huong-dan/(?:kiem-tra-tu-thien|gay-quy-nghi-dinh-93|sao-ke-cong-khai|tai-tro-doi-ung-csr|ung-ho-an-toan|tao-chien-dich-minh-bach|lap-du-toan-giai-ngan|tao-poster-vietqr)/opengraph-image|(?:u|chien-dich|danh-muc|trai-nghiem)/[a-z0-9-]+/opengraph-image|u/[a-z0-9-]+/report/opengraph-image|chien-dich/[a-z0-9-]+/(?:sao-ke|bao-cao|doi-ung|cap-nhat)/opengraph-image)/?(?:\\?|$)).*)",
   ],
 }

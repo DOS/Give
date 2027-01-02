@@ -9,7 +9,10 @@ import {
   useState,
   useSyncExternalStore,
   type ChangeEvent,
+  type ClipboardEvent,
   type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
   type MouseEvent,
 } from "react"
 import { flushSync } from "react-dom"
@@ -22,6 +25,7 @@ import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
 import { Checkbox } from "@/components/ui/Checkbox"
+import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import {
   AlertCircleIcon,
   BankIcon,
@@ -41,6 +45,7 @@ import { Progress } from "@/components/ui/Progress"
 import { MachineId, RefCode } from "@/components/ui/RefCode"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
+import { Textarea } from "@/components/ui/Textarea"
 import { recordGaPublicEvent, type GaStatementFileKind } from "@/lib/analytics/ga4"
 import { triggerBlobDownload } from "@/lib/client-download"
 import { formatVnd } from "@/lib/format"
@@ -48,7 +53,9 @@ import { buildLocalCheckerAiSummaryInput } from "@/lib/statement-ai-summary"
 import {
   analyzeStatementCsv,
   analyzeStatementGrid,
+  analyzeStatementPaste,
   countStatementRowsByFilter,
+  exceedsStatementPasteByteLimit,
   extractAnonymizedPreview,
   extractLocalStatementGrid,
   filterStatementRows,
@@ -58,6 +65,7 @@ import {
   MAX_DISPLAY_ROWS,
   MAX_PARSED_ROWS,
   MAX_PDF_PAGES,
+  MAX_STATEMENT_PASTE_BYTES,
   STATEMENT_FILTER_OPTIONS,
   STATEMENT_SAMPLE_CHIPS,
   StatementCheckerError,
@@ -135,7 +143,10 @@ function getServerDateSnapshot(): null {
 const SHA256_INFOTIP_COPY =
   "Mã vân tay số SHA-256 là chuỗi 64 ký tự duy nhất đại diện cho nội dung nguyên bản của tệp sao kê, được tính trực tiếp ngay trên trình duyệt của bạn (0 tải tệp lên máy chủ). Công bố mã này kèm biên bản giúp bất kỳ ai kiểm chứng tệp sao kê ngân hàng gốc chưa từng bị chỉnh sửa dù chỉ 1 ký tự."
 
-function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
+function resolvePrintVerificationQrCopy(
+  printModel: ReconciliationPrintModel,
+  isPaste: boolean
+): {
   description: string
   subtitle: string
   noteText: string
@@ -158,6 +169,15 @@ function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
         "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt, xem dữ liệu mẫu hoặc tự kiểm tra tệp sao kê thực tế",
       noteText:
         "Chỉ dùng để mở công cụ đối soát sao kê cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền.",
+    }
+  }
+  if (isPaste) {
+    return {
+      description:
+        "Give.vn không lưu dữ liệu bạn dán lên máy chủ. Bản in này được đối soát trực tiếp từ nội dung dán cục bộ nên không có tệp gốc hay mã băm SHA-256. Quét mã QR để mở công cụ độc lập trên trình duyệt và tự kiểm tra lại sao kê của bạn bất kỳ lúc nào.",
+      subtitle: "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt tại give.vn/kiem-tra-sao-ke",
+      noteText:
+        "Chỉ dùng để mở công cụ đối soát sao kê cục bộ tại give.vn/kiem-tra-sao-ke (0 tải lên máy chủ), không phải mã QR chuyển tiền.",
     }
   }
   return {
@@ -275,6 +295,9 @@ interface ActiveReconciliationState {
   fileSha256: string | null
   localFileKind: GaStatementFileKind | null
 }
+
+type StatementInputMode = "file" | "paste"
+type ActiveResultSource = "sample" | "local_file" | "paste"
 
 function isPdfFileName(fileName: string): boolean {
   const dotIdx = fileName.lastIndexOf(".")
@@ -469,6 +492,7 @@ function SpinnerIcon() {
 export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?: string } = {}) {
   const uid = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const pasteTextareaRef = useRef<HTMLTextAreaElement>(null)
   const requestSeqRef = useRef(0)
   const resultIdRef = useRef(0)
   const unmountedRef = useRef(false)
@@ -481,6 +505,11 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const [explicitPrintedAt, setExplicitPrintedAt] = useState<Date | null>(null)
 
   const [activeSampleId, setActiveSampleId] = useState<SampleBankId>("mb")
+  const [inputMode, setInputMode] = useState<StatementInputMode>("file")
+  const [activeResultSource, setActiveResultSource] = useState<ActiveResultSource>("sample")
+  const [pasteText, setPasteText] = useState("")
+  const [pasteError, setPasteError] = useState<string | null>(null)
+  const [pasteDelimiterLabel, setPasteDelimiterLabel] = useState<string | null>(null)
   const [activeReconciliation, setActiveReconciliation] = useState<ActiveReconciliationState>(() => ({
     resultId: 0,
     result: buildDefaultMbSampleResult(),
@@ -563,6 +592,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const sampleGroupId = `${uid}-sample-presets`
   const fileInputId = `${uid}-file-input`
   const fileHintId = `${uid}-file-hint`
+  const pasteTextareaId = `${uid}-paste-textarea`
+  const pasteHintId = `${uid}-paste-hint`
+  const pasteErrorId = `${uid}-paste-error`
   const aiPrivacyHintId = `${uid}-ai-privacy-hint`
   const filterGroupId = `${uid}-filter-group`
   const searchInputId = `${uid}-search-input`
@@ -578,17 +610,19 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
   const effectivePrintedAt = explicitPrintedAt ?? hydratedLoadDate
 
+  const isPasteResult = activeResultSource === "paste"
   const printModel = useMemo(
     () =>
       buildReconciliationPrintModel(result, {
         sha256Hex: fileSha256,
         printedAt: effectivePrintedAt,
         fileKind: localFileKind,
+        inputOrigin: isPasteResult ? "paste" : "file",
         samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
       }),
-    [result, fileSha256, effectivePrintedAt, localFileKind, activePreset.periodLabel]
+    [result, fileSha256, effectivePrintedAt, localFileKind, isPasteResult, activePreset.periodLabel]
   )
-  const printQrCopy = resolvePrintVerificationQrCopy(printModel)
+  const printQrCopy = resolvePrintVerificationQrCopy(printModel, isPasteResult)
 
   function clearCopyShaFeedback() {
     if (copyShaTimerRef.current !== null) {
@@ -601,6 +635,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   function applySampleResult(bankId: SampleBankId, next: StatementCheckResult) {
     const nextResultId = ++resultIdRef.current
     setActiveSampleId(bankId)
+    setActiveResultSource("sample")
+    setPasteDelimiterLabel(null)
+    setPasteError(null)
     setActiveReconciliation({
       resultId: nextResultId,
       result: next,
@@ -735,6 +772,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
       const nextResultId = ++resultIdRef.current
       clearCopyShaFeedback()
+      setActiveResultSource("local_file")
+      setPasteDelimiterLabel(null)
+      setPasteError(null)
       setActiveReconciliation({
         resultId: nextResultId,
         result: next,
@@ -864,6 +904,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         })
         const nextResultId = ++resultIdRef.current
         clearCopyShaFeedback()
+        setActiveResultSource("local_file")
+        setPasteDelimiterLabel(null)
+        setPasteError(null)
         setActiveReconciliation({
           resultId: nextResultId,
           result: next,
@@ -942,6 +985,109 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     const file = event.dataTransfer.files?.[0]
     if (!file) return
     void processLocalFile(file)
+  }
+
+  function handleInputModeChange(nextValue: string) {
+    if (nextValue === "file" || nextValue === "paste") {
+      setInputMode(nextValue)
+    }
+  }
+
+  function analyzePastedText() {
+    try {
+      const { result: next, delimiter } = analyzeStatementPaste(pasteText)
+      const fileKind: GaStatementFileKind = delimiter === "\t" ? "tsv" : "csv"
+      const delimiterName =
+        delimiter === "\t" ? "TSV (dấu Tab)" : delimiter === ";" ? "CSV (chấm phẩy)" : "CSV (dấu phẩy)"
+
+      requestSeqRef.current += 1
+      abortActiveRun()
+      setIsParsing(false)
+      setIsReadingPdf(false)
+      setPdfProgress(null)
+      setErrorState(null)
+      setPendingSource(null)
+      setIsAiMapping(false)
+      setAiErrorMessage(null)
+
+      const nextResultId = ++resultIdRef.current
+      clearCopyShaFeedback()
+      setActiveResultSource("paste")
+      setPasteDelimiterLabel(delimiterName)
+      setActiveReconciliation({
+        resultId: nextResultId,
+        result: next,
+        fileSha256: null,
+        localFileKind: fileKind,
+      })
+      setExplicitPrintedAt(new Date())
+      setActiveFilter("all")
+      setSearchQuery("")
+      setPageIndex(0)
+      setPasteError(null)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ""
+      }
+      setAnnouncement(
+        `Đã kiểm tra dữ liệu dán trực tiếp (${delimiterName}, ${detectionSummaryText(next.layout)}): ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
+      )
+    } catch (error) {
+      let message =
+        "Không thể nhận diện bảng giao dịch từ nội dung đã dán. Hãy sao chép cả dòng tiêu đề và các dòng giao dịch từ Excel, Google Sheets hoặc Zalo rồi thử lại."
+      if (error instanceof StatementCheckerError) {
+        if (error.code === "NO_HEADER_FOUND") {
+          message =
+            "Chưa nhận diện được các cột sao kê (ngày, số tiền, nội dung). Hãy sao chép kèm dòng tiêu đề cột từ Excel, Google Sheets hoặc Zalo (các cột cách nhau bằng Tab, dấu phẩy hoặc chấm phẩy)."
+        } else {
+          message = error.message
+        }
+      }
+      setPasteError(message)
+      setAnnouncement(`Lỗi kiểm tra dữ liệu đã dán: ${message}`)
+      pasteTextareaRef.current?.focus()
+    }
+  }
+
+  function handlePasteSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    analyzePastedText()
+  }
+
+  function handlePasteEvent(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = event.clipboardData?.getData("text") ?? ""
+    if (!pasted) return
+    const target = event.currentTarget
+    const currentValue = target.value
+    const selStart = target.selectionStart ?? currentValue.length
+    const selEnd = target.selectionEnd ?? currentValue.length
+    const prefix = currentValue.slice(0, selStart)
+    const suffix = currentValue.slice(selEnd)
+    if (exceedsStatementPasteByteLimit([prefix, pasted, suffix], MAX_STATEMENT_PASTE_BYTES)) {
+      event.preventDefault()
+      const message =
+        "Nội dung dán vượt quá giới hạn 5 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng dán ít dòng hơn hoặc tách theo tháng."
+      setPasteError(message)
+      setAnnouncement(`Lỗi dán dữ liệu: ${message}`)
+    }
+  }
+
+  function handlePasteKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      event.key === "Enter" &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
+      event.preventDefault()
+      analyzePastedText()
+    }
+  }
+
+  function handleClearPaste() {
+    setPasteText("")
+    setPasteError(null)
+    setAnnouncement("Đã xóa nội dung dán.")
+    pasteTextareaRef.current?.focus()
   }
 
   function handleFilterSelect(nextFilter: StatementFilter) {
@@ -1040,225 +1186,343 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         {announcement}
       </div>
 
-      {/* Above-the-fold dropzone + 9 bank quick-chips (zero outer card border, zero nested boxes) */}
+      {/* Above-the-fold input tabs (file dropzone + direct paste) + 9 bank quick-chips (zero outer card border, zero nested boxes) */}
       <div data-statement-input-card className="min-w-0 space-y-4 print:hidden">
-        <div
-          data-dropzone
-          data-dragging={isDragging ? "true" : "false"}
-          onDragEnter={handleDragOver}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          className={cn(
-            "min-w-0 rounded-md border border-dashed p-4 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none sm:p-6",
-            isDragging ? "border-primary bg-primary-soft" : "border-border bg-surface hover:border-primary"
-          )}
-        >
-          <input
-            ref={fileInputRef}
-            id={fileInputId}
-            type="file"
-            accept=".csv,.tsv,.txt,.xlsx,.pdf"
-            aria-describedby={fileHintId}
-            aria-invalid={errorState ? "true" : undefined}
-            onChange={handleFileChange}
-            className="sr-only"
-          />
+        <ClientTabs value={inputMode} onValueChange={handleInputModeChange} className="min-w-0">
+          <ClientTabsList aria-label="Chọn cách nhập sao kê">
+            <ClientTabsTrigger value="file" data-input-tab="file">
+              Tải tệp sao kê
+            </ClientTabsTrigger>
+            <ClientTabsTrigger value="paste" data-input-tab="paste">
+              Dán từ Excel / Sheets / Zalo
+            </ClientTabsTrigger>
+          </ClientTabsList>
 
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "inline-flex size-11 shrink-0 items-center justify-center rounded transition-colors duration-150 motion-reduce:transition-none",
-                  isDragging ? "bg-raised text-primary" : "bg-primary-soft text-primary"
-                )}
-              >
-                <LedgerIcon width={24} height={24} />
-              </span>
-              <div className="min-w-0 space-y-1">
-                <p className="text-base font-semibold text-fg">
-                  {isDragging
-                    ? "Thả tệp sao kê vào đây để tự động nhận diện và đối soát ngay"
-                    : "Kéo thả tệp sao kê PDF gốc, CSV, TSV hoặc Excel (.xlsx) vào đây"}
-                </p>
-                <p id={fileHintId} className="text-sm text-muted tabular-nums">
-                  PDF gốc (≤ 15 MB · 150 trang) · CSV, TSV, XLSX (≤ 5 MB · 5.000 dòng) · 0 tải lên máy chủ
-                </p>
+          <ClientTabsContent value="file" className="mt-4 space-y-4">
+            <div
+              data-dropzone
+              data-dragging={isDragging ? "true" : "false"}
+              onDragEnter={handleDragOver}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={cn(
+                "min-w-0 rounded-md border border-dashed p-4 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none sm:p-6",
+                isDragging ? "border-primary bg-primary-soft" : "border-border bg-surface hover:border-primary"
+              )}
+            >
+              <input
+                ref={fileInputRef}
+                id={fileInputId}
+                type="file"
+                accept=".csv,.tsv,.txt,.xlsx,.pdf"
+                aria-describedby={fileHintId}
+                aria-invalid={errorState ? "true" : undefined}
+                onChange={handleFileChange}
+                className="sr-only"
+              />
+
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "inline-flex size-11 shrink-0 items-center justify-center rounded transition-colors duration-150 motion-reduce:transition-none",
+                      isDragging ? "bg-raised text-primary" : "bg-primary-soft text-primary"
+                    )}
+                  >
+                    <LedgerIcon width={24} height={24} />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-base font-semibold text-fg">
+                      {isDragging
+                        ? "Thả tệp sao kê vào đây để tự động nhận diện và đối soát ngay"
+                        : "Kéo thả tệp sao kê PDF gốc, CSV, TSV hoặc Excel (.xlsx) vào đây"}
+                    </p>
+                    <p id={fileHintId} className="text-sm text-muted tabular-nums">
+                      PDF gốc (≤ 15 MB · 150 trang) · CSV, TSV, XLSX (≤ 5 MB · 5.000 dòng) · 0 tải lên máy chủ
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
+                  <label htmlFor={fileInputId} className="btn-primary cursor-pointer max-sm:w-full">
+                    {isParsing ? (isReadingPdf ? "Đang đọc PDF..." : "Đang đọc tệp...") : "Chọn tệp từ máy"}
+                  </label>
+
+                  {result.sourceKind === "local_file" && (
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      className="max-sm:w-full"
+                      onClick={() => selectSampleBank(activeSampleId)}
+                    >
+                      Quay lại sao kê mẫu
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
 
-            <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
-              <label htmlFor={fileInputId} className="btn-primary cursor-pointer max-sm:w-full">
-                {isParsing ? (isReadingPdf ? "Đang đọc PDF..." : "Đang đọc tệp...") : "Chọn tệp từ máy"}
-              </label>
-
-              {result.sourceKind === "local_file" && (
-                <Button
-                  variant="ghost"
-                  size="md"
-                  className="max-sm:w-full"
-                  onClick={() => selectSampleBank(activeSampleId)}
-                >
-                  Quay lại sao kê mẫu
-                </Button>
+              {result.sourceKind === "local_file" && result.fileName && (
+                <p data-local-file-name className="mt-3 text-sm font-medium text-primary">
+                  Đang phân tích cục bộ tệp: <strong className="font-semibold break-all">{result.fileName}</strong>
+                </p>
               )}
             </div>
-          </div>
 
-          {result.sourceKind === "local_file" && result.fileName && (
-            <p data-local-file-name className="mt-3 text-sm font-medium text-primary">
-              Đang phân tích cục bộ tệp: <strong className="font-semibold break-all">{result.fileName}</strong>
-            </p>
-          )}
-        </div>
-
-        {isParsing && (isReadingPdf || pdfProgress !== null) && (
-          <div data-pdf-progress-panel className="space-y-3 rounded-md bg-surface p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center gap-3">
-                <SpinnerIcon />
-                <div className="min-w-0">
-                  <p className="font-semibold text-fg tabular-nums" data-pdf-progress-text>
-                    {pdfProgress
-                      ? `Đang đọc PDF cục bộ: trang ${pdfProgress.currentPage} / ${pdfProgress.totalPages}...`
-                      : "Đang mở tệp PDF cục bộ..."}
-                  </p>
-                  <p className="text-sm text-muted">
-                    Dữ liệu đang được tách bảng trực tiếp ngay trên trình duyệt của bạn (0 tải lên máy chủ).
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                className="min-h-11 shrink-0"
-                data-pdf-cancel-btn
-                onClick={handleCancelLocalRead}
-              >
-                Hủy
-              </Button>
-            </div>
-
-            <Progress
-              value={pdfProgress ? pdfProgress.currentPage : null}
-              max={pdfProgress ? pdfProgress.totalPages : 100}
-              size="md"
-              track="border"
-              tone="primary"
-              aria-label="Tiến trình đọc sao kê PDF cục bộ"
-              getValueLabel={(val, max) => `Trang ${val} / ${max}`}
-            />
-          </div>
-        )}
-
-        {errorState?.code === "PDF_SCANNED_NO_TEXT" && (
-          <Callout
-            tone="warning"
-            role="alert"
-            data-pdf-scanned-callout
-            title="Tệp PDF này là bản scan / ảnh chụp (không có lớp chữ kỹ thuật số)"
-          >
-            <p className="max-w-[68ch] text-sm text-fg">
-              Tệp PDF bạn chọn chỉ chứa hình ảnh trang in nên trình duyệt không thể đọc lớp văn bản để đối soát số dư
-              liên tục chính xác.
-            </p>
-            <p className="max-w-[68ch] text-sm text-fg">
-              Bạn hãy tải tệp <strong className="font-semibold text-fg">PDF sao kê gốc kỹ thuật số</strong> hoặc{" "}
-              <strong className="font-semibold text-fg">Excel (.xlsx) / CSV</strong> trực tiếp từ ứng dụng hoặc Internet
-              Banking của ngân hàng rồi thả lại vào đây.
-            </p>
-            <div className="pt-1">
-              <ButtonLink href="/kiem-tra" variant="secondary" size="md" className="text-primary">
-                Chụp ảnh trang (JPEG/PNG/WebP) &amp; quét AI tại /kiem-tra
-              </ButtonLink>
-            </div>
-          </Callout>
-        )}
-
-        {errorState?.code === "PDF_ENCRYPTED" && (
-          <Callout
-            tone="danger"
-            role="alert"
-            data-pdf-encrypted-callout
-            title="Tệp PDF sao kê đang được bảo vệ bằng mật khẩu"
-          >
-            <p className="max-w-[68ch] text-sm text-fg">
-              Ngân hàng thường đặt mật khẩu mặc định cho tệp PDF sao kê gửi qua email (ví dụ: CCCD, ngày sinh hoặc mã
-              khách hàng). Vì Give xử lý 100% cục bộ và không gửi tệp lên máy chủ, công cụ không tự mở khóa mật khẩu.
-            </p>
-            <p className="max-w-[68ch] text-sm text-fg">
-              Hãy mở tệp PDF trên thiết bị cá nhân rồi lưu hoặc in lại thành bản{" "}
-              <strong className="font-semibold text-fg">PDF không mật khẩu</strong>, hoặc xuất bản{" "}
-              <strong className="font-semibold text-fg">PDF không khóa / Excel (.xlsx) / CSV</strong> từ ứng dụng ngân
-              hàng rồi thử lại.
-            </p>
-          </Callout>
-        )}
-
-        {errorState && errorState.code !== "PDF_SCANNED_NO_TEXT" && errorState.code !== "PDF_ENCRYPTED" && (
-          <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
-            <p className="text-sm text-fg">{errorState.message}</p>
-          </Callout>
-        )}
-
-        {pendingSource && errorState?.code !== "PDF_SCANNED_NO_TEXT" && errorState?.code !== "PDF_ENCRYPTED" && (
-          <div data-ai-mapper-panel className="space-y-3 rounded-md bg-surface p-4">
-            <div className="flex items-start gap-2">
-              <SparkIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-semibold text-fg">
-                    Tệp có tên cột lạ? Nhờ Trợ lý AI Give nhận diện vị trí cột (tùy chọn)
-                  </p>
-                  <InfoTip
-                    id={aiPrivacyHintId}
-                    variant="help"
-                    label="Chi tiết dữ liệu ẩn danh gửi cho Trợ lý AI Give khi nhận diện cột"
-                  >
-                    Chỉ gửi tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 15 dòng, ≤ 8 KB — tuyệt
-                    đối không tải lên tệp PDF/Excel/CSV gốc) tới Trợ lý AI Give. Toàn bộ phép toán đối soát số dư VND và
-                    lọc mã GV vẫn chạy 100% cục bộ trên trình duyệt.
-                  </InfoTip>
-                </div>
-                <p className="max-w-[68ch] text-sm text-muted">
-                  Chỉ gửi 3 dòng mẫu đã ẩn thông tin cá nhân (≤ 8 KB); phép toán đối soát số dư vẫn chạy 100% cục bộ.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                variant="secondary"
-                size="md"
-                data-ai-map-trigger
-                aria-describedby={aiPrivacyHintId}
-                aria-busy={isAiMapping || undefined}
-                disabled={isAiMapping || isParsing}
-                onClick={() => void handleOptInAiColumnMap()}
-              >
-                {isAiMapping ? (
-                  <>
+            {isParsing && (isReadingPdf || pdfProgress !== null) && (
+              <div data-pdf-progress-panel className="space-y-3 rounded-md bg-surface p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
                     <SpinnerIcon />
-                    <span>Đang nhờ AI nhận diện cấu trúc cột...</span>
-                  </>
-                ) : (
-                  <>
-                    <SparkIcon width={18} height={18} />
-                    <span>Nhờ AI nhận diện cột (chỉ gửi 3 dòng đầu đã ẩn danh)</span>
-                  </>
-                )}
-              </Button>
-            </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-fg tabular-nums" data-pdf-progress-text>
+                        {pdfProgress
+                          ? `Đang đọc PDF cục bộ: trang ${pdfProgress.currentPage} / ${pdfProgress.totalPages}...`
+                          : "Đang mở tệp PDF cục bộ..."}
+                      </p>
+                      <p className="text-sm text-muted">
+                        Dữ liệu đang được tách bảng trực tiếp ngay trên trình duyệt của bạn (0 tải lên máy chủ).
+                      </p>
+                    </div>
+                  </div>
 
-            {aiErrorMessage && (
-              <Callout tone="warning" role="alert" data-ai-mapper-error title="Chưa thể nhận diện cột bằng AI">
-                <p className="text-sm text-fg">{aiErrorMessage}</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    className="min-h-11 shrink-0"
+                    data-pdf-cancel-btn
+                    onClick={handleCancelLocalRead}
+                  >
+                    Hủy
+                  </Button>
+                </div>
+
+                <Progress
+                  value={pdfProgress ? pdfProgress.currentPage : null}
+                  max={pdfProgress ? pdfProgress.totalPages : 100}
+                  size="md"
+                  track="border"
+                  tone="primary"
+                  aria-label="Tiến trình đọc sao kê PDF cục bộ"
+                  getValueLabel={(val, max) => `Trang ${val} / ${max}`}
+                />
+              </div>
+            )}
+
+            {errorState?.code === "PDF_SCANNED_NO_TEXT" && (
+              <Callout
+                tone="warning"
+                role="alert"
+                data-pdf-scanned-callout
+                title="Tệp PDF này là bản scan / ảnh chụp (không có lớp chữ kỹ thuật số)"
+              >
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Tệp PDF bạn chọn chỉ chứa hình ảnh trang in nên trình duyệt không thể đọc lớp văn bản để đối soát số
+                  dư liên tục chính xác.
+                </p>
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Bạn hãy tải tệp <strong className="font-semibold text-fg">PDF sao kê gốc kỹ thuật số</strong> hoặc{" "}
+                  <strong className="font-semibold text-fg">Excel (.xlsx) / CSV</strong> trực tiếp từ ứng dụng hoặc
+                  Internet Banking của ngân hàng rồi thả lại vào đây.
+                </p>
+                <div className="pt-1">
+                  <ButtonLink href="/kiem-tra" variant="secondary" size="md" className="text-primary">
+                    Chụp ảnh trang (JPEG/PNG/WebP) &amp; quét AI tại /kiem-tra
+                  </ButtonLink>
+                </div>
               </Callout>
             )}
-          </div>
+
+            {errorState?.code === "PDF_ENCRYPTED" && (
+              <Callout
+                tone="danger"
+                role="alert"
+                data-pdf-encrypted-callout
+                title="Tệp PDF sao kê đang được bảo vệ bằng mật khẩu"
+              >
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Ngân hàng thường đặt mật khẩu mặc định cho tệp PDF sao kê gửi qua email (ví dụ: CCCD, ngày sinh hoặc
+                  mã khách hàng). Vì Give xử lý 100% cục bộ và không gửi tệp lên máy chủ, công cụ không tự mở khóa mật
+                  khẩu.
+                </p>
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Hãy mở tệp PDF trên thiết bị cá nhân rồi lưu hoặc in lại thành bản{" "}
+                  <strong className="font-semibold text-fg">PDF không mật khẩu</strong>, hoặc xuất bản{" "}
+                  <strong className="font-semibold text-fg">PDF không khóa / Excel (.xlsx) / CSV</strong> từ ứng dụng
+                  ngân hàng rồi thử lại.
+                </p>
+              </Callout>
+            )}
+
+            {errorState &&
+              errorState.code !== null &&
+              errorState.code !== "PDF_SCANNED_NO_TEXT" &&
+              errorState.code !== "PDF_ENCRYPTED" && (
+                <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
+                  <p className="text-sm text-fg">{errorState.message}</p>
+                </Callout>
+              )}
+
+            {pendingSource && errorState?.code !== "PDF_SCANNED_NO_TEXT" && errorState?.code !== "PDF_ENCRYPTED" && (
+              <div data-ai-mapper-panel className="space-y-3 rounded-md bg-surface p-4">
+                <div className="flex items-start gap-2">
+                  <SparkIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-fg">
+                        Tệp có tên cột lạ? Nhờ Trợ lý AI Give nhận diện vị trí cột (tùy chọn)
+                      </p>
+                      <InfoTip
+                        id={aiPrivacyHintId}
+                        variant="help"
+                        label="Chi tiết dữ liệu ẩn danh gửi cho Trợ lý AI Give khi nhận diện cột"
+                      >
+                        Chỉ gửi tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 15 dòng, ≤ 8 KB —
+                        tuyệt đối không tải lên tệp PDF/Excel/CSV gốc) tới Trợ lý AI Give. Toàn bộ phép toán đối soát số
+                        dư VND và lọc mã GV vẫn chạy 100% cục bộ trên trình duyệt.
+                      </InfoTip>
+                    </div>
+                    <p className="max-w-[68ch] text-sm text-muted">
+                      Chỉ gửi 3 dòng mẫu đã ẩn thông tin cá nhân (≤ 8 KB); phép toán đối soát số dư vẫn chạy 100% cục
+                      bộ.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    data-ai-map-trigger
+                    aria-describedby={aiPrivacyHintId}
+                    aria-busy={isAiMapping || undefined}
+                    disabled={isAiMapping || isParsing}
+                    onClick={() => void handleOptInAiColumnMap()}
+                  >
+                    {isAiMapping ? (
+                      <>
+                        <SpinnerIcon />
+                        <span>Đang nhờ AI nhận diện cấu trúc cột...</span>
+                      </>
+                    ) : (
+                      <>
+                        <SparkIcon width={18} height={18} />
+                        <span>Nhờ AI nhận diện cột (chỉ gửi 3 dòng đầu đã ẩn danh)</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                {aiErrorMessage && (
+                  <Callout tone="warning" role="alert" data-ai-mapper-error title="Chưa thể nhận diện cột bằng AI">
+                    <p className="text-sm text-fg">{aiErrorMessage}</p>
+                  </Callout>
+                )}
+              </div>
+            )}
+          </ClientTabsContent>
+
+          <ClientTabsContent value="paste" className="mt-4 space-y-4">
+            <form
+              data-paste-panel
+              onSubmit={handlePasteSubmit}
+              noValidate
+              className="min-w-0 space-y-3 rounded-md border border-dashed border-border bg-surface p-4 sm:p-6"
+            >
+              <div className="min-w-0 space-y-1">
+                <label htmlFor={pasteTextareaId} className="block text-base font-semibold text-fg">
+                  Dán trực tiếp các dòng sao kê từ Excel, Google Sheets hoặc Zalo
+                </label>
+                <p id={pasteHintId} className="text-sm text-muted tabular-nums">
+                  Tự nhận diện cột cách nhau bằng Tab, dấu phẩy (,) hoặc chấm phẩy (;). Tối đa 5 MB, 5.000 dòng. Xử lý
+                  100% trên trình duyệt, 0 tải lên máy chủ.
+                </p>
+              </div>
+
+              <Textarea
+                ref={pasteTextareaRef}
+                id={pasteTextareaId}
+                data-paste-textarea
+                rows={6}
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={pasteText}
+                aria-invalid={pasteError ? "true" : "false"}
+                aria-describedby={pasteError ? `${pasteHintId} ${pasteErrorId}` : pasteHintId}
+                onChange={(event) => {
+                  setPasteText(event.target.value)
+                  if (pasteError) setPasteError(null)
+                }}
+                onPaste={handlePasteEvent}
+                onKeyDown={handlePasteKeyDown}
+                placeholder={
+                  "Ngày giao dịch\tPhát sinh nợ\tPhát sinh có\tSố dư\tNội dung\n01/11/2026\t0\t500.000\t5.500.000\tUNG HO NUOC SACH"
+                }
+                className="[field-sizing:fixed] max-h-72 min-h-36 overflow-x-auto bg-bg whitespace-pre"
+              />
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <Button type="submit" variant="primary" size="md" data-paste-submit className="min-h-11 max-sm:w-full">
+                  Kiểm tra dữ liệu đã dán
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  data-paste-clear
+                  disabled={pasteText.length === 0 && !pasteError}
+                  onClick={handleClearPaste}
+                  className="min-h-11 max-sm:w-full"
+                >
+                  Xóa nội dung
+                </Button>
+
+                {result.sourceKind === "local_file" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="md"
+                    className="min-h-11 max-sm:w-full"
+                    onClick={() => selectSampleBank(activeSampleId)}
+                  >
+                    Quay lại sao kê mẫu
+                  </Button>
+                )}
+
+                <span className="text-sm text-muted sm:ml-auto">
+                  Nhấn Ctrl+Enter (hoặc Cmd+Enter) để kiểm tra nhanh
+                </span>
+              </div>
+
+              {activeResultSource === "paste" && pasteDelimiterLabel && (
+                <p data-paste-active-note className="text-sm font-medium text-primary">
+                  Đang phân tích cục bộ dữ liệu dán trực tiếp ({pasteDelimiterLabel}).
+                </p>
+              )}
+            </form>
+
+            {pasteError && (
+              <Callout
+                tone="danger"
+                role="alert"
+                id={pasteErrorId}
+                data-paste-error
+                title="Không thể kiểm tra dữ liệu đã dán"
+              >
+                <p className="text-sm text-fg">{pasteError}</p>
+              </Callout>
+            )}
+          </ClientTabsContent>
+        </ClientTabs>
+
+        {errorState && errorState.code === null && (
+          <Callout tone="danger" role="alert" data-checker-error title="Không thể tải dữ liệu sao kê">
+            <p className="text-sm text-fg">{errorState.message}</p>
+          </Callout>
         )}
 
         {/* Integrated 9 instant 1-tap NAPAS bank sample quick-chips */}
@@ -1319,7 +1583,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
               </Badge>
             ) : (
               <Badge tone="brand" wrap data-source-badge="local_file" icon={<LockIcon width={14} height={14} />}>
-                Tệp từ máy của bạn (chỉ xử lý cục bộ)
+                {activeResultSource === "paste"
+                  ? "Dữ liệu dán trực tiếp (chỉ xử lý cục bộ)"
+                  : "Tệp từ máy của bạn (chỉ xử lý cục bộ)"}
               </Badge>
             )}
 

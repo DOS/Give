@@ -62,6 +62,11 @@ describe("response headers", () => {
     expect(liveEmbedHeaders.get("x-frame-options")).toBeUndefined()
     expect(liveEmbedHeaders.get("x-robots-tag")).toBe("noindex, nofollow")
 
+    const badgeSvgHeaders = await resolveHeadersForPath("/embed/xay-truong-ban-may/badge.svg")
+    expect(badgeSvgHeaders.get("content-security-policy")).toBe("default-src 'none'; style-src 'unsafe-inline'")
+    expect(badgeSvgHeaders.get("x-content-type-options")).toBe("nosniff")
+    expect(badgeSvgHeaders.get("x-frame-options")).toBeUndefined()
+
     const doiUngEmbedHeaders = await resolveHeadersForPath("/embed/doi-ung/xay-truong-ban-may")
     expect(doiUngEmbedHeaders.get("content-security-policy")).toBe("frame-ancestors *")
     expect(doiUngEmbedHeaders.get("x-robots-tag")).toBeUndefined()
@@ -273,6 +278,10 @@ describe("response headers", () => {
       "/danh-muc/giao-duc/feed.xml/",
       "/danh-muc/giao-duc/feed.json",
       "/danh-muc/giao-duc/feed.json/",
+      "/chien-dich/test-slug/cap-nhat/feed.xml",
+      "/chien-dich/test-slug/cap-nhat/feed.xml/",
+      "/chien-dich/test-slug/cap-nhat/feed.json",
+      "/chien-dich/test-slug/cap-nhat/feed.json/",
       "/opengraph-image",
       "/minh-bach/opengraph-image",
       "/trai-nghiem/opengraph-image",

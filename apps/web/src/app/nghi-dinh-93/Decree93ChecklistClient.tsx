@@ -232,9 +232,9 @@ export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined)
  * Builds a strictly zero-PII `/tao-chien-dich` launch URL from `/nghi-dinh-93`
  * (`DOS/Give#809` & `DOS/Give#819`).
  *
- * Emits only structured non-PII query parameters (`?kind=charity` when a scrubbed draft
- * title is present, or bare `/tao-chien-dich` otherwise); free-form titles are handed off
- * via same-tab `sessionStorage` and never placed into URLs. `organizerName`,
+ * Emits `?kind=charity` so Step 1 opens with charity selected even when no draft title
+ * is present (Step 1 defaults to crowdfunding on bare `/tao-chien-dich`); free-form titles
+ * are handed off via same-tab `sessionStorage` and never placed into URLs. `organizerName`,
  * `bankAccountInfo`, `bankAccountNote`, and all other fields are structurally excluded
  * per Decree 13/2023/NĐ-CP.
  */
@@ -247,6 +247,7 @@ export function buildDecree93LaunchHref(
   return buildLaunchReturnPath({
     kind: "charity",
     title,
+    explicitKind: true,
   })
 }
 

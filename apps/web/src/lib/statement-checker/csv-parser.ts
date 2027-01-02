@@ -10,6 +10,70 @@ import {
 /** Extra raw rows allowed above MAX_PARSED_ROWS to accommodate bank preamble & headers. */
 const PREAMBLE_BUFFER_ROWS = 40
 
+/** Maximum UTF-8 byte size accepted for pasted statement text (matches 5 MB file limit). */
+export const MAX_STATEMENT_PASTE_BYTES = MAX_STATEMENT_FILE_BYTES
+
+/**
+ * Counts UTF-8 bytes in `text`, stopping immediately once `limit` is exceeded
+ * so multi-megabyte pastes fail fast with zero memory allocations.
+ */
+function utf8ByteLengthUpTo(text: string, limit: number): number {
+  if (limit < 0) return 1
+  // Fast O(1) reject: every UTF-16 code unit encodes to >= 1 UTF-8 byte
+  // (a valid surrogate pair is 2 code units -> 4 UTF-8 bytes, still >= 2).
+  if (text.length > limit) return limit + 1
+
+  let bytes = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code <= 0x7f) {
+      bytes += 1
+    } else if (code <= 0x7ff) {
+      bytes += 2
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4
+        i += 1
+      } else {
+        bytes += 3
+      }
+    } else {
+      bytes += 3
+    }
+    if (bytes > limit) return limit + 1
+  }
+
+  return bytes
+}
+
+/**
+ * Checks whether concatenating the provided string segments exceeds `maxBytes`
+ * in UTF-8 without allocating a combined string or byte buffer.
+ */
+export function exceedsStatementPasteByteLimit(
+  segments: readonly string[],
+  maxBytes: number = MAX_STATEMENT_PASTE_BYTES
+): boolean {
+  let remaining = maxBytes
+  for (const segment of segments) {
+    const segBytes = utf8ByteLengthUpTo(segment, remaining)
+    if (segBytes > remaining) return true
+    remaining -= segBytes
+  }
+  return false
+}
+
+/**
+ * Normalizes clipboard text copied from Excel, Google Sheets, or Zalo before
+ * CSV/TSV parsing by removing leading BOM / zero-width characters and turning
+ * non-breaking spaces into plain ASCII spaces while preserving delimiters and
+ * line endings.
+ */
+export function normalizePastedStatementText(input: string): string {
+  return input.replace(/[\ufeff\u200b\u200c\u200d]/g, "").replace(/[\u00a0\u202f]/g, " ")
+}
+
 /**
  * Decodes raw CSV/TSV bytes supporting UTF-16LE BOM, UTF-8 BOM, and plain UTF-8.
  */
@@ -64,14 +128,15 @@ export function detectDelimiter(text: string): CsvDelimiter {
   const candidates: readonly CsvDelimiter[] = [",", ";", "\t"]
   const sampleLines = text
     .split(/\r\n|\n|\r/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
+    .filter((line) => line.trim().length > 0)
     .slice(0, 25)
 
   if (sampleLines.length === 0) return ","
 
   let bestDelimiter: CsvDelimiter = ","
   let bestScore = -1
+  let bestMaxFreq = -1
+  let bestCountsLength = 0
 
   for (const delimiter of candidates) {
     const counts = sampleLines.map((line) => countDelimiterOutsideQuotes(line, delimiter)).filter((c) => c >= 2)
@@ -91,9 +156,15 @@ export function detectDelimiter(text: string): CsvDelimiter {
     }
 
     const score = maxFreq * 100 + modeWidth * 5 + counts.length
-    if (score > bestScore) {
+    // Prefer tab when line frequency ties comma (without fewer multi-column rows)
+    // so headerless Excel/Sheets TSV rows with US-formatted numbers (1,000,000) stay TSV.
+    const isTabPreferredTie =
+      delimiter === "\t" && bestDelimiter === "," && maxFreq === bestMaxFreq && counts.length >= bestCountsLength
+    if (score > bestScore || isTabPreferredTie) {
       bestScore = score
       bestDelimiter = delimiter
+      bestMaxFreq = maxFreq
+      bestCountsLength = counts.length
     }
   }
 
@@ -215,4 +286,37 @@ export function parseCsvBytes(bytes: Uint8Array, options: { maxRows?: number } =
 
   const { text, encoding } = decodeStatementBytes(bytes)
   return parseCsvText(text, { maxRows: options.maxRows, encoding })
+}
+
+/**
+ * Validates, normalizes, and parses pasted Excel/Google Sheets/Zalo TSV or CSV
+ * text locally with the same 5 MB byte cap and row cap as file uploads.
+ */
+export function parsePastedStatementText(
+  input: string,
+  options: {
+    delimiter?: CsvDelimiter
+    maxRows?: number
+  } = {}
+): CsvParseResult {
+  if (exceedsStatementPasteByteLimit([input], MAX_STATEMENT_PASTE_BYTES)) {
+    throw new StatementCheckerError(
+      "FILE_TOO_LARGE",
+      "Nội dung dán vượt quá giới hạn 5 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng dán ít dòng hơn hoặc tách theo tháng."
+    )
+  }
+
+  const normalized = normalizePastedStatementText(input)
+  if (normalized.trim().length === 0) {
+    throw new StatementCheckerError(
+      "EMPTY_FILE",
+      "Chưa có dữ liệu sao kê nào để kiểm tra. Hãy sao chép các dòng giao dịch từ Excel, Google Sheets hoặc Zalo rồi dán vào ô nhập."
+    )
+  }
+
+  return parseCsvText(normalized, {
+    delimiter: options.delimiter,
+    maxRows: options.maxRows,
+    encoding: "utf-8",
+  })
 }

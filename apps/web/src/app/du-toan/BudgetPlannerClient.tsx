@@ -159,6 +159,7 @@ export function buildBudgetLaunchHref(
     kind: draft.campaignType,
     title,
     goal,
+    explicitKind: true,
   })
 }
 

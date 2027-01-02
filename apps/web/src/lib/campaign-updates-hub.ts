@@ -2,6 +2,11 @@ import type { Metadata } from "next"
 
 import { campaignReportHref } from "./campaign-dossier"
 import {
+  campaignUpdatesFeedTitle,
+  campaignUpdatesJsonFeedPath,
+  campaignUpdatesRssFeedPath,
+} from "./campaign-updates-feeds"
+import {
   campaignUpdateAnchor,
   discoveryHref,
   isPublicPrelaunch,
@@ -759,12 +764,23 @@ export function buildUpdatesHubMetadata(campaign: PublicCampaign | null): Metada
   const ogImageUrl = `/chien-dich/${encodeURIComponent(campaign.slug)}/cap-nhat/opengraph-image`
   const title = `Hành trình & Cập nhật: ${campaign.title}`
   const description = updatesHubMetaDescription(campaign)
+  const rssPath = campaignUpdatesRssFeedPath(campaign.slug)
+  const jsonFeedPath = campaignUpdatesJsonFeedPath(campaign.slug)
+  const feedTitle = campaignUpdatesFeedTitle(campaign.title)
 
   return {
     title,
     description,
     alternates: {
       canonical: canonicalPath,
+      ...(rssPath && jsonFeedPath
+        ? {
+            types: {
+              "application/rss+xml": [{ url: rssPath, title: feedTitle }],
+              "application/feed+json": [{ url: jsonFeedPath, title: feedTitle }],
+            },
+          }
+        : {}),
     },
     openGraph: {
       type: "website",

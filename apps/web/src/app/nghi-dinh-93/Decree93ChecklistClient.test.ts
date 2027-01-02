@@ -323,12 +323,12 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +1 (415) 555-2671")).toBe("Học bổng vùng cao")
     expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +44 207 946 0958")).toBe("Học bổng vùng cao")
 
-    // Pure-PII (including dotted phone 09.12.12.2026) or empty titles degrade cleanly to bare /tao-chien-dich.
+    // Pure-PII (including dotted phone 09.12.12.2026) or empty titles keep ?kind=charity so Step 1 stays charity.
     const purePiiHref = buildDecree93LaunchHref({
       campaignTitle: "09.12.12.2026 0901234567 an@example.com 19034567890123",
     })
-    expect(purePiiHref).toBe("/tao-chien-dich")
-    expect(buildDecree93LaunchHref({ campaignTitle: "   " })).toBe("/tao-chien-dich")
+    expect(purePiiHref).toBe("/tao-chien-dich?kind=charity")
+    expect(buildDecree93LaunchHref({ campaignTitle: "   " })).toBe("/tao-chien-dich?kind=charity")
 
     // Newly generated launch URLs carry ONLY ?kind=charity (never ?title= or organizer/bank fields, #819).
     const urlFromUntrusted = buildDecree93LaunchHref({
@@ -354,7 +354,7 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       const budgetCta = container.querySelector<HTMLAnchorElement>("[data-nd93-budget-cta]")!
       expect(launchCta).not.toBeNull()
       expect(budgetCta?.getAttribute("href")).toBe("/du-toan")
-      expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich")
+      expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
 
       const organizerInput = container.querySelector<HTMLInputElement>("#nd93-organizer-name")!
       const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
