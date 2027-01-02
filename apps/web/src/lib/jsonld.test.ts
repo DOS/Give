@@ -86,7 +86,7 @@ describe("buildOrganizationJsonLd", () => {
 })
 
 describe("buildCampaignJsonLd", () => {
-  it("builds WebPage + Project JSON-LD with public Person organizer, cover image, and zero PII", () => {
+  it("builds WebPage + Project JSON-LD with DonateAction, public Person organizer, cover image, and zero PII", () => {
     const result = buildCampaignJsonLd({
       origin: "https://give.vn/",
       slug: "xay-truong-ban-may",
@@ -98,7 +98,30 @@ describe("buildCampaignJsonLd", () => {
         kind: "individual",
         handle: "anh-binh",
       },
+      startsAt: "2026-11-01T00:00:00Z",
+      endsAt: "2026-12-31T23:59:59Z",
+      goalAmount: 100_000_000,
+      asset: "VND",
     })
+
+    const expectedOrganizer = {
+      "@type": "Person",
+      name: "Anh Bình",
+      url: "https://give.vn/u/anh-binh",
+    }
+    const expectedDonateAction = {
+      "@type": "DonateAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: "https://give.vn/chien-dich/xay-truong-ban-may",
+        inLanguage: "vi",
+        actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
+      },
+      startTime: "2026-11-01T00:00:00Z",
+      endTime: "2026-12-31T23:59:59Z",
+      priceCurrency: "VND",
+      recipient: expectedOrganizer,
+    }
 
     expect(result).toStrictEqual({
       "@context": "https://schema.org",
@@ -107,24 +130,30 @@ describe("buildCampaignJsonLd", () => {
       description: "Cùng dựng lớp học mới cho 120 học sinh.",
       image: "https://give.vn/media/public/campaigns/c1/cover.webp",
       url: "https://give.vn/chien-dich/xay-truong-ban-may",
-      organizer: {
-        "@type": "Person",
-        name: "Anh Bình",
-        url: "https://give.vn/u/anh-binh",
-      },
+      organizer: expectedOrganizer,
+      potentialAction: expectedDonateAction,
       mainEntity: {
         "@type": "Project",
         name: "Xây trường Bản Mây",
         description: "Cùng dựng lớp học mới cho 120 học sinh.",
         image: "https://give.vn/media/public/campaigns/c1/cover.webp",
         url: "https://give.vn/chien-dich/xay-truong-ban-may",
-        organizer: {
-          "@type": "Person",
-          name: "Anh Bình",
-          url: "https://give.vn/u/anh-binh",
+        startDate: "2026-11-01T00:00:00Z",
+        endDate: "2026-12-31T23:59:59Z",
+        funding: {
+          "@type": "MonetaryGrant",
+          name: "Mục tiêu gây quỹ",
+          amount: {
+            "@type": "MonetaryAmount",
+            currency: "VND",
+            value: 100_000_000,
+          },
         },
+        organizer: expectedOrganizer,
+        potentialAction: expectedDonateAction,
       },
     })
+    expect(JSON.stringify(result)).not.toMatch(/aggregateRating|ratingValue|taxDeductible|GV[2-9A-HJ-NP-Z]{6,}/)
   })
 
   it("supports Organization kind, omits reserved/invalid organizer handles, rejects private/unsafe image URLs, and falls back to campaign OG card", () => {
@@ -141,25 +170,37 @@ describe("buildCampaignJsonLd", () => {
       },
     })
 
+    const expectedOrganizer = {
+      "@type": "Organization",
+      name: "Quỹ Bản Mây",
+    }
+    const expectedDonateAction = {
+      "@type": "DonateAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: "https://give.vn/chien-dich/tu-sach-vung-cao",
+        inLanguage: "vi",
+        actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
+      },
+      priceCurrency: "VND",
+      recipient: expectedOrganizer,
+    }
+
     expect(result).toStrictEqual({
       "@context": "https://schema.org",
       "@type": "WebPage",
       name: 'Tủ sách </script><script>alert("xss")</script>',
       image: "https://give.vn/chien-dich/tu-sach-vung-cao/opengraph-image",
       url: "https://give.vn/chien-dich/tu-sach-vung-cao",
-      organizer: {
-        "@type": "Organization",
-        name: "Quỹ Bản Mây",
-      },
+      organizer: expectedOrganizer,
+      potentialAction: expectedDonateAction,
       mainEntity: {
         "@type": "Project",
         name: 'Tủ sách </script><script>alert("xss")</script>',
         image: "https://give.vn/chien-dich/tu-sach-vung-cao/opengraph-image",
         url: "https://give.vn/chien-dich/tu-sach-vung-cao",
-        organizer: {
-          "@type": "Organization",
-          name: "Quỹ Bản Mây",
-        },
+        organizer: expectedOrganizer,
+        potentialAction: expectedDonateAction,
       },
     })
 
@@ -168,7 +209,7 @@ describe("buildCampaignJsonLd", () => {
     expect(JSON.parse(serialized)).toStrictEqual(result)
   })
 
-  it("falls back to relative URLs when origin is unset and rejects javascript: image URLs", () => {
+  it("falls back to relative URLs when origin is unset, omits DonateAction without HTTPS origin, and rejects javascript: image URLs", () => {
     const result = buildCampaignJsonLd({
       slug: "xay-truong-ban-may",
       title: "Xây trường Bản Mây",
@@ -188,6 +229,71 @@ describe("buildCampaignJsonLd", () => {
         image: "/chien-dich/xay-truong-ban-may/opengraph-image",
         url: "/chien-dich/xay-truong-ban-may",
       },
+    })
+  })
+
+  it("scrubs Decree-13 PII and GV codes, locks DonateAction target to safe HTTPS origin, and omits invalid dates/goals or closed actions", () => {
+    const result = buildCampaignJsonLd({
+      origin: "https://evil.example",
+      slug: "chien-dich-an-toan",
+      title: "Ủng hộ GV7K3M9PQ 0912345678",
+      summary: "Liên hệ donor@example.com, mã GV-DEMO-1234, STK 19036888999012.",
+      organizer: {
+        displayName: "Quỹ Minh Bạch GV234567",
+        kind: "organization",
+        handle: "quy-minh-bach",
+      },
+      startsAt: "not-a-date",
+      endsAt: "2026-12-31-extra",
+      goalAmount: -50_000,
+      acceptsActions: false,
+    })
+
+    expect(result.name).toBe("Ủng hộ [đã ẩn mã] ••••678")
+    expect(result.description).toBe("Liên hệ [đã ẩn email theo NĐ 13], mã [đã ẩn mã], STK ••••9012.")
+    expect(result.organizer?.name).toBe("Quỹ Minh Bạch [đã ẩn mã]")
+    expect("potentialAction" in result).toBe(false)
+    expect("potentialAction" in result.mainEntity).toBe(false)
+    expect("startDate" in result.mainEntity).toBe(false)
+    expect("endDate" in result.mainEntity).toBe(false)
+    expect("funding" in result.mainEntity).toBe(false)
+
+    const serialized = safeJsonLd(result)
+    expect(serialized).not.toContain("0912345678")
+    expect(serialized).not.toContain("donor@example.com")
+    expect(serialized).not.toContain("19036888999012")
+    expect(serialized).not.toContain("GV7K3M9PQ")
+    expect(serialized).not.toContain("GV-DEMO-1234")
+    expect(serialized).not.toContain("GV234567")
+
+    const lockedAction = buildCampaignJsonLd({
+      origin: "https://evil.example",
+      slug: "chien-dich-an-toan",
+      title: "Chiến dịch an toàn",
+      organizer: { displayName: "Quỹ", kind: "organization", handle: "quy-an-toan" },
+      goalAmount: 10_000_000,
+      asset: "USD" as unknown as "VND",
+    })
+    expect(lockedAction.potentialAction?.target.urlTemplate).toBe("https://give.vn/chien-dich/chien-dich-an-toan")
+    expect(lockedAction.potentialAction?.recipient?.url).toBe("https://give.vn/u/quy-an-toan")
+    expect("priceCurrency" in (lockedAction.potentialAction ?? {})).toBe(false)
+    expect("funding" in lockedAction.mainEntity).toBe(false)
+
+    const backCampaign = buildCampaignJsonLd({
+      origin: "https://give.vn",
+      slug: "du-an-sang-tao",
+      title: "Dự án sáng tạo",
+      campaignType: "back",
+      goalAmount: 50_000_000,
+      asset: "VND",
+      acceptsActions: true,
+    })
+    expect("potentialAction" in backCampaign).toBe(false)
+    expect("potentialAction" in backCampaign.mainEntity).toBe(false)
+    expect(backCampaign.mainEntity.funding).toStrictEqual({
+      "@type": "MonetaryGrant",
+      name: "Mục tiêu gây quỹ",
+      amount: { "@type": "MonetaryAmount", currency: "VND", value: 50_000_000 },
     })
   })
 })

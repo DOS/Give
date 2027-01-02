@@ -12,30 +12,46 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2027-01-01): Active Development (Give v136 LIVE -> Give v137 on
-> `dev`).** **Give v136** is LIVE on Production (`https://give.vn`, `PR #1794`,
-> `main` `0d888539ff027d1a645c0c341b35a29953c97ebc`, `dev`
-> `d8b3954bfa798649ca8b60a2d82aff454532979b`, merged `2027-01-01T15:57:58Z`,
-> Vercel `dpl_DJQYz3VrAroPqtFppTCD16EAyfZz`, **Node `24.x` fully aligned**
-> incl. Vercel project setting `nodeVersion: "24.x"`, `20/20` PASS; closed
-> `#1791` & `#1772`; `0` DB migrations, `0 đồng` AI Gateway spend). Rollback
-> baseline: **Give v135** (`PR #1790`,
-> `57d0a58c8c8e9880e4f0f1fc62a1c6f37d983cdd`, Vercel
-> `dpl_2ZithMQeWRzttCRFMEi66LMEEEiV`). Next release **Give v137** on `dev`
-> includes `Give v137A` (`#1795` / `#1798`: lazy-load `@/lib/canvas-cards` on
-> `/kiem-tra`), `Give v137B` (`#1796` / `#1799`: `/sao-ke` invisible search
-> strip, surrogate-safe query slicing, `live-overlay` `\p{No}` folding & Give
-> v136 LIVE docs sync), and `Give v137C` (`#1797` / `#1800` + CWE-598
-> `sessionStorage` handoff hotfix: `/kiem-tra` 1-tap PII-safe handoff CTA to
-> `/tao-chien-dich`). Cross-repo DB Phase 1 PRs: `DOS/DOS.Me#3774` (`#1778`, Late
-> Pledges / InDemand, `2f3622d1`) and `DOS/DOS.Me#3778` (`#1780`, Fulfillment
-> automation: bulk tracking, auto-emails & digital rewards, `b40b08af`) are
-> **MERGED** on `DOS/DOS.Me` `dev`; `DOS/DOS.Me#3775` (`#1779`, Organization
-> Hubs & P2P Team Fundraisers) and `DOS/DOS.Me#3780` (`#1781`, Outbound
-> webhooks & instant Telegram/Zalo OA alert queue) remain **open**;
-> `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`) remain merged on
-> `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before Phase 2 web PRs
-> `#1639`/`#1640` hit Production.
+> **Status (2027-01-02): Active Development (Give v137 LIVE -> Give v138 on
+> `dev`).** **Give v137** is LIVE on Production (`https://give.vn`, `PR #1801`,
+> `dev` `5a4c6fe64e7daf4eb9ce478146f09435716a345a` -> `main`
+> `99a880a365efe69c9b0263f653a86377150957b9`, merged `2027-01-02T00:52:51Z`,
+> Vercel `dpl_G2dNNza8pT8hBKwAinbMsByQooAd`, Node `24.x`, `20/20` PASS, `0/22`
+> `/kiem-tra` initial chunks with `canvas-cards`; closed `#1795`–`#1797`; `0`
+> DB migrations, `0 đồng` AI Gateway spend). Rollback baseline: **Give v136**
+> (`PR #1794`, `0d888539ff027d1a645c0c341b35a29953c97ebc`, Vercel
+> `dpl_DJQYz3VrAroPqtFppTCD16EAyfZz`). Next release **Give v138** on `dev`
+> includes `Give v138C` (`#1805`: rich `DonateAction` JSON-LD, `/trai-nghiem`
+> sitemap & Give v137 LIVE docs sync). Cross-repo DB Phase 1 PRs:
+> `DOS/DOS.Me#3774` (`#1778`, Late Pledges / InDemand, `2f3622d1`) and
+> `DOS/DOS.Me#3778` (`#1780`, Fulfillment automation: bulk tracking, auto-emails
+> & digital rewards, `b40b08af`) are **MERGED** on `DOS/DOS.Me` `dev`;
+> `DOS/DOS.Me#3775` (`#1779`, Organization Hubs & P2P Team Fundraisers) and
+> `DOS/DOS.Me#3780` (`#1781`, Outbound webhooks & instant Telegram/Zalo OA alert
+> queue) remain **open**; `DOS/DOS.Me#3669` (`bcaccf87`) & `#3670` (`c2519e28`)
+> remain merged on `DOS/DOS.Me` `dev`, awaiting `DOS.Me PO` `dev -> main` before
+> Phase 2 web PRs `#1639`/`#1640` hit Production.
+
+- Give v138C: Enriched `buildCampaignJsonLd()` with `DonateAction`
+  (`potentialAction` on `give` campaigns, canonical HTTPS `EntryPoint`,
+  `startTime`/`endTime`, `priceCurrency: "VND"`), public `startDate`/`endDate`,
+  explicitly labelled `funding` (`MonetaryGrant` `"Mục tiêu gây quỹ"` in
+  `VND`), Decree-13 & `GV…` scrubbing; added `/trai-nghiem` entry to
+  `sitemap.ts`; synced verified Give v137 LIVE metadata in `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` (`#1805`).
+
+### Give v137 (2027-01-02)
+
+Promoted to Production via `PR #1801` (`dev`
+`5a4c6fe64e7daf4eb9ce478146f09435716a345a` -> `main`
+`99a880a365efe69c9b0263f653a86377150957b9`, merged `2027-01-02T00:52:51Z`,
+Vercel `dpl_G2dNNza8pT8hBKwAinbMsByQooAd`, Node `24.x`). Verified `20/20` PASS
+on `https://give.vn` and `0/22` `/kiem-tra` initial chunks with `canvas-cards`.
+Closed `#1795` (`PR #1798`, `d900743a`), `#1796` (`PR #1799`, `ba068ef2`), and
+`#1797` (`PR #1800`, `af614f51` + `PR #1802` CWE-598 `sessionStorage` hotfix,
+`5a4c6fe6`) `Done` (`0` DB migrations, `0 đồng` AI Gateway spend). Rollback
+baseline: Give v136 (`PR #1794`, `0d888539ff027d1a645c0c341b35a29953c97ebc`,
+Vercel `dpl_DJQYz3VrAroPqtFppTCD16EAyfZz`).
 
 - Give v137C: `/kiem-tra` 1-tap Decree-13-safe organizer handoff CTA to
   `/tao-chien-dich` (added pure `scrubTaoChienDichHandoffTitle`,

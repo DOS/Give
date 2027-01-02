@@ -1034,6 +1034,17 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
   it("emits absolute schema.org BreadcrumbList and WebPage/Project JSON-LD with category when siteOrigin() is configured", async () => {
     const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
     process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn/ignored-path"
+    state.serviceHandler = (call) =>
+      call.target === "rpc:payment_account"
+        ? {
+            data: {
+              channel: "statement_import",
+              bank_bin: "970436",
+              account_number: "0123456789",
+              account_name: "QUY BAN MAY",
+            },
+          }
+        : undefined
 
     try {
       const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
@@ -1058,6 +1069,23 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
         ],
       })
 
+      const expectedOrganizer = {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây",
+      }
+      const expectedDonateAction = {
+        "@type": "DonateAction",
+        target: {
+          "@type": "EntryPoint",
+          urlTemplate: `https://give.vn/chien-dich/${SLUG}`,
+          inLanguage: "vi",
+          actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
+        },
+        endTime: "2099-12-31T00:00:00.000Z",
+        priceCurrency: "VND",
+        recipient: expectedOrganizer,
+      }
+
       expect(JSON.parse(scripts[1].textContent ?? "")).toStrictEqual({
         "@context": "https://schema.org",
         "@type": "WebPage",
@@ -1065,20 +1093,26 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
         description: "Cùng dựng lớp học mới.",
         image: `https://give.vn/chien-dich/${SLUG}/opengraph-image`,
         url: `https://give.vn/chien-dich/${SLUG}`,
-        organizer: {
-          "@type": "Organization",
-          name: "Quỹ Bản Mây",
-        },
+        organizer: expectedOrganizer,
+        potentialAction: expectedDonateAction,
         mainEntity: {
           "@type": "Project",
           name: "Xây trường Bản Mây",
           description: "Cùng dựng lớp học mới.",
           image: `https://give.vn/chien-dich/${SLUG}/opengraph-image`,
           url: `https://give.vn/chien-dich/${SLUG}`,
-          organizer: {
-            "@type": "Organization",
-            name: "Quỹ Bản Mây",
+          endDate: "2099-12-31T00:00:00.000Z",
+          funding: {
+            "@type": "MonetaryGrant",
+            name: "Mục tiêu gây quỹ",
+            amount: {
+              "@type": "MonetaryAmount",
+              currency: "VND",
+              value: 100_000_000,
+            },
           },
+          organizer: expectedOrganizer,
+          potentialAction: expectedDonateAction,
         },
       })
     } finally {
@@ -1192,7 +1226,98 @@ describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)",
           { "@type": "ListItem", position: 4, name: "Xây trường Bản Mây" },
         ],
       })
-      expect(JSON.parse(scripts[1].textContent ?? "").url).toBe(`/chien-dich/${SLUG}`)
+      const campaignLd = JSON.parse(scripts[1].textContent ?? "")
+      expect(campaignLd.url).toBe(`/chien-dich/${SLUG}`)
+      expect("potentialAction" in campaignLd).toBe(false)
+      expect("potentialAction" in campaignLd.mainEntity).toBe(false)
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
+  })
+
+  it("omits DonateAction on live campaigns without a usable payment account, on payment-stopped campaigns, and on ended campaigns even when siteOrigin() is set", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+
+    try {
+      state.serviceHandler = (call) => (call.target === "rpc:payment_account" ? { data: null } : undefined)
+      const noAccountDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const noAccountLd = JSON.parse(
+        noAccountDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? ""
+      )
+      expect("potentialAction" in noAccountLd).toBe(false)
+      expect("potentialAction" in noAccountLd.mainEntity).toBe(false)
+      expect(noAccountLd.mainEntity.endDate).toBe("2099-12-31T00:00:00.000Z")
+      expect(noAccountLd.mainEntity.funding).toStrictEqual({
+        "@type": "MonetaryGrant",
+        name: "Mục tiêu gây quỹ",
+        amount: { "@type": "MonetaryAmount", currency: "VND", value: 100_000_000 },
+      })
+
+      const baseAnon = state.anonHandler
+      state.serviceHandler = (call) =>
+        call.target === "rpc:payment_account"
+          ? {
+              data: {
+                channel: "statement_import",
+                bank_bin: "970436",
+                account_number: "0123456789",
+                account_name: "QUY BAN MAY",
+              },
+            }
+          : undefined
+      state.anonHandler = (call) =>
+        call.target === "campaigns"
+          ? { data: { ...campaignFixture("live"), payments_stopped_at: "2026-12-01T00:00:00Z" } }
+          : baseAnon(call)
+      const stoppedCampaignDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const stoppedCampaignLd = JSON.parse(
+        stoppedCampaignDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? ""
+      )
+      expect("potentialAction" in stoppedCampaignLd).toBe(false)
+      expect("potentialAction" in stoppedCampaignLd.mainEntity).toBe(false)
+
+      state.anonHandler = (call) => {
+        if (call.target === "public_campaigns") {
+          return {
+            data: {
+              campaign_id: CAMPAIGN,
+              received_amount: 10_000_000,
+              spent_amount: 0,
+              refunded_amount: 0,
+              supporters_count: 5,
+              pledged_amount: 0,
+              paid_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 0,
+              payments_stopped_at: "2026-12-02T00:00:00Z",
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+          }
+        }
+        return baseAnon(call)
+      }
+      const stoppedTotalsDoc = parseDoc(
+        await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      const stoppedTotalsLd = JSON.parse(
+        stoppedTotalsDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? ""
+      )
+      expect("potentialAction" in stoppedTotalsLd).toBe(false)
+      expect("potentialAction" in stoppedTotalsLd.mainEntity).toBe(false)
+
+      state.anonHandler = (call) =>
+        call.target === "campaigns" ? { data: campaignFixture("succeeded") } : baseAnon(call)
+      const endedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const endedLd = JSON.parse(endedDoc.querySelectorAll('script[type="application/ld+json"]')[1].textContent ?? "")
+      expect("potentialAction" in endedLd).toBe(false)
+      expect("potentialAction" in endedLd.mainEntity).toBe(false)
     } finally {
       if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
       else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
