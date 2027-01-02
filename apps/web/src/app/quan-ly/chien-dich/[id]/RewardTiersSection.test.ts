@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import type { CampaignStatus } from "@/lib/campaigns"
+import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 import { MAX_TIERS, type RewardTier } from "@/lib/reward-tiers"
 
 declare global {
@@ -40,10 +43,16 @@ function makeTier(overrides: Partial<RewardTier> & { id: string; title: string; 
   }
 }
 
-function renderSection(status: CampaignStatus, tiers: RewardTier[] | null, minContribution = 50_000): string {
+function renderSection(
+  status: CampaignStatus,
+  tiers: RewardTier[] | null,
+  minContribution = 50_000,
+  campaignType?: CampaignType
+): string {
   return renderToStaticMarkup(
     createElement(RewardTiersSection, {
       campaignId: CAMPAIGN,
+      ...(campaignType ? { campaignType } : {}),
       status,
       minContribution,
       tiers,
@@ -635,5 +644,243 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
         expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
       )
     }
+  })
+
+  describe("1-tap Vietnamese crowdfunding reward tier presets (Give v141C, DOS/Give#1836)", () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    function setInputValue(input: HTMLInputElement, value: string) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      if (setter) {
+        setter.call(input, value)
+      } else {
+        input.value = value
+      }
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    }
+
+    it("renders preset picker ONLY when campaignType === 'back' and canEditTiers(status)", () => {
+      expect(renderSection("draft", [], 50_000, "back")).toContain('data-reward-tier-presets="true"')
+      expect(renderSection("changes_requested", [], 50_000, "back")).toContain('data-reward-tier-presets="true"')
+
+      // Hidden for give campaigns even while draft.
+      expect(renderSection("draft", [], 50_000, "give")).not.toContain('data-reward-tier-presets="true"')
+      expect(renderSection("changes_requested", [], 50_000, "give")).not.toContain('data-reward-tier-presets="true"')
+
+      // Hidden for non-editable statuses.
+      for (const lockedStatus of [
+        "in_review",
+        "approved",
+        "live",
+        "settling",
+        "succeeded",
+        "failed",
+        "closed",
+        "suspended",
+        "cancelled",
+      ] as const) {
+        expect(renderSection(lockedStatus, [], 50_000, "back")).not.toContain('data-reward-tier-presets="true"')
+      }
+    })
+
+    it("prefills editable add-tier fields across all 3 Vietnam verticals without ever auto-submitting", () => {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      const container = document.createElement("div")
+      document.body.append(container)
+      const root = createRoot(container)
+      const submitSpy = vi.fn((event: Event) => event.preventDefault())
+
+      try {
+        act(() => {
+          root.render(
+            createElement(RewardTiersSection, {
+              campaignId: CAMPAIGN,
+              campaignType: "back",
+              status: "draft",
+              minContribution: 50_000,
+              tiers: [],
+            })
+          )
+        })
+
+        const titleInput = container.querySelector<HTMLInputElement>("#new_tier_title")!
+        const minAmountInput = container.querySelector<HTMLInputElement>("#new_tier_min_amount")!
+        const quantityInput = container.querySelector<HTMLInputElement>("#new_tier_quantity_limit")!
+        const descTextarea = container.querySelector<HTMLTextAreaElement>("#new_tier_description")!
+        const earlyBirdBox = container.querySelector<HTMLInputElement>("#new_tier_is_early_bird")!
+        const shippingBox = container.querySelector<HTMLInputElement>("#new_tier_requires_shipping")!
+        const shippingNoteInput = container.querySelector<HTMLInputElement>("#new_tier_shipping_note")!
+        const form = titleInput.closest("form")!
+        form.addEventListener("submit", submitSpy)
+
+        // Every button inside the preset picker must explicitly be type="button".
+        const pickerButtons = container.querySelectorAll<HTMLButtonElement>('[data-reward-tier-presets="true"] button')
+        expect(pickerButtons.length).toBeGreaterThan(0)
+        for (const btn of pickerButtons) {
+          expect(btn.type).toBe("button")
+        }
+
+        // 1. Click Board Game Early Bird preset.
+        const bgEarlyBirdBtn = container.querySelector<HTMLButtonElement>(
+          '[data-tier-preset-chip="boardgame_early_bird"]'
+        )!
+        act(() => {
+          bgEarlyBirdBtn.click()
+        })
+
+        expect(titleInput.value).toBe("Early Bird - [Tên sản phẩm]")
+        expect(minAmountInput.value).toBe("249000")
+        expect(quantityInput.value).toBe("50")
+        expect(descTextarea.value).toContain("Ưu đãi đặt sớm")
+        expect(earlyBirdBox.checked).toBe(true)
+        expect(shippingBox.checked).toBe(true)
+        expect(shippingNoteInput.value).toContain("Giao hàng toàn quốc")
+        expect(bgEarlyBirdBtn.getAttribute("aria-pressed")).toBe("true")
+        expect(container.querySelector('[data-tier-preset-status="true"]')?.textContent).toContain("Early Bird")
+
+        // 2. Switch to Indie Game / Phần mềm số vertical and click Early Access (digital, requires_shipping=false).
+        const indieVerticalBtn = container.querySelector<HTMLButtonElement>(
+          '[data-tier-preset-vertical="indie_software"]'
+        )!
+        act(() => {
+          indieVerticalBtn.click()
+        })
+        const indieEarlyAccessBtn = container.querySelector<HTMLButtonElement>(
+          '[data-tier-preset-chip="indie_early_access"]'
+        )!
+        act(() => {
+          indieEarlyAccessBtn.click()
+        })
+
+        expect(titleInput.value).toBe("Early Access - [Tên game / phần mềm]")
+        expect(minAmountInput.value).toBe("149000")
+        expect(quantityInput.value).toBe("100")
+        expect(earlyBirdBox.checked).toBe(true)
+        expect(shippingBox.checked).toBe(false)
+        expect(shippingNoteInput.value).toBe("")
+
+        // FormData reflects prefilled values cleanly.
+        const formData = new FormData(form)
+        expect(formData.get("title")).toBe("Early Access - [Tên game / phần mềm]")
+        expect(formData.get("is_early_bird")).toBe("on")
+        expect(formData.get("requires_shipping")).toBeNull()
+
+        // 3. Switch to Thủ công / Phần cứng / Đặc sản OCOP and click Combo gia đình / Quà tặng.
+        const craftVerticalBtn = container.querySelector<HTMLButtonElement>(
+          '[data-tier-preset-vertical="craft_hardware_ocop"]'
+        )!
+        act(() => {
+          craftVerticalBtn.click()
+        })
+        const craftGiftBtn = container.querySelector<HTMLButtonElement>('[data-tier-preset-chip="craft_family_gift"]')!
+        act(() => {
+          craftGiftBtn.click()
+        })
+
+        expect(titleInput.value).toBe("Combo gia đình / Quà tặng - [Tên sản phẩm]")
+        expect(minAmountInput.value).toBe("899000")
+        expect(quantityInput.value).toBe("50")
+        expect(earlyBirdBox.checked).toBe(false)
+        expect(shippingBox.checked).toBe(true)
+        expect(shippingNoteInput.value).toContain("Hộp quà cứng")
+
+        // NEVER auto-submits the form.
+        expect(submitSpy).not.toHaveBeenCalled()
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+      }
+    })
+
+    it("guards against accidental overwrite when creator typed custom input and honors cancel vs confirm", () => {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      const container = document.createElement("div")
+      document.body.append(container)
+      const root = createRoot(container)
+      const submitSpy = vi.fn((event: Event) => event.preventDefault())
+
+      try {
+        act(() => {
+          root.render(
+            createElement(RewardTiersSection, {
+              campaignId: CAMPAIGN,
+              campaignType: "back",
+              status: "draft",
+              minContribution: 300_000,
+              tiers: [],
+            })
+          )
+        })
+
+        const titleInput = container.querySelector<HTMLInputElement>("#new_tier_title")!
+        const minAmountInput = container.querySelector<HTMLInputElement>("#new_tier_min_amount")!
+        const form = titleInput.closest("form")!
+        form.addEventListener("submit", submitSpy)
+
+        // Creator types custom text (including PII to also confirm overwrite clears PII warning cleanly).
+        act(() => {
+          setInputValue(titleInput, "Gói tự thiết kế - gọi 0912345678")
+          setInputValue(minAmountInput, "450000")
+        })
+        expect(container.querySelector("#new_tier_title_pii_warning")).not.toBeNull()
+
+        // Clicking a preset must NOT silently overwrite custom input.
+        const earlyBirdBtn = container.querySelector<HTMLButtonElement>(
+          '[data-tier-preset-chip="boardgame_early_bird"]'
+        )!
+        act(() => {
+          earlyBirdBtn.click()
+        })
+
+        expect(titleInput.value).toBe("Gói tự thiết kế - gọi 0912345678")
+        expect(minAmountInput.value).toBe("450000")
+        const confirmBar = container.querySelector('[data-tier-preset-overwrite-confirm="boardgame_early_bird"]')
+        expect(confirmBar).not.toBeNull()
+
+        // Cancel preserves custom input and closes confirmation bar.
+        const cancelBtn = container.querySelector<HTMLButtonElement>('[data-tier-preset-confirm-cancel="true"]')!
+        act(() => {
+          cancelBtn.click()
+        })
+        expect(titleInput.value).toBe("Gói tự thiết kế - gọi 0912345678")
+        expect(minAmountInput.value).toBe("450000")
+        expect(container.querySelector("[data-tier-preset-overwrite-confirm]")).toBeNull()
+
+        // Click again and confirm overwrite -> prefills preset (clamped to campaign minContribution = 300_000) and clears PII warning.
+        act(() => {
+          earlyBirdBtn.click()
+        })
+        const applyBtn = container.querySelector<HTMLButtonElement>('[data-tier-preset-confirm-apply="true"]')!
+        act(() => {
+          applyBtn.click()
+        })
+
+        expect(titleInput.value).toBe("Early Bird - [Tên sản phẩm]")
+        expect(minAmountInput.value).toBe("300000")
+        expect(container.querySelector("[data-tier-preset-overwrite-confirm]")).toBeNull()
+        expect(container.querySelector("#new_tier_title_pii_warning")).toBeNull()
+
+        // Native form reset (used by ActionForm resetOnSuccess) clears active preset state cleanly.
+        act(() => {
+          form.reset()
+        })
+        expect(earlyBirdBtn.getAttribute("aria-pressed")).toBe("false")
+        expect(container.querySelector('[data-tier-preset-status="true"]')).toBeNull()
+        expect(submitSpy).not.toHaveBeenCalled()
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+      }
+    })
+
+    it("uses semantic tokens only, min-h-11 touch targets, zero U+2014 em-dashes, and zero lookbehind regexes", () => {
+      const source = readFileSync(resolve(__dirname, "RewardTierPresets.tsx"), "utf8")
+      expect(source).not.toMatch(RAW_PALETTE_CLASS)
+      expect(source).not.toContain("\u2014")
+      expect(source).not.toMatch(/\(\?<[=!]/)
+      expect(source).toContain("min-h-11")
+    })
   })
 })

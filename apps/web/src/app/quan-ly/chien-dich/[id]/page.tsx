@@ -1296,6 +1296,7 @@ export default async function EditCampaignPage({
           {!isGive && (
             <RewardTiersSection
               campaignId={campaign.id}
+              campaignType={campaign.type}
               status={campaign.status}
               minContribution={campaign.min_contribution}
               startsAt={campaign.starts_at}
