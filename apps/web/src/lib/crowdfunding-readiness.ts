@@ -412,17 +412,28 @@ const MASKED_TOKEN_DETECT_RE =
 const MASKED_TAIL_RE =
   /(^|[^\p{L}0-9])(?:\d{1,4}[\s.\-\u2010-\u2015\u2212]*)?(?:•|\*){3,}[\s.\-\u2010-\u2015\u2212]*\d{2,6}(?!\d)/gu
 const SPREAD_EMOJI_DIGITS_DETECT_RE =
-  /\+?\d(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d\u20e3 .\-\u2010-\u2015\u2212]*\d){7,}(?:\ufe0f*\u20e3)?/gu
+  /\+?\d(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d\u20e3 .\-\u2010-\u2015\u2212]*\d){8,}(?:\ufe0f*\u20e3)?/gu
 const EMOJI_OR_KEYCAP_DETECT_RE = /[\p{Extended_Pictographic}\u20e3]/u
 const COMMA_VN_PHONE_DETECT_RE = /(?:^|[^\d])((?:\+?84[\s.,\-]{0,2}0?|0)(?:[35789]|2\d)(?:[\s.,\-]{0,2}\d){8})(?!\d)/g
 const CURRENCY_SUFFIX_AFTER_RE = /^[ \t]{0,4}(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}0-9]))/iu
-const COMMA_LABELED_ID_OR_ACCOUNT_RE =
-  /(?:^|[^\p{L}0-9])(?:cccd|cmnd|stk|số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*tk|so\s*tk|tk|acc)[\s:#.\-=]{0,4}(\d(?:[\s.,\-]{0,2}\d){7,19})(?!\d)/giu
+const BANK_LABEL_PART =
+  "(?:vcb|vietcombank|tcb|techcombank|bidv|mb\\s*bank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank|ocb|shb|vib|hdbank|msb|eximbank|seabank|nam\\s*a\\s*bank|lpbank|abbank|kienlongbank|ncb|pgbank|pvcombank|scb|vietabank|vietbank)"
+const COMMA_LABELED_ID_OR_ACCOUNT_RE = new RegExp(
+  `(?:^|[^\\p{L}0-9])(?:(?:cccd|cmnd|stk|số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|số\\s*tk|so\\s*tk|tk|acc)(?:\\s+${BANK_LABEL_PART})?|${BANK_LABEL_PART})[\\s:#.\\-=]{0,4}(\\d(?:[\\s.,\\-]{0,2}\\d){7,19})(?!\\d)`,
+  "giu"
+)
 const COMMA_UNLABELED_CCCD_RE = /(?:^|[^\d])(0(?:[\s.,\-]{0,2}\d){11})(?!\d)/g
 const BENIGN_DATE_FOR_EMOJI_SCAN_RE =
   /(?:^|[^\d])(?:(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01]))(?!\d)/g
 const BENIGN_AMOUNT_FOR_EMOJI_SCAN_RE =
   /(?:^|[^\d])[1-9]\d{0,2}(?:[.,]\d{3})+[ \t]{0,4}(?:₫|(?:đồng|vn[dđ]|đ)(?=$|[^\p{L}0-9]))/giu
+
+function isDigitSeparatedBefore(text: string, tokenStart: number): boolean {
+  if (tokenStart < 2) return false
+  const prev = text[tokenStart - 1]
+  const prev2 = text[tokenStart - 2]
+  return (prev === "." || prev === ",") && prev2 !== undefined && prev2 >= "0" && prev2 <= "9"
+}
 
 function normalizeForPiiScan(raw: string): string {
   return raw
@@ -443,10 +454,21 @@ function hasPreMaskedOrEmojiPii(normalized: string): boolean {
   let commaMatch: RegExpExecArray | null
   while ((commaMatch = COMMA_VN_PHONE_DETECT_RE.exec(normalized)) !== null) {
     const token = commaMatch[1] ?? ""
-    if (!token.includes(",")) continue
+    const tokenStart = commaMatch.index + commaMatch[0].length - token.length
+    if (!token.includes(",")) {
+      COMMA_VN_PHONE_DETECT_RE.lastIndex = tokenStart + 1
+      continue
+    }
+    if (token.startsWith("0") && isDigitSeparatedBefore(normalized, tokenStart)) {
+      COMMA_VN_PHONE_DETECT_RE.lastIndex = tokenStart + 1
+      continue
+    }
     if (token.startsWith("84")) {
       const after = normalized.slice(commaMatch.index + commaMatch[0].length)
-      if (CURRENCY_SUFFIX_AFTER_RE.test(after)) continue
+      if (CURRENCY_SUFFIX_AFTER_RE.test(after)) {
+        COMMA_VN_PHONE_DETECT_RE.lastIndex = tokenStart + 1
+        continue
+      }
     }
     return true
   }
@@ -462,9 +484,13 @@ function hasPreMaskedOrEmojiPii(normalized: string): boolean {
   COMMA_UNLABELED_CCCD_RE.lastIndex = 0
   let cccdMatch: RegExpExecArray | null
   while ((cccdMatch = COMMA_UNLABELED_CCCD_RE.exec(normalized)) !== null) {
-    if ((cccdMatch[1] ?? "").includes(",")) {
-      return true
+    const token = cccdMatch[1] ?? ""
+    const tokenStart = cccdMatch.index + cccdMatch[0].length - token.length
+    if (!token.includes(",") || isDigitSeparatedBefore(normalized, tokenStart)) {
+      COMMA_UNLABELED_CCCD_RE.lastIndex = tokenStart + 1
+      continue
     }
+    return true
   }
 
   if (EMOJI_OR_KEYCAP_DETECT_RE.test(normalized)) {

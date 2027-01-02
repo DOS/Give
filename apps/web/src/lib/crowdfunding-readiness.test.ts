@@ -217,6 +217,8 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
       "LH +84 912,345,678",
       "CCCD 079,203,001,234",
       "STK 1903,4567,8901,23",
+      "VCB 1903,4567,8901,23",
+      "STK VCB 1903,4567,8901,23",
       "079,203,001,234",
     ]
 
@@ -310,12 +312,16 @@ describe("crowdfunding-readiness (Give v142B, DOS/Give#1849)", () => {
     expect(scrubTeaserText("Balo 4 lớp chống nước", 80)).toBe("Balo 4 lớp chống nước")
     expect(scrubTeaserText("Bé Bin đi học", 80)).toBe("Bé Bin đi học")
 
-    // Benign emojis paired with funding goal, dates, or amounts must NOT trigger false PII alerts or drop user text
+    // Benign emojis & comma-separated tier price lists must NOT trigger false PII alerts
     expect(inspectTeaserTextPii("Cờ Đại Việt 🎲").hasPii).toBe(false)
     expect(inspectTeaserTextPii("Ra mắt 20.12.2026 🎲").hasPii).toBe(false)
     expect(inspectTeaserTextPii("Ra mắt 20.12.2026 🎲 2-4 người chơi").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Ra mắt 2027 🎲 1000 bộ").hasPii).toBe(false)
     expect(inspectTeaserTextPii("Gói 15.000.000đ 🎁").hasPii).toBe(false)
     expect(inspectTeaserTextPii("Ngân sách 84,912,345,678đ").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Early Bird 390.000, 590.000, 790.000đ").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Gói 1.000.000, 500.000đ").hasPii).toBe(false)
+    expect(inspectTeaserTextPii("Gói 1.090.000, 1.590.000đ").hasPii).toBe(false)
     const emojiCaption = buildPreLaunchTeaserCaption({
       title: "Cờ Đại Việt 🎲",
       tagline: "Ra mắt 20.12.2026 🎲 2-4 người chơi · Gói 15.000.000đ 🎁",
