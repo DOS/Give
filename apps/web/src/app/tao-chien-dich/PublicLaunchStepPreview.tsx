@@ -179,18 +179,31 @@ export function PublicLaunchStepPreview({
     }
   }
 
+  const hasDraftPayload =
+    title.trim().length > 0 ||
+    goalVnd !== null ||
+    Boolean(activeStarter && activeStarter.type === previewType) ||
+    summary.trim().length > 0 ||
+    story.trim().length > 0
+  const explicitCharity = kind === "charity" && (kindOverride === "charity" || Boolean(hydratedDraft.hasExplicitKind))
+
   const returnPath = buildLaunchReturnPath({
     kind,
     title,
     goal: goalVnd,
+    explicitKind: explicitCharity,
   })
   const loginHref = buildLaunchLoginHref({
     kind,
     title,
     goal: goalVnd,
+    explicitKind: explicitCharity,
   })
 
   function persistDraftToSession() {
+    // Only persist to sessionStorage when the user entered draft content or picked a starter template;
+    // bare kind choices (`creative` or explicit `charity`) travel safely in `?kind=` without blocking later handoffs.
+    if (!hasDraftPayload) return
     writeLaunchDraftSession({
       kind,
       title,

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
 import { getSession } from "@/lib/auth/session"
+import { getCampaignStarterTemplate } from "@/lib/campaign-starter-templates"
 import { getCampaignTemplate, isTemplateCompatibleWithType } from "@/lib/campaign-templates"
 import { categoriesFor, fundingModelFor, getOrganizer, listCategories } from "@/lib/campaigns"
 import { dbErrorMessage, done, fail, type ActionResult } from "@/lib/errors"
@@ -86,12 +87,21 @@ export async function createCampaign(_state: ActionResult, form: FormData): Prom
     )
   }
 
+  const starterTemplate = getCampaignStarterTemplate(form.get("starter_template_id"))
+  const activeStarterTemplate =
+    starterTemplate && starterTemplate.type === type && starterTemplate.campaignTemplateId === activeTemplate?.id
+      ? starterTemplate
+      : null
+  const resolvedCategorySlug = activeStarterTemplate
+    ? activeStarterTemplate.categorySlug
+    : (activeTemplate?.categorySlug ?? null)
+
   const db = dbAs(session.accessToken)
   let categoryId: string | null = null
-  if (activeTemplate?.categorySlug) {
+  if (resolvedCategorySlug) {
     try {
       const categories = await listCategories(db)
-      const matched = categoriesFor(categories, type).find((c) => c.slug === activeTemplate.categorySlug)
+      const matched = categoriesFor(categories, type).find((c) => c.slug === resolvedCategorySlug)
       categoryId = matched?.id ?? null
     } catch (error) {
       console.error("createCampaign category lookup failed", error)

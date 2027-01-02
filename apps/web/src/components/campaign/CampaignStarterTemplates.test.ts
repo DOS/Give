@@ -194,10 +194,23 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413; Give v139A, DOS/G
 
     renderStrip({
       defaultGroup: "back",
-      currentDraft: { title: "", summary: "", story: "" },
+      currentDraft: { title: "Nội dung người dùng tự gõ", summary: "", story: "" },
       onApplyTemplate,
     })
     expect(groupTab("back").getAttribute("aria-selected")).toBe("true")
+    act(() => {
+      templateButton("vn_boardgame_book").click()
+    })
+    expect(container.querySelector('[role="group"][data-starter-overwrite-confirm="vn_boardgame_book"]')).not.toBeNull()
+
+    // Changing defaultGroup while confirmation is open resets both tab and pending overwrite bar
+    renderStrip({
+      defaultGroup: "give",
+      currentDraft: { title: "Nội dung người dùng tự gõ", summary: "", story: "" },
+      onApplyTemplate,
+    })
+    expect(groupTab("give").getAttribute("aria-selected")).toBe("true")
+    expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
   })
 
   it("shows an accessible inline role=group confirmation bar (never window.confirm) when overwriting user-typed content", () => {

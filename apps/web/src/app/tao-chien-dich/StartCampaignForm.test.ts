@@ -468,7 +468,7 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     expect(container.querySelector("[data-bank-readiness-preview]")).toBeNull()
     expect(container.textContent).not.toMatch(/zero-custody|0% giữ hộ tiền|Tài khoản định danh VA|47 ngân hàng NAPAS/i)
 
-    // Clicking login on untouched default Step 1 persists kind=creative so Step 2 opens with back checked
+    // Clicking login on untouched default Step 1 keeps ?kind=creative in URL without polluting sessionStorage
     const preventDefaultNav = (event: MouseEvent) => event.preventDefault()
     document.addEventListener("click", preventDefaultNav)
     try {
@@ -478,10 +478,9 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     } finally {
       document.removeEventListener("click", preventDefaultNav)
     }
-    expect(readLaunchDraftSession()).toMatchObject({ kind: "creative", campaignType: "back" })
-    window.sessionStorage.clear()
+    expect(readLaunchDraftSession()).toBeNull()
 
-    // Switch to Từ thiện radio -> starter template tab follows campaign type to charity
+    // Switch to Từ thiện radio -> starter template tab follows campaign type to charity and emits ?kind=charity
     const charityRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="charity"]')!
     act(() => {
       charityRadio.click()
@@ -491,6 +490,16 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
         .querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="give"]')
         ?.getAttribute("aria-selected")
     ).toBe("true")
+    expect(loginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcharity")
+    document.addEventListener("click", preventDefaultNav)
+    try {
+      act(() => {
+        loginCta.click()
+      })
+    } finally {
+      document.removeEventListener("click", preventDefaultNav)
+    }
+    expect(readLaunchDraftSession()).toBeNull()
 
     // Switch to Dự án sáng tạo (creative)
     const creativeRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="creative"]')!
@@ -1066,7 +1075,7 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(summaryEl().hasAttribute("name")).toBe(false)
     expect(storyEl().hasAttribute("name")).toBe(false)
 
-    // 1. Empty form -> clicking login on untouched default Step 1 preserves `back` in StartCampaignForm
+    // 1. Empty form -> untouched default Step 1 keeps ?kind=creative in URL without polluting sessionStorage
     const initialLoginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
     expect(initialLoginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative")
     const preventInitNav = (event: MouseEvent) => event.preventDefault()
@@ -1076,8 +1085,7 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     } finally {
       document.removeEventListener("click", preventInitNav)
     }
-    expect(readLaunchDraftSession()).toMatchObject({ kind: "creative", campaignType: "back" })
-    window.sessionStorage.clear()
+    expect(readLaunchDraftSession()).toBeNull()
 
     // Switch to charity tab & clicking a starter template fills all fields and live-updates DraftCampaignCardPreview immediately
     act(() => {
@@ -1466,6 +1474,24 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     const formData = new FormData(container.querySelector<HTMLFormElement>("form")!)
     expect(formData.get("summary")).toBe(creative.summary)
     expect(formData.get("story")).toBe(creative.story)
+    expect(formData.get("starter_template_id")).toBe("creative_community_project")
+
+    // 5. Non-tech crowdfunding starter (`vn_ocop_sustainable`) omits "Công nghệ" badge in Step 2 preview and submits starter_template_id
+    act(() => root.unmount())
+    root = createRoot(container)
+    act(() => {
+      root.render(
+        createElement(StartCampaignForm, {
+          action: async () => null,
+          initialTemplateId: "vn_ocop_sustainable",
+        })
+      )
+    })
+    const ocopCard = container.querySelector("[data-draft-preview-desktop] [data-draft-preview-card]")!
+    expect(ocopCard.querySelector("[data-draft-preview-category]")).toBeNull()
+    const ocopFormData = new FormData(container.querySelector<HTMLFormElement>("form")!)
+    expect(ocopFormData.get("template_id")).toBe("creative_product")
+    expect(ocopFormData.get("starter_template_id")).toBe("vn_ocop_sustainable")
   })
 })
 

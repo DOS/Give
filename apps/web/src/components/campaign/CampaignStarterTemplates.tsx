@@ -59,16 +59,19 @@ export function CampaignStarterTemplates({
   const activeTemplate = getCampaignStarterTemplate(activeTemplateId)
   const fallbackGroup: CampaignType = defaultGroup ?? activeTemplate?.type ?? "back"
   const [userSelectedGroup, setUserSelectedGroup] = useState<CampaignType | null>(null)
+  const [pendingTemplate, setPendingTemplate] = useState<CampaignStarterTemplate | null>(null)
   const [prevDefaultGroup, setPrevDefaultGroup] = useState<CampaignType | undefined>(defaultGroup)
   if (prevDefaultGroup !== defaultGroup) {
     setPrevDefaultGroup(defaultGroup)
     if (userSelectedGroup !== null) {
       setUserSelectedGroup(null)
     }
+    if (pendingTemplate !== null) {
+      setPendingTemplate(null)
+    }
   }
   const activeGroup: CampaignType = userSelectedGroup ?? fallbackGroup
 
-  const [pendingTemplate, setPendingTemplate] = useState<CampaignStarterTemplate | null>(null)
   const [announcement, setAnnouncement] = useState<{ text: string; seq: number }>({ text: "", seq: 0 })
   const tabRefs = useRef<Partial<Record<CampaignType, HTMLButtonElement | null>>>({})
   const buttonRefs = useRef<Partial<Record<CampaignStarterTemplateId, HTMLButtonElement | null>>>({})
