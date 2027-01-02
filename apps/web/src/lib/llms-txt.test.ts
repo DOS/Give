@@ -97,8 +97,8 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(markdown, `tool link ${path}`).toContain(`(https://give.vn${path})`)
     }
 
-    // Guides hub + 100% dynamic coverage of all 8 PUBLIC_GUIDES
-    expect(PUBLIC_GUIDES).toHaveLength(8)
+    // Guides hub + 100% dynamic coverage of all PUBLIC_GUIDES
+    expect(PUBLIC_GUIDES).toHaveLength(9)
     expect(markdown).toContain("(https://give.vn/huong-dan)")
     for (const guide of PUBLIC_GUIDES) {
       const href = publicGuideHref(guide.id)

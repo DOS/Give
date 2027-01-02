@@ -561,6 +561,13 @@ export default function FoundingCreatorsPage() {
               <Link href="/lien-he" className="inline-flex min-h-11 items-center link">
                 Liên hệ đăng ký đợt đầu →
               </Link>
+              <Link
+                href="/huong-dan/goi-von-cong-dong"
+                data-guide-deep-link="goi-von-cong-dong"
+                className="inline-flex min-h-11 items-center link print:hidden"
+              >
+                Đọc cẩm nang gọi vốn 30 ngày →
+              </Link>
             </div>
           </div>
           <ButtonLink href="/tao-chien-dich?kind=creative" size="lg" className="shrink-0 max-md:w-full">

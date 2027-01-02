@@ -36,7 +36,7 @@ describe("GET & HEAD /huong-dan/feed.xml (Give v112E, DOS/Give#1517)", () => {
     const xml = await getRes.text()
     expect(xml).toBe(buildGuidesRssXml("https://give.vn"))
     expect(detectTextPiiKinds(xml)).toEqual([])
-    expect(PUBLIC_GUIDES).toHaveLength(8)
+    expect(PUBLIC_GUIDES).toHaveLength(9)
     for (const guide of PUBLIC_GUIDES) {
       expect(xml).toContain(`<link>https://give.vn${publicGuideHref(guide.id)}</link>`)
     }

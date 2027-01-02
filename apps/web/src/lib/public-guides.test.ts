@@ -20,10 +20,11 @@ const FORBIDDEN_JARGON_RE =
 const FORBIDDEN_CSR_TAX_CLAIMS_RE =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn|tiết kiệm\s*20%/iu
 
-describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #1493)", () => {
-  it("defines all 8 high-intent Vietnamese guides with unique IDs (<= 30 chars), 4 steps, balanced relatedIds, tailored SEO metadata, topic FAQs, canonical tool CTAs, zero PII, zero jargon, and #1208-neutral CSR copy", () => {
-    expect(PUBLIC_GUIDES).toHaveLength(8)
+describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469, v110C #1493 & v141B #1835)", () => {
+  it("defines all 9 high-intent Vietnamese guides (led by goi-von-cong-dong) with unique IDs (<= 30 chars), 4 steps, balanced relatedIds, tailored SEO metadata, topic FAQs, canonical tool CTAs, zero PII, zero jargon, and #1208-neutral CSR copy", () => {
+    expect(PUBLIC_GUIDES).toHaveLength(9)
     expect(PUBLIC_GUIDE_SLUGS).toEqual([
+      "goi-von-cong-dong",
       "kiem-tra-tu-thien",
       "gay-quy-nghi-dinh-93",
       "sao-ke-cong-khai",
@@ -36,14 +37,22 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #149
 
     const ids = PUBLIC_GUIDES.map((g) => g.id)
     expect(ids).toEqual([...PUBLIC_GUIDE_SLUGS])
-    expect(new Set(ids).size).toBe(8)
+    expect(new Set(ids).size).toBe(9)
     for (const slug of PUBLIC_GUIDE_SLUGS) {
       expect(slug.length, `slug ${slug} must be <= 30 chars`).toBeLessThanOrEqual(30)
     }
 
-    // Verify required target routes across all 8 guides
+    // Verify required target routes across all 9 guides
     const allHrefsByGuide = Object.fromEntries(
       PUBLIC_GUIDES.map((g) => [g.id, [g.primaryAction.href, ...g.secondaryActions.map((a) => a.href)]])
+    )
+    expect(allHrefsByGuide["goi-von-cong-dong"]).toEqual(
+      expect.arrayContaining([
+        "/du-toan-goi-von",
+        "/tao-chien-dich?kind=creative",
+        "/nha-sang-tao",
+        "/trai-nghiem/ky-su-dai-viet",
+      ])
     )
     expect(allHrefsByGuide["kiem-tra-tu-thien"]).toContain("/kiem-tra")
     expect(allHrefsByGuide["gay-quy-nghi-dinh-93"]).toEqual(
@@ -62,9 +71,10 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #149
       expect.arrayContaining(["/tao-poster-qr", "/kiem-tra", "/nghi-dinh-93"])
     )
 
-    // Verify direct tool CTA mapping on each dedicated guide page (Give v106B, v108B & v110C)
+    // Verify direct tool CTA mapping on each dedicated guide page (Give v106B, v108B, v110C & v141B)
     const toolHrefByGuide = Object.fromEntries(PUBLIC_GUIDES.map((g) => [g.id, g.toolAction.href]))
     expect(toolHrefByGuide).toEqual({
+      "goi-von-cong-dong": "/du-toan-goi-von",
       "kiem-tra-tu-thien": "/kiem-tra",
       "gay-quy-nghi-dinh-93": "/nghi-dinh-93",
       "sao-ke-cong-khai": "/kiem-tra-sao-ke",
@@ -147,12 +157,50 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #149
     }
 
     expect(findPublicGuideBySlug("unknown-guide")).toBeNull()
+    expect(findPublicGuideBySlug("GOI-VON-CONG-DONG")).toBeNull()
     expect(findPublicGuideBySlug("KIEM-TRA-TU-THIEN")).toBeNull()
     expect(findPublicGuideBySlug("UNG-HO-AN-TOAN")).toBeNull()
     expect(findPublicGuideBySlug("TAO-CHIEN-DICH-MINH-BACH")).toBeNull()
     expect(findPublicGuideBySlug("LAP-DU-TOAN-GIAI-NGAN")).toBeNull()
     expect(findPublicGuideBySlug("TAO-POSTER-VIETQR")).toBeNull()
     expect(findPublicGuideBySlug("")).toBeNull()
+  })
+
+  it("covers all 4 Vietnamese crowdfunding playbook pillars cleanly with illustrative-assumption honesty, zero U+2014 em-dashes, and #1208 neutrality (Give v141B, DOS/Give#1835)", () => {
+    const playbook = findPublicGuideBySlug("goi-von-cong-dong")
+    expect(playbook).not.toBeNull()
+    expect(PUBLIC_GUIDES[0]?.id).toBe("goi-von-cong-dong")
+
+    const fullText = [
+      playbook!.audienceLabel,
+      playbook!.shortLabel,
+      playbook!.title,
+      playbook!.summary,
+      playbook!.seoTitle,
+      playbook!.seoDescription,
+      playbook!.checklistSummary,
+      ...playbook!.checklistItems,
+      ...playbook!.steps.flatMap((s) => [s.title, s.summary]),
+      ...playbook!.faqs.flatMap((f) => [f.question, f.answer]),
+    ].join(" ")
+
+    expect(fullText).not.toContain("\u2014")
+    expect(fullText).toContain("Indie Game")
+    expect(fullText).toContain("Board Game")
+    expect(fullText).toContain("4 tuần trước giờ G")
+    expect(fullText).toContain("/du-toan-goi-von")
+    expect(fullText).toContain("giả định minh họa")
+    expect(fullText).toContain("Early Bird")
+    expect(fullText).toContain("Stretch Goals")
+    expect(fullText).toContain("30-40 ngày")
+    expect(fullText).toContain("GHTK")
+    expect(fullText).toContain("GHN")
+    expect(fullText).toContain("Viettel Post")
+    expect(fullText).toContain("0% phí nền tảng")
+    expect(fullText).toContain("VietQR")
+    expect(fullText).toContain("/giao-qua")
+    expect(fullText).toContain("không giữ tiền hộ")
+    expect(fullText).toContain("không thay thế tư vấn thuế")
   })
 
   it("provides plain-Vietnamese hub FAQs with unique IDs, zero PII, and zero vendor jargon", () => {
@@ -169,7 +217,7 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #149
     }
   })
 
-  it("builds Decree-13-safe hub Schema.org @graph with BreadcrumbList, 8 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
+  it("builds Decree-13-safe hub Schema.org @graph with BreadcrumbList, 9 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
     const graphDoc = buildPublicGuidesJsonLd()
     const serialized = safeJsonLd(graphDoc)
     expect(serialized).not.toContain("<")
@@ -181,8 +229,8 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #149
       "@graph": Array<Record<string, unknown>>
     }
     expect(parsed["@context"]).toBe("https://schema.org")
-    // 1 BreadcrumbList + 8 HowTo + 1 FAQPage = 10 nodes
-    expect(parsed["@graph"]).toHaveLength(10)
+    // 1 BreadcrumbList + 9 HowTo + 1 FAQPage = 11 nodes
+    expect(parsed["@graph"]).toHaveLength(11)
 
     const breadcrumb = parsed["@graph"].find((n) => n["@type"] === "BreadcrumbList") as
       | {
@@ -209,7 +257,7 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #149
       totalTime: string
       step: Array<{ "@type": string; position: number; name: string; text: string; url: string }>
     }>
-    expect(howTos).toHaveLength(8)
+    expect(howTos).toHaveLength(9)
     expect(howTos.map((h) => h.name)).toEqual(PUBLIC_GUIDES.map((g) => g.title))
     for (const [index, howTo] of howTos.entries()) {
       const guide = PUBLIC_GUIDES[index]
