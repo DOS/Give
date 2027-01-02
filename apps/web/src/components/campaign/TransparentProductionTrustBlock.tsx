@@ -79,7 +79,7 @@ export function TransparentProductionTrustBlock({
             <span>Hóa đơn xưởng công khai</span>
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-muted">
-            Mỗi khoản chi khuôn mẫu, in ấn và vận chuyển đều hiển thị trên sao kê dự án kèm chứng từ đối soát để cộng
+            Mỗi khoản chi sản xuất, thực hiện và bàn giao đều hiển thị trên sao kê dự án kèm chứng từ đối soát để cộng
             đồng kiểm tra trực tiếp.
           </p>
         </div>

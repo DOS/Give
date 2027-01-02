@@ -77,6 +77,7 @@ export function RewardTierComparisonMatrix({
 
   const mostPopularId = findMostPopularTierId(tiers)
   const Heading = headingLevel === 3 ? "h3" : "h2"
+  const TierHeading = headingLevel === 3 ? "h4" : "h3"
 
   return (
     <section
@@ -237,9 +238,16 @@ export function RewardTierComparisonMatrix({
               </div>
 
               <div className="mt-2 flex min-w-0 flex-wrap items-baseline justify-between gap-2">
-                <h3 className="min-w-0 font-semibold break-words text-fg">{tier.title}</h3>
+                <TierHeading className="min-w-0 font-semibold break-words text-fg">{tier.title}</TierHeading>
                 <p className="shrink-0 font-bold text-fg tabular-nums">{formatVnd(tier.min_amount)}</p>
               </div>
+              {tier.available_until && (
+                <p className="mt-1 text-xs text-muted tabular-nums">
+                  {expired
+                    ? `Hết hạn ${formatDateTime(tier.available_until)}`
+                    : `Ưu đãi đến ${formatDateTime(tier.available_until)}`}
+                </p>
+              )}
 
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                 <div>

@@ -2,58 +2,78 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import type { CampaignStatus } from "@/lib/campaigns"
+
 import { deriveProductionStages, ProductionTimelineCard } from "./ProductionTimelineCard"
 
 describe("ProductionTimelineCard (DOS/Give#1809)", () => {
-  it("derives 4 Vietnam crowdfunding stages with milestone details and earliest delivery month", () => {
-    const stages = deriveProductionStages({
-      milestones: [
-        {
-          id: "m1",
-          title: "Hoàn thiện bản vẽ 120 lá bài",
-          description: null,
-          target_amount: 40_000_000,
-          sort_order: 1,
-        },
-        {
-          id: "m2",
-          title: "In thử mẫu duyệt màu tại xưởng",
-          description: null,
-          target_amount: 80_000_000,
-          sort_order: 2,
-        },
-      ],
-      tiers: [{ estimated_delivery: "2027-04-01" }, { estimated_delivery: "2027-02-01" }],
-      campaignStatus: "succeeded",
-    })
+  it("never fabricates completed/active stages on real campaigns and extracts earliest delivery month", () => {
+    for (const status of [
+      "draft",
+      "in_review",
+      "changes_requested",
+      "approved",
+      "live",
+      "succeeded",
+      "settling",
+      "closed",
+    ] as CampaignStatus[]) {
+      const stages = deriveProductionStages({
+        tiers: [{ estimated_delivery: "2027-04-01" }, { estimated_delivery: "2027-02-01" }],
+        campaignStatus: status,
+      })
 
-    expect(stages.map((s) => s.title)).toEqual([
-      "Nguyên mẫu",
-      "Sản xuất thử",
-      "Sản xuất hàng loạt",
-      "Đóng gói & Giao hàng",
-    ])
-    expect(stages.map((s) => s.status)).toEqual(["completed", "completed", "active", "upcoming"])
-    expect(stages[0].detail).toBe("Hoàn thiện bản vẽ 120 lá bài")
-    expect(stages[1].detail).toBe("In thử mẫu duyệt màu tại xưởng")
-    expect(stages[3].dateLabel).toBe("Dự kiến tháng 2/2027")
+      expect(
+        stages.map((s) => s.title),
+        status
+      ).toEqual(["Nguyên mẫu", "Sản xuất thử", "Sản xuất hàng loạt", "Đóng gói & Giao hàng"])
+      expect(
+        stages.every((s) => s.status === "upcoming"),
+        `${status}: all derived stages stay upcoming`
+      ).toBe(true)
+      expect(stages[3].dateLabel, status).toBe("Dự kiến tháng 2/2027")
+    }
   })
 
-  it("renders accessible stepper markup with semantic tokens only, zero rounded-full, and zero em-dashes", () => {
+  it("hides the timeline for failed, suspended, and cancelled campaigns", () => {
+    for (const status of ["failed", "suspended", "cancelled"] as CampaignStatus[]) {
+      expect(deriveProductionStages({ campaignStatus: status }), status).toEqual([])
+      expect(
+        ProductionTimelineCard({ campaignStatus: status, tiers: [{ estimated_delivery: "2027-01-01" }] }),
+        status
+      ).toBeNull()
+    }
+  })
+
+  it("uses h4 stage headings when headingLevel is 3 and preserves semantic tokens, zero rounded-full, zero em-dashes", () => {
     const html = renderToStaticMarkup(
       createElement(ProductionTimelineCard, {
-        campaignStatus: "live",
-        raisedAmount: 138_000_000,
-        goalAmount: 120_000_000,
-        tiers: [{ estimated_delivery: "2027-01-01" }],
+        headingLevel: 3,
+        stages: [
+          {
+            id: "prototype",
+            step: 1,
+            title: "Nguyên mẫu",
+            subtitle: "Thiết kế & bản mẫu",
+            status: "completed",
+            dateLabel: "Hoàn tất 10/2026",
+            detail: "Bản mẫu đã xong.",
+          },
+          {
+            id: "mass-production",
+            step: 2,
+            title: "Sản xuất hàng loạt",
+            subtitle: "Triển khai theo mốc",
+            status: "active",
+            dateLabel: "Đang thực hiện",
+            detail: null,
+          },
+        ],
       })
     )
 
-    expect(html).toContain("Lộ trình sản xuất &amp; giao hàng")
-    expect(html).toContain("Nguyên mẫu")
-    expect(html).toContain("Sản xuất thử")
-    expect(html).toContain("Sản xuất hàng loạt")
-    expect(html).toContain("Đóng gói &amp; Giao hàng")
+    expect(html).toContain('<h3 id="production-timeline-heading"')
+    expect(html).toContain("<h4 ")
     expect(html).toContain('aria-current="step"')
     expect(html).not.toContain("rounded-full")
     expect(html).not.toContain("\u2014")

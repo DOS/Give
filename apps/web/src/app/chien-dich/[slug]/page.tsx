@@ -1163,13 +1163,9 @@ export default async function CampaignPage({
             <div className="min-w-0 space-y-12 max-lg:order-6 lg:col-span-8 lg:row-start-4 lg:pt-6">
               {!isGive && !halted && (
                 <div className="space-y-8">
-                  <ProductionTimelineCard
-                    milestones={milestones}
-                    tiers={tiers}
-                    campaignStatus={campaign.status}
-                    raisedAmount={raised}
-                    goalAmount={campaign.goal_amount}
-                  />
+                  {campaign.status !== "failed" && (
+                    <ProductionTimelineCard tiers={tiers} campaignStatus={campaign.status} />
+                  )}
                   {!publicPrelaunch && tiers.length > 0 && (
                     <RewardTierComparisonMatrix
                       tiers={tiers}

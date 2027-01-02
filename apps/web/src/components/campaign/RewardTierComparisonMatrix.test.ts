@@ -91,6 +91,7 @@ describe("RewardTierComparisonMatrix (DOS/Give#1809)", () => {
     expect(html).toContain('role="region"')
     expect(html).toContain("Phổ biến nhất")
     expect(html).toContain("Early Bird")
+    expect(html).toContain("Ưu đãi đến")
     expect(html).toContain("Hết suất")
     expect(html).toContain("Cần địa chỉ")
     expect(html).toContain("Không cần giao")

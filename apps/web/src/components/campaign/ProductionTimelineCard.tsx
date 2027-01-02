@@ -3,13 +3,13 @@ import clsx from "clsx"
 import { Badge } from "@/components/ui/Badge"
 import { CheckIcon, ClockIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import type { CampaignStatus, Milestone } from "@/lib/campaigns"
+import type { CampaignStatus } from "@/lib/campaigns"
 import { deliveryMonth, type PublicRewardTier } from "@/lib/pledges"
 
 export type ProductionStageStatus = "completed" | "active" | "upcoming"
 
 export interface ProductionStage {
-  id: "prototype" | "pilot" | "mass-production" | "fulfillment"
+  id: string
   step: 1 | 2 | 3 | 4
   title: string
   subtitle: string
@@ -19,8 +19,8 @@ export interface ProductionStage {
 }
 
 const DEFAULT_STAGE_META: readonly {
-  id: ProductionStage["id"]
-  step: ProductionStage["step"]
+  id: string
+  step: 1 | 2 | 3 | 4
   title: string
   subtitle: string
 }[] = [
@@ -34,13 +34,13 @@ const DEFAULT_STAGE_META: readonly {
     id: "pilot",
     step: 2,
     title: "Sản xuất thử",
-    subtitle: "Duyệt khuôn & màu in",
+    subtitle: "Duyệt khuôn & bản in thử",
   },
   {
     id: "mass-production",
     step: 3,
     title: "Sản xuất hàng loạt",
-    subtitle: "Chạy xưởng theo mốc",
+    subtitle: "Triển khai theo mốc",
   },
   {
     id: "fulfillment",
@@ -67,83 +67,50 @@ function resolveEarliestDeliveryLabel(tiers: readonly Pick<PublicRewardTier, "es
   return earliest ? deliveryMonth(earliest) : null
 }
 
-function resolveStageStatuses(
-  campaignStatus: CampaignStatus | undefined,
-  raisedAmount: number | null | undefined,
-  goalAmount: number | null | undefined
-): readonly ProductionStageStatus[] {
-  if (campaignStatus === "succeeded") {
-    return ["completed", "completed", "active", "upcoming"]
-  }
-  if (
-    typeof raisedAmount === "number" &&
-    typeof goalAmount === "number" &&
-    goalAmount > 0 &&
-    raisedAmount >= goalAmount
-  ) {
-    return ["completed", "active", "upcoming", "upcoming"]
-  }
-  if (campaignStatus === "live") {
-    return ["completed", "active", "upcoming", "upcoming"]
-  }
-  return ["active", "upcoming", "upcoming", "upcoming"]
-}
-
 /**
- * Derives a clean 4-stage Production Timeline (`Nguyên mẫu` -> `Sản xuất thử`
- * -> `Sản xuất hàng loạt` -> `Đóng gói & Giao hàng`) from existing campaign
- * milestones, reward tier estimated delivery dates, and funding progress with
- * zero database schema changes (DOS/Give#1809).
+ * Derives a neutral 4-stage Production Timeline (`Nguyên mẫu` -> `Sản xuất thử`
+ * -> `Sản xuất hàng loạt` -> `Đóng gói & Giao hàng`) for real `back` campaigns
+ * without fabricating unverified production progress from funding status or
+ * mapping funding milestones onto production stages (DOS/Give#1809).
+ *
+ * Returns `[]` for failed, suspended, or cancelled campaigns so ended
+ * unfunded projects never display future delivery schedules.
+ * Every derived stage stays `"upcoming"` (`"Dự kiến"`) until Give stores
+ * explicit organizer-reported production stage state.
  */
 export function deriveProductionStages({
-  milestones = [],
   tiers = [],
   campaignStatus,
-  raisedAmount,
-  goalAmount,
   deliveryLabelOverride,
 }: {
-  milestones?: readonly Pick<Milestone, "id" | "title" | "description" | "target_amount" | "sort_order">[]
   tiers?: readonly Pick<PublicRewardTier, "estimated_delivery">[]
   campaignStatus?: CampaignStatus
-  raisedAmount?: number | null
-  goalAmount?: number | null
   deliveryLabelOverride?: string | null
 }): ProductionStage[] {
-  const sortedMilestones = milestones.toSorted((a, b) => a.sort_order - b.sort_order)
-  const statuses = resolveStageStatuses(campaignStatus, raisedAmount, goalAmount)
+  if (campaignStatus === "failed" || campaignStatus === "suspended" || campaignStatus === "cancelled") {
+    return []
+  }
+
   const deliveryLabel = deliveryLabelOverride?.trim() || resolveEarliestDeliveryLabel(tiers)
 
-  return DEFAULT_STAGE_META.map((meta, index) => {
-    const matchedMilestone = sortedMilestones[index] ?? null
-    const detail = matchedMilestone?.title?.trim() || matchedMilestone?.description?.trim() || null
-    const dateLabel = meta.id === "fulfillment" && deliveryLabel ? `Dự kiến ${deliveryLabel.toLowerCase()}` : null
-
-    return {
-      ...meta,
-      status: statuses[index],
-      dateLabel,
-      detail,
-    }
-  })
+  return DEFAULT_STAGE_META.map((meta) => ({
+    ...meta,
+    status: "upcoming" as const,
+    dateLabel: meta.id === "fulfillment" && deliveryLabel ? `Dự kiến ${deliveryLabel.toLowerCase()}` : null,
+    detail: null,
+  }))
 }
 
 export interface ProductionTimelineCardProps {
-  /** Pre-derived stages (e.g., for the interactive crowdfunding demo). */
+  /** Explicit pre-verified stages (used by demo datasets only). */
   stages?: readonly ProductionStage[]
-  /** Existing campaign milestones to map onto the 4 stages when `stages` is omitted. */
-  milestones?: readonly Pick<Milestone, "id" | "title" | "description" | "target_amount" | "sort_order">[]
-  /** Public reward tiers used to extract estimated fulfillment month. */
+  /** Public reward tiers used to extract earliest estimated fulfillment month. */
   tiers?: readonly Pick<PublicRewardTier, "estimated_delivery">[]
-  /** Campaign status for fallback stage highlighting. */
+  /** Campaign status (`failed` / `suspended` / `cancelled` hide the timeline). */
   campaignStatus?: CampaignStatus
-  /** Current committed/raised amount in VND. */
-  raisedAmount?: number | null
-  /** Campaign goal amount in VND. */
-  goalAmount?: number | null
   /** Optional explicit delivery window label (e.g., "01/2027"). */
   deliveryLabelOverride?: string | null
-  /** Heading level for accessibility hierarchy. */
+  /** Heading level for accessibility hierarchy (`h4` for stage titles when `headingLevel === 3`). */
   headingLevel?: 2 | 3
   className?: string
 }
@@ -155,11 +122,8 @@ export interface ProductionTimelineCardProps {
  */
 export function ProductionTimelineCard({
   stages: explicitStages,
-  milestones = [],
   tiers = [],
   campaignStatus,
-  raisedAmount = null,
-  goalAmount = null,
   deliveryLabelOverride = null,
   headingLevel = 2,
   className,
@@ -167,16 +131,14 @@ export function ProductionTimelineCard({
   const stages =
     explicitStages ??
     deriveProductionStages({
-      milestones,
       tiers,
       campaignStatus,
-      raisedAmount,
-      goalAmount,
       deliveryLabelOverride,
     })
 
   if (stages.length === 0) return null
   const Heading = headingLevel === 3 ? "h3" : "h2"
+  const StageHeading = headingLevel === 3 ? "h4" : "h3"
 
   return (
     <section
@@ -190,8 +152,8 @@ export function ProductionTimelineCard({
             Lộ trình sản xuất &amp; giao hàng
           </Heading>
           <InfoTip label="Giải thích lộ trình sản xuất và giao hàng của dự án">
-            Lộ trình gồm 4 giai đoạn chính được tổng hợp từ các mốc dự án và thời gian giao quà dự kiến. Mỗi đợt chi sản
-            xuất sẽ được cập nhật kèm chứng từ công khai trên Give.
+            Lộ trình gồm 4 giai đoạn dự kiến tham khảo cho dự án sáng tạo và thời gian giao quà dự kiến. Người tổ chức
+            sẽ cập nhật tiến độ thực tế và chứng từ sản xuất tại mục Cập nhật và Sao kê.
           </InfoTip>
         </div>
         <Badge tone="accent" icon={<ClockIcon width={12} height={12} />}>
@@ -231,7 +193,7 @@ export function ProductionTimelineCard({
                 </Badge>
               </div>
 
-              <h3 className="mt-3 text-sm font-semibold break-words text-fg">{stage.title}</h3>
+              <StageHeading className="mt-3 text-sm font-semibold break-words text-fg">{stage.title}</StageHeading>
               <p className="mt-0.5 text-xs text-muted">{stage.subtitle}</p>
 
               {stage.detail && (

@@ -14,6 +14,7 @@ type SampleFilterTab = "all" | DemoCampaignType
 
 const GIVE_COUNT = SAMPLE_CAMPAIGN_CARDS.filter((c) => c.overview.type === "give").length
 const BACK_COUNT = SAMPLE_CAMPAIGN_CARDS.filter((c) => c.overview.type === "back").length
+const FLAGSHIP_BACK_CARD = SAMPLE_CAMPAIGN_CARDS.find((c) => c.overview.slug === "ky-su-dai-viet")
 
 const FILTER_TABS: readonly { value: SampleFilterTab; label: string }[] = [
   { value: "all", label: `Tất cả (${SAMPLE_CAMPAIGN_CARDS.length})` },
@@ -53,30 +54,32 @@ export function SampleShowcaseStrip() {
         </Link>
       </div>
 
-      <div
-        data-sample-crowdfunding-spotlight
-        className="mt-6 flex flex-col gap-3 rounded-md bg-accent-soft p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
-      >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="accent" icon={<SparkIcon width={12} height={12} />}>
-              Gọi vốn cộng đồng nổi bật
-            </Badge>
-          </div>
-          <p className="mt-1.5 text-sm font-semibold text-fg sm:text-base">
-            Kỳ Sử Đại Việt: Boardgame lịch sử thời Trần (Dự án mẫu)
-          </p>
-          <p className="mt-0.5 text-sm text-muted">
-            Ưu đãi Early Bird, mục tiêu mở rộng, so sánh gói quà, lộ trình sản xuất &amp; sao kê xưởng công khai.
-          </p>
-        </div>
-        <Link
-          href="/trai-nghiem/ky-su-dai-viet"
-          className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold whitespace-nowrap text-accent hover:underline"
+      {FLAGSHIP_BACK_CARD && (
+        <div
+          data-sample-crowdfunding-spotlight
+          className="mt-6 flex flex-col gap-3 rounded-md bg-accent-soft p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
         >
-          Xem dự án gọi vốn →
-        </Link>
-      </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="accent" icon={<SparkIcon width={12} height={12} />}>
+                Gọi vốn cộng đồng nổi bật
+              </Badge>
+            </div>
+            <p className="mt-1.5 text-sm font-semibold text-fg sm:text-base">
+              {FLAGSHIP_BACK_CARD.overview.shortTitle}
+            </p>
+            <p className="mt-0.5 text-sm text-muted">
+              Ưu đãi Early Bird, gói Combo, mục tiêu mở rộng, lộ trình sản xuất &amp; sao kê xưởng công khai.
+            </p>
+          </div>
+          <Link
+            href="/trai-nghiem/ky-su-dai-viet"
+            className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold whitespace-nowrap text-accent hover:underline"
+          >
+            Xem dự án gọi vốn →
+          </Link>
+        </div>
+      )}
 
       <div className="mt-6">
         <ClientTabs value={activeTab} onValueChange={(next) => setActiveTab(next as SampleFilterTab)}>

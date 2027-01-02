@@ -19,7 +19,6 @@ import {
   getDemoCampaignBySlug,
   resolveDemoCampaignSlug,
   SAMPLE_CAMPAIGNS,
-  type DemoCampaignDataset,
 } from "@/lib/demo-campaign"
 import { formatVnd, progressPercent } from "@/lib/format"
 import { buildBreadcrumbListJsonLd, safeJsonLd } from "@/lib/jsonld"
@@ -54,48 +53,6 @@ export const metadata: Metadata = {
     description: HUB_DESCRIPTION,
     images: ["/trai-nghiem/opengraph-image"],
   },
-}
-
-function buildDemoTimelineStages(dataset: DemoCampaignDataset) {
-  const milestones = dataset.milestones
-  return [
-    {
-      id: "prototype" as const,
-      step: 1 as const,
-      title: "Nguyên mẫu",
-      subtitle: "Thiết kế & bản mẫu",
-      status: "completed" as const,
-      dateLabel: "Hoàn tất 10/2026",
-      detail: milestones[0]?.title ?? null,
-    },
-    {
-      id: "pilot" as const,
-      step: 2 as const,
-      title: "Sản xuất thử",
-      subtitle: "Duyệt khuôn & màu in",
-      status: "completed" as const,
-      dateLabel: "Hoàn tất 11/2026",
-      detail: "Đã ký chốt duyệt màu bản in mẫu tại xưởng.",
-    },
-    {
-      id: "mass-production" as const,
-      step: 3 as const,
-      title: "Sản xuất hàng loạt",
-      subtitle: "Chạy xưởng theo mốc",
-      status: "active" as const,
-      dateLabel: "Đang thực hiện",
-      detail: milestones[1]?.title ?? null,
-    },
-    {
-      id: "fulfillment" as const,
-      step: 4 as const,
-      title: "Đóng gói & Giao hàng",
-      subtitle: "Kiểm kê & gửi quà",
-      status: "upcoming" as const,
-      dateLabel: "Dự kiến 01/2027",
-      detail: milestones[2]?.title ?? null,
-    },
-  ]
 }
 
 /**
@@ -156,8 +113,8 @@ export default async function DemoHubPage({
             Trải nghiệm gọi vốn cộng đồng &amp; từ thiện minh bạch
           </h1>
           <p className="mt-3 max-w-[68ch] text-muted">
-            Chọn một dự án mẫu để tự tay xem bảng so sánh gói quà, mục tiêu mở rộng, lộ trình sản xuất &amp; hóa đơn
-            xưởng công khai, đối ứng CSR 1:1 và sao kê ngân hàng tự động.
+            Chọn một dự án mẫu để tự tay xem gói quà Early Bird &amp; Combo, mục tiêu mở rộng, lộ trình sản xuất &amp;
+            hóa đơn xưởng công khai, đối ứng CSR 1:1 và sao kê ngân hàng tự động.
           </p>
         </div>
       </section>
@@ -210,13 +167,14 @@ export default async function DemoHubPage({
               />
             </div>
 
-            {flagshipBack.overview.stretchGoalVnd && (
-              <StretchGoalProgressCard
-                goalAmount={flagshipBack.overview.goalVnd}
-                stretchGoalAmount={flagshipBack.overview.stretchGoalVnd}
-                committedAmount={flagshipBack.overview.totalResourcesVnd}
-              />
-            )}
+            {flagshipBack.overview.stretchGoalVnd &&
+              flagshipBack.overview.stretchGoalVnd > flagshipBack.overview.goalVnd && (
+                <StretchGoalProgressCard
+                  goalAmount={flagshipBack.overview.goalVnd}
+                  stretchGoalAmount={flagshipBack.overview.stretchGoalVnd}
+                  committedAmount={flagshipBack.overview.totalResourcesVnd}
+                />
+              )}
 
             <ul className="grid gap-2 text-sm text-muted sm:grid-cols-2">
               <li>
@@ -247,7 +205,7 @@ export default async function DemoHubPage({
 
         <div className="mt-6 grid gap-6 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-7">
-            <ProductionTimelineCard stages={buildDemoTimelineStages(flagshipBack)} headingLevel={3} />
+            <ProductionTimelineCard stages={flagshipBack.productionStages} headingLevel={3} />
           </div>
           <div className="min-w-0 lg:col-span-5">
             <TransparentProductionTrustBlock

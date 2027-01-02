@@ -102,6 +102,16 @@ export interface DemoDisbursementMilestone {
   proof: DemoDisbursementProof
 }
 
+export interface DemoProductionStage {
+  id: string
+  step: 1 | 2 | 3 | 4
+  title: string
+  subtitle: string
+  status: "completed" | "active" | "upcoming"
+  dateLabel: string | null
+  detail: string | null
+}
+
 export interface DemoRewardTier {
   id: string
   title: string
@@ -270,6 +280,8 @@ export interface DemoCampaignDataset {
   faqs: readonly DemoFaqItem[]
   /** Optional creator risk/fulfillment commitment note (`back` demos). */
   transparentProductionNote?: string
+  /** Optional explicit production stages (`back` demos only, matching each project's medium). */
+  productionStages?: readonly DemoProductionStage[]
   /** Illustrative community comments/wishes with optional organizer replies. */
   comments: readonly DemoComment[]
 }

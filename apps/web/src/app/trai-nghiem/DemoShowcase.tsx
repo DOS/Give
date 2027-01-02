@@ -1626,47 +1626,9 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
 
           {isBack && (
             <div className="mt-6 space-y-6">
-              <ProductionTimelineCard
-                stages={[
-                  {
-                    id: "prototype",
-                    step: 1,
-                    title: "Nguyên mẫu",
-                    subtitle: "Thiết kế & bản mẫu",
-                    status: "completed",
-                    dateLabel: "Đã hoàn tất",
-                    detail: milestones[0]?.title ?? null,
-                  },
-                  {
-                    id: "pilot",
-                    step: 2,
-                    title: "Sản xuất thử",
-                    subtitle: "Duyệt khuôn & màu in",
-                    status: "completed",
-                    dateLabel: "Đã duyệt mẫu",
-                    detail: "Đã kiểm tra chất lượng bản mẫu tại xưởng.",
-                  },
-                  {
-                    id: "mass-production",
-                    step: 3,
-                    title: "Sản xuất hàng loạt",
-                    subtitle: "Chạy xưởng theo mốc",
-                    status: "active",
-                    dateLabel: "Đang thực hiện",
-                    detail: milestones[1]?.title ?? null,
-                  },
-                  {
-                    id: "fulfillment",
-                    step: 4,
-                    title: "Đóng gói & Giao hàng",
-                    subtitle: "Kiểm kê & gửi quà",
-                    status: "upcoming",
-                    dateLabel: rewardTiers[0]?.deliveryLabel ?? null,
-                    detail: milestones[2]?.title ?? null,
-                  },
-                ]}
-                headingLevel={3}
-              />
+              {dataset.productionStages && dataset.productionStages.length > 0 && (
+                <ProductionTimelineCard stages={dataset.productionStages} headingLevel={3} />
+              )}
               <TransparentProductionTrustBlock
                 goalAmount={overview.goalVnd}
                 customRiskNote={dataset.transparentProductionNote ?? null}
