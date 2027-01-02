@@ -1,0 +1,231 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    prefetch: _prefetch,
+    children,
+    ...rest
+  }: {
+    href: string
+    prefetch?: boolean
+    children: unknown
+  }) => createElement("a", { href, ...rest }, children as never),
+}))
+
+import { readLaunchDraftSession, writeLaunchDraftSession } from "@/app/tao-chien-dich/launch-draft"
+import { CROWDFUNDING_CALCULATOR_FAQS } from "@/lib/crowdfunding-calculator"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
+
+import { CrowdfundingCalculatorClient } from "./CrowdfundingCalculatorClient"
+import CrowdfundingCalculatorErrorPage from "./error"
+import CrowdfundingCalculatorLoading from "./loading"
+import CrowdfundingCalculatorPage, { metadata } from "./page"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+const RAW_PALETTE_REGEX =
+  /\b(?:bg|text|border(?:-[trblxyse])?|ring|outline|divide|fill|stroke|from|via|to|decoration|accent|caret|shadow|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  window.sessionStorage.clear()
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.restoreAllMocks()
+})
+
+describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#1810)", () => {
+  it("exports canonical Vietnamese metadata with OpenGraph & Twitter cards", () => {
+    expect(metadata.title).toContain("Dự toán gọi vốn")
+    expect(metadata.description).toContain("MOQ")
+    expect(metadata.description).toContain("0% phí")
+    expect(metadata.alternates).toStrictEqual({ canonical: "/du-toan-goi-von" })
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/du-toan-goi-von",
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+    })
+  })
+
+  it("renders valid SEO JSON-LD (WebApplication + HowTo + BreadcrumbList + FAQPage), single H1, sequential headings, semantic tokens, and zero U+2014 em-dashes", () => {
+    const html = renderToStaticMarkup(createElement(CrowdfundingCalculatorPage)).replace(/\u00a0/g, " ")
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    // Single H1 & sequential heading hierarchy
+    const h1s = doc.querySelectorAll("h1")
+    expect(h1s).toHaveLength(1)
+    const levels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) => Number(el.tagName.slice(1)))
+    expect(levels[0]).toBe(1)
+    for (let i = 1; i < levels.length; i += 1) {
+      expect(levels[i] - levels[i - 1]).toBeLessThanOrEqual(1)
+    }
+
+    // Unique DOM IDs
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    // Strictly <= 1 .btn-primary per section
+    for (const section of doc.querySelectorAll("section")) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+
+    // JSON-LD scripts
+    const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+    expect(scripts).toHaveLength(4)
+    const parsed = scripts.map((s) => {
+      const raw = s.textContent ?? "{}"
+      expect(detectTextPiiKinds(raw)).toEqual([])
+      return JSON.parse(raw) as Record<string, unknown>
+    })
+    expect(parsed.some((n) => n["@type"] === "WebApplication" && n.url === "https://give.vn/du-toan-goi-von")).toBe(
+      true
+    )
+    expect(parsed.some((n) => n["@type"] === "HowTo")).toBe(true)
+    expect(parsed.some((n) => n["@type"] === "BreadcrumbList")).toBe(true)
+    expect(parsed.some((n) => n["@type"] === "FAQPage")).toBe(true)
+
+    // FAQ answers kept in SSR HTML via forceMount
+    for (const faq of CROWDFUNDING_CALCULATOR_FAQS) {
+      expect(html).toContain(faq.question)
+      expect(html).toContain(faq.answer)
+    }
+
+    // Design & copy invariants
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+    expect(html).not.toContain("rounded-full")
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(doc.body.textContent ?? "").not.toContain("\u2014")
+    expect(doc.body.textContent ?? "").toContain("không phải tư vấn thuế")
+
+    // Bare CWE-598 handoff link (zero query params!)
+    const cta = doc.querySelector("[data-cf-launch-cta]")
+    expect(cta?.getAttribute("href")).toBe("/tao-chien-dich")
+  })
+
+  it("switches presets, recalculates live, handles CSV export, and preserves existing sessionStorage drafts on handoff", () => {
+    const createObjectUrl = vi.fn(() => "blob:test-csv")
+    const revokeObjectUrl = vi.fn()
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectUrl, configurable: true })
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectUrl, configurable: true })
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    const initialGoal = container.querySelector("[data-cf-min-goal]")?.textContent?.replace(/\u00a0/g, " ")
+    expect(initialGoal).toBe("125.631.000 ₫")
+    expect(container.querySelectorAll("[data-cf-tier]")).toHaveLength(5)
+
+    // Switch preset to art-book
+    const artBookBtn = container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="art-book"]')
+    expect(artBookBtn).not.toBeNull()
+    act(() => {
+      artBookBtn?.click()
+    })
+    const artBookGoal = container.querySelector("[data-cf-min-goal]")?.textContent?.replace(/\u00a0/g, " ")
+    expect(artBookGoal).not.toBe(initialGoal)
+
+    // Switch shipping preset radio to custom / ghn
+    const ghnRadio = container.querySelector<HTMLInputElement>('input[name="shippingPresetId"][value="ghn"]')
+    expect(ghnRadio).not.toBeNull()
+    act(() => {
+      ghnRadio?.click()
+    })
+    expect(container.querySelector<HTMLInputElement>("#cf-ship-inner")?.value).toBe("24.000")
+
+    // Trigger CSV export
+    const exportBtn = container.querySelector<HTMLButtonElement>("[data-cf-export-csv]")
+    act(() => {
+      exportBtn?.click()
+    })
+    expect(createObjectUrl).toHaveBeenCalledTimes(1)
+    expect(anchorClick).toHaveBeenCalledTimes(1)
+    anchorClick.mockRestore()
+
+    // Launch handoff writes non-PII creative goal when empty
+    const launchCta = container.querySelector<HTMLAnchorElement>("[data-cf-launch-cta]")
+    expect(launchCta?.getAttribute("href")).toBe("/tao-chien-dich")
+    launchCta?.addEventListener("click", (e) => e.preventDefault())
+    act(() => {
+      launchCta?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    })
+    expect(readLaunchDraftSession()).toMatchObject({
+      kind: "creative",
+      campaignType: "back",
+      title: "",
+    })
+    expect(readLaunchDraftSession()?.goalVnd).toBeGreaterThan(0)
+
+    // Existing draft is NEVER overwritten on subsequent handoff
+    window.sessionStorage.clear()
+    writeLaunchDraftSession({ kind: "charity", title: "Bản nháp cũ", goalVnd: 10_000_000 })
+    act(() => {
+      launchCta?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    })
+    expect(readLaunchDraftSession()).toMatchObject({
+      kind: "charity",
+      title: "Bản nháp cũ",
+      goalVnd: 10_000_000,
+    })
+  })
+
+  it("renders pure Server Component loading.tsx shimmer skeleton", () => {
+    const src = readFileSync(resolve(__dirname, "loading.tsx"), "utf8")
+    expect(src).not.toMatch(/["']use client["']/)
+
+    const html = renderToStaticMarkup(createElement(CrowdfundingCalculatorLoading))
+    expect(html).toContain('aria-busy="true"')
+    expect(html).toContain('data-slot="skeleton"')
+    expect(html).toContain("container-page")
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+    expect(html).not.toContain("rounded-full")
+  })
+
+  it("renders fail-closed error.tsx boundary without leaking error details", () => {
+    const src = readFileSync(resolve(__dirname, "error.tsx"), "utf8")
+    expect(src).toMatch(/^\s*["']use client["']/)
+    expect(src).not.toMatch(/error\.message|error\.stack|error\.digest/)
+
+    const retry = vi.fn()
+    const secretError = Object.assign(new Error("SECRET_INTERNAL_ERROR_1810"), {
+      digest: "SECRET_DIGEST",
+      stack: "SECRET_STACK",
+    })
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorErrorPage, { error: secretError, retry }))
+    })
+    expect(container.querySelector("h1")?.textContent).toBe("Không tải được công cụ dự toán gọi vốn cộng đồng")
+    expect(container.textContent).not.toContain("SECRET_INTERNAL_ERROR_1810")
+    expect(container.textContent).not.toContain("SECRET_DIGEST")
+    expect(container.textContent).not.toContain("SECRET_STACK")
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[type="button"]')?.click()
+    })
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+})

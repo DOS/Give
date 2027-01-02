@@ -284,6 +284,9 @@ export default function BudgetPlannerPage() {
             <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
               Tạo Poster VietQR minh bạch
             </Link>
+            <Link href="/du-toan-goi-von" className="inline-flex min-h-11 items-center justify-center link">
+              Dự toán gọi vốn sáng tạo &amp; hòa vốn
+            </Link>
             <Link
               href="/huong-dan/lap-du-toan-giai-ngan"
               data-guide-deep-link="lap-du-toan-giai-ngan"
