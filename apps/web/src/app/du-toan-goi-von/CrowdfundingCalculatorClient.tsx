@@ -25,16 +25,24 @@ import {
   buildCrowdfundingCsv,
   buildCrowdfundingCsvFilename,
   calculateCrowdfundingBudget,
+  calculateLaunchReadiness,
   CROWDFUNDING_PROJECT_PRESETS,
   type CrowdfundingCalculatorInput,
   type CrowdfundingProjectPresetId,
   DEFAULT_CROWDFUNDING_INPUT,
+  DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND,
+  DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT,
+  DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE,
   formatGroupedInteger,
   getShippingPreset,
   INTL_PLATFORM_FEE_PERCENT,
+  type LaunchReadinessTone,
   MAX_CONTINGENCY_PERCENT,
   MAX_FIXED_COST_VND,
   MAX_INTL_CARD_FX_PERCENT,
+  MAX_LAUNCH_READINESS_AVG_PLEDGE_VND,
+  MAX_LAUNCH_READINESS_CONVERSION_PERCENT,
+  MAX_LAUNCH_READINESS_WAITLIST_SIZE,
   MAX_MARKETING_PERCENT,
   MAX_MOQ,
   MAX_PACKAGING_COST_VND,
@@ -44,12 +52,14 @@ import {
   MAX_TAX_PROVISION_PERCENT,
   MAX_UNIT_COST_VND,
   MIN_INTL_CARD_FX_PERCENT,
+  MIN_LAUNCH_READINESS_CONVERSION_PERCENT,
   parsePercentInput,
   parseWholeNumberInput,
   sanitizeProjectLabel,
   SHIPPING_PRESETS,
   type ShippingPresetId,
   stageCrowdfundingLaunchDraft,
+  STEP_LAUNCH_READINESS_CONVERSION_PERCENT,
 } from "@/lib/crowdfunding-calculator"
 import { formatVnd } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -80,6 +90,8 @@ interface FieldDraftStrings {
 }
 
 type FieldErrors = Partial<Record<NumericFieldKey, string>>
+type ReadinessFieldKey = "goalVnd" | "avgPledgeVnd" | "waitlistSize"
+type ReadinessFieldErrors = Partial<Record<ReadinessFieldKey, string>>
 
 const FIELD_DOM_IDS: Record<NumericFieldKey, string> = {
   moq: "cf-moq",
@@ -92,6 +104,22 @@ const FIELD_DOM_IDS: Record<NumericFieldKey, string> = {
   contingencyPercent: "cf-contingency-pct",
   marketingSamplePercent: "cf-marketing-pct",
   taxProvisionPercent: "cf-tax-pct",
+}
+
+const READINESS_FIELD_DOM_IDS: Record<ReadinessFieldKey, string> = {
+  goalVnd: "cf-readiness-goal",
+  avgPledgeVnd: "cf-readiness-avg-pledge",
+  waitlistSize: "cf-readiness-waitlist",
+}
+
+const READINESS_PROGRESS_TONE: Record<LaunchReadinessTone, "danger" | "warning" | "primary"> = {
+  danger: "danger",
+  warning: "warning",
+  brand: "primary",
+}
+
+function formatViDecimal1(value: number): string {
+  return value.toFixed(1).replace(".", ",")
 }
 
 const INTL_CARD_FX_OPTIONS: readonly number[] = [3, 4, 5]
@@ -118,20 +146,50 @@ export function CrowdfundingCalculatorClient() {
   const [calcInput, setCalcInput] = useState<CrowdfundingCalculatorInput>(DEFAULT_CROWDFUNDING_INPUT)
   const [drafts, setDrafts] = useState<FieldDraftStrings>(() => inputToDraftStrings(DEFAULT_CROWDFUNDING_INPUT))
   const [errors, setErrors] = useState<FieldErrors>({})
+  const [readinessGoalOverrideVnd, setReadinessGoalOverrideVnd] = useState<number | null>(null)
+  const [readinessGoalDraft, setReadinessGoalDraft] = useState<string | null>(null)
+  const [readinessAvgPledgeVnd, setReadinessAvgPledgeVnd] = useState<number>(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
+  const [readinessAvgPledgeDraft, setReadinessAvgPledgeDraft] = useState<string>(() =>
+    formatGroupedInteger(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
+  )
+  const [readinessWaitlistSize, setReadinessWaitlistSize] = useState<number>(DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE)
+  const [readinessWaitlistDraft, setReadinessWaitlistDraft] = useState<string>(() =>
+    formatGroupedInteger(DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE)
+  )
+  const [readinessConversionPercent, setReadinessConversionPercent] = useState<number>(
+    DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT
+  )
+  const [readinessErrors, setReadinessErrors] = useState<ReadinessFieldErrors>({})
   const [statusMessage, setStatusMessage] = useState<string>("")
   const [statusIsError, setStatusIsError] = useState<boolean>(false)
 
   const result = useMemo(() => calculateCrowdfundingBudget(calcInput), [calcInput])
+  const effectiveReadinessGoalVnd = readinessGoalOverrideVnd ?? result.minimumGoalVnd
+  const readinessResult = useMemo(
+    () =>
+      calculateLaunchReadiness({
+        goalVnd: effectiveReadinessGoalVnd,
+        avgPledgeVnd: readinessAvgPledgeVnd,
+        waitlistSize: readinessWaitlistSize,
+        conversionRatePercent: readinessConversionPercent,
+      }),
+    [effectiveReadinessGoalVnd, readinessAvgPledgeVnd, readinessWaitlistSize, readinessConversionPercent]
+  )
   const selectedShippingPreset = getShippingPreset(calcInput.shippingPresetId)
   const firstErrorKey = (Object.keys(FIELD_DOM_IDS) as NumericFieldKey[]).find((key) => Boolean(errors[key]))
+  const firstReadinessErrorKey = (Object.keys(READINESS_FIELD_DOM_IDS) as ReadinessFieldKey[]).find((key) =>
+    Boolean(readinessErrors[key])
+  )
 
-  const focusFirstInvalidField = (key: NumericFieldKey) => {
+  const focusFirstInvalidDomId = (domId: string) => {
     setStatusIsError(true)
     setStatusMessage("Vui lòng sửa các ô đang báo lỗi trước khi xuất file hoặc mở bản nháp.")
     if (typeof document !== "undefined") {
-      document.getElementById(FIELD_DOM_IDS[key])?.focus()
+      document.getElementById(domId)?.focus()
     }
   }
+
+  const focusFirstInvalidField = (key: NumericFieldKey) => focusFirstInvalidDomId(FIELD_DOM_IDS[key])
 
   const applyPreset = (presetId: CrowdfundingProjectPresetId) => {
     const preset = CROWDFUNDING_PROJECT_PRESETS.find((item) => item.id === presetId)
@@ -140,6 +198,14 @@ export function CrowdfundingCalculatorClient() {
     setCalcInput(preset.input)
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
+    setReadinessGoalOverrideVnd(null)
+    setReadinessGoalDraft(null)
+    setReadinessErrors((prev) => {
+      if (!prev.goalVnd) return prev
+      const next = { ...prev }
+      delete next.goalVnd
+      return next
+    })
     setStatusIsError(false)
     setStatusMessage(`Đã nạp mẫu "${preset.label}".`)
   }
@@ -150,8 +216,93 @@ export function CrowdfundingCalculatorClient() {
     setCalcInput(preset.input)
     setDrafts(inputToDraftStrings(preset.input))
     setErrors({})
+    setReadinessGoalOverrideVnd(null)
+    setReadinessGoalDraft(null)
+    setReadinessAvgPledgeVnd(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND)
+    setReadinessAvgPledgeDraft(formatGroupedInteger(DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND))
+    setReadinessWaitlistSize(DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE)
+    setReadinessWaitlistDraft(formatGroupedInteger(DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE))
+    setReadinessConversionPercent(DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT)
+    setReadinessErrors({})
     setStatusIsError(false)
     setStatusMessage("Đã khôi phục thông số mẫu mặc định.")
+  }
+
+  const clearReadinessError = (key: ReadinessFieldKey) => {
+    setReadinessErrors((prev) => {
+      if (!prev[key]) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
+
+  const handleReadinessGoalChange = (raw: string) => {
+    setReadinessGoalDraft(raw)
+    const parsed = parseWholeNumberInput(raw, MAX_SAFE_CALC_VND)
+    if (parsed !== null) {
+      setReadinessGoalOverrideVnd(parsed)
+      clearReadinessError("goalVnd")
+    }
+  }
+
+  const handleReadinessGoalBlur = () => {
+    if (readinessGoalDraft === null) {
+      return
+    }
+    const parsed = parseWholeNumberInput(readinessGoalDraft, MAX_SAFE_CALC_VND)
+    if (parsed === null) {
+      setReadinessErrors((prev) => ({
+        ...prev,
+        goalVnd: `Vui lòng nhập số nguyên không âm cho mục tiêu mô phỏng (tối đa ${formatGroupedInteger(MAX_SAFE_CALC_VND)}).`,
+      }))
+      return
+    }
+    setReadinessGoalOverrideVnd(parsed)
+    setReadinessGoalDraft(formatGroupedInteger(parsed))
+    clearReadinessError("goalVnd")
+  }
+
+  const handleSyncReadinessGoal = () => {
+    setReadinessGoalOverrideVnd(null)
+    setReadinessGoalDraft(null)
+    clearReadinessError("goalVnd")
+  }
+
+  const handleReadinessNumberChange = (
+    key: "avgPledgeVnd" | "waitlistSize",
+    max: number,
+    setDraft: (value: string) => void,
+    setValue: (value: number) => void,
+    raw: string
+  ) => {
+    setDraft(raw)
+    const parsed = parseWholeNumberInput(raw, max)
+    if (parsed !== null) {
+      setValue(parsed)
+      clearReadinessError(key)
+    }
+  }
+
+  const handleReadinessNumberBlur = (
+    key: "avgPledgeVnd" | "waitlistSize",
+    max: number,
+    label: string,
+    draft: string,
+    setDraft: (value: string) => void,
+    setValue: (value: number) => void
+  ) => {
+    const parsed = parseWholeNumberInput(draft, max)
+    if (parsed === null) {
+      setReadinessErrors((prev) => ({
+        ...prev,
+        [key]: `Vui lòng nhập số nguyên không âm cho ${label} (tối đa ${formatGroupedInteger(max)}).`,
+      }))
+      return
+    }
+    setValue(parsed)
+    setDraft(formatGroupedInteger(parsed))
+    clearReadinessError(key)
   }
 
   const handleWholeNumberChange = (key: NumericFieldKey, max: number, raw: string) => {
@@ -257,7 +408,11 @@ export function CrowdfundingCalculatorClient() {
       focusFirstInvalidField(firstErrorKey)
       return
     }
-    const csv = buildCrowdfundingCsv(result)
+    if (firstReadinessErrorKey) {
+      focusFirstInvalidDomId(READINESS_FIELD_DOM_IDS[firstReadinessErrorKey])
+      return
+    }
+    const csv = buildCrowdfundingCsv(result, readinessResult)
     const filename = buildCrowdfundingCsvFilename(calcInput.projectLabel)
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
     triggerBlobDownload(blob, filename)
@@ -682,20 +837,27 @@ export function CrowdfundingCalculatorClient() {
           )}
 
           {/* KPI Summary Strip (surface panels, no nested borders) */}
-          <div className="grid gap-4 sm:grid-cols-3" data-crowdfunding-summary>
-            <div className="min-w-0 rounded-md bg-surface p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2" data-crowdfunding-summary>
+            <div className="min-w-0 rounded-md bg-surface p-4 sm:col-span-2 sm:p-5">
               <p className="text-sm font-medium text-muted">Mục tiêu gọi vốn tối thiểu</p>
-              <p data-cf-min-goal className="mt-1 text-h2 font-bold text-fg tabular-nums sm:text-figure">
+              <p
+                data-cf-min-goal
+                className="mt-1 text-h2 font-bold whitespace-nowrap text-fg tabular-nums sm:text-figure"
+              >
                 {formatVnd(result.minimumGoalVnd)}
               </p>
               <p className="mt-1 text-sm text-muted tabular-nums">
-                Giá vốn đầy đủ: {formatVnd(result.unitFullyLoadedCostVnd)}/suất
+                Giá vốn đầy đủ:{" "}
+                <span className="whitespace-nowrap">{formatVnd(result.unitFullyLoadedCostVnd)}/suất</span>
               </p>
             </div>
 
             <div className="min-w-0 rounded-md bg-surface p-4 sm:p-5">
               <p className="text-sm font-medium text-muted">Số suất hòa vốn</p>
-              <p data-cf-breakeven className="mt-1 text-h2 font-bold text-fg tabular-nums sm:text-figure">
+              <p
+                data-cf-breakeven
+                className="mt-1 text-h2 font-bold whitespace-nowrap text-fg tabular-nums lg:text-h3 xl:text-h2"
+              >
                 {result.breakEvenUnits > 0 ? `${formatGroupedInteger(result.breakEvenUnits)} suất` : "0 suất"}
               </p>
               <p className="mt-1 text-sm text-muted tabular-nums">
@@ -705,7 +867,10 @@ export function CrowdfundingCalculatorClient() {
 
             <div className="min-w-0 rounded-md bg-primary-soft p-4 sm:p-5">
               <p className="text-sm font-medium text-primary">Tiết kiệm với Give.vn</p>
-              <p data-cf-savings className="mt-1 text-h2 font-bold text-primary tabular-nums sm:text-figure">
+              <p
+                data-cf-savings
+                className="mt-1 text-h2 font-bold whitespace-nowrap text-primary tabular-nums lg:text-h3 xl:text-h2"
+              >
                 {formatVnd(result.comparison.savedVnd)}
               </p>
               <p className="mt-1 text-sm text-fg tabular-nums">
@@ -805,6 +970,259 @@ export function CrowdfundingCalculatorClient() {
               {result.comparison.intlTotalFeePercent}%, bạn cần nâng mục tiêu lên{" "}
               <span className="font-semibold text-fg">{formatVnd(result.comparison.intlGrossTargetNeededVnd)}</span> (+
               {formatVnd(result.comparison.intlExtraTargetVnd)}).
+            </p>
+          </section>
+
+          {/* Launch Readiness Simulator & 30-40 day duration guidance (Give v140C, #1826) */}
+          <section
+            aria-labelledby="cf-readiness-heading"
+            data-cf-readiness-simulator
+            className="min-w-0 space-y-5 card p-4 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <h3 id="cf-readiness-heading" className="text-h3 text-fg">
+                  Mô phỏng độ sẵn sàng ra mắt
+                </h3>
+                <InfoTip
+                  id="cf-readiness-info"
+                  label="Giải thích cách ước tính độ sẵn sàng ra mắt từ danh sách chờ"
+                  variant="help"
+                  className="shrink-0"
+                >
+                  Các báo cáo ngành gọi vốn cộng đồng thường ghi nhận tỷ lệ chuyển đổi danh sách email chờ trong khoảng
+                  0,5% đến 5% (nhóm cộng đồng gắn kết hơn có thể cao hơn, nhưng không có mức bảo đảm). Mức bao phủ dưới
+                  30% là Chưa đủ đà, 30% đến dưới 100% là Cần mở rộng danh sách chờ, từ 100% trở lên là Đủ đà ngày đầu.
+                </InfoTip>
+              </div>
+              <Badge tone={readinessResult.readinessTone} wrap data-cf-readiness-label>
+                {readinessResult.readinessLabel}
+              </Badge>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                htmlFor="cf-readiness-goal"
+                label="Mục tiêu áp dụng (VND)"
+                hintId="cf-readiness-goal-hint"
+                hint={
+                  readinessGoalOverrideVnd === null && readinessGoalDraft === null
+                    ? "Đang tự đồng bộ từ mục tiêu tối thiểu ở bảng tính."
+                    : "Đang dùng mức mục tiêu tự nhập riêng cho mô phỏng."
+                }
+                error={readinessErrors.goalVnd}
+              >
+                <Input
+                  id="cf-readiness-goal"
+                  name="readinessGoalVnd"
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  aria-describedby="cf-readiness-goal-hint"
+                  value={readinessGoalDraft ?? formatGroupedInteger(effectiveReadinessGoalVnd)}
+                  onChange={(e) => handleReadinessGoalChange(e.target.value)}
+                  onBlur={handleReadinessGoalBlur}
+                  className="tabular-nums"
+                />
+              </Field>
+
+              <Field
+                htmlFor="cf-readiness-avg-pledge"
+                label="Ủng hộ bình quân / người (VND)"
+                error={readinessErrors.avgPledgeVnd}
+              >
+                <Input
+                  id="cf-readiness-avg-pledge"
+                  name="readinessAvgPledgeVnd"
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  value={readinessAvgPledgeDraft}
+                  onChange={(e) =>
+                    handleReadinessNumberChange(
+                      "avgPledgeVnd",
+                      MAX_LAUNCH_READINESS_AVG_PLEDGE_VND,
+                      setReadinessAvgPledgeDraft,
+                      setReadinessAvgPledgeVnd,
+                      e.target.value
+                    )
+                  }
+                  onBlur={() =>
+                    handleReadinessNumberBlur(
+                      "avgPledgeVnd",
+                      MAX_LAUNCH_READINESS_AVG_PLEDGE_VND,
+                      "mức ủng hộ bình quân",
+                      readinessAvgPledgeDraft,
+                      setReadinessAvgPledgeDraft,
+                      setReadinessAvgPledgeVnd
+                    )
+                  }
+                  className="tabular-nums"
+                />
+              </Field>
+            </div>
+
+            {(readinessGoalOverrideVnd !== null || readinessGoalDraft !== null) && (
+              <div className="print:hidden">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleSyncReadinessGoal}
+                  className="min-h-11 px-2 text-primary"
+                  data-cf-readiness-sync
+                >
+                  Đồng bộ lại từ bảng tính ({formatVnd(result.minimumGoalVnd)})
+                </Button>
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                htmlFor="cf-readiness-waitlist"
+                label="Danh sách chờ / cộng đồng (người)"
+                error={readinessErrors.waitlistSize}
+                info="Số người theo dõi ấm, đã đăng ký nhận tin hoặc quan tâm dự án trước ngày mở gọi vốn. Dữ liệu chỉ xử lý ngay trên trình duyệt."
+                infoLabel="Giải thích quy mô danh sách chờ trước ngày ra mắt"
+              >
+                <Input
+                  id="cf-readiness-waitlist"
+                  name="readinessWaitlistSize"
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="done"
+                  value={readinessWaitlistDraft}
+                  onChange={(e) =>
+                    handleReadinessNumberChange(
+                      "waitlistSize",
+                      MAX_LAUNCH_READINESS_WAITLIST_SIZE,
+                      setReadinessWaitlistDraft,
+                      setReadinessWaitlistSize,
+                      e.target.value
+                    )
+                  }
+                  onBlur={() =>
+                    handleReadinessNumberBlur(
+                      "waitlistSize",
+                      MAX_LAUNCH_READINESS_WAITLIST_SIZE,
+                      "quy mô danh sách chờ",
+                      readinessWaitlistDraft,
+                      setReadinessWaitlistDraft,
+                      setReadinessWaitlistSize
+                    )
+                  }
+                  className="tabular-nums"
+                />
+              </Field>
+
+              <div data-slot="field" className="min-w-0">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor="cf-readiness-conversion" className="text-sm font-medium text-fg">
+                    Tỷ lệ chuyển đổi giả định
+                  </label>
+                  <span data-cf-readiness-rate-display className="text-sm font-semibold text-primary tabular-nums">
+                    {formatViDecimal1(readinessResult.normalizedInput.conversionRatePercent)}%
+                  </span>
+                </div>
+                <input
+                  id="cf-readiness-conversion"
+                  name="readinessConversionRatePercent"
+                  type="range"
+                  min={MIN_LAUNCH_READINESS_CONVERSION_PERCENT}
+                  max={MAX_LAUNCH_READINESS_CONVERSION_PERCENT}
+                  step={STEP_LAUNCH_READINESS_CONVERSION_PERCENT}
+                  value={readinessConversionPercent}
+                  aria-valuetext={`${formatViDecimal1(readinessResult.normalizedInput.conversionRatePercent)}%`}
+                  aria-describedby="cf-readiness-conversion-hint"
+                  onChange={(e) => {
+                    const next = Number(e.target.value)
+                    if (Number.isFinite(next)) {
+                      setReadinessConversionPercent(next)
+                    }
+                  }}
+                  className="min-h-11 w-full cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                />
+                <div
+                  id="cf-readiness-conversion-hint"
+                  className="flex items-center justify-between text-sm text-muted tabular-nums"
+                >
+                  <span>{formatViDecimal1(MIN_LAUNCH_READINESS_CONVERSION_PERCENT)}%</span>
+                  <span>Bước 0,5%</span>
+                  <span>{formatViDecimal1(MAX_LAUNCH_READINESS_CONVERSION_PERCENT)}%</span>
+                </div>
+              </div>
+            </div>
+
+            {(readinessResult.isZeroGoal || readinessResult.isZeroAvgPledge) && (
+              <Callout tone="warning" role="status" title="Cần nhập mục tiêu và mức ủng hộ lớn hơn 0">
+                Hãy nhập mục tiêu gọi vốn và mức ủng hộ bình quân mỗi người lớn hơn 0 ₫ để ước tính số người ủng hộ cần
+                thiết và tỷ lệ bao phủ.
+              </Callout>
+            )}
+
+            {readinessResult.overflowCapped && (
+              <Callout tone="warning" role="status" title="Giá trị cam kết vượt ngưỡng hiển thị">
+                Tổng giá trị cam kết ước tính đã được giới hạn an toàn ở {formatVnd(MAX_SAFE_CALC_VND)}.
+              </Callout>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                <span className="font-semibold text-fg">Tỷ lệ bao phủ mục tiêu ước tính</span>
+                <span data-cf-readiness-coverage className="font-semibold text-fg tabular-nums">
+                  {formatGroupedInteger(readinessResult.coveragePercent)}%
+                  {readinessResult.coveragePercent > 100 ? " (thanh hiển thị tối đa 100%)" : ""}
+                </span>
+              </div>
+              <Progress
+                value={readinessResult.coverageBarPercent}
+                tone={READINESS_PROGRESS_TONE[readinessResult.readinessTone]}
+                getValueLabel={() => `${formatGroupedInteger(readinessResult.coveragePercent)}%`}
+                aria-label="Tỷ lệ bao phủ mục tiêu gọi vốn từ danh sách chờ"
+              />
+              <p className="text-sm text-muted tabular-nums">
+                Cam kết ước tính:{" "}
+                <span className="font-medium text-fg">{formatVnd(readinessResult.estimatedCommittedPledgeVnd)}</span> /{" "}
+                {formatVnd(readinessResult.normalizedInput.goalVnd)}
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="min-w-0 rounded-md bg-surface p-3.5">
+                <p className="text-sm text-muted">Người ủng hộ cần có</p>
+                <p data-cf-readiness-needed className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                  {formatGroupedInteger(readinessResult.neededBackers)} người
+                </p>
+              </div>
+              <div className="min-w-0 rounded-md bg-surface p-3.5">
+                <p className="text-sm text-muted">Ước tính từ danh sách chờ</p>
+                <p data-cf-readiness-estimated className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                  {formatGroupedInteger(readinessResult.estimatedBackersFromWaitlist)} người
+                </p>
+              </div>
+              <div className="min-w-0 rounded-md bg-surface p-3.5">
+                <p className="text-sm text-muted">Còn thiếu từ kênh khác</p>
+                <p data-cf-readiness-gap className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                  {formatGroupedInteger(readinessResult.remainingBackersNeeded)} người
+                </p>
+                {readinessResult.remainingGoalVnd > 0 && (
+                  <p className="mt-0.5 text-sm text-muted tabular-nums">
+                    Còn {formatVnd(readinessResult.remainingGoalVnd)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <Callout
+              tone="info"
+              title={`Gợi ý thời lượng chiến dịch: ${readinessResult.durationGuidance.recommendedRangeLabel}`}
+            >
+              <p className="text-sm text-fg">{readinessResult.durationGuidance.summary}</p>
+              <p className="text-sm text-muted">{readinessResult.durationGuidance.caveat}</p>
+            </Callout>
+
+            <p data-cf-readiness-disclaimer className="text-sm text-muted">
+              {readinessResult.disclaimer}
             </p>
           </section>
 
