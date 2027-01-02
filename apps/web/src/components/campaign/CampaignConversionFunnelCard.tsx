@@ -12,6 +12,7 @@ const COUNT_FORMAT = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 }
 const PERCENT_FORMAT = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 })
 
 export const FUNNEL_EMPTY_LABEL = "Chưa có dữ liệu"
+export const FUNNEL_PAYMENT_NOT_OPEN_LABEL = "Chưa đến bước thanh toán"
 
 export interface ConversionFunnelInput {
   readonly campaignType: CampaignType
@@ -214,12 +215,13 @@ export function CampaignConversionFunnelCard({
   const tipId = `conversion-funnel-tip-${rawTipId.replace(/[^a-zA-Z0-9_-]/g, "")}`
   const isGive = campaignType === "give"
   const isPrelaunch = campaignStatus === "approved"
+  const isBackPaymentPending = !isGive && campaignStatus === "live"
 
   const model = buildConversionFunnelModel({
     campaignType,
     audienceCount,
     intentCount,
-    verifiedCount,
+    verifiedCount: isBackPaymentPending ? null : verifiedCount,
   })
 
   const rateRows = [
@@ -227,11 +229,13 @@ export function CampaignConversionFunnelCard({
       key: "audience_to_intent",
       label: model.audienceToIntentLabel,
       metric: model.audienceToIntent,
+      emptyLabel: FUNNEL_EMPTY_LABEL,
     },
     {
       key: "intent_to_verified",
       label: model.intentToVerifiedLabel,
       metric: model.intentToVerified,
+      emptyLabel: isBackPaymentPending ? FUNNEL_PAYMENT_NOT_OPEN_LABEL : FUNNEL_EMPTY_LABEL,
     },
   ] as const
 
@@ -270,7 +274,9 @@ export function CampaignConversionFunnelCard({
       <div className="space-y-4">
         <ol className="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Ba bước của phễu chuyển đổi">
           {model.steps.map((step) => {
+            const isPaymentNotOpen = isBackPaymentPending && step.key === "verified"
             const isMissing = step.count === null
+            const stepDisplayText = isPaymentNotOpen ? FUNNEL_PAYMENT_NOT_OPEN_LABEL : step.formattedCount
             return (
               <li
                 key={step.key}
@@ -288,7 +294,7 @@ export function CampaignConversionFunnelCard({
                     isMissing ? "text-sm font-medium text-muted" : "text-h3 font-bold break-words text-fg tabular-nums"
                   }
                 >
-                  {step.formattedCount}
+                  {stepDisplayText}
                   {!isMissing && <span className="ml-1.5 text-sm font-normal text-muted">{step.unit}</span>}
                 </p>
                 <Progress
@@ -297,7 +303,7 @@ export function CampaignConversionFunnelCard({
                   size="md"
                   track="border"
                   tone={step.tone}
-                  aria-label={`${step.label}: ${step.formattedCount}${isMissing ? "" : ` ${step.unit}`}`}
+                  aria-label={`${step.label}: ${stepDisplayText}${isMissing ? "" : ` ${step.unit}`}`}
                 />
               </li>
             )
@@ -316,7 +322,7 @@ export function CampaignConversionFunnelCard({
                     : "shrink-0 text-base font-semibold text-primary tabular-nums"
                 }
               >
-                {formatFunnelRateLabel(row.metric)}
+                {row.metric === null ? row.emptyLabel : formatFunnelRateLabel(row.metric)}
               </dd>
             </div>
           ))}

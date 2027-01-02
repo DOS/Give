@@ -4831,4 +4831,68 @@ describe("CampaignConversionFunnelCard integration (Give v140E, DOS/Give#1828)",
     expect(card?.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe("Chưa có dữ liệu")
     expect(state.serviceCalls).toHaveLength(0)
   })
+
+  it("hides conversion funnel and skips contributions queries on failed back campaigns (P1)", async () => {
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("failed", "back") }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "rpc:campaign_follower_count") return { data: 80 }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+    expect(doc.querySelector("article#conversion-funnel")).toBeNull()
+    expect(doc.querySelector('nav a[href="#conversion-funnel"]')).toBeNull()
+    expect(state.calls.some((c) => c.target === "contributions")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:campaign_follower_count")).toBe(false)
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("shows Chưa đến bước thanh toán and skips paid query on live back campaigns (P2)", async () => {
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("live", "back"), ends_at: "2030-12-31T00:00:00.000Z" } }
+      }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "rpc:campaign_follower_count") return { data: 40 }
+      if (call.target === "contributions") {
+        const isNonCancelledQuery = call.ops.some((o) => o[0] === "neq" && o[1] === "status" && o[2] === "cancelled")
+        if (isNonCancelledQuery) return { data: null, count: 10 }
+        return { data: [] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+    const card = doc.querySelector("article#conversion-funnel[data-conversion-funnel]")
+    expect(card).not.toBeNull()
+    expect(card?.querySelector('[data-funnel-count="audience"]')?.textContent).toContain("40")
+    expect(card?.querySelector('[data-funnel-count="intent"]')?.textContent).toContain("10")
+    expect(card?.querySelector('[data-funnel-count="verified"]')?.textContent).toBe("Chưa đến bước thanh toán")
+    expect(card?.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("25%")
+    expect(card?.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe("Chưa đến bước thanh toán")
+    const paidQueries = state.calls.filter(
+      (c) => c.target === "contributions" && c.ops.some((o) => o[0] === "eq" && o[1] === "status" && o[2] === "paid")
+    )
+    expect(paidQueries).toHaveLength(0)
+    expect(state.serviceCalls).toHaveLength(0)
+  })
 })

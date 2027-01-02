@@ -14,6 +14,7 @@ import {
   computeConversionRate,
   formatFunnelRateLabel,
   FUNNEL_EMPTY_LABEL,
+  FUNNEL_PAYMENT_NOT_OPEN_LABEL,
 } from "./CampaignConversionFunnelCard"
 
 declare global {
@@ -212,6 +213,31 @@ describe("CampaignConversionFunnelCard", () => {
     expect(card.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("25%")
     expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe("0%")
     expect(card.querySelector("[data-funnel-empty]")).toBeNull()
+  })
+
+  it("shows Chưa đến bước thanh toán on live back campaigns instead of misleading 0% payment conversion", () => {
+    act(() => {
+      root.render(
+        createElement(CampaignConversionFunnelCard, {
+          campaignId: CAMPAIGN_ID,
+          campaignType: "back",
+          campaignStatus: "live",
+          audienceCount: 40,
+          intentCount: 10,
+          verifiedCount: 0,
+        })
+      )
+    })
+
+    const card = container.querySelector<HTMLElement>("article[data-conversion-funnel]")!
+    expect(card.querySelector('[data-funnel-count="audience"]')?.textContent).toContain("40")
+    expect(card.querySelector('[data-funnel-count="intent"]')?.textContent).toContain("10")
+    expect(card.querySelector('[data-funnel-count="verified"]')?.textContent).toBe(FUNNEL_PAYMENT_NOT_OPEN_LABEL)
+    expect(card.querySelector('[data-funnel-rate="audience_to_intent"]')?.textContent).toBe("25%")
+    expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).toBe(
+      FUNNEL_PAYMENT_NOT_OPEN_LABEL
+    )
+    expect(card.querySelector('[data-funnel-rate="intent_to_verified"]')?.textContent).not.toBe("0%")
   })
 
   it("uses semantic tokens only, zero U+2014 em-dashes, and zero Safari <16.4 lookbehind regexes", () => {

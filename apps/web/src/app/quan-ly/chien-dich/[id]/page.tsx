@@ -446,7 +446,11 @@ export default async function EditCampaignPage({
   const showPrelaunch = showPrelaunchSection(campaign.status)
   const prelaunchPublic = campaignPrelaunchPublic(campaign)
   const isPrelaunchApproved = showPrelaunch && prelaunchPublic && campaign.status === "approved"
-  const showConversionFunnel = isOwner && (isPublicCampaign || isPrelaunchApproved)
+  // Failed back campaigns cancel all open pledges via finalize_campaign, so non-cancelled
+  // counts would falsely display 0 pledges / 0% conversion (hide funnel & TOC instead).
+  const isFailedBackCampaign = !isGive && campaign.status === "failed"
+  const isLiveBackCampaign = !isGive && campaign.status === "live"
+  const showConversionFunnel = isOwner && !isFailedBackCampaign && (isPublicCampaign || isPrelaunchApproved)
   const realtimeSummary = getPublicTingeeRealtimeSummary()
   const isRealtimeEnabled = realtimeSummary.isRealtimeEnabled
   const enabledRealtimeBins = new Set(realtimeSummary.enabledBanks.map((bank) => bank.bankBin))
@@ -504,7 +508,7 @@ export default async function EditCampaignPage({
       ? getCampaignFollowerCount(db, campaign.id).catch(() => null)
       : Promise.resolve<number | null>(null),
     // Owner-only conversion funnel counts (DOS/Give#1828); strictly caller-authenticated dbAs().
-    isOwner && isPublicCampaign
+    showConversionFunnel && isPublicCampaign
       ? countCampaignContributions(
           db,
           campaign.id,
@@ -512,7 +516,7 @@ export default async function EditCampaignPage({
           isGive ? undefined : "non_cancelled"
         )
       : Promise.resolve<number | null>(null),
-    isOwner && isPublicCampaign && !isGive
+    showConversionFunnel && isPublicCampaign && !isGive && !isLiveBackCampaign
       ? countCampaignContributions(db, campaign.id, "pledge", "paid")
       : Promise.resolve<number | null>(null),
     // Structured FAQs (DOS/Give#316); a failed read degrades its section only.
