@@ -27,9 +27,9 @@ import { GUIDES_RSS_PATH, GUIDES_RSS_TITLE } from "@/lib/rss-feed"
 
 import { GuidesDirectoryFilter } from "./GuidesDirectoryFilter"
 
-const PAGE_TITLE = "Hướng dẫn thiện nguyện minh bạch: kiểm tra, Nghị định 93, sao kê & CSR"
+const PAGE_TITLE = "Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch: dự toán, NĐ 93, sao kê & CSR"
 const PAGE_DESCRIPTION =
-  "8 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, lập dự toán giải ngân, tạo poster VietQR an toàn, sao kê công khai và tài trợ đối ứng CSR 1:1."
+  "9 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo, kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, lập dự toán giải ngân, tạo poster VietQR an toàn, sao kê công khai và tài trợ đối ứng CSR 1:1."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -113,12 +113,12 @@ export default function PublicGuideHubPage() {
               id="huong-dan-hero-heading"
               className="mt-3 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1"
             >
-              Hướng dẫn thiện nguyện minh bạch từng bước
+              Hướng dẫn gọi vốn cộng đồng &amp; thiện nguyện minh bạch
             </h1>
             <p className="mt-3 max-w-[68ch] text-muted sm:mt-4">
-              Từ kiểm tra bài kêu gọi và ủng hộ an toàn, mở chiến dịch minh bạch trong 5 phút, lập dự toán giải ngân,
-              tạo poster VietQR, chuẩn bị hồ sơ Nghị định 93/2021, kiểm tra sao kê không lộ thông tin cá nhân đến tài
-              trợ đối ứng 1:1 cho doanh nghiệp.
+              Từ cẩm nang gọi vốn cộng đồng 30 ngày cho Indie Game, Board Game, sách truyện và sản phẩm sáng tạo đến
+              kiểm tra bài kêu gọi từ thiện, ủng hộ an toàn, mở chiến dịch minh bạch trong 5 phút, lập dự toán, tạo
+              poster VietQR, rà soát Nghị định 93/2021, kiểm tra sao kê và tài trợ đối ứng CSR 1:1.
             </p>
 
             <nav aria-label="Chuyển nhanh tới từng hướng dẫn" className="mt-6">
@@ -140,7 +140,7 @@ export default function PublicGuideHubPage() {
         </div>
       </section>
 
-      {/* 8 Step-by-Step Progressive-Disclosure Guides */}
+      {/* 9 Step-by-Step Progressive-Disclosure Guides (Crowdfunding Playbook featured first) */}
       <section
         id="danh-sach-huong-dan"
         aria-labelledby="huong-dan-list-heading"
@@ -155,96 +155,106 @@ export default function PublicGuideHubPage() {
 
         <GuidesDirectoryFilter>
           <div className="grid gap-6 lg:grid-cols-2">
-            {PUBLIC_GUIDES.map((guide, guideIndex) => (
-              <article
-                key={guide.id}
-                id={guide.id}
-                aria-labelledby={`guide-heading-${guide.id}`}
-                className="flex min-w-0 scroll-mt-24 flex-col card p-4 sm:p-6"
-                data-guide-card={guide.id}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
-                      {renderGuideIcon(guide.icon)}
-                    </span>
-                    <Badge tone="neutral" wrap>
-                      Hướng dẫn {guideIndex + 1} · {guide.audienceLabel}
-                    </Badge>
-                  </div>
-                  <span className="text-sm text-muted tabular-nums">
-                    {guide.steps.length} bước · {guide.estimatedTimeVi}
-                  </span>
-                </div>
-
-                <h3 id={`guide-heading-${guide.id}`} className="mt-4 text-h3 text-fg">
-                  {guide.title}
-                </h3>
-                <p className="mt-2 max-w-[68ch] text-sm text-muted">{guide.summary}</p>
-
-                <ol className="mt-4 space-y-3">
-                  {guide.steps.map((step, stepIndex) => (
-                    <li
-                      key={step.id}
-                      id={`${guide.id}-${step.id}`}
-                      className="flex min-w-0 scroll-mt-24 items-start gap-3"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-surface text-xs font-semibold text-fg tabular-nums"
-                      >
-                        {stepIndex + 1}
+            {PUBLIC_GUIDES.map((guide, guideIndex) => {
+              const isFeatured = guide.id === "goi-von-cong-dong"
+              return (
+                <article
+                  key={guide.id}
+                  id={guide.id}
+                  aria-labelledby={`guide-heading-${guide.id}`}
+                  className={
+                    isFeatured
+                      ? "flex min-w-0 scroll-mt-24 flex-col card border-primary/40 p-4 sm:p-6 lg:col-span-2"
+                      : "flex min-w-0 scroll-mt-24 flex-col card p-4 sm:p-6"
+                  }
+                  data-guide-card={guide.id}
+                  data-guide-featured={isFeatured ? "true" : undefined}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex size-11 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
+                        {renderGuideIcon(guide.icon)}
                       </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-fg">{step.title}</p>
-                        <p className="mt-0.5 max-w-[68ch] text-sm text-muted">{step.summary}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
+                      <Badge tone={isFeatured ? "brand" : "neutral"} wrap>
+                        {isFeatured
+                          ? `Nổi bật · Hướng dẫn ${guideIndex + 1} · ${guide.audienceLabel}`
+                          : `Hướng dẫn ${guideIndex + 1} · ${guide.audienceLabel}`}
+                      </Badge>
+                    </div>
+                    <span className="text-sm text-muted tabular-nums">
+                      {guide.steps.length} bước · {guide.estimatedTimeVi}
+                    </span>
+                  </div>
 
-                <details className="group/checklist mt-4 border-t border-border pt-2" data-guide-details={guide.id}>
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-left text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-                    <span className="min-w-0 break-words">{guide.checklistSummary}</span>
-                    <ChevronDownIcon
-                      width={18}
-                      height={18}
-                      className="shrink-0 text-primary transition-transform duration-150 group-open/checklist:rotate-180 motion-reduce:transition-none"
-                    />
-                  </summary>
-                  <ul className="mt-1 list-disc space-y-2 pb-2 pl-5 text-sm text-muted">
-                    {guide.checklistItems.map((item) => (
-                      <li key={item} className="max-w-[68ch]">
-                        {item}
+                  <h3 id={`guide-heading-${guide.id}`} className="mt-4 text-h3 text-fg">
+                    {guide.title}
+                  </h3>
+                  <p className="mt-2 max-w-[68ch] text-sm text-muted">{guide.summary}</p>
+
+                  <ol className={isFeatured ? "mt-4 grid gap-3 lg:grid-cols-2 lg:gap-4" : "mt-4 space-y-3"}>
+                    {guide.steps.map((step, stepIndex) => (
+                      <li
+                        key={step.id}
+                        id={`${guide.id}-${step.id}`}
+                        className="flex min-w-0 scroll-mt-24 items-start gap-3"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-surface text-xs font-semibold text-fg tabular-nums"
+                        >
+                          {stepIndex + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-fg">{step.title}</p>
+                          <p className="mt-0.5 max-w-[68ch] text-sm text-muted">{step.summary}</p>
+                        </div>
                       </li>
                     ))}
-                  </ul>
-                </details>
+                  </ol>
 
-                <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
-                  <ButtonLink href={guide.primaryAction.href} variant="secondary" className="min-h-11 max-sm:w-full">
-                    {guide.primaryAction.label}
-                  </ButtonLink>
-                  {guide.secondaryActions.map((action) => (
+                  <details className="group/checklist mt-4 border-t border-border pt-2" data-guide-details={guide.id}>
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-left text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                      <span className="min-w-0 break-words">{guide.checklistSummary}</span>
+                      <ChevronDownIcon
+                        width={18}
+                        height={18}
+                        className="shrink-0 text-primary transition-transform duration-150 group-open/checklist:rotate-180 motion-reduce:transition-none"
+                      />
+                    </summary>
+                    <ul className="mt-1 list-disc space-y-2 pb-2 pl-5 text-sm text-muted">
+                      {guide.checklistItems.map((item) => (
+                        <li key={item} className="max-w-[68ch]">
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+
+                  <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
+                    <ButtonLink href={guide.primaryAction.href} variant="secondary" className="min-h-11 max-sm:w-full">
+                      {guide.primaryAction.label}
+                    </ButtonLink>
+                    {guide.secondaryActions.map((action) => (
+                      <Link
+                        key={action.href}
+                        href={action.href}
+                        className="inline-flex min-h-11 items-center justify-center text-sm link sm:justify-start"
+                      >
+                        {action.label}
+                      </Link>
+                    ))}
                     <Link
-                      key={action.href}
-                      href={action.href}
-                      className="inline-flex min-h-11 items-center justify-center text-sm link sm:justify-start"
+                      href={publicGuideHref(guide.id)}
+                      aria-label={`Đọc trang hướng dẫn đầy đủ → (${guide.shortLabel})`}
+                      data-guide-detail-link={guide.id}
+                      className="inline-flex min-h-11 items-center justify-center text-sm link font-medium sm:justify-start"
                     >
-                      {action.label}
+                      Đọc trang hướng dẫn đầy đủ →
                     </Link>
-                  ))}
-                  <Link
-                    href={publicGuideHref(guide.id)}
-                    aria-label={`Đọc trang hướng dẫn đầy đủ → (${guide.shortLabel})`}
-                    data-guide-detail-link={guide.id}
-                    className="inline-flex min-h-11 items-center justify-center text-sm link font-medium sm:justify-start"
-                  >
-                    Đọc trang hướng dẫn đầy đủ →
-                  </Link>
-                </div>
-              </article>
-            ))}
+                  </div>
+                </article>
+              )
+            })}
           </div>
         </GuidesDirectoryFilter>
       </section>
@@ -296,9 +306,15 @@ export default function PublicGuideHubPage() {
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-            <ButtonLink href="/kiem-tra" size="lg" className="max-sm:w-full">
-              Kiểm tra bài kêu gọi miễn phí
+            <ButtonLink href="/du-toan-goi-von" size="lg" className="max-sm:w-full">
+              Dự toán gọi vốn cộng đồng
             </ButtonLink>
+            <Link href="/nha-sang-tao" className="inline-flex min-h-11 items-center justify-center link">
+              Nhà sáng tạo tiên phong
+            </Link>
+            <Link href="/kiem-tra" className="inline-flex min-h-11 items-center justify-center link">
+              Kiểm tra bài kêu gọi miễn phí
+            </Link>
             <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center justify-center link">
               Tạo chiến dịch minh bạch
             </Link>

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { KIEM_TRA_FAQ_ITEMS } from "@/lib/ai-screening/checker-presets"
 import { BUDGET_PLANNER_FAQS } from "@/lib/budget-planner"
+import { CROWDFUNDING_CALCULATOR_FAQS } from "@/lib/crowdfunding-calculator"
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
 import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import {
@@ -46,8 +47,8 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     expect(markdown.endsWith("\n")).toBe(true)
     expect(markdown).toContain("**Nguyên tắc trích dẫn sự thật (Citation Guardrails):**")
     expect(markdown).toContain("## Nền tảng cốt lõi & Sổ cái minh bạch")
-    expect(markdown).toContain("## 7 Công cụ cộng đồng miễn phí")
-    expect(markdown).toContain("## 8 Hướng dẫn thiện nguyện minh bạch")
+    expect(markdown).toContain("## 8 Công cụ cộng đồng miễn phí")
+    expect(markdown).toContain(`## ${PUBLIC_GUIDES.length} Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch`)
     expect(markdown).toContain("## Đối tác, Giới thiệu & Pháp lý")
 
     // Strict llmstxt.org convention: every H2 section lists `- [title](https://...)` links.
@@ -82,12 +83,13 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(markdown, `core link ${path}`).toContain(`(https://give.vn${path})`)
     }
 
-    // All 7 free tools
+    // All 8 free tools (including /du-toan-goi-von)
     const expectedToolPaths = [
       "/kiem-tra",
       "/kiem-tra-sao-ke",
       "/nghi-dinh-93",
       "/du-toan",
+      "/du-toan-goi-von",
       "/tao-poster-qr",
       "/de-xuat-csr",
       "/tro-ly",
@@ -97,9 +99,11 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(markdown, `tool link ${path}`).toContain(`(https://give.vn${path})`)
     }
 
-    // Guides hub + 100% dynamic coverage of all 8 PUBLIC_GUIDES
-    expect(PUBLIC_GUIDES).toHaveLength(8)
+    // Guides hub + 100% dynamic coverage of all PUBLIC_GUIDES (no stale hardcoded "8 hướng dẫn")
+    expect(PUBLIC_GUIDES).toHaveLength(9)
     expect(markdown).toContain("(https://give.vn/huong-dan)")
+    expect(markdown).toContain("(https://give.vn/huong-dan/goi-von-cong-dong)")
+    expect(markdown).not.toMatch(/\b8\s+hướng\s+dẫn\b/iu)
     for (const guide of PUBLIC_GUIDES) {
       const href = publicGuideHref(guide.id)
       expect(markdown, `guide link ${href}`).toContain(`(https://give.vn${href})`)
@@ -127,10 +131,11 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     }
     expect(markdown).toContain("/embed/danh-muc/[slug]")
 
-    // Partner & legal pages
+    // Partner & legal pages (including /nha-sang-tao Founding Creators program)
     const expectedPartnerLegalPaths = [
       "/doanh-nghiep",
       "/don-vi-to-chuc",
+      "/nha-sang-tao",
       "/gioi-thieu",
       "/bao-mat",
       "/dieu-khoan",
@@ -157,14 +162,19 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     expect(markdown).toContain("Nghị định 13/2023/NĐ-CP")
   })
 
-  it("expands all 7 tools, all 8 PUBLIC_GUIDES step outlines/checklists/FAQs, and all canonical FAQ registries in buildLlmsFullTxt", () => {
+  it("expands all 8 tools, all PUBLIC_GUIDES step outlines/checklists/FAQs, and all canonical FAQ registries in buildLlmsFullTxt", () => {
     const full = buildLlmsFullTxt()
 
     expect(full.startsWith("# Give.vn")).toBe(true)
     expect(full.endsWith("\n")).toBe(true)
     expect(full).toContain("(https://give.vn/llms.txt)")
+    expect(full).toContain(
+      `## Toàn văn lộ trình ${PUBLIC_GUIDES.length} Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch`
+    )
+    expect(full).toContain("https://give.vn/huong-dan/goi-von-cong-dong")
+    expect(full).not.toMatch(/\b8\s+hướng\s+dẫn\b/iu)
 
-    // All 7 free tools expanded with canonical URL, audience, privacy model, and highlights
+    // All 8 free tools expanded with canonical URL, audience, privacy model, and highlights
     for (const tool of LLMS_FREE_TOOL_ENTRIES) {
       expect(full, `tool URL ${tool.path}`).toContain(`https://give.vn${tool.path}`)
       expect(full, `tool title ${tool.path}`).toContain(tool.title)
@@ -174,7 +184,7 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       }
     }
 
-    // All 8 PUBLIC_GUIDES expanded with every step, checklist item, and guide FAQ
+    // All PUBLIC_GUIDES expanded with every step, checklist item, and guide FAQ
     for (const guide of PUBLIC_GUIDES) {
       expect(full, `guide URL ${guide.id}`).toContain(`https://give.vn${publicGuideHref(guide.id)}`)
       expect(full, `guide title ${guide.id}`).toContain(guide.title)
@@ -205,6 +215,7 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       ["KIEM_TRA_FAQ_ITEMS", KIEM_TRA_FAQ_ITEMS],
       ["DECREE_93_FAQS", DECREE_93_FAQS],
       ["BUDGET_PLANNER_FAQS", BUDGET_PLANNER_FAQS],
+      ["CROWDFUNDING_CALCULATOR_FAQS", CROWDFUNDING_CALCULATOR_FAQS],
       ["CSR_PROPOSAL_FAQS", CSR_PROPOSAL_FAQS],
     ] as const) {
       expect(list.length, `${label} non-empty`).toBeGreaterThan(0)
@@ -227,7 +238,13 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     expect(betaIndex).toContain("https://beta.give.vn/.well-known/security.txt")
     expect(betaIndex).toContain("https://beta.give.vn/to-chuc/organizers.json")
     expect(betaIndex).toContain("https://beta.give.vn/to-chuc/export")
+    expect(betaIndex).toContain("https://beta.give.vn/du-toan-goi-von")
+    expect(betaIndex).toContain("https://beta.give.vn/nha-sang-tao")
+    expect(betaIndex).toContain("https://beta.give.vn/huong-dan/goi-von-cong-dong")
     expect(betaFull).toContain("https://beta.give.vn/llms.txt")
+    expect(betaFull).toContain("https://beta.give.vn/du-toan-goi-von")
+    expect(betaFull).toContain("https://beta.give.vn/nha-sang-tao")
+    expect(betaFull).toContain("https://beta.give.vn/huong-dan/goi-von-cong-dong")
     expect(betaFull).toContain("https://beta.give.vn/huong-dan/kiem-tra-tu-thien")
     expect(betaFull).toContain("https://beta.give.vn/embed/minh-bach")
     expect(betaFull).toContain("https://beta.give.vn/opensearch.xml")

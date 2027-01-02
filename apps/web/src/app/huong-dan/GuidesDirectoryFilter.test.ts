@@ -63,7 +63,7 @@ afterEach(() => {
 })
 
 describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => {
-  it("renders accessible search input, 5 role chips with >=44px targets, live count, and all 8 cards visible initially", () => {
+  it("renders accessible search input, 5 role chips with >=44px targets, live count, and all 9 cards visible initially", () => {
     act(() => {
       root.render(renderFixture())
     })
@@ -81,7 +81,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     const status = container.querySelector("[data-guides-result-count]")
     expect(status?.getAttribute("role")).toBe("status")
     expect(status?.getAttribute("aria-live")).toBe("polite")
-    expect(status?.textContent).toBe("Hiển thị 8/8 hướng dẫn")
+    expect(status?.textContent).toBe("Hiển thị 9/9 hướng dẫn")
 
     const chips = Array.from(container.querySelectorAll<HTMLButtonElement>("[data-guide-role-chip]"))
     expect(chips.map((c) => c.getAttribute("data-guide-role-chip"))).toEqual([
@@ -95,7 +95,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
       expect(chip.className).toContain("min-h-11")
     }
     expect(chips[0].getAttribute("aria-pressed")).toBe("true")
-    expect(visibleGuideIds(container)).toHaveLength(8)
+    expect(visibleGuideIds(container)).toHaveLength(9)
     expect(container.querySelector("[data-guides-empty-state]")).toBeNull()
   })
 
@@ -110,7 +110,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     })
 
     expect(visibleGuideIds(container)).toEqual(["tai-tro-doi-ung-csr"])
-    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 1/8 hướng dẫn")
+    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 1/9 hướng dẫn")
 
     const clearBtn = container.querySelector<HTMLButtonElement>("[data-guides-search-clear]")
     expect(clearBtn).not.toBeNull()
@@ -121,15 +121,20 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     })
 
     expect(input.value).toBe("")
-    expect(visibleGuideIds(container)).toHaveLength(8)
-    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 8/8 hướng dẫn")
+    expect(visibleGuideIds(container)).toHaveLength(9)
+    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 9/9 hướng dẫn")
     expect(document.activeElement).toBe(input)
 
     // Escape clears query when non-empty
     act(() => {
       setInputValue(input, "vietqr")
     })
-    expect(visibleGuideIds(container)).toEqual(["ung-ho-an-toan", "tao-chien-dich-minh-bach", "tao-poster-vietqr"])
+    expect(visibleGuideIds(container)).toEqual([
+      "goi-von-cong-dong",
+      "ung-ho-an-toan",
+      "tao-chien-dich-minh-bach",
+      "tao-poster-vietqr",
+    ])
 
     // Empty composition guard: Escape during Vietnamese IME composition does not clear query
     act(() => {
@@ -168,7 +173,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     })
     expect(normalEsc.defaultPrevented).toBe(true)
     expect(input.value).toBe("")
-    expect(visibleGuideIds(container)).toHaveLength(8)
+    expect(visibleGuideIds(container)).toHaveLength(9)
   })
 
   it("filters by role chip, shows empty state when no match exists, and resets everything in 1 click", () => {
@@ -183,7 +188,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
 
     expect(donorChip.getAttribute("aria-pressed")).toBe("true")
     expect(visibleGuideIds(container)).toEqual(["kiem-tra-tu-thien", "ung-ho-an-toan"])
-    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 2/8 hướng dẫn")
+    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 2/9 hướng dẫn")
 
     const input = container.querySelector<HTMLInputElement>("[data-guides-search-input]")!
     act(() => {
@@ -191,7 +196,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     })
 
     expect(visibleGuideIds(container)).toEqual([])
-    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 0/8 hướng dẫn")
+    expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 0/9 hướng dẫn")
     const gridWrapper = container.querySelector<HTMLElement>("[data-guides-grid-wrapper]")
     expect(gridWrapper?.getAttribute("data-guides-empty")).toBe("true")
     expect(gridWrapper?.hasAttribute("hidden")).toBe(false)
@@ -212,7 +217,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     expect(
       container.querySelector<HTMLButtonElement>('[data-guide-role-chip="all"]')?.getAttribute("aria-pressed")
     ).toBe("true")
-    expect(visibleGuideIds(container)).toHaveLength(8)
+    expect(visibleGuideIds(container)).toHaveLength(9)
     expect(container.querySelector("[data-guides-empty-state]")).toBeNull()
     expect(container.querySelector("[data-guides-grid-wrapper]")?.getAttribute("data-guides-empty")).toBeNull()
     expect(container.querySelector("[data-guides-grid-wrapper]")?.className).not.toContain("not-print:hidden")
@@ -261,8 +266,8 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
         window.dispatchEvent(new HashChangeEvent("hashchange"))
       })
 
-      expect(visibleGuideIds(container)).toHaveLength(8)
-      expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 8/8 hướng dẫn")
+      expect(visibleGuideIds(container)).toHaveLength(9)
+      expect(container.querySelector("[data-guides-result-count]")?.textContent).toBe("Hiển thị 9/9 hướng dẫn")
       expect(scrollSpy).toHaveBeenCalledTimes(1)
       expect(scrollSpy).toHaveBeenCalledWith({ block: "start" })
 
@@ -276,7 +281,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
         jumpLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
       })
 
-      expect(visibleGuideIds(container)).toHaveLength(8)
+      expect(visibleGuideIds(container)).toHaveLength(9)
       expect(targetCard.getAttribute("data-guide-filtered")).toBeNull()
       expect(scrollSpy).toHaveBeenCalledTimes(2)
     } finally {
@@ -412,8 +417,14 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     }
   })
 
-  it("renders 4 one-tap Vietnamese topic chips with >=44px targets and wrap gap, toggling and filtering cleanly", () => {
-    expect(GUIDE_TOPIC_CHIPS.map((c) => c.label)).toEqual(["Nghị định 93", "Sao kê", "VietQR", "CSR"])
+  it("renders 5 one-tap Vietnamese topic chips with >=44px targets and wrap gap, toggling and filtering cleanly", () => {
+    expect(GUIDE_TOPIC_CHIPS.map((c) => c.label)).toEqual([
+      "Gọi vốn cộng đồng",
+      "Nghị định 93",
+      "Sao kê",
+      "VietQR",
+      "CSR",
+    ])
 
     act(() => {
       root.render(renderFixture())
@@ -431,12 +442,19 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
 
     const topicButtons = Array.from(topicGroup.querySelectorAll<HTMLButtonElement>("button[data-guide-topic-chip]"))
     expect(topicButtons.map((btn) => btn.getAttribute("data-guide-topic-chip"))).toEqual([
+      "Gọi vốn cộng đồng",
       "Nghị định 93",
       "Sao kê ngân hàng",
       "VietQR",
       "CSR",
     ])
-    expect(topicButtons.map((btn) => btn.textContent)).toEqual(["Nghị định 93", "Sao kê", "VietQR", "CSR"])
+    expect(topicButtons.map((btn) => btn.textContent)).toEqual([
+      "Gọi vốn cộng đồng",
+      "Nghị định 93",
+      "Sao kê",
+      "VietQR",
+      "CSR",
+    ])
     for (const btn of topicButtons) {
       expect(btn.className).toContain("min-h-11")
       expect(btn.getAttribute("aria-pressed")).toBe("false")
@@ -462,16 +480,25 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     expect(csrTopic.getAttribute("aria-pressed")).toBe("true")
     expect(input.value).toBe("CSR")
     expect(visibleGuideIds(container)).toEqual(["tai-tro-doi-ung-csr"])
-    expect(status.textContent).toBe("Hiển thị 1/8 hướng dẫn")
+    expect(status.textContent).toBe("Hiển thị 1/9 hướng dẫn")
 
-    // Clicking the active topic chip toggles it off and restores all 8 guides
+    // Clicking the active topic chip toggles it off and restores all 9 guides
     act(() => {
       csrTopic.click()
     })
     expect(csrTopic.getAttribute("aria-pressed")).toBe("false")
     expect(input.value).toBe("")
-    expect(visibleGuideIds(container)).toHaveLength(8)
-    expect(status.textContent).toBe("Hiển thị 8/8 hướng dẫn")
+    expect(visibleGuideIds(container)).toHaveLength(9)
+    expect(status.textContent).toBe("Hiển thị 9/9 hướng dẫn")
+
+    // Clicking Gọi vốn cộng đồng yields goi-von-cong-dong
+    const crowdfundingChip = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="Gọi vốn cộng đồng"]')!
+    act(() => {
+      crowdfundingChip.click()
+    })
+    expect(crowdfundingChip.getAttribute("aria-pressed")).toBe("true")
+    expect(visibleGuideIds(container)).toEqual(["goi-von-cong-dong"])
+    expect(status.textContent).toBe("Hiển thị 1/9 hướng dẫn")
 
     // Clicking Nghị định 93, Sao kê, and VietQR each yields matching subsets
     const decreeChip = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="Nghị định 93"]')!
@@ -481,7 +508,7 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     expect(decreeChip.getAttribute("aria-pressed")).toBe("true")
     expect(visibleGuideIds(container)).toContain("gay-quy-nghi-dinh-93")
     expect(visibleGuideIds(container).length).toBeGreaterThan(0)
-    expect(visibleGuideIds(container).length).toBeLessThan(8)
+    expect(visibleGuideIds(container).length).toBeLessThan(9)
 
     const statementChip = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="Sao kê ngân hàng"]')!
     act(() => {
@@ -490,14 +517,19 @@ describe("GuidesDirectoryFilter (/huong-dan, Give v120D, DOS/Give#1603)", () => 
     expect(statementChip.getAttribute("aria-pressed")).toBe("true")
     expect(decreeChip.getAttribute("aria-pressed")).toBe("false")
     expect(visibleGuideIds(container)).toEqual(["sao-ke-cong-khai", "lap-du-toan-giai-ngan"])
-    expect(status.textContent).toBe("Hiển thị 2/8 hướng dẫn")
+    expect(status.textContent).toBe("Hiển thị 2/9 hướng dẫn")
 
     const vietqrChip = topicGroup.querySelector<HTMLButtonElement>('[data-guide-topic-chip="VietQR"]')!
     act(() => {
       vietqrChip.click()
     })
     expect(vietqrChip.getAttribute("aria-pressed")).toBe("true")
-    expect(visibleGuideIds(container)).toEqual(["ung-ho-an-toan", "tao-chien-dich-minh-bach", "tao-poster-vietqr"])
+    expect(visibleGuideIds(container)).toEqual([
+      "goi-von-cong-dong",
+      "ung-ho-an-toan",
+      "tao-chien-dich-minh-bach",
+      "tao-poster-vietqr",
+    ])
 
     // Accent-insensitive manual input highlights the matching topic chip
     act(() => {

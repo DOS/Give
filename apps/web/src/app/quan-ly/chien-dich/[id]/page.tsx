@@ -106,6 +106,7 @@ import { isOrganizerSocialDigestEligible } from "@/lib/organizer-social-digest"
 import { resolvePayableBankAccount } from "@/lib/payable-account"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
+import { summarizeCrowdfundingTierAvailability } from "@/lib/crowdfunding-launch-kit"
 import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import type { OrganizerTingeeLink } from "@/lib/tingee-links"
@@ -449,7 +450,7 @@ export default async function EditCampaignPage({
   // Failed back campaigns cancel all open pledges via finalize_campaign, so non-cancelled
   // counts would falsely display 0 pledges / 0% conversion (hide funnel & TOC instead).
   const isFailedBackCampaign = !isGive && campaign.status === "failed"
-  const isLiveBackCampaign = !isGive && campaign.status === "live"
+  const isBackPaymentPending = !isGive && (campaign.status === "live" || campaign.status === "settling")
   const showConversionFunnel = isOwner && !isFailedBackCampaign && (isPublicCampaign || isPrelaunchApproved)
   const realtimeSummary = getPublicTingeeRealtimeSummary()
   const isRealtimeEnabled = realtimeSummary.isRealtimeEnabled
@@ -516,7 +517,7 @@ export default async function EditCampaignPage({
           isGive ? undefined : "non_cancelled"
         )
       : Promise.resolve<number | null>(null),
-    showConversionFunnel && isPublicCampaign && !isGive && !isLiveBackCampaign
+    showConversionFunnel && isPublicCampaign && !isGive && !isBackPaymentPending
       ? countCampaignContributions(db, campaign.id, "pledge", "paid")
       : Promise.resolve<number | null>(null),
     // Structured FAQs (DOS/Give#316); a failed read degrades its section only.
@@ -600,6 +601,9 @@ export default async function EditCampaignPage({
       : null
   const now = new Date()
   const nowMs = now.getTime()
+  const crowdfundingTierAvailability = !isGive
+    ? summarizeCrowdfundingTierAvailability(tiers, now)
+    : { hasActiveTiers: false, earlyBirdAvailable: false }
   const launchKitCampaign: OrganizerLaunchKitCampaignInput = {
     slug: campaign.slug,
     title: campaign.title,
@@ -607,6 +611,9 @@ export default async function EditCampaignPage({
     status: campaign.status,
     asset: campaign.asset,
     goal_amount: campaign.goal_amount,
+    stretch_goal_amount: campaign.stretch_goal_amount ?? null,
+    hasActiveTiers: crowdfundingTierAvailability.hasActiveTiers,
+    earlyBirdAvailable: crowdfundingTierAvailability.earlyBirdAvailable,
     starts_at: campaign.starts_at,
     ends_at: campaign.ends_at,
     prelaunch_public: prelaunchPublic,
@@ -1296,6 +1303,7 @@ export default async function EditCampaignPage({
           {!isGive && (
             <RewardTiersSection
               campaignId={campaign.id}
+              campaignType={campaign.type}
               status={campaign.status}
               minContribution={campaign.min_contribution}
               startsAt={campaign.starts_at}
