@@ -47,10 +47,12 @@ export function CarrierExportPanel({
   campaignSlug,
   rows,
   totalInQuery,
+  scanTruncated = false,
 }: {
   campaignSlug: string
   rows: readonly CarrierExportRowInput[]
   totalInQuery: number
+  scanTruncated?: boolean
 }) {
   const [readinessFilter, setReadinessFilter] = useState<ShippingReadinessFilter>("all")
   const [visiblePreviewCount, setVisiblePreviewCount] = useState(PREVIEW_ROWS_STEP)
@@ -58,6 +60,7 @@ export function CarrierExportPanel({
     carrier: VietnamCarrierId
     exportedCount: number
     skippedIncompleteCount: number
+    skippedAlreadyShippedCount: number
     skippedNoShippingCount: number
     filename: string
   } | null>(null)
@@ -69,10 +72,11 @@ export function CarrierExportPanel({
     [evaluated, readinessFilter]
   )
 
-  const isMultiPage = totalInQuery > rows.length
+  const isMultiPage = totalInQuery > rows.length || scanTruncated
+  const totalLabel = `${COUNT.format(totalInQuery)}${scanTruncated ? "+" : ""}`
   const topProvinces = summary.provinces.slice(0, TOP_PROVINCES_LIMIT)
   const otherProvincesCount = summary.provinces.slice(TOP_PROVINCES_LIMIT).reduce((acc, item) => acc + item.count, 0)
-  const maxProvinceCount = Math.max(1, topProvinces[0]?.count ?? 1)
+  const sharedBarMax = Math.max(1, topProvinces[0]?.count ?? 1, otherProvincesCount)
   const previewRows = filteredRows.slice(0, visiblePreviewCount)
   const hasMorePreview = filteredRows.length > previewRows.length
 
@@ -99,6 +103,7 @@ export function CarrierExportPanel({
       carrier,
       exportedCount: result.exportedCount,
       skippedIncompleteCount: result.skippedIncompleteCount,
+      skippedAlreadyShippedCount: result.skippedAlreadyShippedCount,
       skippedNoShippingCount: result.skippedNoShippingCount,
       filename: result.filename,
     })
@@ -126,7 +131,7 @@ export function CarrierExportPanel({
           </div>
           <p className="text-sm text-muted tabular-nums">
             {isMultiPage
-              ? `Phạm vi: ${COUNT.format(rows.length)} lượt của trang hiện tại (trong tổng ${COUNT.format(totalInQuery)} lượt khớp bộ lọc).`
+              ? `Phạm vi: ${COUNT.format(rows.length)} lượt của trang hiện tại (trong tổng ${totalLabel} lượt khớp bộ lọc).`
               : `Phạm vi: ${COUNT.format(rows.length)} lượt đã thanh toán đủ trên màn hình.`}
           </p>
         </div>
@@ -165,6 +170,11 @@ export function CarrierExportPanel({
               </button>
             )
           })}
+          {summary.alreadyShippedCount > 0 && (
+            <span className="px-1 text-sm text-muted tabular-nums">
+              Đã gửi/giao: {COUNT.format(summary.alreadyShippedCount)} lượt
+            </span>
+          )}
           {summary.noShippingCount > 0 && (
             <span className="px-1 text-sm text-muted tabular-nums">
               Không cần vận chuyển: {COUNT.format(summary.noShippingCount)} lượt
@@ -264,7 +274,7 @@ export function CarrierExportPanel({
                   </div>
                   <Progress
                     value={item.count}
-                    max={maxProvinceCount}
+                    max={sharedBarMax}
                     size="sm"
                     track="surface"
                     tone="primary"
@@ -282,7 +292,7 @@ export function CarrierExportPanel({
                   </div>
                   <Progress
                     value={otherProvincesCount}
-                    max={Math.max(maxProvinceCount, otherProvincesCount)}
+                    max={sharedBarMax}
                     size="sm"
                     track="surface"
                     tone="neutral"
@@ -326,13 +336,20 @@ export function CarrierExportPanel({
           })}
         </div>
 
-        <p role="status" aria-live="polite" className="text-sm text-primary tabular-nums">
+        <p
+          role="status"
+          aria-live="polite"
+          className={clsx("text-sm text-primary tabular-nums", !exportStatus && "sr-only")}
+        >
           {exportStatus ? (
             <>
               Đã tạo file CSV {VIETNAM_CARRIER_PRESETS[exportStatus.carrier].shortName} gồm{" "}
               {COUNT.format(exportStatus.exportedCount)} đơn sẵn sàng giao
               {exportStatus.skippedIncompleteCount > 0
                 ? `, đã bỏ qua ${COUNT.format(exportStatus.skippedIncompleteCount)} lượt thiếu địa chỉ`
+                : ""}
+              {exportStatus.skippedAlreadyShippedCount > 0
+                ? `, ${COUNT.format(exportStatus.skippedAlreadyShippedCount)} lượt đã gửi/giao`
                 : ""}
               {exportStatus.skippedNoShippingCount > 0
                 ? ` và ${COUNT.format(exportStatus.skippedNoShippingCount)} lượt không cần vận chuyển`

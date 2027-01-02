@@ -80,6 +80,22 @@ const SAMPLE_ROWS: CarrierExportRowInput[] = [
     fulfillmentNote: null,
     surveySummary: null,
   },
+  {
+    id: "55555555-5555-4555-8555-555555555555",
+    referenceCode: "GVBK1005",
+    backerName: "Đỗ Lan",
+    tierTitle: "Đèn gỗ bản chuẩn",
+    requiresShipping: true,
+    intendedAmount: 450_000,
+    shippingAddress: {
+      recipient: "Đỗ Lan",
+      phone: "+84909999888",
+      address: "99 Hai Bà Trưng, Đà Nẵng",
+    },
+    fulfillmentStatus: "shipped",
+    fulfillmentNote: "GHN-DONE",
+    surveySummary: null,
+  },
 ]
 
 describe("CarrierExportPanel (DOS/Give#1811)", () => {
@@ -116,10 +132,13 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
     const panel = container.querySelector("[data-fulfillment-carrier-export]")!
     expect(panel.className).toContain("print:hidden")
 
-    expect(container.querySelector('[data-readiness-chip="all"]')?.textContent).toContain("(4)")
+    expect(container.querySelector('[data-readiness-chip="all"]')?.textContent).toContain("(5)")
     expect(container.querySelector('[data-readiness-chip="ready"]')?.textContent).toContain("(2)")
     expect(container.querySelector('[data-readiness-chip="missing_address"]')?.textContent).toContain("(1)")
+    expect(panel.textContent).toContain("Đã gửi/giao: 1 lượt")
     expect(panel.textContent).toContain("Không cần vận chuyển: 1 lượt")
+    // Empty live region stays sr-only before any download click.
+    expect(container.querySelector('[role="status"]')?.className).toContain("sr-only")
 
     expect(container.querySelector('[data-region-stat="Miền Bắc"]')?.textContent).toContain("1")
     expect(container.querySelector('[data-region-stat="Miền Nam"]')?.textContent).toContain("1")
@@ -174,12 +193,13 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
           campaignSlug: "den-go-thu-cong",
           rows: SAMPLE_ROWS,
           totalInQuery: 12,
+          scanTruncated: true,
         })
       )
     })
 
-    // Multi-page scope note appears honestly when totalInQuery > rows.length
-    expect(container.textContent).toContain("Phạm vi: 4 lượt của trang hiện tại (trong tổng 12 lượt khớp bộ lọc).")
+    // Multi-page scope note appends '+' when scanTruncated is true
+    expect(container.textContent).toContain("Phạm vi: 5 lượt của trang hiện tại (trong tổng 12+ lượt khớp bộ lọc).")
 
     for (const [carrier, label] of [
       ["ghtk", "GHTK"],
@@ -208,10 +228,14 @@ describe("CarrierExportPanel (DOS/Give#1811)", () => {
       expect(content).toContain("GVBK1002")
       expect(content).not.toContain("GVBK1003")
       expect(content).not.toContain("GVBK1004")
+      expect(content).not.toContain("GVBK1005")
 
-      const statusText = container.querySelector('[role="status"]')?.textContent ?? ""
+      const statusEl = container.querySelector('[role="status"]')!
+      expect(statusEl.className).not.toContain("sr-only")
+      const statusText = statusEl.textContent ?? ""
       expect(statusText).toContain(`Đã tạo file CSV ${label} gồm 2 đơn sẵn sàng giao`)
       expect(statusText).toContain("đã bỏ qua 1 lượt thiếu địa chỉ")
+      expect(statusText).toContain("1 lượt đã gửi/giao")
       expect(statusText).toContain("1 lượt không cần vận chuyển")
     }
 

@@ -467,7 +467,13 @@ export default async function FulfillmentPage({
               </div>
             </section>
 
-            <CarrierExportPanel campaignSlug={campaign.slug} rows={carrierExportRows} totalInQuery={total} />
+            <CarrierExportPanel
+              key={`${formKey}\0${effectiveFilters.page}`}
+              campaignSlug={campaign.slug}
+              rows={carrierExportRows}
+              totalInQuery={total}
+              scanTruncated={scanTruncated}
+            />
 
             <details
               key={filtered ? `fulfillment-filters-open-${formKey}` : "fulfillment-filters-closed"}

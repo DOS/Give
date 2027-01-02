@@ -31,7 +31,7 @@ export const SHIPPING_READINESS_FILTER_LABELS: Record<ShippingReadinessFilter, s
   missing_address: "Thiếu địa chỉ giao hàng",
 }
 
-export type ShippingReadinessStatus = "ready" | "missing_address" | "no_shipping"
+export type ShippingReadinessStatus = "ready" | "missing_address" | "already_shipped" | "no_shipping"
 export type ShippingMissingField = "recipient" | "phone" | "address"
 
 export const MISSING_FIELD_LABELS: Record<ShippingMissingField, string> = {
@@ -173,6 +173,7 @@ export interface FulfillmentReadinessSummary {
   total: number
   readyCount: number
   missingAddressCount: number
+  alreadyShippedCount: number
   noShippingCount: number
   regions: RegionBreakdownItem[]
   provinces: ProvinceBreakdownItem[]
@@ -184,6 +185,7 @@ export interface CarrierExportResult {
   csv: string
   exportedCount: number
   skippedIncompleteCount: number
+  skippedAlreadyShippedCount: number
   skippedNoShippingCount: number
   skippedTotalCount: number
   skippedReferenceCodes: string[]
@@ -197,6 +199,8 @@ export interface CarrierExportOptions {
 
 const UNKNOWN_PROVINCE = "Chưa rõ tỉnh/thành"
 const PHONE_FORMAT = /^\+?[0-9][0-9 .-]{7,18}[0-9]$/
+const VN_DOMESTIC_PHONE = /^0[1-9][0-9]{7,9}$/
+const STREET_PREFIX_GUARD = /(?:^|\s)(?:duong|pho|ngo|hem|ngach|dai lo|quoc lo|tinh lo|cau)$/
 
 interface ProvinceEntry {
   canonical: string
@@ -261,7 +265,11 @@ const VIETNAM_PROVINCES: readonly ProvinceEntry[] = [
   { canonical: "Cần Thơ", region: "Miền Nam", aliases: ["can tho"] },
   { canonical: "Bình Dương", region: "Miền Nam", aliases: ["binh duong"] },
   { canonical: "Đồng Nai", region: "Miền Nam", aliases: ["dong nai", "bien hoa"] },
-  { canonical: "Bà Rịa - Vũng Tàu", region: "Miền Nam", aliases: ["ba ria vung tau", "brvt", "vung tau", "ba ria"] },
+  {
+    canonical: "Bà Rịa - Vũng Tàu",
+    region: "Miền Nam",
+    aliases: ["ba ria vung tau", "br vt", "brvt", "vung tau", "ba ria"],
+  },
   { canonical: "Tây Ninh", region: "Miền Nam", aliases: ["tay ninh"] },
   { canonical: "Bình Phước", region: "Miền Nam", aliases: ["binh phuoc"] },
   { canonical: "Long An", region: "Miền Nam", aliases: ["long an"] },
@@ -279,17 +287,19 @@ const VIETNAM_PROVINCES: readonly ProvinceEntry[] = [
 ]
 
 const ALIAS_TO_PROVINCE = new Map<string, ProvinceEntry>()
-const SORTED_MULTIWORD_ALIASES: { alias: string; entry: ProvinceEntry }[] = []
+const SORTED_TRAILING_ALIASES: { alias: string; entry: ProvinceEntry }[] = []
 
 for (const entry of VIETNAM_PROVINCES) {
   for (const alias of entry.aliases) {
     ALIAS_TO_PROVINCE.set(alias, entry)
-    if (alias.includes(" ")) {
-      SORTED_MULTIWORD_ALIASES.push({ alias, entry })
+    // Only multi-word aliases and unambiguous >= 3-char postal tokens (e.g. tphcm, hcm, hanoi, hue)
+    // are eligible for end-of-string matching when no comma/newline separates the city.
+    if (alias.includes(" ") || alias.length >= 3) {
+      SORTED_TRAILING_ALIASES.push({ alias, entry })
     }
   }
 }
-SORTED_MULTIWORD_ALIASES.sort((a, b) => b.alias.length - a.alias.length)
+SORTED_TRAILING_ALIASES.sort((a, b) => b.alias.length - a.alias.length)
 
 function normalizePlain(value: string): string {
   return value
@@ -304,8 +314,10 @@ function normalizePlain(value: string): string {
 
 function stripAdminPrefix(segment: string): string {
   return segment
+    .replace(/\s+\d{5,6}$/, "")
     .replace(/^(?:thanh pho|tp|tinh|viet nam|vn)\s+/, "")
     .replace(/\s+(?:viet nam|vn)$/, "")
+    .replace(/\s+\d{5,6}$/, "")
     .trim()
 }
 
@@ -347,7 +359,7 @@ export function extractVietnamProvinceAndRegion(
   }
 
   const segments = trimmed
-    .split(/[,;\n/|]+/)
+    .split(/[,;\n\r/|]+/)
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
 
@@ -360,33 +372,29 @@ export function extractVietnamProvinceAndRegion(
     }
   }
 
-  // Fallback: match unmistakable multi-word aliases at the end of the normalized text.
-  const whole = stripAdminPrefix(normalizePlain(trimmed))
-  for (const candidate of SORTED_MULTIWORD_ALIASES) {
-    if (whole === candidate.alias || whole.endsWith(` ${candidate.alias}`)) {
+  // Fallback: match only unambiguous trailing aliases at the very end of the last segment
+  // (never match arbitrary street names in the middle of the address).
+  const lastSegment = segments.at(-1) ?? trimmed
+  const whole = stripAdminPrefix(normalizePlain(lastSegment))
+  for (const candidate of SORTED_TRAILING_ALIASES) {
+    if (whole === candidate.alias) {
       return {
         province: candidate.entry.canonical,
         region: candidate.entry.region,
         hasKnownProvince: true,
       }
     }
-  }
-
-  // Secondary fallback: rightmost multi-word alias appearing as a full token sequence.
-  const paddedWhole = ` ${whole} `
-  let bestEntry: ProvinceEntry | null = null
-  let bestIndex = -1
-  let bestLen = 0
-  for (const candidate of SORTED_MULTIWORD_ALIASES) {
-    const idx = paddedWhole.lastIndexOf(` ${candidate.alias} `)
-    if (idx > bestIndex || (idx === bestIndex && candidate.alias.length > bestLen)) {
-      bestIndex = idx
-      bestLen = candidate.alias.length
-      bestEntry = candidate.entry
+    const suffix = ` ${candidate.alias}`
+    if (whole.endsWith(suffix)) {
+      const before = stripAdminPrefix(whole.slice(0, whole.length - suffix.length))
+      if (!STREET_PREFIX_GUARD.test(before)) {
+        return {
+          province: candidate.entry.canonical,
+          region: candidate.entry.region,
+          hasKnownProvince: true,
+        }
+      }
     }
-  }
-  if (bestEntry && bestIndex >= 0) {
-    return { province: bestEntry.canonical, region: bestEntry.region, hasKnownProvince: true }
   }
 
   return { province: UNKNOWN_PROVINCE, region: "Khác", hasKnownProvince: false }
@@ -398,10 +406,39 @@ function readText(value: unknown): string {
   return ""
 }
 
-function isValidCarrierPhone(phone: string): boolean {
-  if (!PHONE_FORMAT.test(phone)) return false
-  const digits = phone.replace(/[^0-9]/g, "")
-  return digits.length >= 9 && digits.length <= 15
+function readRawText(value: unknown): string {
+  if (typeof value === "string") return value.trim()
+  if (typeof value === "number" && Number.isFinite(value)) return String(value).trim()
+  return ""
+}
+
+/**
+ * Normalizes a Vietnamese phone number to domestic `0xxxxxxxxx` format so carrier
+ * bulk portals accept it cleanly without triggering CSV formula prefixing on `+84`.
+ * Rejects non-Vietnamese `+` international numbers and malformed strings.
+ */
+export function normalizeVietnamCarrierPhone(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!PHONE_FORMAT.test(trimmed)) return null
+  const compact = trimmed.replace(/[\s.-]/g, "")
+
+  if (compact.startsWith("+84")) {
+    const local = `0${compact.slice(3)}`
+    return VN_DOMESTIC_PHONE.test(local) ? local : null
+  }
+  if (compact.startsWith("+")) {
+    return null
+  }
+  if (compact.startsWith("84") && compact.length >= 10 && compact.length <= 12) {
+    const local = `0${compact.slice(2)}`
+    if (VN_DOMESTIC_PHONE.test(local)) return local
+  }
+  return VN_DOMESTIC_PHONE.test(compact) ? compact : null
+}
+
+function truncateCodePoints(value: string, max: number): string {
+  const chars = Array.from(value)
+  return chars.length <= max ? value : chars.slice(0, max).join("")
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -411,25 +448,34 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function extractNormalizedShipping(input: CarrierExportRowInput): NormalizedShippingDetails {
   const addrObj = isPlainObject(input.shippingAddress) ? input.shippingAddress : null
   const recipient = addrObj ? readText(addrObj.recipient) : ""
-  const phone = addrObj ? readText(addrObj.phone) : ""
-  const address = addrObj ? readText(addrObj.address) : ""
+  const rawPhone = addrObj ? readText(addrObj.phone) : ""
+  const normalizedPhone = normalizeVietnamCarrierPhone(rawPhone)
+  const phone = normalizedPhone ?? rawPhone
+  const rawAddress = addrObj ? readRawText(addrObj.address) : ""
+  const address = readText(rawAddress)
 
   const ward = addrObj ? readText(addrObj.ward) : ""
   const district = addrObj ? readText(addrObj.district) : ""
   const explicitProvince = addrObj ? readText(addrObj.province) || readText(addrObj.city) : ""
   const addressNote = addrObj ? readText(addrObj.note) : ""
 
-  const normalizedMain = normalizePlain(address)
+  const paddedNormalizedMain = ` ${normalizePlain(address)} `
   const addressParts: string[] = []
-  if (address) addressParts.push(address)
+  const rawAddressParts: string[] = []
+  if (address) {
+    addressParts.push(address)
+    rawAddressParts.push(rawAddress)
+  }
   for (const part of [ward, district, explicitProvince]) {
     if (!part) continue
     const normPart = normalizePlain(part)
-    if (normPart && !normalizedMain.includes(normPart)) {
+    if (normPart && !paddedNormalizedMain.includes(` ${normPart} `)) {
       addressParts.push(part)
+      rawAddressParts.push(part)
     }
   }
   const fullAddress = addressParts.join(", ")
+  const rawAddressForProvince = rawAddressParts.join(", ")
 
   const noteParts: string[] = []
   if (addressNote) noteParts.push(addressNote)
@@ -439,9 +485,9 @@ function extractNormalizedShipping(input: CarrierExportRowInput): NormalizedShip
   if (input.fulfillmentNote && input.fulfillmentNote.trim().length > 0) {
     noteParts.push(input.fulfillmentNote.trim())
   }
-  const deliveryNote = noteParts.join(" | ").slice(0, CARRIER_NOTE_MAX).trim()
+  const deliveryNote = truncateCodePoints(noteParts.join(" | "), CARRIER_NOTE_MAX).trim()
 
-  const provinceInfo = extractVietnamProvinceAndRegion(fullAddress, explicitProvince || null)
+  const provinceInfo = extractVietnamProvinceAndRegion(rawAddressForProvince, explicitProvince || null)
 
   return {
     recipient,
@@ -457,18 +503,22 @@ function extractNormalizedShipping(input: CarrierExportRowInput): NormalizedShip
 
 /**
  * Classifies one paid pledge row for carrier bulk export readiness without
- * mutating or leaking PII.
+ * mutating or leaking PII. Rows already marked `shipped` or `delivered` are
+ * excluded from `ready` so organizers shipping in waves never duplicate waybills.
  */
 export function evaluateCarrierRow(input: CarrierExportRowInput): EvaluatedCarrierRow {
   const shipping = extractNormalizedShipping(input)
   if (!input.requiresShipping) {
     return { input, readiness: "no_shipping", missingFields: [], shipping }
   }
+  if (input.fulfillmentStatus === "shipped" || input.fulfillmentStatus === "delivered") {
+    return { input, readiness: "already_shipped", missingFields: [], shipping }
+  }
 
   const missingFields: ShippingMissingField[] = []
   if (shipping.recipient.length < 2) missingFields.push("recipient")
-  if (!isValidCarrierPhone(shipping.phone)) missingFields.push("phone")
-  if (shipping.fullAddress.length < 10) missingFields.push("address")
+  if (normalizeVietnamCarrierPhone(shipping.phone) === null) missingFields.push("phone")
+  if (shipping.address.length < 3 || shipping.fullAddress.length < 10) missingFields.push("address")
 
   return {
     input,
@@ -496,6 +546,7 @@ export function filterEvaluatedCarrierRows(
 export function summarizeFulfillmentReadiness(rows: readonly EvaluatedCarrierRow[]): FulfillmentReadinessSummary {
   let readyCount = 0
   let missingAddressCount = 0
+  let alreadyShippedCount = 0
   let noShippingCount = 0
 
   const regionCounts = new Map<VietnamRegion, number>()
@@ -513,6 +564,8 @@ export function summarizeFulfillmentReadiness(rows: readonly EvaluatedCarrierRow
       }
     } else if (row.readiness === "missing_address") {
       missingAddressCount += 1
+    } else if (row.readiness === "already_shipped") {
+      alreadyShippedCount += 1
     } else {
       noShippingCount += 1
     }
@@ -531,6 +584,7 @@ export function summarizeFulfillmentReadiness(rows: readonly EvaluatedCarrierRow
     total: rows.length,
     readyCount,
     missingAddressCount,
+    alreadyShippedCount,
     noShippingCount,
     regions,
     provinces,
@@ -544,6 +598,17 @@ function safeNonNegativeInt(value: number, fallback = 0): number {
 
 function formatDateStamp(dateStamp?: string): string {
   if (dateStamp && /^\d{4}-\d{2}-\d{2}$/.test(dateStamp)) return dateStamp
+  try {
+    const formatted = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date())
+    if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) return formatted
+  } catch {
+    // Fallback below if Intl timeZone is unavailable
+  }
   const now = new Date()
   const y = now.getUTCFullYear()
   const m = String(now.getUTCMonth() + 1).padStart(2, "0")
@@ -631,6 +696,7 @@ export function buildVietnamCarrierCsv(
 
   const dataRows: CsvCell[][] = []
   let skippedIncompleteCount = 0
+  let skippedAlreadyShippedCount = 0
   let skippedNoShippingCount = 0
   const skippedReferenceCodes: string[] = []
 
@@ -644,6 +710,8 @@ export function buildVietnamCarrierCsv(
       if (skippedReferenceCodes.length < SKIPPED_CODES_PREVIEW_MAX && row.input.referenceCode) {
         skippedReferenceCodes.push(row.input.referenceCode)
       }
+    } else if (row.readiness === "already_shipped") {
+      skippedAlreadyShippedCount += 1
     } else {
       skippedNoShippingCount += 1
     }
@@ -660,8 +728,9 @@ export function buildVietnamCarrierCsv(
     csv,
     exportedCount: dataRows.length,
     skippedIncompleteCount,
+    skippedAlreadyShippedCount,
     skippedNoShippingCount,
-    skippedTotalCount: skippedIncompleteCount + skippedNoShippingCount,
+    skippedTotalCount: skippedIncompleteCount + skippedAlreadyShippedCount + skippedNoShippingCount,
     skippedReferenceCodes,
   }
 }

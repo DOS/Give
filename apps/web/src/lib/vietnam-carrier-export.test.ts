@@ -11,6 +11,7 @@ import {
   evaluateCarrierRows,
   extractVietnamProvinceAndRegion,
   filterEvaluatedCarrierRows,
+  normalizeVietnamCarrierPhone,
   summarizeFulfillmentReadiness,
   VIETNAM_CARRIER_PRESETS,
   vietnamCarrierCsvFilename,
@@ -96,6 +97,9 @@ describe("extractVietnamProvinceAndRegion", () => {
     ["19 Trần Phú, Nha Trang, Khánh Hòa", "Khánh Hòa", "Miền Trung"],
     ["14 Đại lộ Hòa Bình, Ninh Kiều, Cần Thơ", "Cần Thơ", "Miền Nam"],
     ["77 Đường 30/4, Vũng Tàu, BR-VT", "Bà Rịa - Vũng Tàu", "Miền Nam"],
+    ["77 Đường 30/4, Phường 1, BR-VT", "Bà Rịa - Vũng Tàu", "Miền Nam"],
+    ["12 Điện Biên Phủ, Quận 1 TPHCM", "TP. Hồ Chí Minh", "Miền Nam"],
+    ["12 Lê Lợi\nQuận 1\nTP.HCM", "TP. Hồ Chí Minh", "Miền Nam"],
     ["15 Nguyễn Trãi, Biên Hòa, Đồng Nai", "Đồng Nai", "Miền Nam"],
     ["123 Đường ABC, Khu phố 2, Đà Lạt, Lâm Đồng", "Lâm Đồng", "Miền Trung"],
   ])("detects province and region for %s", (address, expectedProvince, expectedRegion) => {
@@ -116,8 +120,18 @@ describe("extractVietnamProvinceAndRegion", () => {
     })
   })
 
-  it("returns unknown fallback when no Vietnam province matches and avoids short-token false positives", () => {
+  it("returns unknown fallback when no Vietnam province matches and avoids street-name false positives", () => {
     expect(extractVietnamProvinceAndRegion("Số 5 ngõ 12 đường An Dương Vương")).toEqual({
+      province: "Chưa rõ tỉnh/thành",
+      region: "Khác",
+      hasKnownProvince: false,
+    })
+    expect(extractVietnamProvinceAndRegion("123 Điện Biên Phủ, Phường 15, Quận Bình Thạnh")).toEqual({
+      province: "Chưa rõ tỉnh/thành",
+      region: "Khác",
+      hasKnownProvince: false,
+    })
+    expect(extractVietnamProvinceAndRegion("55 Đường Hà Nội")).toEqual({
       province: "Chưa rõ tỉnh/thành",
       region: "Khác",
       hasKnownProvince: false,
@@ -184,16 +198,64 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
     )
     expect(badPhoneAndShortAddr.readiness).toBe("missing_address")
     expect(badPhoneAndShortAddr.missingFields).toEqual(["phone", "address"])
+
+    const shipped = evaluateCarrierRow(makeRow({ id: "6", fulfillmentStatus: "shipped" }))
+    expect(shipped.readiness).toBe("already_shipped")
+    expect(shipped.missingFields).toEqual([])
+
+    const delivered = evaluateCarrierRow(makeRow({ id: "7", fulfillmentStatus: "delivered" }))
+    expect(delivered.readiness).toBe("already_shipped")
+    expect(delivered.missingFields).toEqual([])
+
+    const emptyStreet = evaluateCarrierRow(
+      makeRow({
+        id: "8",
+        shippingAddress: {
+          recipient: "Trần Hà",
+          phone: "0901234567",
+          address: "",
+          ward: "Phường Bến Nghé",
+          district: "Quận 1",
+          province: "TP. Hồ Chí Minh",
+        },
+      })
+    )
+    expect(emptyStreet.readiness).toBe("missing_address")
+    expect(emptyStreet.missingFields).toEqual(["address"])
+
+    const foreignPhone = evaluateCarrierRow(
+      makeRow({
+        id: "9",
+        shippingAddress: {
+          recipient: "Trần Hà",
+          phone: "+14155551234",
+          address: "12 Lê Lợi, Quận 1, TP.HCM",
+        },
+      })
+    )
+    expect(foreignPhone.readiness).toBe("missing_address")
+    expect(foreignPhone.missingFields).toEqual(["phone"])
   })
 
-  it("merges structured ward/district/province without duplication and combines delivery notes", () => {
+  it("normalizes Vietnamese +84 / 84 phone numbers to domestic 0xxxxxxxxx and rejects non-VN numbers", () => {
+    expect(normalizeVietnamCarrierPhone("0901234567")).toBe("0901234567")
+    expect(normalizeVietnamCarrierPhone("+84901234567")).toBe("0901234567")
+    expect(normalizeVietnamCarrierPhone("+84 90 123 4567")).toBe("0901234567")
+    expect(normalizeVietnamCarrierPhone("84901234567")).toBe("0901234567")
+    expect(normalizeVietnamCarrierPhone("028-3823-4567")).toBe("02838234567")
+    expect(normalizeVietnamCarrierPhone("+14155551234")).toBeNull()
+    expect(normalizeVietnamCarrierPhone("+SUM(1,2)")).toBeNull()
+    expect(normalizeVietnamCarrierPhone("12345")).toBeNull()
+  })
+
+  it("merges structured ward/district/province using token-boundary dedup (Phường 1 vs Phường 15) and combines delivery notes", () => {
     const row = evaluateCarrierRow(
       makeRow({
         shippingAddress: {
           recipient: "Phạm Lan",
           phone: "0912345678",
-          address: "42 Nguyễn Văn Cừ",
-          ward: "Phường 2",
+          address: "42 Đường Phường 15",
+          ward: "Phường 1",
           district: "Quận 5",
           province: "TP. Hồ Chí Minh",
           note: "Gọi trước khi giao",
@@ -203,7 +265,7 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
       })
     )
     expect(row.readiness).toBe("ready")
-    expect(row.shipping.fullAddress).toBe("42 Nguyễn Văn Cừ, Phường 2, Quận 5, TP. Hồ Chí Minh")
+    expect(row.shipping.fullAddress).toBe("42 Đường Phường 15, Phường 1, Quận 5, TP. Hồ Chí Minh")
     expect(row.shipping.deliveryNote).toBe("Gọi trước khi giao | Kích cỡ: L | Đóng gói kỹ")
   })
 
@@ -227,9 +289,11 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
       }),
       makeRow({ id: "5", referenceCode: "GV5", shippingAddress: null }),
       makeRow({ id: "6", referenceCode: "GV6", requiresShipping: false, shippingAddress: null }),
+      makeRow({ id: "7", referenceCode: "GV7", fulfillmentStatus: "shipped" }),
+      makeRow({ id: "8", referenceCode: "GV8", fulfillmentStatus: "delivered" }),
     ])
 
-    expect(filterEvaluatedCarrierRows(evaluated, "all")).toHaveLength(6)
+    expect(filterEvaluatedCarrierRows(evaluated, "all")).toHaveLength(8)
     expect(filterEvaluatedCarrierRows(evaluated, "ready").map((r) => r.input.referenceCode)).toEqual([
       "GV1",
       "GV3",
@@ -241,9 +305,10 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
     ])
 
     const summary = summarizeFulfillmentReadiness(evaluated)
-    expect(summary.total).toBe(6)
+    expect(summary.total).toBe(8)
     expect(summary.readyCount).toBe(3)
     expect(summary.missingAddressCount).toBe(2)
+    expect(summary.alreadyShippedCount).toBe(2)
     expect(summary.noShippingCount).toBe(1)
     expect(summary.regions).toEqual([
       { region: "Miền Bắc", count: 1 },
@@ -285,6 +350,11 @@ describe("buildVietnamCarrierCsv", () => {
           requiresShipping: false,
           shippingAddress: null,
         }),
+        makeRow({
+          id: "r4",
+          referenceCode: "GVBK1004",
+          fulfillmentStatus: "shipped",
+        }),
       ]
 
       const result = buildVietnamCarrierCsv(inputs, carrier, {
@@ -297,8 +367,9 @@ describe("buildVietnamCarrierCsv", () => {
       expect(vietnamCarrierCsvFilename(carrier, "Đèn gỗ thủ công!", "2027-01-02")).toBe(expectedFilename)
       expect(result.exportedCount).toBe(1)
       expect(result.skippedIncompleteCount).toBe(1)
+      expect(result.skippedAlreadyShippedCount).toBe(1)
       expect(result.skippedNoShippingCount).toBe(1)
-      expect(result.skippedTotalCount).toBe(2)
+      expect(result.skippedTotalCount).toBe(3)
       expect(result.skippedReferenceCodes).toEqual(["GVBK1002"])
 
       const parsed = parseCsvLines(result.csv)
@@ -361,10 +432,11 @@ describe("buildVietnamCarrierCsv", () => {
     const parsed = parseCsvLines(result.csv)
     expect(parsed).toHaveLength(2)
 
-    // Every formula-trigger cell is prefixed with a leading single quote by canonical buildCsv()
+    // Every formula-trigger cell is prefixed with a leading single quote by canonical buildCsv();
+    // Vietnamese +84 phone is normalized to clean domestic 0901234567 for carrier portal acceptance.
     expect(parsed[1][0]).toBe("'=CMD|' /C calc'!A0")
     expect(parsed[1][1]).toBe("'+SUM(1,2)")
-    expect(parsed[1][2]).toBe("'+84901234567")
+    expect(parsed[1][2]).toBe("0901234567")
     expect(parsed[1][3]).toBe('\'@IMPORTXML("http://x","//a"), 12 Lê Lợi, Hà Nội')
     expect(parsed[1][5]).toBe('\'=HYPERLINK("https://evil.example")')
     expect(parsed[1][10]).toBe("'-2+3 | \u200B+MALICIOUS | =1+1")
