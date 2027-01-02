@@ -311,6 +311,9 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
 
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n')).toBe(true)
     expect(xml).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">')
+    expect(GUIDES_RSS_TITLE).toContain("gọi vốn cộng đồng")
+    expect(GUIDES_RSS_TITLE).toContain("từ thiện minh bạch")
+    expect(GUIDES_RSS_TITLE).not.toContain("\u2014")
     expect(xml).toContain(`<title>${escapeXml(GUIDES_RSS_TITLE)}</title>`)
     expect(xml).toContain("<link>https://give.vn/huong-dan</link>")
     expect(xml).toContain(

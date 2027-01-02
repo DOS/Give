@@ -57,6 +57,11 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
 
       expect(title.endsWith("(Dự án mẫu)"), `${slug}:title`).toBe(true)
       expect(shortTitle.endsWith("(Dự án mẫu)"), `${slug}:shortTitle`).toBe(true)
+      expect(title, `${slug}:title no em-dash`).not.toContain("\u2014")
+      expect(shortTitle, `${slug}:shortTitle no em-dash`).not.toContain("\u2014")
+      for (const tier of dataset.rewardTiers) {
+        expect(tier.title, `${slug}:${tier.id}:title no em-dash`).not.toContain("\u2014")
+      }
       expect(title, `${slug}:title`).not.toMatch(/^(?:Chiến dịch mẫu|Dự án mẫu):/)
       expect(shortTitle, `${slug}:shortTitle`).not.toMatch(/^(?:Chiến dịch mẫu|Dự án mẫu):/)
 

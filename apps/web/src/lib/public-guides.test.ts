@@ -201,6 +201,14 @@ describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469, v110C #1493
     expect(fullText).toContain("/giao-qua")
     expect(fullText).toContain("không giữ tiền hộ")
     expect(fullText).toContain("không thay thế tư vấn thuế")
+
+    // Clarifies end-of-campaign finalization before opening the VietQR payment collection window (DOS/Give#1848)
+    const step4 = playbook!.steps.find((s) => s.id === "transparent-production-and-fulfillment")!
+    const zeroFeeFaq = playbook!.faqs.find((f) => f.id === "goi-von-zero-fee-direct")!
+    expect(step4.summary).toContain("kết thúc thời hạn gọi vốn")
+    expect(step4.summary).toContain("mở đợt thanh toán VietQR")
+    expect(zeroFeeFaq.answer).toContain("kết thúc thời hạn gọi vốn")
+    expect(zeroFeeFaq.answer).toContain("mở đợt thanh toán VietQR")
   })
 
   it("provides plain-Vietnamese hub FAQs with unique IDs, zero PII, and zero vendor jargon", () => {

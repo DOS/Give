@@ -54,9 +54,10 @@ describe("demo-campaign-cards parity & homepage client bundle isolation (DOS/Giv
       expect(cardSlugs).toEqual(fullSlugs)
     }
 
-    // Never ship hardcoded "Còn N ngày" countdown copy on homepage/explore cards (DOS/Give#1137)
+    // Never ship hardcoded "Còn N ngày" countdown copy or U+2014 em-dashes in card titles (DOS/Give#1137, #1848)
     for (const card of SAMPLE_CAMPAIGN_CARDS) {
       expect(card.overview.daysRemainingLabel, card.overview.slug).not.toMatch(/còn\s+\d+\s+ngày/i)
+      expect(card.overview.shortTitle, `${card.overview.slug}:shortTitle`).not.toContain("\u2014")
     }
   })
 

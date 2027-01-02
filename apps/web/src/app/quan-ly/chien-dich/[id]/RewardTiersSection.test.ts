@@ -788,6 +788,23 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
 
         // NEVER auto-submits the form.
         expect(submitSpy).not.toHaveBeenCalled()
+
+        // Shows live unedited placeholder warning while preset placeholders remain, then clears once replaced (DOS/Give#1848).
+        const placeholderWarning = container.querySelector('[data-tier-preset-placeholder-warning="true"]')
+        expect(placeholderWarning).not.toBeNull()
+        expect(placeholderWarning?.textContent).toContain("[Tên sản phẩm]")
+
+        const descSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+        act(() => {
+          setInputValue(titleInput, "Combo gia đình - Trà Shan Tuyết")
+          if (descSetter) {
+            descSetter.call(descTextarea, "Bộ 3 hộp Trà Shan Tuyết cổ thụ kèm thiệp cảm ơn.")
+          } else {
+            descTextarea.value = "Bộ 3 hộp Trà Shan Tuyết cổ thụ kèm thiệp cảm ơn."
+          }
+          descTextarea.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        expect(container.querySelector('[data-tier-preset-placeholder-warning="true"]')).toBeNull()
       } finally {
         act(() => root.unmount())
         container.remove()
