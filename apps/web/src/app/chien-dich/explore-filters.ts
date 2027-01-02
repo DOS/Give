@@ -1,8 +1,10 @@
 import {
   DEFAULT_DISCOVERY,
   discoveryHref,
+  isDiscoveryHighlightSort,
   type CampaignType,
   type DiscoveryFilters,
+  type DiscoverySort,
   type DiscoveryStatus,
   type ListedCampaign,
 } from "@/lib/campaigns"
@@ -22,6 +24,57 @@ export const DEFAULT_EXPLORE_TRUST_FILTERS: ExploreTrustFilters = {
   match: false,
   realtime: false,
 }
+
+export type ExploreQuickFilterKey = "crowdfunding" | "prelaunch" | "charity" | "all"
+
+export interface ExploreQuickFilterOption {
+  readonly key: ExploreQuickFilterKey
+  readonly label: string
+  readonly type: CampaignType | null
+  readonly status: DiscoveryStatus
+  readonly tone: "accent" | "primary"
+}
+
+export interface ExploreQuickFilterItem extends ExploreQuickFilterOption {
+  readonly href: string
+  readonly active: boolean
+}
+
+/**
+ * Crowdfunding-first 1-tap quick filters shown at the top of `/chien-dich`
+ * (Give v141E, DOS/Give#1838), reusing existing `discoveryHref` query params
+ * with zero DB changes.
+ */
+export const EXPLORE_QUICK_FILTER_OPTIONS: readonly ExploreQuickFilterOption[] = [
+  {
+    key: "crowdfunding",
+    label: "Dự án sáng tạo",
+    type: "back",
+    status: "live",
+    tone: "accent",
+  },
+  {
+    key: "prelaunch",
+    label: "Sắp mở quỹ",
+    type: null,
+    status: "prelaunch",
+    tone: "primary",
+  },
+  {
+    key: "charity",
+    label: "Từ thiện minh bạch",
+    type: "give",
+    status: "live",
+    tone: "primary",
+  },
+  {
+    key: "all",
+    label: "Tất cả",
+    type: null,
+    status: "live",
+    tone: "primary",
+  },
+] as const
 
 export const EXPLORE_TRUST_FILTER_OPTIONS: readonly {
   key: ExploreTrustFilterKey
@@ -97,6 +150,62 @@ export function exploreDiscoveryHref(filters: ExploreHrefFilters, hash?: string)
       : `${baseHref}?${extraQuery}`
     : baseHref
   return hash ? `${withTrust}#${hash}` : withTrust
+}
+
+/**
+ * Resolves which Crowdfunding-First quick filter chip is active for the
+ * current discovery state. Matches each chip's exact `(type, status)` preset
+ * so `aria-current="page"` is set on at most one chip and never falsely marks
+ * a broader preset when narrowed (e.g. `type=back&status=prelaunch`) or when
+ * browsing `ended`/`all` statuses.
+ */
+export function resolveActiveExploreQuickFilter(
+  current: Pick<DiscoveryFilters, "type" | "status">
+): ExploreQuickFilterKey | null {
+  if (current.status === "prelaunch") return current.type === null ? "prelaunch" : null
+  if (current.status !== "live") return null
+  if (current.type === "back") return "crowdfunding"
+  if (current.type === "give") return "charity"
+  return "all"
+}
+
+function quickFilterCompatibleSort(
+  targetStatus: DiscoveryStatus,
+  currentSort: DiscoverySort | undefined
+): DiscoverySort | undefined {
+  if (targetStatus === "prelaunch" && currentSort && isDiscoveryHighlightSort(currentSort)) {
+    return DEFAULT_DISCOVERY.sort
+  }
+  return currentSort
+}
+
+/**
+ * Builds the 1-tap Crowdfunding-First quick filter links for `/chien-dich`.
+ * Switching quick filters resets `category` and `page` (preventing cross-type
+ * ghost categories and stale deep pagination) and drops incompatible trust
+ * flags or live-only highlight sorts so 1-tap navigation never lands on a
+ * guaranteed 0-result dead-end (`match=1` is give-only; `match=1`,
+ * `realtime=1`, and highlight sorts cannot match `prelaunch` rows).
+ */
+export function buildExploreQuickFilterItems(
+  current: Pick<DiscoveryFilters, "type" | "status">,
+  keep: ExploreHrefFilters
+): ExploreQuickFilterItem[] {
+  const activeKey = resolveActiveExploreQuickFilter(current)
+  return EXPLORE_QUICK_FILTER_OPTIONS.map((option) => ({
+    ...option,
+    href: exploreDiscoveryHref({
+      ...keep,
+      type: option.type,
+      status: option.status,
+      category: null,
+      sort: quickFilterCompatibleSort(option.status, keep.sort),
+      match: option.type === "back" || option.status === "prelaunch" ? false : keep.match,
+      realtime: option.status === "prelaunch" ? false : keep.realtime,
+      page: 1,
+    }),
+    active: activeKey === option.key,
+  }))
 }
 
 /**

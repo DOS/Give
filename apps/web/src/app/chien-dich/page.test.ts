@@ -1369,6 +1369,119 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(html).not.toMatch(
         /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|green|emerald|blue|sky)-/
       )
+      expect(html).not.toContain("\u2014")
+    })
+  })
+
+  describe("Crowdfunding-first quick filters & creator acquisition strip (Give v141E, DOS/Give#1838)", () => {
+    it("renders 1-tap Crowdfunding-First quick filter links with active aria-current semantics, min-h-11, and responsive wrapping", async () => {
+      const def = await renderDiscovery({})
+      const quickNav = def.doc.querySelector("[data-explore-quick-filters]")
+      expect(quickNav?.tagName).toBe("NAV")
+      expect(quickNav?.getAttribute("aria-label")).toBe("Khám phá nhanh gọi vốn")
+      expect(quickNav?.querySelector("ul")?.className).toContain("flex-wrap")
+
+      expect(navLinks(def.doc, "Khám phá nhanh gọi vốn")).toEqual([
+        { label: "Dự án sáng tạo", href: "/chien-dich?type=back", current: false },
+        { label: "Sắp mở quỹ", href: "/chien-dich?status=prelaunch", current: false },
+        { label: "Từ thiện minh bạch", href: "/chien-dich?type=give", current: false },
+        { label: "Tất cả", href: "/chien-dich", current: true },
+      ])
+
+      const chips = Array.from(quickNav!.querySelectorAll("a"))
+      expect(chips).toHaveLength(4)
+      for (const chip of chips) {
+        expect(chip.className).toContain("min-h-11")
+      }
+      expect(quickNav?.querySelector('[data-quick-filter="all"]')?.getAttribute("data-active")).toBe("true")
+      expect(quickNav?.querySelector('[data-quick-filter="all"]')?.className).toContain("bg-primary-soft")
+
+      // Active "Dự án sáng tạo" uses Give semantic accent tokens, clears category/page, and drops incompatible trust/sort params.
+      const backView = await renderDiscovery({
+        type: "back",
+        category: "cong-nghe",
+        q: "boardgame",
+        sort: "newest",
+        page: "3",
+        match: "1",
+        realtime: "1",
+      })
+      expect(navLinks(backView.doc, "Khám phá nhanh gọi vốn")).toEqual([
+        { label: "Dự án sáng tạo", href: "/chien-dich?type=back&q=boardgame&sort=newest&realtime=1", current: true },
+        { label: "Sắp mở quỹ", href: "/chien-dich?q=boardgame&status=prelaunch&sort=newest", current: false },
+        {
+          label: "Từ thiện minh bạch",
+          href: "/chien-dich?type=give&q=boardgame&sort=newest&match=1&realtime=1",
+          current: false,
+        },
+        { label: "Tất cả", href: "/chien-dich?q=boardgame&sort=newest&match=1&realtime=1", current: false },
+      ])
+      const activeCreative = backView.doc.querySelector('[data-quick-filter="crowdfunding"]')
+      expect(activeCreative?.getAttribute("aria-current")).toBe("page")
+      expect(activeCreative?.getAttribute("data-active")).toBe("true")
+      expect(activeCreative?.className).toContain("border-accent")
+      expect(activeCreative?.className).toContain("bg-accent-soft")
+      expect(activeCreative?.className).toContain("text-accent")
+
+      // Active "Sắp mở quỹ" highlights exact prelaunch preset; narrowed `type=back&status=prelaunch` leaves presets unselected.
+      const prelaunchView = await renderDiscovery({ status: "prelaunch" })
+      expect(navLinks(prelaunchView.doc, "Khám phá nhanh gọi vốn").map((i) => [i.label, i.current])).toEqual([
+        ["Dự án sáng tạo", false],
+        ["Sắp mở quỹ", true],
+        ["Từ thiện minh bạch", false],
+        ["Tất cả", false],
+      ])
+      const narrowedPrelaunch = await renderDiscovery({ type: "back", status: "prelaunch" })
+      expect(navLinks(narrowedPrelaunch.doc, "Khám phá nhanh gọi vốn").every((i) => !i.current)).toBe(true)
+
+      // Active "Từ thiện minh bạch" highlights give live state.
+      const giveView = await renderDiscovery({ type: "give" })
+      expect(navLinks(giveView.doc, "Khám phá nhanh gọi vốn").map((i) => [i.label, i.current])).toEqual([
+        ["Dự án sáng tạo", false],
+        ["Sắp mở quỹ", false],
+        ["Từ thiện minh bạch", true],
+        ["Tất cả", false],
+      ])
+
+      // Non-live ended status leaves all quick-filter presets unselected so 1-tap switches back cleanly.
+      const endedView = await renderDiscovery({ status: "ended" })
+      expect(navLinks(endedView.doc, "Khám phá nhanh gọi vốn").every((i) => !i.current)).toBe(true)
+    })
+
+    it("renders the calm Creator Acquisition Strip linking /nha-sang-tao and /du-toan-goi-von alongside /kiem-tra with semantic tokens", async () => {
+      const { html, doc } = await renderDiscovery({})
+
+      const creatorStrip = doc.querySelector("[data-explore-creator-strip]")
+      expect(creatorStrip).not.toBeNull()
+      expect(creatorStrip?.tagName).toBe("ASIDE")
+      expect(creatorStrip?.getAttribute("aria-labelledby")).toBe("explore-creator-strip-heading")
+      const heading = creatorStrip?.querySelector("h2")
+      expect(heading?.getAttribute("id")).toBe("explore-creator-strip-heading")
+      expect(heading?.textContent?.trim()).toBe("Bạn đang chuẩn bị dự án gọi vốn?")
+      expect(creatorStrip?.querySelector(".card")).toBeNull()
+
+      const programLink = creatorStrip?.querySelector("[data-explore-creator-program-link]")
+      expect(programLink?.getAttribute("href")).toBe("/nha-sang-tao")
+      expect(programLink?.textContent?.trim()).toBe("Nhà sáng tạo tiên phong")
+      expect(programLink?.className).toContain("min-h-11")
+      expect(programLink?.className).toContain("btn-secondary")
+      expect(programLink?.className).not.toContain("btn-primary")
+
+      const calculatorLink = creatorStrip?.querySelector("[data-explore-creator-calculator-link]")
+      expect(calculatorLink?.getAttribute("href")).toBe("/du-toan-goi-von")
+      expect(calculatorLink?.textContent?.trim()).toBe("Dự toán gọi vốn")
+      expect(calculatorLink?.className).toContain("min-h-11")
+      expect(calculatorLink?.className).toContain("btn-secondary")
+      expect(calculatorLink?.className).not.toContain("btn-primary")
+
+      // Both creator acquisition strip and /kiem-tra safety strip render together.
+      expect(doc.querySelector("[data-explore-verify-strip]")).not.toBeNull()
+
+      // Strict Give semantic tokens only, zero raw Tailwind palette classes, zero U+2014 em-dashes.
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|green|emerald|blue|sky)-/
+      )
+      expect(html).not.toContain("\u2014")
     })
   })
 })

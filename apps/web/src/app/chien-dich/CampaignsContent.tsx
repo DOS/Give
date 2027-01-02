@@ -7,7 +7,16 @@ import { SAMPLE_CARD_COVER_SIZES } from "@/components/demo/SampleProjectCover"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CloseIcon,
+  HeartIcon,
+  SearchIcon,
+  ShieldIcon,
+  SparkIcon,
+} from "@/components/ui/icons"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
@@ -38,6 +47,7 @@ import { isTingeeConfigured } from "@/server/channels/tingee/config"
 import { listRealtimeCampaignIds } from "@/server/channels/tingee/public-status"
 
 import {
+  buildExploreQuickFilterItems,
   buildExploreSearchHiddenInputs,
   EXPLORE_TRUST_FILTER_OPTIONS,
   exploreDiscoveryHref,
@@ -46,6 +56,7 @@ import {
   filterExploreSampleCampaigns,
   hasActiveTrustFilter,
   parseExploreTrustFilters,
+  type ExploreQuickFilterKey,
 } from "./explore-filters"
 import { ExploreFilterSheet } from "./ExploreFilterSheet"
 import { ExploreSearchBar } from "./ExploreSearchBar"
@@ -68,6 +79,19 @@ const ACTIVE_DROPDOWN_SUMMARY_CLASS = "border-primary bg-primary-soft font-semib
 
 /** The id of the n-th card (1-based), so "Xem thêm" can land on the first new one. */
 const cardId = (n: number) => `chien-dich-${n}`
+
+function QuickFilterIcon({ filterKey, active }: { filterKey: ExploreQuickFilterKey; active: boolean }) {
+  switch (filterKey) {
+    case "crowdfunding":
+      return <SparkIcon width={16} height={16} className={clsx("shrink-0", !active && "text-accent")} />
+    case "prelaunch":
+      return <ClockIcon width={16} height={16} className={clsx("shrink-0", !active && "text-primary")} />
+    case "charity":
+      return <HeartIcon width={16} height={16} className={clsx("shrink-0", !active && "text-primary")} />
+    case "all":
+      return active ? <CheckIcon width={16} height={16} className="shrink-0" /> : null
+  }
+}
 
 /**
  * A menu of links, the current one checked (inside a Dropdown). The items
@@ -250,6 +274,7 @@ export async function CampaignsContent({
     realtime: trustFilters.realtime,
   }
   const searchHiddenInputs = buildExploreSearchHiddenInputs(keep)
+  const quickFilters = buildExploreQuickFilterItems(filters, keep)
   const shown = campaigns.length
   const sponsorCapReached = trustFilters.match && sponsorMatchCandidateIds.length >= SPONSOR_MATCH_BATCH_MAX_IDS
   const hasMoreBaseRows = baseCampaigns.length < baseTotal
@@ -322,6 +347,32 @@ export async function CampaignsContent({
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(collectionJsonLd) }} />
       <h1 className="text-h1-phone tracking-tight sm:text-h1">Khám phá chiến dịch</h1>
       <p className="mt-2 max-w-[68ch] text-muted">Ủng hộ một hoàn cảnh, hoặc đồng hành cùng một dự án sáng tạo.</p>
+
+      <nav aria-label="Khám phá nhanh gọi vốn" data-explore-quick-filters className="mt-4">
+        <ul className="flex flex-wrap items-center gap-2">
+          {quickFilters.map((item) => (
+            <li key={item.key}>
+              <Link
+                href={item.href}
+                aria-current={item.active ? "page" : undefined}
+                data-quick-filter={item.key}
+                data-active={item.active ? "true" : "false"}
+                className={clsx(
+                  "inline-flex min-h-11 items-center gap-1.5 rounded border px-3 text-sm transition-colors duration-150 motion-reduce:transition-none",
+                  item.active
+                    ? item.tone === "accent"
+                      ? "border-accent bg-accent-soft font-semibold text-accent"
+                      : "border-primary bg-primary-soft font-semibold text-primary"
+                    : "border-border bg-raised font-medium text-fg hover:bg-surface active:bg-surface"
+                )}
+              >
+                <QuickFilterIcon filterKey={item.key} active={item.active} />
+                <span>{item.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       <ExploreSearchBar
         initialQuery={filters.q ?? ""}
@@ -642,30 +693,67 @@ export async function CampaignsContent({
         )}
       </section>
 
-      <aside
-        aria-labelledby="explore-verify-strip-heading"
-        data-explore-verify-strip
-        className="mt-12 flex flex-col gap-3 rounded-md border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-5"
-      >
-        <div className="flex min-w-0 items-start gap-3">
-          <ShieldIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
-          <div className="min-w-0">
-            <h2 id="explore-verify-strip-heading" className="text-base font-semibold text-fg">
-              Kiểm tra bài kêu gọi ngoài Give?
-            </h2>
-            <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Dán liên kết hoặc nội dung bài kêu gọi từ mạng xã hội để rà soát nhanh dấu hiệu rủi ro miễn phí.
-            </p>
-          </div>
-        </div>
-        <Link
-          href="/kiem-tra"
-          data-explore-verify-link
-          className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 max-sm:w-full" })}
+      <div className="mt-12 space-y-4">
+        <aside
+          aria-labelledby="explore-creator-strip-heading"
+          data-explore-creator-strip
+          className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:px-6 sm:py-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
         >
-          Kiểm tra ngay
-        </Link>
-      </aside>
+          <div className="flex min-w-0 items-start gap-3">
+            <SparkIcon width={20} height={20} className="mt-0.5 shrink-0 text-accent" />
+            <div className="min-w-0">
+              <h2 id="explore-creator-strip-heading" className="text-base font-semibold text-fg">
+                Bạn đang chuẩn bị dự án gọi vốn?
+              </h2>
+              <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                0% phí nền tảng, nhận tiền trực tiếp qua VietQR và công cụ tính điểm hòa vốn miễn phí cho nhà sáng tạo
+                Việt.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+            <Link
+              href="/nha-sang-tao"
+              data-explore-creator-program-link
+              className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 max-sm:w-full" })}
+            >
+              Nhà sáng tạo tiên phong
+            </Link>
+            <Link
+              href="/du-toan-goi-von"
+              data-explore-creator-calculator-link
+              className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 max-sm:w-full" })}
+            >
+              Dự toán gọi vốn
+            </Link>
+          </div>
+        </aside>
+
+        <aside
+          aria-labelledby="explore-verify-strip-heading"
+          data-explore-verify-strip
+          className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-5"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <ShieldIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <h2 id="explore-verify-strip-heading" className="text-base font-semibold text-fg">
+                Kiểm tra bài kêu gọi ngoài Give?
+              </h2>
+              <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                Dán liên kết hoặc nội dung bài kêu gọi từ mạng xã hội để rà soát nhanh dấu hiệu rủi ro miễn phí.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/kiem-tra"
+            data-explore-verify-link
+            className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 max-sm:w-full" })}
+          >
+            Kiểm tra ngay
+          </Link>
+        </aside>
+      </div>
     </div>
   )
 }

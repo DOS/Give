@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildExploreQuickFilterItems,
   buildExploreSearchHiddenInputs,
   countActiveTrustFilters,
   DEFAULT_EXPLORE_TRUST_FILTERS,
@@ -9,6 +10,7 @@ import {
   hasActiveSponsorMatch,
   hasActiveTrustFilter,
   parseExploreTrustFilters,
+  resolveActiveExploreQuickFilter,
 } from "./explore-filters"
 
 describe("explore-filters Discovery 2.5 helpers (DOS/Give#1174)", () => {
@@ -130,5 +132,80 @@ describe("explore-filters Discovery 2.5 helpers (DOS/Give#1174)", () => {
         { sponsorMatches, realtimeCampaignIds: new Set() }
       )
     ).toEqual([])
+  })
+
+  it("resolves active Crowdfunding-First quick filter and builds canonical filter-preserving URLs (Give v141E, DOS/Give#1838)", () => {
+    expect(resolveActiveExploreQuickFilter({ type: null, status: "live" })).toBe("all")
+    expect(resolveActiveExploreQuickFilter({ type: "back", status: "live" })).toBe("crowdfunding")
+    expect(resolveActiveExploreQuickFilter({ type: "give", status: "live" })).toBe("charity")
+    expect(resolveActiveExploreQuickFilter({ type: null, status: "prelaunch" })).toBe("prelaunch")
+    expect(resolveActiveExploreQuickFilter({ type: "back", status: "prelaunch" })).toBeNull()
+    expect(resolveActiveExploreQuickFilter({ type: null, status: "ended" })).toBeNull()
+    expect(resolveActiveExploreQuickFilter({ type: "back", status: "all" })).toBeNull()
+
+    const defaultItems = buildExploreQuickFilterItems(
+      { type: null, status: "live" },
+      { type: null, category: null, q: null, status: "live", sort: "featured", match: false, realtime: false }
+    )
+    expect(defaultItems.map((i) => ({ key: i.key, label: i.label, href: i.href, active: i.active }))).toEqual([
+      { key: "crowdfunding", label: "Dự án sáng tạo", href: "/chien-dich?type=back", active: false },
+      { key: "prelaunch", label: "Sắp mở quỹ", href: "/chien-dich?status=prelaunch", active: false },
+      { key: "charity", label: "Từ thiện minh bạch", href: "/chien-dich?type=give", active: false },
+      { key: "all", label: "Tất cả", href: "/chien-dich", active: true },
+    ])
+
+    // Preserves compatible q, sort, match, realtime while clearing category/page and dropping
+    // incompatible dead-end flags (`match=1` on back/prelaunch, `realtime=1` and highlight sorts on prelaunch).
+    const filteredItems = buildExploreQuickFilterItems(
+      { type: "give", status: "live" },
+      {
+        type: "give",
+        category: "y-te",
+        q: "boardgame",
+        status: "live",
+        sort: "almost_funded",
+        page: 3,
+        match: true,
+        realtime: true,
+      }
+    )
+    expect(filteredItems.map((i) => ({ key: i.key, href: i.href, active: i.active }))).toEqual([
+      {
+        key: "crowdfunding",
+        href: "/chien-dich?type=back&q=boardgame&sort=almost_funded&realtime=1",
+        active: false,
+      },
+      { key: "prelaunch", href: "/chien-dich?q=boardgame&status=prelaunch", active: false },
+      {
+        key: "charity",
+        href: "/chien-dich?type=give&q=boardgame&sort=almost_funded&match=1&realtime=1",
+        active: true,
+      },
+      { key: "all", href: "/chien-dich?q=boardgame&sort=almost_funded&match=1&realtime=1", active: false },
+    ])
+
+    // Non-highlight sorts (e.g. `newest`) stay intact on `prelaunch`, while `ending_soon` and `recently_audited` reset.
+    const newestPrelaunch = buildExploreQuickFilterItems(
+      { type: null, status: "prelaunch" },
+      { type: null, category: null, q: null, status: "prelaunch", sort: "newest", match: false, realtime: false }
+    ).find((i) => i.key === "prelaunch")
+    expect(newestPrelaunch?.href).toBe("/chien-dich?status=prelaunch&sort=newest")
+    expect(newestPrelaunch?.active).toBe(true)
+
+    for (const highlightSort of ["ending_soon", "recently_audited"] as const) {
+      const prelaunchItem = buildExploreQuickFilterItems(
+        { type: null, status: "live" },
+        {
+          type: null,
+          category: null,
+          q: null,
+          status: "live",
+          sort: highlightSort,
+          match: true,
+          realtime: true,
+        }
+      ).find((i) => i.key === "prelaunch")
+      expect(prelaunchItem?.href).toBe("/chien-dich?status=prelaunch")
+    }
   })
 })
