@@ -9,7 +9,7 @@ import {
 } from "./crowdfunding-launch-kit"
 import { formatDate, formatVnd, progressPercent } from "./format"
 import { containsGvCode } from "./give-share-origin"
-import { detectTextPiiKinds } from "./pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
 
 /**
  * Pure, client-safe Vietnamese Creator Press Kit & Community Pitch Generator
@@ -175,13 +175,31 @@ const MAX_SAFE_VND = 1_000_000_000_000_000
 const DAY_MS = 24 * 60 * 60 * 1000
 const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
 const EM_DASH_RE = /\u2014/g
-const WWW_DOMAIN_RE = /(^|[\s([{"'])www\.[^\s<>"')\]}]+/gi
+const WWW_DOMAIN_RE = /(^|[^\p{L}0-9._-])www\.[^\s<>"')\]}]+/giu
+const UNTRUSTED_URL_RE = /(?:https?:\/\/|(?:^|[^\p{L}0-9._-])www\.)/iu
+const TERMINAL_PUNCT_RE = /[.!?…]$/u
 const DELIVERY_ISO_RE = /^(\d{4})-(\d{2})(?:-\d{2})?$/
 
 function scrubPressKitText(raw: string | null | undefined, maxChars: number): string {
   if (typeof raw !== "string") return ""
-  const withoutWww = raw.replace(WWW_DOMAIN_RE, (_full, lead: string) => `${lead} `)
-  return scrubCrowdfundingTitle(withoutWww, maxChars).replace(EM_DASH_RE, " - ").trim()
+  const preNormalized = raw
+    .normalize("NFKC")
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(WWW_DOMAIN_RE, (_full, lead: string) => `${lead} `)
+  const scrubbed = scrubCrowdfundingTitle(preNormalized, maxChars)
+  if (!scrubbed) return ""
+  return scrubbed
+    .replace(WWW_DOMAIN_RE, (_full, lead: string) => `${lead} `)
+    .replace(EM_DASH_RE, " - ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-\u2013·|,:;]+|[\s\-\u2013·|,:;]+$/g, "")
+    .trim()
+}
+
+function ensureTerminalPunctuation(text: string): string {
+  const trimmed = text.trim()
+  if (!trimmed) return ""
+  return TERMINAL_PUNCT_RE.test(trimmed) ? trimmed : `${trimmed}.`
 }
 
 function normalizePositiveVnd(value: number | null | undefined): number | null {
@@ -300,6 +318,18 @@ function sanitizeTiers(rawTiers: readonly CrowdfundingPressKitTierInput[] | null
 
   for (const raw of rawTiers) {
     if (result.length >= CROWDFUNDING_PRESS_KIT_MAX_TIERS) break
+    if (
+      typeof raw.remainingSlots === "number" &&
+      (!Number.isFinite(raw.remainingSlots) || Math.round(raw.remainingSlots) <= 0)
+    ) {
+      continue
+    }
+    if (
+      typeof raw.quantityLimit === "number" &&
+      (!Number.isFinite(raw.quantityLimit) || Math.round(raw.quantityLimit) <= 0)
+    ) {
+      continue
+    }
     const amountVnd = normalizePositiveVnd(raw.amountVnd)
     if (amountVnd === null) continue
     const cleanTierTitle = scrubPressKitText(raw.title, CROWDFUNDING_PRESS_KIT_TIER_TITLE_MAX)
@@ -430,11 +460,17 @@ interface PressKitBodyContext {
   readonly statementUrl: string | null
 }
 
-function formatTierLine(tier: SanitizedPressKitTier): string {
+function formatTierLine(tier: SanitizedPressKitTier, isPrelaunch = false): string {
   const parts: string[] = [`${tier.title}: ${formatCleanVnd(tier.amountVnd)}`]
   const badges: string[] = []
   if (tier.isEarlyBird) badges.push("suất Early Bird")
-  if (tier.remainingSlots !== null) badges.push(`còn ${COUNT_FORMAT.format(tier.remainingSlots)} suất`)
+  if (tier.remainingSlots !== null) {
+    badges.push(
+      isPrelaunch
+        ? `giới hạn ${COUNT_FORMAT.format(tier.remainingSlots)} suất`
+        : `còn ${COUNT_FORMAT.format(tier.remainingSlots)} suất`
+    )
+  }
   if (tier.deliveryLabel) badges.push(tier.deliveryLabel)
   if (badges.length > 0) {
     parts.push(`(${badges.join(", ")})`)
@@ -487,7 +523,12 @@ function buildFacebookGroupBody(ctx: PressKitBodyContext): string {
 
   const tierBlock =
     ctx.highlightTiers.length > 0
-      ? ["Một vài gói quà tri ân dành cho người đồng hành sớm:", ...ctx.highlightTiers.map(formatTierLine)].join("\n")
+      ? [
+          ctx.isPrelaunch
+            ? "Một vài gói quà tri ân dự kiến mở cho người đồng hành sớm:"
+            : "Một vài gói quà tri ân dành cho người đồng hành sớm:",
+          ...ctx.highlightTiers.map((tier) => formatTierLine(tier, ctx.isPrelaunch)),
+        ].join("\n")
       : null
 
   const transparencyLine =
@@ -527,6 +568,9 @@ function buildDiscordRedditBody(ctx: PressKitBodyContext): string {
   if (ctx.durationLabel) {
     overviewLines.push(`- Thời hạn gọi vốn: ${ctx.durationLabel}`)
   }
+  if (ctx.isPrelaunch) {
+    overviewLines.push("- Trạng thái: Sắp ra mắt (đăng ký nhận thông báo sớm khi khai màn)")
+  }
   if (ctx.isDemo) {
     overviewLines.push("- Lưu ý: Đây là bản xem trước từ dữ liệu dự án mẫu minh họa trên Give.vn.")
   }
@@ -536,7 +580,10 @@ function buildDiscordRedditBody(ctx: PressKitBodyContext): string {
 
   if (ctx.highlightTiers.length > 0) {
     blocks.push(
-      [`**${sectionIndex}. Các gói quà tri ân nổi bật**`, ...ctx.highlightTiers.map(formatTierLine)].join("\n")
+      [
+        `**${sectionIndex}. ${ctx.isPrelaunch ? "Các gói quà tri ân dự kiến" : "Các gói quà tri ân nổi bật"}**`,
+        ...ctx.highlightTiers.map((tier) => formatTierLine(tier, ctx.isPrelaunch)),
+      ].join("\n")
     )
     sectionIndex += 1
   }
@@ -581,7 +628,9 @@ function buildDiscordRedditBody(ctx: PressKitBodyContext): string {
 }
 
 function buildTikTokScript45sBody(ctx: PressKitBodyContext): string {
-  const header = `[Kịch bản TikTok / Reels 45 giây] ${ctx.displayTitle}`
+  const header = ctx.isDemo
+    ? `[Kịch bản mẫu minh họa - TikTok / Reels 45 giây] ${ctx.displayTitle}`
+    : `[Kịch bản TikTok / Reels 45 giây] ${ctx.displayTitle}`
   const earlyBirdTier = ctx.highlightTiers.find((tier) => tier.isEarlyBird) ?? null
   const primaryTier = earlyBirdTier ?? ctx.highlightTiers[0] ?? null
 
@@ -592,7 +641,7 @@ function buildTikTokScript45sBody(ctx: PressKitBodyContext): string {
   ].join("\n")
 
   const demoDetail = ctx.cleanSummary
-    ? `Điểm cốt lõi tụi mình tập trung là: ${ctx.cleanSummary}`
+    ? ensureTerminalPunctuation(`Điểm cốt lõi tụi mình tập trung là: ${ctx.cleanSummary}`)
     : "Tụi mình tập trung làm thật kỹ từ bản mẫu thử nghiệm, hoàn thiện từng chi tiết theo góp ý thực tế của người dùng Việt."
   const goalDetail = ctx.goalVnd !== null ? ` Mục tiêu đợt gọi vốn này là ${formatCleanVnd(ctx.goalVnd)}.` : ""
   const demoBeat = [
@@ -605,40 +654,60 @@ function buildTikTokScript45sBody(ctx: PressKitBodyContext): string {
   if (ctx.earlyBirdAvailable && earlyBirdTier) {
     const slotNote =
       earlyBirdTier.remainingSlots !== null
-        ? ` Hiện còn ${COUNT_FORMAT.format(earlyBirdTier.remainingSlots)} suất giới hạn.`
+        ? ctx.isPrelaunch || ctx.isDemo
+          ? ` Giới hạn ${COUNT_FORMAT.format(earlyBirdTier.remainingSlots)} suất.`
+          : ` Hiện còn ${COUNT_FORMAT.format(earlyBirdTier.remainingSlots)} suất giới hạn.`
         : ""
+    const tierSpeech = ctx.isPrelaunch
+      ? `Khi dự án chính thức khai màn, tụi mình sẽ mở gói ${earlyBirdTier.title} với mức ${formatCleanVnd(earlyBirdTier.amountVnd)}.${slotNote}`
+      : ctx.isDemo
+        ? `Ở phần quà tri ân minh họa, dự án có gói ${earlyBirdTier.title} với mức ${formatCleanVnd(earlyBirdTier.amountVnd)}.${slotNote}`
+        : `Nếu bạn muốn đồng hành từ đợt đầu, tụi mình đang mở gói ${earlyBirdTier.title} với mức ${formatCleanVnd(earlyBirdTier.amountVnd)}.${slotNote}`
     rewardBeat = [
       "[20-35 giây - Gói Early Bird dành cho người đồng hành sớm]",
       "- Hình ảnh: Hiện rõ bảng quyền lợi gói Early Bird và mức tri ân trên màn hình.",
-      `- Lời thoại: "Nếu bạn muốn đồng hành từ đợt đầu, tụi mình đang mở gói ${earlyBirdTier.title} với mức ${formatCleanVnd(earlyBirdTier.amountVnd)}.${slotNote}"`,
+      `- Lời thoại: "${tierSpeech}"`,
     ].join("\n")
   } else if (ctx.earlyBirdAvailable) {
+    const earlyBirdSpeech = ctx.isPrelaunch
+      ? "Các suất quà Early Bird dành cho người đồng hành đầu tiên sẽ mở số lượng giới hạn ngay khi dự án khai màn trên Give.vn."
+      : ctx.isDemo
+        ? "Các suất quà Early Bird minh họa được hiển thị rõ số lượng giới hạn và thời gian giao hàng trên trang dự án mẫu Give.vn."
+        : "Các suất quà Early Bird dành cho người đồng hành đầu tiên hiện đang mở số lượng giới hạn ngay trên trang dự án Give.vn."
     rewardBeat = [
       "[20-35 giây - Gói Early Bird dành cho người đồng hành sớm]",
-      "- Hình ảnh: Hiện nhanh danh sách các suất quà Early Bird đang mở trên trang Give.vn.",
-      '- Lời thoại: "Các suất quà Early Bird dành cho người đồng hành đầu tiên hiện đang mở số lượng giới hạn ngay trên trang dự án Give.vn."',
+      "- Hình ảnh: Hiện nhanh danh sách các suất quà Early Bird trên trang Give.vn.",
+      `- Lời thoại: "${earlyBirdSpeech}"`,
     ].join("\n")
   } else if (primaryTier) {
     const tierSummary = ctx.highlightTiers
       .slice(0, 2)
       .map((tier) => `${tier.title} (${formatCleanVnd(tier.amountVnd)})`)
       .join(" hoặc ")
+    const tierSpeech = ctx.isPrelaunch
+      ? `Bạn có thể xem trước các gói tri ân dự kiến như ${tierSummary} để chuẩn bị đồng hành ngay từ phút đầu khi dự án mở gọi vốn.`
+      : `Bạn có thể chọn gói tri ân phù hợp như ${tierSummary}, mọi mốc sản xuất và bàn giao đều được cập nhật công khai.`
     rewardBeat = [
       "[20-35 giây - Các gói quà tri ân đồng hành]",
       "- Hình ảnh: Lướt nhanh hình ảnh các gói quà tri ân và thời gian dự kiến giao hàng.",
-      `- Lời thoại: "Bạn có thể chọn gói tri ân phù hợp như ${tierSummary}, mọi mốc sản xuất và bàn giao đều được cập nhật công khai."`,
+      `- Lời thoại: "${tierSpeech}"`,
     ].join("\n")
   } else {
+    const noTierSpeech = ctx.isPrelaunch
+      ? "Bấm đăng ký nhận thông báo sớm trên Give.vn để trở thành những người đồng hành đầu tiên ngay khi dự án chính thức mở gọi vốn."
+      : "Mỗi lượt đồng hành và chia sẻ của bạn lúc này đều giúp dự án cán mốc 100% để chính thức bước vào giai đoạn sản xuất."
     rewardBeat = [
       "[20-35 giây - Đồng hành cùng dự án từ đợt đầu]",
       "- Hình ảnh: Hiện lộ trình thực hiện và mục tiêu gọi vốn trên trang dự án Give.vn.",
-      '- Lời thoại: "Mỗi lượt đồng hành và chia sẻ của bạn lúc này đều giúp dự án cán mốc 100% để chính thức bước vào giai đoạn sản xuất."',
+      `- Lời thoại: "${noTierSpeech}"`,
     ].join("\n")
   }
 
-  const ctaGoalLine = ctx.isPrelaunch
-    ? 'Bấm link ở bio hoặc bình luận ghim để xem trước hồ sơ và đăng ký nhận tin khi mở trên Give.vn nhé!"'
-    : 'Bấm link ở bio hoặc bình luận ghim để xem hồ sơ chi tiết và theo dõi sao kê công khai trên Give.vn nhé!"'
+  const ctaGoalLine = ctx.isDemo
+    ? 'Bấm link ở bio hoặc bình luận ghim để xem trang dự án mẫu minh họa và trải nghiệm cách hiển thị sao kê công khai trên Give.vn nhé!"'
+    : ctx.isPrelaunch
+      ? 'Bấm link ở bio hoặc bình luận ghim để xem trước hồ sơ và đăng ký nhận tin khi mở trên Give.vn nhé!"'
+      : 'Bấm link ở bio hoặc bình luận ghim để xem hồ sơ chi tiết và theo dõi sao kê công khai trên Give.vn nhé!"'
 
   const ctaBeat = [
     "[35-45 giây - Cam kết sao kê công khai & CTA]",
@@ -652,9 +721,16 @@ function buildTikTokScript45sBody(ctx: PressKitBodyContext): string {
 
 function buildKolReviewerDmBody(ctx: PressKitBodyContext): string {
   const categoryPart = ctx.cleanCategory ? ` thuộc mảng ${ctx.cleanCategory}` : ""
-  const greeting = "Chào anh/chị,"
+  const greeting = ctx.isDemo
+    ? "Chào anh/chị, (Nội dung tin nhắn mẫu minh họa từ dữ liệu trên Give.vn)"
+    : "Chào anh/chị,"
 
-  const intro = `Tụi mình là nhóm thực hiện dự án "${ctx.displayTitle}"${categoryPart}, hiện đang ${ctx.isPrelaunch ? "chuẩn bị ra mắt đợt gọi vốn cộng đồng" : "mở gọi vốn cộng đồng"} minh bạch trên Give.vn.`
+  const stagePhrase = ctx.isDemo
+    ? "được giới thiệu ở chế độ dự án mẫu minh họa"
+    : ctx.isPrelaunch
+      ? "chuẩn bị ra mắt đợt gọi vốn cộng đồng"
+      : "mở gọi vốn cộng đồng"
+  const intro = `Tụi mình là nhóm thực hiện dự án "${ctx.displayTitle}"${categoryPart}, hiện đang ${stagePhrase} minh bạch trên Give.vn.`
 
   const summaryLine = ctx.cleanSummary ? `Tóm tắt nhanh về dự án: ${ctx.cleanSummary}` : null
 
@@ -670,9 +746,14 @@ function buildKolReviewerDmBody(ctx: PressKitBodyContext): string {
   }
   const factsLine = factParts.length > 0 ? `Thông tin xác minh nhanh: ${factParts.join(" · ")}.` : null
 
+  const tierPrefix = ctx.isDemo
+    ? "Các mức tri ân minh họa từ"
+    : ctx.isPrelaunch
+      ? "Các mức tri ân dự kiến từ"
+      : "Các mức tri ân đang mở từ"
   const tierLine =
     ctx.highlightTiers.length > 0
-      ? `Các mức tri ân đang mở từ ${formatCleanVnd(
+      ? `${tierPrefix} ${formatCleanVnd(
           Math.min(...ctx.highlightTiers.map((tier) => tier.amountVnd))
         )} (${ctx.highlightTiers.map((tier) => tier.title).join(", ")}).`
       : null
@@ -682,7 +763,11 @@ function buildKolReviewerDmBody(ctx: PressKitBodyContext): string {
 
   const verificationBlock = [
     "Anh/chị có thể xem trước toàn bộ hồ sơ dự án, lộ trình và cam kết sao kê công khai (0% phí nền tảng, chỉ triển khai khi đạt 100% mục tiêu) tại đây:",
-    buildLinksBlock(ctx.campaignUrl, ctx.statementUrl, "- Hồ sơ dự án chính thức"),
+    buildLinksBlock(
+      ctx.campaignUrl,
+      ctx.statementUrl,
+      ctx.isDemo ? "- Trang dự án mẫu minh họa" : "- Hồ sơ dự án chính thức"
+    ),
   ].join("\n")
 
   const signOff =
@@ -700,6 +785,8 @@ function isPressKitTextClean(body: string, campaignUrl: string, statementUrl: st
     probe = probe.replaceAll(statementUrl, CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN)
   }
   probe = probe.replaceAll(campaignUrl, CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN)
+  const urlProbe = probe.replaceAll(CROWDFUNDING_LAUNCH_KIT_CANONICAL_ORIGIN, "")
+  if (UNTRUSTED_URL_RE.test(urlProbe)) return false
   return detectTextPiiKinds(probe).length === 0 && !containsGvCode(probe)
 }
 

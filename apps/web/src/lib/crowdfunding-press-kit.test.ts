@@ -144,7 +144,7 @@ describe("crowdfunding-press-kit (Give v142F, DOS/Give#1853)", () => {
     expect(buildCrowdfundingPressKit(sampleBackInput({ paymentsStoppedAt: "2026-12-15T00:00:00.000Z" }))).toBeNull()
     expect(buildCrowdfundingPressKit(sampleBackInput({ endsAt: "2026-12-10T00:00:00.000Z" }))).toBeNull()
 
-    // Approved pre-launch back campaign is eligible and omits /sao-ke URL
+    // Approved pre-launch back campaign is eligible, omits /sao-ke URL, and uses future-tense copy across all 4 channels
     const prelaunch = buildCrowdfundingPressKit(
       sampleBackInput({
         status: "approved",
@@ -157,7 +157,16 @@ describe("crowdfunding-press-kit (Give v142F, DOS/Give#1853)", () => {
     expect(prelaunch).not.toBeNull()
     expect(prelaunch!.statementUrl).toBeNull()
     expect(prelaunch!.channels[0].body).toContain("Sắp ra mắt")
-    expect(prelaunch!.channels[0].body).not.toContain("/sao-ke")
+    expect(prelaunch!.channels[1].body).toContain("Sắp ra mắt")
+    expect(prelaunch!.channels[2].body).toContain("sẽ mở gói")
+    expect(prelaunch!.channels[3].body).toContain("Các mức tri ân dự kiến từ")
+    for (const channel of prelaunch!.channels) {
+      expect(channel.body).not.toContain("/sao-ke")
+      expect(channel.body).not.toContain("đang mở gói")
+      expect(channel.body).not.toContain("hiện đang mở")
+      expect(channel.body).not.toContain("Hiện còn")
+      expect(channel.body).not.toContain("tri ân đang mở")
+    }
   })
 
   it("omits Early Bird, reward-tier, stretch goal, summary, and duration lines cleanly when absent (zero broken placeholders)", () => {
@@ -213,6 +222,20 @@ describe("crowdfunding-press-kit (Give v142F, DOS/Give#1853)", () => {
       expect(channel.body).not.toContain("Early Bird")
     }
     expect(regularTiers!.channels[2].body).toContain("[20-35 giây - Các gói quà tri ân đồng hành]")
+
+    // Sold-out tiers (remainingSlots: 0) must be skipped and must NOT falsely enable Early Bird
+    const soldOutOnly = buildCrowdfundingPressKit(
+      sampleBackInput({
+        earlyBirdAvailable: false,
+        hasActiveTiers: false,
+        summary: "Tóm tắt không có dấu chấm cuối câu",
+        rewardTiers: [{ title: "Gói Early Bird hết suất", amountVnd: 500_000, isEarlyBird: true, remainingSlots: 0 }],
+      })
+    )
+    expect(soldOutOnly!.highlightTiers).toEqual([])
+    expect(soldOutOnly!.earlyBirdAvailable).toBe(false)
+    expect(soldOutOnly!.channels[2].body).toContain("Tóm tắt không có dấu chấm cuối câu. Mục tiêu đợt gọi vốn")
+    expect(soldOutOnly!.channels[2].body).not.toContain("Early Bird")
   })
 
   it("enforces strict HTTPS give.vn URL allowlist and Decree 13 zero-PII scrubbing across all fields", () => {
@@ -221,7 +244,7 @@ describe("crowdfunding-press-kit (Give v142F, DOS/Give#1853)", () => {
         title: "Boardgame Việt — LH 0912345678 / creator@gmail.com / STK 19034567890123 GVA7K3M9P https://evil.vn",
         slug: "boardgame-0912345678",
         summary:
-          "Gọi 0987.654.321 hoặc +84 912-345-678, email team@example.com, CCCD 079095012345, chuyển qua Tingee NAPAS PayOS www.spam.vn — 0% giữ hộ tiền.",
+          "Gọi 0987.654.321 hoặc +84 912-345-678, email team@example.com, CCCD 079095012345, chuyển qua Tingee NAPAS PayOS www.spam.vn Link:www.bypass.vn w\u200bww.zwsp.vn ｗｗｗ.fullwidth.vn — 0% giữ hộ tiền.",
         categoryLabel: "Indie Game 0909123456",
         origin: "https://give-git-dev-metados.vercel.app",
         rewardTiers: [
@@ -270,6 +293,9 @@ describe("crowdfunding-press-kit (Give v142F, DOS/Give#1853)", () => {
       "GVA7K3M9P",
       "evil.vn",
       "spam.vn",
+      "bypass.vn",
+      "zwsp.vn",
+      "fullwidth.vn",
       "phishing.test",
       "vercel.app",
       "Tingee",
@@ -311,6 +337,12 @@ describe("crowdfunding-press-kit (Give v142F, DOS/Give#1853)", () => {
     expect(demo!.statementUrl).toBeNull()
     expect(demo!.channels[0].body).toContain("Nội dung mẫu minh họa")
     expect(demo!.channels[1].body).toContain("dữ liệu dự án mẫu minh họa")
+    expect(demo!.channels[2].body).toContain("[Kịch bản mẫu minh họa - TikTok / Reels 45 giây]")
+    expect(demo!.channels[2].body).toContain("trang dự án mẫu minh họa")
+    expect(demo!.channels[2].body).not.toContain("Hiện còn")
+    expect(demo!.channels[3].body).toContain("tin nhắn mẫu minh họa")
+    expect(demo!.channels[3].body).toContain("Các mức tri ân minh họa từ")
+    expect(demo!.channels[3].body).not.toContain("tri ân đang mở")
   })
 
   it("selects active highlight tiers (Early Bird first, skipping retired/sold-out/expired) and milestones", () => {

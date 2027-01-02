@@ -140,6 +140,11 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
   const origin = siteOrigin()
   const canonicalPath = demoCampaignHref(overview.slug)
   const createFromDemoHref = buildCreateFromDemoHref(overview.slug)
+  const availableDemoTiers = !isGive
+    ? rewardTiers
+        .filter((tier) => tier.limitedSlots === null || tier.backersCount < tier.limitedSlots)
+        .toSorted((a, b) => Number(b.isEarlyBird === true) - Number(a.isEarlyBird === true))
+    : []
   const demoPressKitInput = !isGive
     ? {
         title: overview.title,
@@ -153,9 +158,9 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
         raisedVnd: overview.totalResourcesVnd,
         backersCount: overview.supportersCount,
         periodLabel: overview.periodLabel,
-        hasActiveTiers: rewardTiers.length > 0,
-        earlyBirdAvailable: rewardTiers.some((tier) => tier.isEarlyBird === true),
-        rewardTiers: rewardTiers.slice(0, 3).map((tier) => ({
+        hasActiveTiers: availableDemoTiers.length > 0,
+        earlyBirdAvailable: availableDemoTiers.some((tier) => tier.isEarlyBird === true),
+        rewardTiers: availableDemoTiers.slice(0, 3).map((tier) => ({
           title: tier.title,
           amountVnd: tier.amountVnd,
           isEarlyBird: tier.isEarlyBird === true,
@@ -444,7 +449,12 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
         {demoPressKitInput && (
           <div className="border-t border-border print:hidden">
             <div className="container-page py-12 lg:py-16">
-              <CrowdfundingPressKitSection input={demoPressKitInput} headingLevel="h2" variant="demo" />
+              <CrowdfundingPressKitSection
+                key={overview.slug}
+                input={demoPressKitInput}
+                headingLevel="h2"
+                variant="demo"
+              />
             </div>
           </div>
         )}

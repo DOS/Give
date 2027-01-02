@@ -58,7 +58,10 @@ export function CrowdfundingPressKitSection({
     scopeKey: string
     channelId: CrowdfundingPressKitChannelId
   } | null>(null)
-  const [downloadStatus, setDownloadStatus] = useState("")
+  const [downloadFeedback, setDownloadFeedback] = useState<{
+    scopeKey: string
+    message: string
+  } | null>(null)
 
   const detailsRef = useRef<HTMLDetailsElement | null>(null)
   const rawId = useId()
@@ -102,25 +105,39 @@ export function CrowdfundingPressKitSection({
   const activeChannelId: CrowdfundingPressKitChannelId =
     pickedChannel && pickedChannel.scopeKey === scopeKey ? pickedChannel.channelId : model.defaultChannel
 
+  const activeDownloadStatus =
+    downloadFeedback && downloadFeedback.scopeKey === scopeKey ? downloadFeedback.message : ""
   const headingId = `crowdfunding-press-kit-heading-${safeId}`
   const isDemoVariant = variant === "demo" || model.isDemo
 
   function announceStatus(message: string) {
-    setDownloadStatus((prev) => (prev === message ? `${message}\u00A0` : message))
+    setDownloadFeedback((prev) => ({
+      scopeKey,
+      message: prev && prev.scopeKey === scopeKey && prev.message === message ? `${message}\u00A0` : message,
+    }))
   }
 
   function handleDownload(format: CrowdfundingPressKitExportFormat) {
     if (!model) return
-    if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+    if (
+      typeof document === "undefined" ||
+      typeof Blob === "undefined" ||
+      typeof URL === "undefined" ||
+      typeof URL.createObjectURL !== "function"
+    ) {
       announceStatus("Trình duyệt hiện tại không hỗ trợ tải tệp trực tiếp.")
       return
     }
-    const bundle = buildCrowdfundingPressKitBundle(model, format)
-    const blob = new Blob(["\uFEFF", bundle.content], { type: bundle.mimeType })
-    triggerBlobDownload(blob, bundle.filename)
-    announceStatus(
-      `Đã tải trọn bộ Press Kit (${format === "md" ? "Markdown .md" : "Văn bản .txt"}) với tên tệp ${bundle.filename} ngay trên trình duyệt.`
-    )
+    try {
+      const bundle = buildCrowdfundingPressKitBundle(model, format)
+      const blob = new Blob(["\uFEFF", bundle.content], { type: bundle.mimeType })
+      triggerBlobDownload(blob, bundle.filename)
+      announceStatus(
+        `Đã tải trọn bộ Press Kit (${format === "md" ? "Markdown .md" : "Văn bản .txt"}) với tên tệp ${bundle.filename} ngay trên trình duyệt.`
+      )
+    } catch {
+      announceStatus("Không thể tải tệp Press Kit lúc này. Vui lòng thử lại hoặc dùng nút Sao chép từng kênh.")
+    }
   }
 
   const HeadingTag = headingLevel
@@ -195,7 +212,7 @@ export function CrowdfundingPressKitSection({
           >
             {/* Polite status live region for browser-local downloads */}
             <p className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-press-kit-live>
-              {downloadStatus}
+              {activeDownloadStatus}
             </p>
 
             {/* 1-tap full Press Kit download bar (.md / .txt) */}
