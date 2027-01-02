@@ -145,7 +145,10 @@ function buildItemCategories(type: CampaignUpdatesFeedMeta["type"]): string[] {
 }
 
 function buildUpdatePermalinkPath(safeSlug: string, updateId: string): string {
-  return `/chien-dich/${encodeURIComponent(safeSlug)}/cap-nhat#cap-nhat-${encodeURIComponent(updateId)}`
+  // Link to the unpaginated campaign page anchor (`/chien-dich/<slug>#cap-nhat-<id>`)
+  // instead of `/cap-nhat` (which paginates at 10 updates per page), so all 30
+  // feed GUIDs/permalinks resolve reliably without shifting `?page=N` URLs.
+  return `/chien-dich/${encodeURIComponent(safeSlug)}#cap-nhat-${encodeURIComponent(updateId)}`
 }
 
 /**
@@ -196,7 +199,9 @@ export function selectPublicUpdatesForFeed(
     const bCreatedMs = Number.isNaN(bCreated) ? 0 : bCreated
     if (bCreatedMs !== aCreatedMs) return bCreatedMs - aCreatedMs
 
-    return b.id.localeCompare(a.id)
+    if (b.id < a.id) return -1
+    if (b.id > a.id) return 1
+    return 0
   })
 
   return filtered.slice(0, safeLimit)

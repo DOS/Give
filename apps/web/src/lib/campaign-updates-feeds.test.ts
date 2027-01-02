@@ -244,7 +244,10 @@ describe("campaign-updates-feeds pure RSS 2.0 & JSON Feed 1.1 builders (Give v13
       '<atom:link href="https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat/feed.xml" rel="self" type="application/rss+xml" />'
     )
     expect(xml).toContain(
-      '<guid isPermaLink="true">https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat#cap-nhat-upd-1</guid>'
+      '<guid isPermaLink="true">https://give.vn/chien-dich/xay-truong-ban-may#cap-nhat-upd-1</guid>'
+    )
+    expect(xml).toContain(
+      '<guid isPermaLink="true">https://give.vn/chien-dich/xay-truong-ban-may#cap-nhat-upd-bulk-15</guid>'
     )
     expect(xml).not.toContain("evil.example")
     expect(xml).not.toContain("\u0000")
@@ -321,8 +324,9 @@ describe("campaign-updates-feeds pure RSS 2.0 & JSON Feed 1.1 builders (Give v13
     expect(doc.items).toHaveLength(30)
 
     const first = doc.items[0]
-    expect(first.id).toBe("https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat#cap-nhat-upd-1")
-    expect(first.url).toBe("https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat#cap-nhat-upd-1")
+    expect(first.id).toBe("https://give.vn/chien-dich/xay-truong-ban-may#cap-nhat-upd-1")
+    expect(first.url).toBe("https://give.vn/chien-dich/xay-truong-ban-may#cap-nhat-upd-1")
+    expect(doc.items[15].url).toContain("https://give.vn/chien-dich/xay-truong-ban-may#cap-nhat-upd-bulk-")
     expect(first.date_published).toBe("2026-12-20T09:00:00.000Z")
     expect(first.tags).toEqual(["Cập nhật tiến độ", "Dự án sáng tạo"])
     expect(first.content_text).toContain("125.000.000 ₫")

@@ -143,9 +143,7 @@ describe("GET & HEAD /chien-dich/[slug]/cap-nhat/feed.json (Give v138A, DOS/Give
     expect(doc.version).toBe(JSON_FEED_VERSION)
     expect(doc.home_page_url).toBe(`https://give.vn/chien-dich/${SLUG}/cap-nhat`)
     expect(doc.feed_url).toBe(`https://give.vn/chien-dich/${SLUG}/cap-nhat/feed.json`)
-    expect(doc.items.map((item) => item.url)).toEqual([
-      `https://give.vn/chien-dich/${SLUG}/cap-nhat#cap-nhat-upd-public-1`,
-    ])
+    expect(doc.items.map((item) => item.url)).toEqual([`https://give.vn/chien-dich/${SLUG}#cap-nhat-upd-public-1`])
     expect(doc.items[0].content_text).toContain("60.000.000 ₫")
     expect(raw).not.toContain("Báo cáo riêng cho người ủng hộ")
     expect(raw).not.toContain("0912345678")

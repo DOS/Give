@@ -142,7 +142,7 @@ describe("GET & HEAD /chien-dich/[slug]/cap-nhat/feed.xml (Give v138A, DOS/Give#
     expect(xml).toContain(
       `<atom:link href="https://give.vn/chien-dich/${SLUG}/cap-nhat/feed.xml" rel="self" type="application/rss+xml" />`
     )
-    expect(xml).toContain(`https://give.vn/chien-dich/${SLUG}/cap-nhat#cap-nhat-upd-public-1`)
+    expect(xml).toContain(`https://give.vn/chien-dich/${SLUG}#cap-nhat-upd-public-1`)
     expect(xml).toContain("&amp;lt;b&amp;gt;Đã nhận&amp;lt;/b&amp;gt;")
     expect(xml).toContain("60.000.000 ₫")
     expect(xml).not.toContain("Báo cáo riêng cho người ủng hộ")
