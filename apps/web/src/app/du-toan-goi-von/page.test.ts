@@ -191,6 +191,32 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
       title: "Bản nháp cũ",
       goalVnd: 10_000_000,
     })
+
+    // Every <fieldset> has <legend> as its first direct child and hintIds are wired
+    for (const fieldset of container.querySelectorAll("fieldset")) {
+      expect(fieldset.firstElementChild?.tagName).toBe("LEGEND")
+    }
+    expect(container.querySelector("#cf-inner-share")?.getAttribute("aria-describedby")).toContain(
+      "cf-inner-share-hint"
+    )
+    expect(container.querySelector("#cf-tax-pct")?.getAttribute("aria-describedby")).toContain("cf-tax-pct-hint")
+
+    // Invalid field error blocks CSV export and focuses invalid input
+    const moqInput = container.querySelector<HTMLInputElement>("#cf-moq")!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      setter?.call(moqInput, "abc")
+      moqInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    act(() => {
+      moqInput.focus()
+      moqInput.blur()
+    })
+    act(() => {
+      exportBtn?.click()
+    })
+    expect(createObjectUrl).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("số nguyên không âm")
   })
 
   it("renders pure Server Component loading.tsx shimmer skeleton", () => {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { type MouseEvent, useMemo, useState } from "react"
 
 import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
@@ -39,6 +39,7 @@ import {
   MAX_MOQ,
   MAX_PACKAGING_COST_VND,
   MAX_PROJECT_LABEL_LENGTH,
+  MAX_SAFE_CALC_VND,
   MAX_SHIPPING_RATE_VND,
   MAX_TAX_PROVISION_PERCENT,
   MAX_UNIT_COST_VND,
@@ -80,6 +81,19 @@ interface FieldDraftStrings {
 
 type FieldErrors = Partial<Record<NumericFieldKey, string>>
 
+const FIELD_DOM_IDS: Record<NumericFieldKey, string> = {
+  moq: "cf-moq",
+  unitProductionCostVnd: "cf-unit-cost",
+  packagingCostVnd: "cf-packaging-cost",
+  fixedSetupCostVnd: "cf-fixed-cost",
+  innerCityShippingVnd: "cf-ship-inner",
+  interProvinceShippingVnd: "cf-ship-inter",
+  innerCitySharePercent: "cf-inner-share",
+  contingencyPercent: "cf-contingency-pct",
+  marketingSamplePercent: "cf-marketing-pct",
+  taxProvisionPercent: "cf-tax-pct",
+}
+
 const INTL_CARD_FX_OPTIONS: readonly number[] = [3, 4, 5]
 
 function inputToDraftStrings(input: CrowdfundingCalculatorInput): FieldDraftStrings {
@@ -105,9 +119,19 @@ export function CrowdfundingCalculatorClient() {
   const [drafts, setDrafts] = useState<FieldDraftStrings>(() => inputToDraftStrings(DEFAULT_CROWDFUNDING_INPUT))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [statusMessage, setStatusMessage] = useState<string>("")
+  const [statusIsError, setStatusIsError] = useState<boolean>(false)
 
   const result = useMemo(() => calculateCrowdfundingBudget(calcInput), [calcInput])
   const selectedShippingPreset = getShippingPreset(calcInput.shippingPresetId)
+  const firstErrorKey = (Object.keys(FIELD_DOM_IDS) as NumericFieldKey[]).find((key) => Boolean(errors[key]))
+
+  const focusFirstInvalidField = (key: NumericFieldKey) => {
+    setStatusIsError(true)
+    setStatusMessage("Vui lòng sửa các ô đang báo lỗi trước khi xuất file hoặc mở bản nháp.")
+    if (typeof document !== "undefined") {
+      document.getElementById(FIELD_DOM_IDS[key])?.focus()
+    }
+  }
 
   const applyPreset = (presetId: CrowdfundingProjectPresetId) => {
     const preset = CROWDFUNDING_PROJECT_PRESETS.find((item) => item.id === presetId)
@@ -227,15 +251,26 @@ export function CrowdfundingCalculatorClient() {
   }
 
   const handleExportCsv = () => {
+    if (firstErrorKey) {
+      focusFirstInvalidField(firstErrorKey)
+      return
+    }
     const csv = buildCrowdfundingCsv(result)
     const filename = buildCrowdfundingCsvFilename(calcInput.projectLabel)
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
     triggerBlobDownload(blob, filename)
+    setStatusIsError(false)
     setStatusMessage(`Đã tải file dự toán "${filename}" (UTF-8 cho Excel).`)
   }
 
-  const handleLaunchHandoff = () => {
+  const handleLaunchHandoff = (e?: MouseEvent<HTMLAnchorElement>) => {
+    if (firstErrorKey) {
+      e?.preventDefault()
+      focusFirstInvalidField(firstErrorKey)
+      return
+    }
     const outcome = stageCrowdfundingLaunchDraft(result.minimumGoalVnd)
+    setStatusIsError(false)
     if (outcome === "preserved") {
       setStatusMessage("Đã giữ nguyên bản nháp đang có trong tab này khi mở /tao-chien-dich.")
     } else if (outcome === "staged") {
@@ -309,9 +344,8 @@ export function CrowdfundingCalculatorClient() {
               maxLength={MAX_PROJECT_LABEL_LENGTH}
               value={calcInput.projectLabel}
               onChange={(e) => {
-                const next = sanitizeProjectLabel(e.target.value)
                 setCalcInput((prev) => ({ ...prev, projectLabel: e.target.value.slice(0, MAX_PROJECT_LABEL_LENGTH) }))
-                if (next !== calcInput.projectLabel) setActivePresetId(null)
+                setActivePresetId(null)
               }}
               onBlur={() =>
                 setCalcInput((prev) => ({ ...prev, projectLabel: sanitizeProjectLabel(prev.projectLabel) }))
@@ -440,7 +474,9 @@ export function CrowdfundingCalculatorClient() {
                   value={drafts.innerCityShippingVnd}
                   onChange={(e) => {
                     handleWholeNumberChange("innerCityShippingVnd", MAX_SHIPPING_RATE_VND, e.target.value)
-                    setCalcInput((prev) => ({ ...prev, shippingPresetId: "custom" }))
+                    if (parseWholeNumberInput(e.target.value, MAX_SHIPPING_RATE_VND) !== null) {
+                      setCalcInput((prev) => ({ ...prev, shippingPresetId: "custom" }))
+                    }
                   }}
                   onBlur={() =>
                     handleWholeNumberBlur("innerCityShippingVnd", MAX_SHIPPING_RATE_VND, "phí ship nội thành")
@@ -459,7 +495,9 @@ export function CrowdfundingCalculatorClient() {
                   value={drafts.interProvinceShippingVnd}
                   onChange={(e) => {
                     handleWholeNumberChange("interProvinceShippingVnd", MAX_SHIPPING_RATE_VND, e.target.value)
-                    setCalcInput((prev) => ({ ...prev, shippingPresetId: "custom" }))
+                    if (parseWholeNumberInput(e.target.value, MAX_SHIPPING_RATE_VND) !== null) {
+                      setCalcInput((prev) => ({ ...prev, shippingPresetId: "custom" }))
+                    }
                   }}
                   onBlur={() =>
                     handleWholeNumberBlur("interProvinceShippingVnd", MAX_SHIPPING_RATE_VND, "phí ship liên tỉnh")
@@ -472,6 +510,7 @@ export function CrowdfundingCalculatorClient() {
             <Field
               htmlFor="cf-inner-share"
               label="Tỷ lệ đơn nội thành HN/HCM (%)"
+              hintId="cf-inner-share-hint"
               hint={`Phần còn lại (${Math.max(0, Math.round((100 - calcInput.innerCitySharePercent) * 10) / 10)}%) tính theo giá liên tỉnh.`}
               error={errors.innerCitySharePercent}
             >
@@ -481,6 +520,7 @@ export function CrowdfundingCalculatorClient() {
                 type="text"
                 inputMode="decimal"
                 enterKeyHint="next"
+                aria-describedby="cf-inner-share-hint"
                 value={drafts.innerCitySharePercent}
                 onChange={(e) => handlePercentChange("innerCitySharePercent", 0, 100, e.target.value)}
                 onBlur={() => handlePercentBlur("innerCitySharePercent", 0, 100, "tỷ lệ đơn nội thành")}
@@ -545,6 +585,7 @@ export function CrowdfundingCalculatorClient() {
             <Field
               htmlFor="cf-tax-pct"
               label="Dự phòng thuế tạm tính (%)"
+              hintId="cf-tax-pct-hint"
               hint="Chỉ mang tính tham khảo nội bộ, không phải tư vấn thuế."
               error={errors.taxProvisionPercent}
               info="Nghĩa vụ thuế thực tế phụ thuộc loại hình pháp lý, doanh thu và quy định hiện hành. Hãy trao đổi với kế toán hoặc cơ quan thuế để xác định chính xác."
@@ -556,6 +597,7 @@ export function CrowdfundingCalculatorClient() {
                 type="text"
                 inputMode="decimal"
                 enterKeyHint="done"
+                aria-describedby="cf-tax-pct-hint"
                 value={drafts.taxProvisionPercent}
                 onChange={(e) =>
                   handlePercentChange("taxProvisionPercent", 0, MAX_TAX_PROVISION_PERCENT, e.target.value)
@@ -568,10 +610,11 @@ export function CrowdfundingCalculatorClient() {
             </Field>
 
             <fieldset className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <legend className="text-sm font-medium text-fg">
-                  Phí thẻ / ngoại tệ quốc tế để so sánh ({MIN_INTL_CARD_FX_PERCENT}%-{MAX_INTL_CARD_FX_PERCENT}%)
-                </legend>
+              <legend className="text-sm font-medium text-fg">
+                Phí thẻ / ngoại tệ quốc tế để so sánh ({MIN_INTL_CARD_FX_PERCENT}%-{MAX_INTL_CARD_FX_PERCENT}%)
+              </legend>
+              <div className="flex items-center gap-1.5 text-sm text-muted">
+                <span>Cộng thêm vào {INTL_PLATFORM_FEE_PERCENT}% phí nền tảng.</span>
                 <InfoTip id="cf-intl-fx-info" label="Giải thích mức phí thẻ và quy đổi ngoại tệ nền tảng quốc tế">
                   Các nền tảng gọi vốn quốc tế thường thu {INTL_PLATFORM_FEE_PERCENT}% phí nền tảng cộng thêm 3% đến 5%
                   phí xử lý thẻ và quy đổi ngoại tệ.
@@ -617,7 +660,7 @@ export function CrowdfundingCalculatorClient() {
           )}
           {result.overflowCapped && (
             <Callout tone="warning" role="status" title="Giá trị vượt ngưỡng tối đa">
-              Một số tổng tiền được giới hạn an toàn ở {formatVnd(999_999_999_999)} để khớp giới hạn mục tiêu chiến
+              Một số tổng tiền được giới hạn an toàn ở {formatVnd(MAX_SAFE_CALC_VND)} để khớp giới hạn mục tiêu chiến
               dịch.
             </Callout>
           )}
@@ -663,11 +706,11 @@ export function CrowdfundingCalculatorClient() {
                 prefetch={false}
                 size="lg"
                 onClick={handleLaunchHandoff}
-                className="max-sm:flex-1"
+                className="h-auto min-h-13 py-2 text-center max-sm:flex-1"
                 data-cf-launch-cta
               >
-                <SparkIcon width={20} height={20} />
-                Mở bản nháp gọi vốn với mục tiêu này
+                <SparkIcon width={20} height={20} className="shrink-0" />
+                <span>Mở bản nháp gọi vốn với mục tiêu này</span>
               </ButtonLink>
               <InfoTip
                 id="cf-launch-handoff-info"
@@ -694,8 +737,12 @@ export function CrowdfundingCalculatorClient() {
           </div>
 
           {statusMessage && (
-            <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-primary">
-              <CheckIcon width={16} height={16} className="shrink-0" />
+            <p
+              role={statusIsError ? "alert" : "status"}
+              aria-live="polite"
+              className={cn("flex items-center gap-2 text-sm", statusIsError ? "text-danger" : "text-primary")}
+            >
+              {!statusIsError && <CheckIcon width={16} height={16} className="shrink-0" />}
               <span>{statusMessage}</span>
             </p>
           )}

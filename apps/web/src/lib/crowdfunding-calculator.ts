@@ -460,7 +460,7 @@ export function calculateCrowdfundingBudget(
   if (rawMinimumGoalBig > MAX_CALC_BIG) overflowCapped = true
 
   const unitDirectCostBig = BigInt(input.unitProductionCostVnd) + BigInt(input.packagingCostVnd) + blendedShippingBig
-  const unitFullyLoadedBig = moqBig > 0n ? ceilDivBig(clampedGoalBig, moqBig) : 0n
+  const unitFullyLoadedBig = moqBig > 0n ? ceilDivBig(rawMinimumGoalBig, moqBig) : 0n
 
   // Platform comparison: Give.vn 0% vs international 5% platform + 3-5% card/FX
   const intlTotalFeePercent = Math.round((INTL_PLATFORM_FEE_PERCENT + input.intlCardFxPercent) * 10) / 10
@@ -472,8 +472,11 @@ export function calculateCrowdfundingBudget(
   const intlNetReceivedBig = clampedGoalBig > intlFeeBig ? clampedGoalBig - intlFeeBig : 0n
   const intlFeeLowBig = roundHalfUpDivBig(clampedGoalBig * intlFeeLowBps, BPS_DENOM)
   const intlFeeHighBig = roundHalfUpDivBig(clampedGoalBig * intlFeeHighBps, BPS_DENOM)
+  const maxSafeJsBig = BigInt(Number.MAX_SAFE_INTEGER)
   const intlGrossTargetNeededBig = ceilDivBig(clampedGoalBig * BPS_DENOM, BPS_DENOM - intlTotalFeeBps)
-  const intlExtraTargetBig = intlGrossTargetNeededBig > clampedGoalBig ? intlGrossTargetNeededBig - clampedGoalBig : 0n
+  const intlGrossSafeBig = intlGrossTargetNeededBig > maxSafeJsBig ? maxSafeJsBig : intlGrossTargetNeededBig
+  if (intlGrossTargetNeededBig > maxSafeJsBig) overflowCapped = true
+  const intlExtraTargetBig = intlGrossSafeBig > clampedGoalBig ? intlGrossSafeBig - clampedGoalBig : 0n
 
   // Suggested pricing ladder (5 tiers)
   const superEarlyRaw = roundUpToNiceVnd(roundHalfUpDivBig(unitFullyLoadedBig * 115n, 100n))
@@ -484,13 +487,23 @@ export function calculateCrowdfundingBudget(
   const earlyBirdPrice = earlyBirdRaw > superEarlyPrice ? earlyBirdRaw : superEarlyPrice
   const standardPrice = standardRaw > earlyBirdPrice ? standardRaw : earlyBirdPrice
 
+  const combo2Base = standardPrice * 2n
   const combo2Floor = unitFullyLoadedBig * 2n
-  const combo2Discounted = roundUpToNiceVnd(roundHalfUpDivBig(standardPrice * 2n * 92n, 100n))
+  const combo2Discounted = roundUpToNiceVnd(roundHalfUpDivBig(combo2Base * 92n, 100n))
   const combo2Price = combo2Discounted > combo2Floor ? combo2Discounted : combo2Floor
+  const combo2DiscountPct =
+    combo2Base > 0n && combo2Base > combo2Price
+      ? Number(roundHalfUpDivBig((combo2Base - combo2Price) * 100n, combo2Base))
+      : 0
 
+  const combo5Base = standardPrice * 5n
   const combo5Floor = unitFullyLoadedBig * 5n
-  const combo5Discounted = roundUpToNiceVnd(roundHalfUpDivBig(standardPrice * 5n * 85n, 100n))
+  const combo5Discounted = roundUpToNiceVnd(roundHalfUpDivBig(combo5Base * 85n, 100n))
   const combo5Price = combo5Discounted > combo5Floor ? combo5Discounted : combo5Floor
+  const combo5DiscountPct =
+    combo5Base > 0n && combo5Base > combo5Price
+      ? Number(roundHalfUpDivBig((combo5Base - combo5Price) * 100n, combo5Base))
+      : 0
 
   const buildTier = (
     id: PricingTierId,
@@ -506,7 +519,8 @@ export function calculateCrowdfundingBudget(
     const marginVsUnitCostVnd = Number(
       marginBig > MAX_CALC_BIG ? MAX_CALC_BIG : marginBig < -MAX_CALC_BIG ? -MAX_CALC_BIG : marginBig
     )
-    const breakEvenPacksBig = priceBig > 0n && clampedGoalBig > 0n ? ceilDivBig(clampedGoalBig, priceBig) : 0n
+    const goalForBreakEven = rawMinimumGoalBig > maxSafeJsBig ? maxSafeJsBig : rawMinimumGoalBig
+    const breakEvenPacksBig = priceBig > 0n && goalForBreakEven > 0n ? ceilDivBig(goalForBreakEven, priceBig) : 0n
     const breakEvenPacks = Number(breakEvenPacksBig > 10_000_000n ? 10_000_000n : breakEvenPacksBig)
     const breakEvenUnits = breakEvenPacks * unitsPerPack
     return {
@@ -522,52 +536,83 @@ export function calculateCrowdfundingBudget(
     }
   }
 
+  const combo2Note =
+    combo2DiscountPct > 0
+      ? `Giảm ~${combo2DiscountPct}% so với 2 suất Tiêu chuẩn`
+      : "Tương đương 2 suất Tiêu chuẩn (đã chạm giá vốn tối thiểu)"
+  const combo5Note =
+    combo5DiscountPct > 0
+      ? `Giảm ~${combo5DiscountPct}% so với 5 suất Tiêu chuẩn`
+      : "Tương đương 5 suất Tiêu chuẩn (đã chạm giá vốn tối thiểu)"
+
   const pricingTiers: readonly PricingTierRecommendation[] = [
     buildTier("super_early_bird", "Super Early Bird", 1, "Ưu đãi mở bán sớm (+15% trên giá vốn)", superEarlyPrice),
     buildTier("early_bird", "Early Bird", 1, "Ưu đãi đợt đầu (+25% trên giá vốn)", earlyBirdPrice),
     buildTier("standard", "Tiêu chuẩn", 1, "Mức giá chính thức (+40% trên giá vốn)", standardPrice),
-    buildTier("combo_2", "Combo 2 bạn", 2, "Giảm ~8% so với 2 suất Tiêu chuẩn", combo2Price),
-    buildTier("combo_5", "Combo 5 nhóm/đại lý", 5, "Giảm ~15% so với 5 suất Tiêu chuẩn", combo5Price),
+    buildTier("combo_2", "Combo 2 bạn", 2, combo2Note, combo2Price),
+    buildTier("combo_5", "Combo 5 nhóm/đại lý", 5, combo5Note, combo5Price),
   ]
 
   const standardTier = pricingTiers[2]
   const breakEvenUnits = isZeroMoq ? 0 : standardTier.breakEvenPacks
   const breakEvenPercentOfMoq = input.moq > 0 && breakEvenUnits > 0 ? Math.ceil((breakEvenUnits / input.moq) * 100) : 0
 
+  // Compute all clamped fields before assembling the return object so overflowCapped is exact.
+  const blendedShippingPerUnitVnd = trackClamp(blendedShippingBig)
+  const directProductionVnd = trackClamp(directProductionBig)
+  const totalPackagingVnd = trackClamp(totalPackagingBig)
+  const totalShippingVnd = trackClamp(totalShippingBig)
+  const variableSubtotalVnd = trackClamp(variableSubtotalBig)
+  const fixedSetupVnd = trackClamp(fixedSetupBig)
+  const baseCostVnd = trackClamp(baseCostBig)
+  const marketingSampleVnd = trackClamp(marketingSampleBig)
+  const contingencyVnd = trackClamp(contingencyBig)
+  const preTaxGoalVnd = trackClamp(preTaxGoalBig)
+  const taxProvisionVnd = trackClamp(taxProvisionBig)
+  const minimumGoalVnd = trackClamp(clampedGoalBig)
+  const unitDirectCostVnd = trackClamp(unitDirectCostBig)
+  const unitFullyLoadedCostVnd = trackClamp(unitFullyLoadedBig)
+  const intlFeeVnd = trackClamp(intlFeeBig)
+  const intlNetReceivedVnd = trackClamp(intlNetReceivedBig)
+  const intlFeeLowVnd = trackClamp(intlFeeLowBig)
+  const intlFeeHighVnd = trackClamp(intlFeeHighBig)
+  const intlGrossTargetNeededVnd = Number(intlGrossSafeBig)
+  const intlExtraTargetVnd = Number(intlExtraTargetBig)
+
   return {
     normalizedInput: input,
     isZeroMoq,
     overflowCapped,
-    blendedShippingPerUnitVnd: trackClamp(blendedShippingBig),
-    directProductionVnd: trackClamp(directProductionBig),
-    totalPackagingVnd: trackClamp(totalPackagingBig),
-    totalShippingVnd: trackClamp(totalShippingBig),
-    variableSubtotalVnd: trackClamp(variableSubtotalBig),
-    fixedSetupVnd: trackClamp(fixedSetupBig),
-    baseCostVnd: trackClamp(baseCostBig),
-    marketingSampleVnd: trackClamp(marketingSampleBig),
-    contingencyVnd: trackClamp(contingencyBig),
-    preTaxGoalVnd: trackClamp(preTaxGoalBig),
-    taxProvisionVnd: trackClamp(taxProvisionBig),
-    minimumGoalVnd: trackClamp(clampedGoalBig),
-    unitDirectCostVnd: trackClamp(unitDirectCostBig),
-    unitFullyLoadedCostVnd: trackClamp(unitFullyLoadedBig),
+    blendedShippingPerUnitVnd,
+    directProductionVnd,
+    totalPackagingVnd,
+    totalShippingVnd,
+    variableSubtotalVnd,
+    fixedSetupVnd,
+    baseCostVnd,
+    marketingSampleVnd,
+    contingencyVnd,
+    preTaxGoalVnd,
+    taxProvisionVnd,
+    minimumGoalVnd,
+    unitDirectCostVnd,
+    unitFullyLoadedCostVnd,
     breakEvenUnits,
     breakEvenPercentOfMoq,
     comparison: {
       giveFeePercent: 0,
       giveFeeVnd: 0,
-      giveNetReceivedVnd: trackClamp(clampedGoalBig),
+      giveNetReceivedVnd: minimumGoalVnd,
       intlPlatformFeePercent: INTL_PLATFORM_FEE_PERCENT,
       intlCardFxPercent: input.intlCardFxPercent,
       intlTotalFeePercent,
-      intlFeeVnd: trackClamp(intlFeeBig),
-      intlNetReceivedVnd: trackClamp(intlNetReceivedBig),
-      savedVnd: trackClamp(intlFeeBig),
-      intlFeeLowVnd: trackClamp(intlFeeLowBig),
-      intlFeeHighVnd: trackClamp(intlFeeHighBig),
-      intlGrossTargetNeededVnd: trackClamp(intlGrossTargetNeededBig),
-      intlExtraTargetVnd: trackClamp(intlExtraTargetBig),
+      intlFeeVnd,
+      intlNetReceivedVnd,
+      savedVnd: intlFeeVnd,
+      intlFeeLowVnd,
+      intlFeeHighVnd,
+      intlGrossTargetNeededVnd,
+      intlExtraTargetVnd,
     },
     pricingTiers,
   }
@@ -678,6 +723,14 @@ export function buildCrowdfundingCsv(result: CrowdfundingCalculationResult): str
       tier.discountNote,
     ]),
     [],
+    ...(result.overflowCapped
+      ? [
+          [
+            "Cảnh báo giới hạn số tiền",
+            `Một số tổng tiền đã được giới hạn an toàn ở ${formatVnd(MAX_SAFE_CALC_VND)}. Vui lòng kiểm tra lại số lượng MOQ và đơn giá.`,
+          ],
+        ]
+      : []),
     [
       "Lưu ý quan trọng",
       "Các mức phí ship và dự phòng thuế chỉ mang tính tham khảo nội bộ, không phải tư vấn thuế hay pháp lý.",

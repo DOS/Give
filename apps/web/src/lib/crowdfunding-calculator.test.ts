@@ -142,6 +142,48 @@ describe("crowdfunding-calculator engine", () => {
     expect(res.minimumGoalVnd).toBe(MAX_SAFE_CALC_VND)
     expect(Number.isSafeInteger(res.minimumGoalVnd)).toBe(true)
     expect(Number.isSafeInteger(res.comparison.intlGrossTargetNeededVnd)).toBe(true)
+    expect(res.unitFullyLoadedCostVnd).toBeGreaterThanOrEqual(res.unitDirectCostVnd)
+    expect(res.comparison.intlExtraTargetVnd).toBe(res.comparison.intlGrossTargetNeededVnd - res.minimumGoalVnd)
+    expect(buildCrowdfundingCsv(res)).toContain("Cảnh báo giới hạn số tiền")
+  })
+
+  it("keeps gross-up math coherent when goal is near MAX_SAFE_CALC_VND", () => {
+    const res = calculateCrowdfundingBudget({
+      moq: 1,
+      unitProductionCostVnd: 0,
+      packagingCostVnd: 0,
+      fixedSetupCostVnd: 10_000_000_000,
+      shippingPresetId: "custom",
+      innerCityShippingVnd: 0,
+      interProvinceShippingVnd: 0,
+      innerCitySharePercent: 100,
+      contingencyPercent: 0,
+      marketingSamplePercent: 0,
+      taxProvisionPercent: 0,
+      intlCardFxPercent: 4,
+    })
+    expect(res.overflowCapped).toBe(false)
+    expect(res.comparison.intlExtraTargetVnd).toBe(res.comparison.intlGrossTargetNeededVnd - res.minimumGoalVnd)
+  })
+
+  it("computes coherent gross-up when goal reaches near-cap via unit cost", () => {
+    const res = calculateCrowdfundingBudget({
+      moq: 10_000,
+      unitProductionCostVnd: 95_000_000,
+      packagingCostVnd: 0,
+      fixedSetupCostVnd: 0,
+      shippingPresetId: "custom",
+      innerCityShippingVnd: 0,
+      interProvinceShippingVnd: 0,
+      innerCitySharePercent: 100,
+      contingencyPercent: 0,
+      marketingSamplePercent: 0,
+      taxProvisionPercent: 0,
+      intlCardFxPercent: 4,
+    })
+    expect(res.minimumGoalVnd).toBe(950_000_000_000)
+    expect(res.comparison.intlGrossTargetNeededVnd).toBeGreaterThan(res.minimumGoalVnd)
+    expect(res.comparison.intlExtraTargetVnd).toBe(res.comparison.intlGrossTargetNeededVnd - res.minimumGoalVnd)
   })
 
   it("handles NaN, Infinity, and negative numeric inputs cleanly", () => {
