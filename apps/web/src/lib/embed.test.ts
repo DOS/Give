@@ -2,13 +2,21 @@ import { describe, expect, it } from "vitest"
 
 import {
   buildCampaignOutboundUrl,
+  buildEmbedBadgeAltText,
+  buildEmbedBadgeHtml,
+  buildEmbedBadgeMarkdown,
+  buildEmbedBadgePath,
+  buildEmbedBadgeUrl,
   buildEmbedIframeCode,
   buildEmbedPath,
   buildEmbedUrl,
   EMBED_HEIGHT_COMPACT,
   EMBED_HEIGHT_DEFAULT,
   escapeHtmlAttr,
+  escapeXml,
+  parseEmbedBadgeOptions,
   parseEmbedOptions,
+  renderTransparencyBadgeSvg,
 } from "./embed"
 
 describe("embed helpers (DOS/Give#335)", () => {
@@ -87,5 +95,79 @@ describe("embed helpers (DOS/Give#335)", () => {
     expect(compactDark).toContain('title="Xây trường Bản Mây · Give"')
     expect(compactDark).toContain(`height="${EMBED_HEIGHT_COMPACT}"`)
     expect(compactDark).toContain('referrerpolicy="strict-origin-when-cross-origin"')
+  })
+})
+
+describe("transparency badge SVG helpers (Give v138E, DOS/Give#1807)", () => {
+  it("parses allowlisted style=flat|plastic and lang=vi options safely", () => {
+    expect(parseEmbedBadgeOptions()).toEqual({ style: "flat", lang: "vi" })
+    expect(parseEmbedBadgeOptions({ style: "plastic", lang: "vi" })).toEqual({ style: "plastic", lang: "vi" })
+    expect(parseEmbedBadgeOptions({ style: 'flat" onload="alert(1)', lang: "en" })).toEqual({
+      style: "flat",
+      lang: "vi",
+    })
+    expect(parseEmbedBadgeOptions({ style: ["plastic", "flat"] })).toEqual({ style: "plastic", lang: "vi" })
+  })
+
+  it("builds badge paths, canonical URLs, Markdown and HTML snippets with strict escaping", () => {
+    expect(buildEmbedBadgePath("xay-truong")).toBe("/embed/xay-truong/badge.svg")
+    expect(buildEmbedBadgePath("xay-truong", { style: "plastic" })).toBe("/embed/xay-truong/badge.svg?style=plastic")
+    expect(buildEmbedBadgeUrl("xay-truong", { origin: "https://give.vn/" })).toBe(
+      "https://give.vn/embed/xay-truong/badge.svg"
+    )
+    expect(buildEmbedBadgeUrl("xay-truong", { origin: "javascript:alert(1)" })).toBe("/embed/xay-truong/badge.svg")
+    expect(buildEmbedBadgeAltText("  Xây   trường  ")).toBe("Xây trường - Sao kê minh bạch | Give")
+    expect(buildEmbedBadgeAltText("   ")).toBe("Sao kê minh bạch | Give")
+
+    const md = buildEmbedBadgeMarkdown({
+      slug: "xay-truong",
+      title: "Xây [trường] <script> \\ Bản Mây",
+      origin: "https://give.vn",
+      style: "plastic",
+      ref: "AB23CD45EF",
+    })
+    expect(md).toBe(
+      "[![Xây \\[trường\\] script \\\\ Bản Mây - Sao kê minh bạch | Give](https://give.vn/embed/xay-truong/badge.svg?style=plastic)](https://give.vn/chien-dich/xay-truong?ref=ab23cd45ef)"
+    )
+    expect(md).not.toContain("<script>")
+    expect(md).not.toContain("\u2014")
+
+    const html = buildEmbedBadgeHtml({
+      slug: "xay-truong",
+      title: 'Xây "trường" & <lớp>',
+      origin: "https://give.vn",
+      ref: "AB23CD45EF",
+    })
+    expect(html).toBe(
+      '<a href="https://give.vn/chien-dich/xay-truong?ref=ab23cd45ef" target="_blank" rel="noopener noreferrer"><img src="https://give.vn/embed/xay-truong/badge.svg" alt="Xây &quot;trường&quot; &amp; &lt;lớp&gt; - Sao kê minh bạch | Give" height="20" loading="lazy" /></a>'
+    )
+    expect(html).not.toContain("\u2014")
+  })
+
+  it("escapes XML cleanly and respects showProgressBar flag without leaking % when hidden", () => {
+    expect(escapeXml(`a & <b> "c" 'd'\u0000\u0007`)).toBe("a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;")
+
+    const shown = renderTransparencyBadgeSvg({
+      title: "Xây trường <mới>",
+      progressPercent: 145,
+      showProgressBar: true,
+      style: "flat",
+    })
+    expect(shown).toContain("100%")
+    expect(shown).toContain("#065f46")
+    expect(shown).toContain("Xây trường &lt;mới&gt;: 100% - Sao kê minh bạch | Give")
+    expect(shown).toContain('rx="3"')
+
+    const hidden = renderTransparencyBadgeSvg({
+      title: "Xây trường Bản Mây",
+      progressPercent: 75,
+      showProgressBar: false,
+      style: "plastic",
+    })
+    expect(hidden).toContain("Give.vn")
+    expect(hidden).toContain("Sao kê minh bạch")
+    expect(hidden).toContain('rx="4"')
+    expect(hidden).not.toContain("%")
+    expect(hidden).not.toContain("75")
   })
 })

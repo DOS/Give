@@ -50,7 +50,8 @@ export class EmbedWidgetDisclosureErrorBoundary extends Component<{ children: Re
 /**
  * Collapsible `"Nhúng vào website / báo chí"` trigger inside the campaign
  * sidebar (DOS/Give#335). Renders only the lightweight `<details>` summary
- * synchronously and loads `EmbedWidgetPanel` on first expansion (DOS/Give#786).
+ * synchronously and loads `EmbedWidgetPanel` (iframe + SVG transparency badge
+ * Markdown/HTML snippets, DOS/Give#1807) on first expansion (DOS/Give#786).
  */
 export function EmbedWidgetDisclosure({
   slug,
