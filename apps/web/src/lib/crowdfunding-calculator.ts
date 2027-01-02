@@ -21,6 +21,74 @@ export const INTL_PLATFORM_FEE_PERCENT = 5
 export const MAX_SAFE_CALC_VND = MAX_LAUNCH_DRAFT_GOAL_VND
 export const MAX_PROJECT_LABEL_LENGTH = 80
 
+export const DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND = 500_000
+export const DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE = 2_000
+export const MIN_LAUNCH_READINESS_CONVERSION_PERCENT = 0.5
+export const MAX_LAUNCH_READINESS_CONVERSION_PERCENT = 5
+export const STEP_LAUNCH_READINESS_CONVERSION_PERCENT = 0.5
+export const DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT = 2
+export const MAX_LAUNCH_READINESS_WAITLIST_SIZE = 10_000_000
+export const MAX_LAUNCH_READINESS_AVG_PLEDGE_VND = MAX_SAFE_CALC_VND
+
+export const RECOMMENDED_DURATION_MIN_DAYS = 30
+export const RECOMMENDED_DURATION_MAX_DAYS = 40
+export const EXTENDED_DURATION_REFERENCE_DAYS = 60
+
+export const LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT = 30
+export const LAUNCH_READINESS_READY_THRESHOLD_PERCENT = 100
+
+export type LaunchReadinessLevel = "insufficient_momentum" | "expand_waitlist" | "day_one_ready"
+export type LaunchReadinessTone = "danger" | "warning" | "brand"
+
+export interface LaunchReadinessInput {
+  goalVnd: number
+  avgPledgeVnd: number
+  waitlistSize: number
+  conversionRatePercent: number
+}
+
+export interface LaunchDurationGuidance {
+  recommendedRangeLabel: string
+  minDays: number
+  maxDays: number
+  extendedReferenceDays: number
+  summary: string
+  caveat: string
+}
+
+export interface LaunchReadinessResult {
+  normalizedInput: LaunchReadinessInput
+  isZeroGoal: boolean
+  isZeroAvgPledge: boolean
+  overflowCapped: boolean
+  neededBackers: number
+  estimatedBackersFromWaitlist: number
+  estimatedCommittedPledgeVnd: number
+  coveragePercent: number
+  coverageBarPercent: number
+  remainingBackersNeeded: number
+  remainingGoalVnd: number
+  readinessLevel: LaunchReadinessLevel
+  readinessLabel: string
+  readinessTone: LaunchReadinessTone
+  durationGuidance: LaunchDurationGuidance
+  disclaimer: string
+}
+
+export const LAUNCH_DURATION_GUIDANCE: LaunchDurationGuidance = {
+  recommendedRangeLabel: `${RECOMMENDED_DURATION_MIN_DAYS}-${RECOMMENDED_DURATION_MAX_DAYS} ngày`,
+  minDays: RECOMMENDED_DURATION_MIN_DAYS,
+  maxDays: RECOMMENDED_DURATION_MAX_DAYS,
+  extendedReferenceDays: EXTENDED_DURATION_REFERENCE_DAYS,
+  summary:
+    "Khung 30-40 ngày thường giúp giữ nhịp truyền thông tập trung hơn so với chiến dịch kéo dài 60 ngày vốn dễ chùng đà ở giữa kỳ.",
+  caveat:
+    "Thời lượng phù hợp tùy thuộc vào độ mạnh cộng đồng và kế hoạch nội dung của bạn; khung 30-40 ngày không phải yếu tố bảo đảm thành công.",
+}
+
+export const LAUNCH_READINESS_DISCLAIMER =
+  "Mô hình giả định minh họa để lập kế hoạch nội bộ, KHÔNG phải dự báo xác suất thành công. Trên Give.vn, cam kết ủng hộ chưa phải tiền mặt đã tất toán cho tới khi người ủng hộ hoàn tất chuyển khoản."
+
 export type ShippingPresetId = "ghtk" | "ghn" | "viettel_post" | "custom"
 
 export interface ShippingPreset {
@@ -618,6 +686,111 @@ export function calculateCrowdfundingBudget(
   }
 }
 
+function clampConversionRate(value: number): number {
+  if (!Number.isFinite(value)) return MIN_LAUNCH_READINESS_CONVERSION_PERCENT
+  const clamped = Math.min(
+    MAX_LAUNCH_READINESS_CONVERSION_PERCENT,
+    Math.max(MIN_LAUNCH_READINESS_CONVERSION_PERCENT, value)
+  )
+  const stepped =
+    Math.round(clamped / STEP_LAUNCH_READINESS_CONVERSION_PERCENT) * STEP_LAUNCH_READINESS_CONVERSION_PERCENT
+  return Math.min(
+    MAX_LAUNCH_READINESS_CONVERSION_PERCENT,
+    Math.max(MIN_LAUNCH_READINESS_CONVERSION_PERCENT, Math.round(stepped * 10) / 10)
+  )
+}
+
+export function normalizeLaunchReadinessInput(raw: Partial<LaunchReadinessInput>): LaunchReadinessInput {
+  return {
+    goalVnd: clampInt(raw.goalVnd ?? 0, 0, MAX_SAFE_CALC_VND),
+    avgPledgeVnd: clampInt(
+      raw.avgPledgeVnd ?? DEFAULT_LAUNCH_READINESS_AVG_PLEDGE_VND,
+      0,
+      MAX_LAUNCH_READINESS_AVG_PLEDGE_VND
+    ),
+    waitlistSize: clampInt(
+      raw.waitlistSize ?? DEFAULT_LAUNCH_READINESS_WAITLIST_SIZE,
+      0,
+      MAX_LAUNCH_READINESS_WAITLIST_SIZE
+    ),
+    conversionRatePercent: clampConversionRate(
+      raw.conversionRatePercent ?? DEFAULT_LAUNCH_READINESS_CONVERSION_PERCENT
+    ),
+  }
+}
+
+/**
+ * Pure deterministic Creator Launch Readiness Simulator (Give v140C, #1826).
+ * Uses BigInt internally so intermediate products never suffer float rounding
+ * errors, NaN, Infinity, or division-by-zero.
+ */
+export function calculateLaunchReadiness(rawInput: Partial<LaunchReadinessInput>): LaunchReadinessResult {
+  const input = normalizeLaunchReadinessInput(rawInput)
+  const goalBig = BigInt(input.goalVnd)
+  const avgPledgeBig = BigInt(input.avgPledgeVnd)
+  const waitlistBig = BigInt(input.waitlistSize)
+  const rateBps = toBps(input.conversionRatePercent)
+
+  const isZeroGoal = goalBig === 0n
+  const isZeroAvgPledge = avgPledgeBig === 0n
+  let overflowCapped = false
+
+  const neededBackersBig = !isZeroGoal && !isZeroAvgPledge ? ceilDivBig(goalBig, avgPledgeBig) : 0n
+  const estimatedBackersBig = (waitlistBig * rateBps) / BPS_DENOM
+  const rawEstimatedPledgedBig = estimatedBackersBig * avgPledgeBig
+
+  const clampedEstimatedPledged = clampBigVnd(rawEstimatedPledgedBig)
+  if (clampedEstimatedPledged.capped) overflowCapped = true
+
+  const maxSafeJsBig = BigInt(Number.MAX_SAFE_INTEGER)
+  const coverageBig = !isZeroGoal && !isZeroAvgPledge ? (rawEstimatedPledgedBig * 100n) / goalBig : 0n
+  const coveragePercent = Number(coverageBig > maxSafeJsBig ? maxSafeJsBig : coverageBig)
+  const coverageBarPercent = Math.min(100, Math.max(0, coveragePercent))
+
+  const remainingBackersBig = neededBackersBig > estimatedBackersBig ? neededBackersBig - estimatedBackersBig : 0n
+  const rawRemainingGoalBig =
+    !isZeroGoal && !isZeroAvgPledge && goalBig > rawEstimatedPledgedBig ? goalBig - rawEstimatedPledgedBig : 0n
+  const clampedRemainingGoal = clampBigVnd(rawRemainingGoalBig)
+  if (clampedRemainingGoal.capped) overflowCapped = true
+
+  let readinessLevel: LaunchReadinessLevel
+  let readinessLabel: string
+  let readinessTone: LaunchReadinessTone
+
+  if (!isZeroGoal && !isZeroAvgPledge && coveragePercent >= LAUNCH_READINESS_READY_THRESHOLD_PERCENT) {
+    readinessLevel = "day_one_ready"
+    readinessLabel = "Đủ đà ngày đầu"
+    readinessTone = "brand"
+  } else if (!isZeroGoal && !isZeroAvgPledge && coveragePercent >= LAUNCH_READINESS_EXPAND_THRESHOLD_PERCENT) {
+    readinessLevel = "expand_waitlist"
+    readinessLabel = "Cần mở rộng danh sách chờ"
+    readinessTone = "warning"
+  } else {
+    readinessLevel = "insufficient_momentum"
+    readinessLabel = "Chưa đủ đà"
+    readinessTone = "danger"
+  }
+
+  return {
+    normalizedInput: input,
+    isZeroGoal,
+    isZeroAvgPledge,
+    overflowCapped,
+    neededBackers: Number(neededBackersBig > maxSafeJsBig ? maxSafeJsBig : neededBackersBig),
+    estimatedBackersFromWaitlist: Number(estimatedBackersBig > maxSafeJsBig ? maxSafeJsBig : estimatedBackersBig),
+    estimatedCommittedPledgeVnd: clampedEstimatedPledged.value,
+    coveragePercent,
+    coverageBarPercent,
+    remainingBackersNeeded: Number(remainingBackersBig > maxSafeJsBig ? maxSafeJsBig : remainingBackersBig),
+    remainingGoalVnd: clampedRemainingGoal.value,
+    readinessLevel,
+    readinessLabel,
+    readinessTone,
+    durationGuidance: LAUNCH_DURATION_GUIDANCE,
+    disclaimer: LAUNCH_READINESS_DISCLAIMER,
+  }
+}
+
 export type StageLaunchDraftOutcome = "staged" | "preserved" | "invalid" | "unavailable"
 
 /**
@@ -652,10 +825,44 @@ export function buildCrowdfundingCsvFilename(projectLabel: string): string {
  * neutralization (`=`, `+`, `-`, `@`, `\t`, `\r` including leading control/invisible chars)
  * via Give's canonical `buildCsv` serializer.
  */
-export function buildCrowdfundingCsv(result: CrowdfundingCalculationResult): string {
+export function buildCrowdfundingCsv(result: CrowdfundingCalculationResult, readiness?: LaunchReadinessResult): string {
   const { normalizedInput: inp, comparison } = result
   const shippingPreset = getShippingPreset(inp.shippingPresetId)
   const label = inp.projectLabel || "Dự án sáng tạo"
+
+  const readinessRows: CsvCell[][] = readiness
+    ? [
+        [],
+        ["MÔ PHỎNG ĐỘ SẴN SÀNG RA MẮT", "Giá trị", "Ghi chú"],
+        ["Mục tiêu áp dụng mô phỏng (VND)", readiness.normalizedInput.goalVnd, "Đồng bộ bảng tính hoặc tự chỉnh"],
+        ["Mức ủng hộ bình quân / người (VND)", readiness.normalizedInput.avgPledgeVnd, "Giá trị giả định nội bộ"],
+        ["Quy mô danh sách chờ / cộng đồng (người)", readiness.normalizedInput.waitlistSize, "Không gửi lên máy chủ"],
+        [
+          "Tỷ lệ chuyển đổi giả định (%)",
+          readiness.normalizedInput.conversionRatePercent,
+          "Khung tham khảo 0,5% - 5,0%",
+        ],
+        ["Số người ủng hộ cần thiết", readiness.neededBackers, "Làm tròn lên theo mức ủng hộ bình quân"],
+        [
+          "Số người ủng hộ ước tính từ danh sách chờ",
+          readiness.estimatedBackersFromWaitlist,
+          "Làm tròn xuống theo tỷ lệ chuyển đổi",
+        ],
+        [
+          "Tổng giá trị cam kết ước tính (VND)",
+          readiness.estimatedCommittedPledgeVnd,
+          readiness.overflowCapped ? `Đã giới hạn an toàn ở ${formatVnd(MAX_SAFE_CALC_VND)}` : "Cam kết giả định",
+        ],
+        ["Tỷ lệ bao phủ mục tiêu (%)", readiness.coveragePercent, "So với mục tiêu áp dụng mô phỏng"],
+        [
+          "Số người ủng hộ còn thiếu từ kênh khác",
+          readiness.remainingBackersNeeded,
+          "Cần huy động thêm ngoài danh sách chờ",
+        ],
+        ["Đánh giá độ sẵn sàng", readiness.readinessLabel, readiness.disclaimer],
+        ["Khung thời lượng gợi ý", readiness.durationGuidance.recommendedRangeLabel, readiness.durationGuidance.caveat],
+      ]
+    : []
 
   const rows: CsvCell[][] = [
     ["DỰ TOÁN GỌI VỐN CỘNG ĐỒNG GIVE.VN", "Giá trị", "Ghi chú"],
@@ -722,6 +929,7 @@ export function buildCrowdfundingCsv(result: CrowdfundingCalculationResult): str
       tier.breakEvenPacks,
       tier.discountNote,
     ]),
+    ...readinessRows,
     [],
     ...(result.overflowCapped
       ? [
