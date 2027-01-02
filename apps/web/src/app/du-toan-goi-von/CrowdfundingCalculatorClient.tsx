@@ -64,6 +64,8 @@ import {
 import { formatVnd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { CrowdfundingReadinessPanel } from "./CrowdfundingReadinessPanel"
+
 type NumericFieldKey =
   | "moq"
   | "unitProductionCostVnd"
@@ -1353,6 +1355,14 @@ export function CrowdfundingCalculatorClient() {
           </section>
         </div>
       </div>
+
+      {/* 8-point Creator Launch Readiness Checklist & Pre-Launch Teaser Share Card (Give v142B, DOS/Give#1849) */}
+      <CrowdfundingReadinessPanel
+        calcInput={calcInput}
+        calcResult={result}
+        readinessResult={readinessResult}
+        activePresetId={activePresetId}
+      />
     </div>
   )
 }

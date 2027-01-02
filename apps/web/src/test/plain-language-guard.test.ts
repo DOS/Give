@@ -276,6 +276,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/admin/refunds/PrintRefundsAdminButton.tsx",
   "app/admin/accounts/PrintAccountsButton.tsx",
   "app/admin/reports/PrintReportsButton.tsx",
+  "lib/crowdfunding-readiness.ts",
+  "lib/crowdfunding-readiness-card-canvas.ts",
+  "app/du-toan-goi-von/CrowdfundingReadinessPanel.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
