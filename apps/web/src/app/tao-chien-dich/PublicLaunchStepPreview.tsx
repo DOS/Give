@@ -22,6 +22,7 @@ import { DraftCampaignCardPreview, draftCategoryLabelFromSlug } from "./DraftCam
 import {
   buildLaunchLoginHref,
   buildLaunchReturnPath,
+  clearLaunchDraftSession,
   getBrowserSearchSnapshot,
   getClientHydratedSnapshot,
   getServerHydratedSnapshot,
@@ -203,7 +204,10 @@ export function PublicLaunchStepPreview({
   function persistDraftToSession() {
     // Only persist to sessionStorage when the user entered draft content or picked a starter template;
     // bare kind choices (`creative` or explicit `charity`) travel safely in `?kind=` without blocking later handoffs.
-    if (!hasDraftPayload) return
+    if (!hasDraftPayload) {
+      clearLaunchDraftSession()
+      return
+    }
     writeLaunchDraftSession({
       kind,
       title,

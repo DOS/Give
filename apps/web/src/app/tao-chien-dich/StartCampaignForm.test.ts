@@ -480,6 +480,44 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     }
     expect(readLaunchDraftSession()).toBeNull()
 
+    // Clearing all fields from a previously saved draft and clicking login removes the stale session draft
+    writeLaunchDraftSession({
+      kind: "creative",
+      title: "Tiêu đề cũ đã lưu",
+      goalVnd: 90_000_000,
+      summary: "Tóm tắt cũ",
+      story: "## Nội dung cũ",
+    })
+    act(() => root.unmount())
+    root = createRoot(container)
+    act(() => {
+      root.render(createElement(PublicLaunchStepPreview, { initialDraft: parseLaunchDraftSearchParams({}) }))
+    })
+    const clearTitle = container.querySelector<HTMLInputElement>("#preview_title")!
+    const clearGoal = container.querySelector<HTMLInputElement>("#preview_goal")!
+    const clearSummary = container.querySelector<HTMLTextAreaElement>("#preview_summary")!
+    const clearStory = container.querySelector<HTMLTextAreaElement>("#preview_story")!
+    setInputValue(clearTitle, "")
+    setInputValue(clearGoal, "")
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(clearSummary, "")
+      clearSummary.dispatchEvent(new Event("input", { bubbles: true }))
+      clearSummary.dispatchEvent(new Event("change", { bubbles: true }))
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(clearStory, "")
+      clearStory.dispatchEvent(new Event("input", { bubbles: true }))
+      clearStory.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    const clearLoginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
+    document.addEventListener("click", preventDefaultNav)
+    try {
+      act(() => {
+        clearLoginCta.click()
+      })
+    } finally {
+      document.removeEventListener("click", preventDefaultNav)
+    }
+    expect(readLaunchDraftSession()).toBeNull()
+
     // Switch to Từ thiện radio -> starter template tab follows campaign type to charity and emits ?kind=charity
     const charityRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="charity"]')!
     act(() => {
@@ -490,11 +528,12 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
         .querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="give"]')
         ?.getAttribute("aria-selected")
     ).toBe("true")
-    expect(loginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcharity")
+    const charityLoginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
+    expect(charityLoginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcharity")
     document.addEventListener("click", preventDefaultNav)
     try {
       act(() => {
-        loginCta.click()
+        charityLoginCta.click()
       })
     } finally {
       document.removeEventListener("click", preventDefaultNav)
@@ -524,7 +563,7 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
       "120.000.000 ₫"
     )
 
-    const updatedHref = loginCta.getAttribute("href") ?? ""
+    const updatedHref = charityLoginCta.getAttribute("href") ?? ""
     expect(updatedHref).not.toContain("title")
     const decodedReturnPath = decodeURIComponent(updatedHref.replace("/auth/login?return_path=", ""))
     const returnUrl = new URL(decodedReturnPath, "https://give.vn")
@@ -538,7 +577,7 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     document.addEventListener("click", preventAnchorNav)
     try {
       act(() => {
-        loginCta.click()
+        charityLoginCta.click()
       })
     } finally {
       document.removeEventListener("click", preventAnchorNav)
