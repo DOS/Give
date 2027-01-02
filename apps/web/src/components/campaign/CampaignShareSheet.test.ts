@@ -235,4 +235,80 @@ describe("CampaignShareSheet (DOS/Give#1032)", () => {
     expect(copied[1]).toContain("mục tiêu 100.000.000 ₫)")
     expect(copied[1]).not.toContain("45%")
   })
+
+  it("renders group-buy invite booster for live back campaigns and switches Zalo/Telegram/Messenger copy cleanly (DOS/Give#1812)", async () => {
+    const copied: string[] = []
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) },
+    })
+
+    act(() => {
+      root.render(
+        createElement(CampaignShareSheet, {
+          slug: "ban-phim-co-viet",
+          title: "Bàn phím cơ Việt",
+          path: "/chien-dich/ban-phim-co-viet",
+          origin: "https://give.vn",
+          ambassadorRef: "ab23cd45ef",
+          groupBuy: {
+            title: "Bàn phím cơ Việt",
+            slug: "ban-phim-co-viet",
+            campaignType: "back",
+            earlyBirdAvailable: true,
+          },
+        })
+      )
+    })
+
+    act(() => container.querySelector<HTMLButtonElement>("[data-campaign-share-trigger]")!.click())
+    const sheet = document.body.querySelector("[data-campaign-share-sheet]")!
+    const groupBuySection = sheet.querySelector("[data-campaign-share-group-buy]")!
+    expect(groupBuySection).not.toBeNull()
+    expect(groupBuySection.textContent).toContain("Rủ bạn góp chung (Gom đơn nhóm)")
+    expect(groupBuySection.querySelector(".card")).toBeNull()
+    expect(groupBuySection.textContent).not.toContain("\u2014")
+    // Existing Zalo/Facebook share-intent row stays intact (no Telegram/Threads/LinkedIn share-intent buttons from #1806)
+    expect(sheet.querySelector('[data-share-action="zalo"]')).not.toBeNull()
+    expect(sheet.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    expect(sheet.querySelector('[data-share-action="telegram"]')).toBeNull()
+    expect(sheet.querySelector('[data-share-action="threads"]')).toBeNull()
+    expect(sheet.querySelector('[data-share-action="linkedin"]')).toBeNull()
+
+    // Switch to Telegram and copy
+    const telegramBtn = groupBuySection.querySelector<HTMLButtonElement>('[data-group-buy-channel="telegram"]')!
+    expect(telegramBtn.className).toContain("min-h-11")
+    act(() => telegramBtn.click())
+    expect(telegramBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(groupBuySection.querySelector("[data-group-buy-preview]")?.textContent).toContain("[Gom đơn nhóm]")
+
+    await act(async () => {
+      groupBuySection.querySelector<HTMLButtonElement>('[data-share-action="group-buy-copy"]')!.click()
+    })
+    expect(copied[0]).toContain("[Gom đơn nhóm] Bàn phím cơ Việt")
+    expect(copied[0]).toContain("https://give.vn/chien-dich/ban-phim-co-viet?ref=ab23cd45ef")
+
+    // Switch to Messenger
+    const messengerBtn = groupBuySection.querySelector<HTMLButtonElement>('[data-group-buy-channel="messenger"]')!
+    act(() => messengerBtn.click())
+    expect(groupBuySection.querySelector("[data-group-buy-preview]")?.textContent).toContain("gom đơn nhóm")
+
+    // Hidden for give campaigns
+    act(() => {
+      root.render(
+        createElement(CampaignShareSheet, {
+          slug: "xay-truong-ban-may",
+          title: "Xây trường Bản Mây",
+          path: "/chien-dich/xay-truong-ban-may",
+          origin: "https://give.vn",
+          groupBuy: {
+            title: "Xây trường Bản Mây",
+            slug: "xay-truong-ban-may",
+            campaignType: "give",
+          },
+        })
+      )
+    })
+    expect(document.body.querySelector("[data-campaign-share-group-buy]")).toBeNull()
+  })
 })

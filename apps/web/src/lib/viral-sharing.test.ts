@@ -5,6 +5,8 @@ import { formatVnd } from "./format"
 import type { MoneyTotals } from "./statement"
 import {
   ANONYMOUS_DONOR_CARD_LABEL,
+  buildGroupBuySharePack,
+  buildGroupBuyShareUrl,
   buildOgCampaignCardModel,
   buildThankYouCardModel,
   DEFAULT_DONOR_CARD_LABEL,
@@ -14,6 +16,7 @@ import {
   isOgEligible,
   isThankYouCardEligible,
   resolveThankYouDonorName,
+  scrubGroupBuyTitle,
   shouldIncludePosterVietQr,
   truncateCodePoints,
   verifiedStatementLabel,
@@ -411,5 +414,90 @@ describe("Thank-You Card eligibility, anonymity, and amount-privacy toggle (DOS/
     expect(hidden.amountCaption).toContain("ẩn số tiền")
     expect(JSON.stringify(hidden)).not.toContain("350.000")
     expect(JSON.stringify(hidden)).not.toContain("350000")
+  })
+})
+
+describe("Group-Buy Share Booster (DOS/Give#1812, Give v139E)", () => {
+  it("builds Zalo, Telegram, and Messenger group-buy copy for back campaigns and rejects give campaigns", () => {
+    expect(
+      buildGroupBuySharePack({
+        title: "Bàn phím cơ Việt",
+        slug: "ban-phim-co-viet",
+        campaignType: "give",
+        origin: "https://give.vn",
+      })
+    ).toBeNull()
+
+    const pack = buildGroupBuySharePack({
+      title: "Bàn phím cơ Việt",
+      slug: "ban-phim-co-viet",
+      campaignType: "back",
+      ambassadorRef: "ab23cd45ef",
+      origin: "https://www.give.vn",
+      earlyBirdAvailable: true,
+    })
+    expect(pack).not.toBeNull()
+    expect(pack?.url).toBe("https://give.vn/chien-dich/ban-phim-co-viet?ref=ab23cd45ef")
+    expect(pack?.zalo).toContain("Bàn phím cơ Việt")
+    expect(pack?.zalo).toContain("giữ suất Early Bird / chia phí ship")
+    expect(pack?.zalo).toContain(pack!.url)
+    expect(pack?.telegram).toContain("[Gom đơn nhóm] Bàn phím cơ Việt")
+    expect(pack?.telegram).toContain("giữ suất Early Bird và chia phí ship")
+    expect(pack?.messenger).toContain("gom đơn nhóm")
+    expect(pack?.messenger).toContain(pack!.url)
+    // Zero U+2014 em-dashes
+    for (const body of [pack!.zalo, pack!.telegram, pack!.messenger]) {
+      expect(body).not.toContain("\u2014")
+    }
+  })
+
+  it("drops Early Bird claim when earlyBirdAvailable is false", () => {
+    const pack = buildGroupBuySharePack({
+      title: "Sách ảnh Hà Nội",
+      slug: "sach-anh-ha-noi",
+      campaignType: "back",
+      earlyBirdAvailable: false,
+    })
+    expect(pack).not.toBeNull()
+    expect(pack?.zalo).not.toContain("Early Bird")
+    expect(pack?.zalo).toContain("đồng hành cùng nhau / chia phí ship")
+    expect(pack?.telegram).not.toContain("Early Bird")
+    expect(pack?.messenger).not.toContain("Early Bird")
+  })
+
+  it("scrubs Decree 13 PII, emails, URLs, and GV codes from titles and unsafe ambassador refs", () => {
+    expect(
+      scrubGroupBuyTitle("Đèn ngủ 0901 234 567 liên hệ abc@example.com mã GV234567 https://evil.test")
+    ).not.toMatch(/0901|abc@|GV234567|evil\.test/i)
+
+    expect(
+      buildGroupBuyShareUrl({
+        slug: "ban-phim-co-viet",
+        origin: "https://evil.example",
+        ambassadorRef: "GV234567",
+      })
+    ).toBe("https://give.vn/chien-dich/ban-phim-co-viet")
+
+    expect(
+      buildGroupBuyShareUrl({
+        slug: "ban-phim-co-viet",
+        origin: "https://give.vn",
+        ambassadorRef: "0901234567",
+      })
+    ).toBe("https://give.vn/chien-dich/ban-phim-co-viet")
+
+    expect(
+      buildGroupBuyShareUrl({
+        slug: "du-an-0901234567",
+        origin: "https://give.vn",
+      })
+    ).toBeNull()
+
+    expect(
+      buildGroupBuyShareUrl({
+        slug: "du-an-gv234567",
+        origin: "https://give.vn",
+      })
+    ).toBeNull()
   })
 })
