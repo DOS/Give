@@ -688,4 +688,238 @@ describe("CrowdfundingCalculatorPage (/du-toan-goi-von, Give v139C, DOS/Give#181
     expect(shareSpy).toHaveBeenCalledTimes(3)
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("số nguyên không âm")
   })
+
+  it("renders interactive Reward Tier Ladder & Stretch Goal Margin Designer with live margin warnings, 3-5 tier & 2-3 stretch goal editing, CSV export, and CWE-598 sessionStorage handoff (Give v142C, DOS/Give#1850)", () => {
+    const panelSource = readFileSync(resolve(__dirname, "CrowdfundingTierPlannerPanel.tsx"), "utf8")
+    expect(panelSource).not.toMatch(/\(\?<[!=]/)
+    expect(panelSource).not.toMatch(RAW_PALETTE_REGEX)
+    expect(panelSource).not.toContain("rounded-full")
+    expect(panelSource).not.toContain("\u2014")
+
+    const createObjectUrl = vi.fn(() => "blob:tier-planner-csv")
+    const revokeObjectUrl = vi.fn()
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectUrl, configurable: true })
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectUrl, configurable: true })
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    const planner = container.querySelector("[data-cf-tier-planner]")
+    expect(planner).not.toBeNull()
+    expect(container.querySelectorAll("[data-cf-tp-tier-row]")).toHaveLength(4)
+    expect(container.querySelectorAll("[data-cf-tp-sg-row]")).toHaveLength(3)
+
+    // KPI totals use whitespace-nowrap & tabular-nums
+    for (const sel of ["[data-cf-tp-avg-pledge]", "[data-cf-tp-revenue]", "[data-cf-tp-net-profit]"]) {
+      const el = container.querySelector(sel)
+      expect(el?.className).toContain("whitespace-nowrap")
+      expect(el?.className).toContain("tabular-nums")
+    }
+
+    // Switching parent calculator preset to art-book auto-syncs tier planner vertical to books_comics
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="art-book"]')?.click()
+    })
+    expect(container.querySelector('[data-cf-tp-vertical="books_comics"]')?.getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-early-bird-name")?.value).toContain("bìa mềm")
+
+    // Switch back to board-game parent preset -> syncs back to indie_game
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-crowdfunding-preset="board-game"]')?.click()
+    })
+    expect(container.querySelector('[data-cf-tp-vertical="indie_game"]')?.getAttribute("aria-pressed")).toBe("true")
+
+    // Switch vertical preset manually to Sách & Truyện tranh
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-tp-vertical="books_comics"]')?.click()
+    })
+    expect(container.querySelector('[data-cf-tp-vertical="books_comics"]')?.getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelector("[data-cf-tp-status]")?.textContent).toContain("Sách & Truyện tranh")
+
+    // Add a 5th tier -> add button becomes disabled; remove down to 3 -> remove buttons become disabled
+    const addTierBtn = container.querySelector<HTMLButtonElement>("[data-cf-tp-add-tier]")!
+    act(() => {
+      addTierBtn.click()
+    })
+    expect(container.querySelectorAll("[data-cf-tp-tier-row]")).toHaveLength(5)
+    expect(addTierBtn.disabled).toBe(true)
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-tp-remove-tier="tier-early-bird"]')?.click()
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-tp-remove-tier="tier-standard"]')?.click()
+    })
+    expect(container.querySelectorAll("[data-cf-tp-tier-row]")).toHaveLength(3)
+    const remainingRemoveBtns = Array.from(container.querySelectorAll<HTMLButtonElement>("[data-cf-tp-remove-tier]"))
+    expect(remainingRemoveBtns.every((btn) => btn.disabled)).toBe(true)
+
+    // Remove a stretch goal down to 2 and re-add to 3
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-tp-remove-sg="sg-200"]')?.click()
+    })
+    expect(container.querySelectorAll("[data-cf-tp-sg-row]")).toHaveLength(2)
+    expect(
+      Array.from(container.querySelectorAll<HTMLButtonElement>("[data-cf-tp-remove-sg]")).every((btn) => btn.disabled)
+    ).toBe(true)
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-cf-tp-add-sg]")?.click()
+    })
+    expect(container.querySelectorAll("[data-cf-tp-sg-row]")).toHaveLength(3)
+
+    // Reset back to Indie Game & Board Game preset
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-tp-vertical="indie_game"]')?.click()
+    })
+    expect(container.querySelectorAll("[data-cf-tp-tier-row]")).toHaveLength(4)
+
+    const setInputValue = (selector: string, val: string) => {
+      const el = container.querySelector<HTMLInputElement>(selector)!
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      act(() => {
+        setter?.call(el, val)
+        el.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    }
+
+    // Trigger negative tier margin warning (price 100.000 < COGS 135.000 + ship 28.000)
+    setInputValue("#cf-tp-tier-tier-early-bird-priceVnd", "100000")
+    expect(container.querySelector("[data-cf-tp-negative-alert]")).not.toBeNull()
+    expect(
+      container.querySelector('[data-cf-tp-tier-row="tier-early-bird"]')?.getAttribute("data-cf-tp-tier-health")
+    ).toBe("negative")
+
+    // Restore healthy price and trigger Stretch Goal margin erosion alert (500.000/SP upgrade cost at 150%)
+    setInputValue("#cf-tp-tier-tier-early-bird-priceVnd", "390000")
+    expect(container.querySelector("[data-cf-tp-negative-alert]")).toBeNull()
+
+    setInputValue("#cf-tp-sg-sg-150-addedCostPerUnitVnd", "500000")
+    expect(container.querySelector("[data-cf-tp-stretch-danger-alert]")).not.toBeNull()
+    expect(container.querySelector('[data-cf-tp-sg-row="sg-150"]')?.getAttribute("data-cf-tp-sg-status")).toBe("danger")
+    expect(container.querySelector('[data-cf-tp-sg-warning="sg-150"]')?.textContent).toContain("tối đa")
+
+    // Restore healthy stretch goal cost
+    setInputValue("#cf-tp-sg-sg-150-addedCostPerUnitVnd", "32000")
+    expect(container.querySelector("[data-cf-tp-stretch-danger-alert]")).toBeNull()
+
+    // Decree 13 PII guard on tier name blocks PII from handoff preview
+    setInputValue("#cf-tp-tier-tier-early-bird-name", "Early Bird LH 0912345678")
+    expect(container.querySelector("[data-cf-tp-pii-warning]")).not.toBeNull()
+    expect(container.querySelector("[data-cf-tp-handoff-story-preview]")?.textContent).not.toContain("0912345678")
+
+    // Export CSV
+    const exportCsvBtn = container.querySelector<HTMLButtonElement>("[data-cf-tp-export-csv]")!
+    act(() => {
+      exportCsvBtn.click()
+    })
+    expect(createObjectUrl).toHaveBeenCalledTimes(1)
+    expect(anchorClick).toHaveBeenCalledTimes(1)
+    anchorClick.mockRestore()
+
+    // CWE-598-safe sessionStorage handoff into /tao-chien-dich?kind=creative (zero tier titles/money in URL!)
+    const handoffCta = container.querySelector<HTMLAnchorElement>("[data-cf-tp-handoff-cta]")!
+    expect(handoffCta.getAttribute("href")).toBe("/tao-chien-dich?kind=creative")
+    handoffCta.addEventListener("click", (e) => e.preventDefault())
+    act(() => {
+      handoffCta.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    })
+    const staged = readLaunchDraftSession()
+    expect(staged).not.toBeNull()
+    expect(staged?.kind).toBe("creative")
+    expect(staged?.goalVnd).toBe(125_631_000)
+    expect(staged?.summary).toContain("Indie Game & Board Game")
+    expect(staged?.story).toContain("Cơ cấu bậc quà ủng hộ dự kiến")
+    expect(staged?.story).toContain("Các mốc mở rộng (Stretch Goals)")
+    expect(staged?.story).not.toContain("0912345678")
+    expect(staged?.story).not.toContain("135.000") // Private COGS never leaked into public story
+
+    // When an unrelated user draft exists in sessionStorage, handoff pauses with explicit overwrite confirmation
+    window.sessionStorage.clear()
+    writeLaunchDraftSession({ kind: "charity", title: "Bản nháp cũ", goalVnd: 10_000_000 })
+    const preservedEvt = new MouseEvent("click", { bubbles: true, cancelable: true })
+    act(() => {
+      handoffCta.dispatchEvent(preservedEvt)
+    })
+    expect(preservedEvt.defaultPrevented).toBe(true)
+    expect(container.querySelector("[data-cf-tp-overwrite-prompt]")).not.toBeNull()
+    expect(container.querySelector("[data-cf-tp-keep-existing]")?.getAttribute("href")).toBe("/tao-chien-dich")
+    expect(readLaunchDraftSession()?.title).toBe("Bản nháp cũ")
+
+    // Clicking explicit overwrite updates sessionStorage with the planner draft
+    const overwriteBtn = container.querySelector<HTMLAnchorElement>("[data-cf-tp-overwrite-confirm]")!
+    overwriteBtn.addEventListener("click", (e) => e.preventDefault())
+    act(() => {
+      overwriteBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    })
+    expect(readLaunchDraftSession()?.kind).toBe("creative")
+    expect(readLaunchDraftSession()?.story).toContain("Cơ cấu bậc quà ủng hộ dự kiến")
+
+    // Unblurred invalid draft string blocks CSV export synchronously
+    setInputValue("#cf-tp-tier-tier-early-bird-priceVnd", "not-a-number")
+    act(() => {
+      exportCsvBtn.click()
+    })
+    expect(createObjectUrl).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("[data-cf-tp-status]")?.getAttribute("role")).toBe("alert")
+  })
+
+  it("preserves numeric drafts on blur when adding a tier or removing/re-adding a stretch goal as the very first interaction after mount", () => {
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    // First interaction: click "+ Thêm bậc quà" before any other edit
+    const addTierBtn = container.querySelector<HTMLButtonElement>("[data-cf-tp-add-tier]")!
+    act(() => {
+      addTierBtn.click()
+    })
+    expect(container.querySelector("[data-cf-tp-status]")?.textContent).toContain("Đã thêm bậc quà")
+
+    const newPrice = container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-custom-5-priceVnd")!
+    const newCogs = container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-custom-5-unitCogsVnd")!
+    const newBackers = container.querySelector<HTMLInputElement>("#cf-tp-tier-tier-custom-5-estimatedBackers")!
+    const initialPrice = newPrice.value
+    const initialCogs = newCogs.value
+    const initialBackers = newBackers.value
+    expect(initialPrice).not.toBe("0")
+    expect(initialCogs).not.toBe("0")
+    expect(initialBackers).not.toBe("0")
+
+    // Focusing and blurring without typing must NOT zero out any newly added tier inputs
+    for (const input of [newPrice, newCogs, newBackers]) {
+      act(() => {
+        input.focus()
+        input.blur()
+      })
+    }
+    expect(newPrice.value).toBe(initialPrice)
+    expect(newCogs.value).toBe(initialCogs)
+    expect(newBackers.value).toBe(initialBackers)
+
+    // Fresh mount: remove then re-add a stretch goal as the very first interaction and verify blur preserves cost
+    act(() => root.unmount())
+    root = createRoot(container)
+    act(() => {
+      root.render(createElement(CrowdfundingCalculatorClient))
+    })
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-cf-tp-remove-sg="sg-200"]')?.click()
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-cf-tp-add-sg]")?.click()
+    })
+    expect(container.querySelector("[data-cf-tp-status]")?.textContent).toContain("Đã thêm mốc mở rộng")
+
+    const newSgCost = container.querySelector<HTMLInputElement>("#cf-tp-sg-sg-custom-3-addedCostPerUnitVnd")!
+    const initialSgCost = newSgCost.value
+    expect(initialSgCost).not.toBe("0")
+    act(() => {
+      newSgCost.focus()
+      newSgCost.blur()
+    })
+    expect(newSgCost.value).toBe(initialSgCost)
+  })
 })
