@@ -2000,7 +2000,7 @@ const ANH_SANG_CAMPAIGN: DemoCampaignDataset = {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Project 5: Kỳ Sử Đại Việt — Boardgame lịch sử thời Trần (back, 115%)       */
+/* Project 5: Kỳ Sử Đại Việt: Boardgame lịch sử thời Trần (back, 115%)        */
 /* -------------------------------------------------------------------------- */
 
 const KY_SU_CAMPAIGN: DemoCampaignDataset = {
@@ -2008,8 +2008,8 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
     slug: "ky-su-dai-viet",
     type: "back",
     categoryLabel: "Trò chơi & Văn hóa",
-    title: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác thời Trần (Dự án mẫu)",
-    shortTitle: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác thời Trần (Dự án mẫu)",
+    title: "Kỳ Sử Đại Việt: Boardgame lịch sử tương tác thời Trần (Dự án mẫu)",
+    shortTitle: "Kỳ Sử Đại Việt: Boardgame lịch sử tương tác thời Trần (Dự án mẫu)",
     summary:
       "Bộ boardgame chiến thuật tái hiện hào khí Đông A với 120 lá bài vẽ tay và sách khảo cứu lịch sử; vượt 115% mục tiêu với 3 gói quà tri ân minh bạch tiến độ in ấn.",
     badgeHighlight: "3 gói quà tri ân",
@@ -2085,7 +2085,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
   rewardTiers: [
     {
       id: "tier-ks-1",
-      title: "Gói Khởi Hành — Bản Tiêu chuẩn",
+      title: "Gói Khởi Hành - Bản Tiêu chuẩn",
       amountVnd: 490_000,
       description:
         "1 hộp Kỳ Sử Đại Việt bản tiêu chuẩn (120 lá bài, bản đồ vải, hướng dẫn chơi) + tên trong danh sách tri ân online.",
@@ -2096,7 +2096,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
     },
     {
       id: "tier-ks-2",
-      title: "Gói Hào Khí Đông A — Bản Đặc biệt + Artbook",
+      title: "Gói Hào Khí Đông A - Bản Đặc biệt + Artbook",
       amountVnd: 950_000,
       description:
         "Hộp bìa cứng ép kim, quân cờ gỗ khắc laser, sách Artbook khảo cứu 96 trang và bộ bài mở rộng độc quyền trên Give.",
@@ -2113,7 +2113,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
     },
     {
       id: "tier-ks-3",
-      title: "Gói Tàng Thư — Bộ Sưu tập có chữ ký tác giả",
+      title: "Gói Tàng Thư - Bộ Sưu tập có chữ ký tác giả",
       amountVnd: 2_500_000,
       description:
         "Trọn bộ Bản Đặc biệt đánh số thứ tự, tranh in mỹ thuật đóng khung có chữ ký nhóm họa sĩ và vé mời buổi chơi thử nghiệm.",
@@ -2633,7 +2633,7 @@ const LANG_GOM_CAMPAIGN: DemoCampaignDataset = {
   rewardTiers: [
     {
       id: "tier-lg-1",
-      title: "Gói Khán Giả Đồng Hành — Vé chiếu sớm & Tên ở Credit",
+      title: "Gói Khán Giả Đồng Hành - Vé chiếu sớm & Tên ở Credit",
       amountVnd: 350_000,
       description:
         "1 vé tham dự buổi công chiếu sớm kèm giao lưu đạo diễn, đường link xem bản 4K trực tuyến và ghi tên ở phần Credit cuối phim.",
@@ -2643,7 +2643,7 @@ const LANG_GOM_CAMPAIGN: DemoCampaignDataset = {
     },
     {
       id: "tier-lg-2",
-      title: "Gói Bảo Tồn Di Sản — Phim 4K + Tác phẩm gốm Bàu Trúc thủ công",
+      title: "Gói Bảo Tồn Di Sản - Phim 4K + Tác phẩm gốm Bàu Trúc thủ công",
       amountVnd: 1_850_000,
       description:
         "Trọn quyền lợi Gói Khán Giả + 1 bình gốm Chăm nung lộ thiên do nghệ nhân làng Bàu Trúc chế tác thủ công kèm chứng nhận nguồn gốc.",

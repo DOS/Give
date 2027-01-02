@@ -4,7 +4,8 @@
  * for `/huong-dan` (Give v104B, DOS/Give#1425) and `/huong-dan/[slug]`
  * (Give v106B, DOS/Give#1447; expanded to 6 guides in Give v108B, DOS/Give#1469;
  * expanded to 8 guides in Give v110C, DOS/Give#1493; expanded to 9 guides with
- * Crowdfunding Creator Playbook first in Give v141B, DOS/Give#1835).
+ * Crowdfunding Creator Playbook first in Give v141B, DOS/Give#1835; expanded to
+ * 10 guides with Backer Crowdfunding Safety Guide in Give v142E, DOS/Give#1852).
  *
  * STRICT INVARIANTS:
  * - Zero imports from `server-only`, `@/server/*`, `node:*`, `@/lib/supabase`,
@@ -21,6 +22,7 @@ export const CANONICAL_HUONG_DAN_URL = `${CANONICAL_HUONG_DAN_ORIGIN}/huong-dan`
 
 export type PublicGuideId =
   | "goi-von-cong-dong"
+  | "nguoi-ung-ho-goi-von"
   | "kiem-tra-tu-thien"
   | "gay-quy-nghi-dinh-93"
   | "sao-ke-cong-khai"
@@ -32,6 +34,7 @@ export type PublicGuideId =
 
 export const PUBLIC_GUIDE_SLUGS = [
   "goi-von-cong-dong",
+  "nguoi-ung-ho-goi-von",
   "kiem-tra-tu-thien",
   "gay-quy-nghi-dinh-93",
   "sao-ke-cong-khai",
@@ -83,10 +86,10 @@ export interface PublicGuide {
 }
 
 /**
- * 9 scannable, plain-Vietnamese step-by-step guides led by the Vietnamese
- * crowdfunding creator playbook alongside Give.vn's donor, organizer, bank
- * statement, CSR matching, safe-giving, quick-launch, budget planning, and
- * VietQR poster guides.
+ * 10 scannable, plain-Vietnamese step-by-step guides led by the Vietnamese
+ * crowdfunding creator playbook and backer safety guide alongside Give.vn's
+ * donor, organizer, bank statement, CSR matching, safe-giving, quick-launch,
+ * budget planning, and VietQR poster guides.
  */
 export const PUBLIC_GUIDES: readonly PublicGuide[] = [
   {
@@ -125,7 +128,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "transparent-production-and-fulfillment",
         title: "Công khai sổ cái sản xuất & xuất danh sách giao quà",
         summary:
-          "Khi đạt 100% mục tiêu, tiền ủng hộ chuyển thẳng qua VietQR với 0% phí nền tảng về tài khoản riêng của dự án. Đăng hóa đơn xưởng, ảnh bản in thử chống bùng hàng và xuất danh sách vận chuyển cho từng gói quà ngay trong mục giao quà (/giao-qua) của trang quản lý chiến dịch.",
+          "Khi kết thúc thời hạn gọi vốn và chốt đạt từ 100% mục tiêu, hệ thống mới mở đợt thanh toán VietQR để tiền ủng hộ chuyển thẳng với 0% phí nền tảng về tài khoản riêng của dự án. Đăng hóa đơn xưởng, ảnh bản in thử chống bùng hàng và xuất danh sách vận chuyển cho từng gói quà ngay trong mục giao quà (/giao-qua) của trang quản lý chiến dịch.",
       },
     ],
     checklistSummary: "Xem lưu ý gọi vốn sáng tạo, minh bạch & bảo mật",
@@ -167,7 +170,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "goi-von-zero-fee-direct",
         question: "Gọi vốn cộng đồng trên Give.vn tính phí nền tảng và dòng tiền như thế nào?",
         answer:
-          "Give.vn thu 0% phí nền tảng và không giữ tiền hộ. Trong thời gian gọi vốn, người ủng hộ tạo cam kết trước; khi dự án đạt 100% mục tiêu, hệ thống mới mở thanh toán VietQR chuyển thẳng vào tài khoản ngân hàng riêng đã xác minh của nhà sáng tạo (nếu chưa đạt mục tiêu, cam kết tự động hủy).",
+          "Give.vn thu 0% phí nền tảng và không giữ tiền hộ. Trong thời gian gọi vốn, người ủng hộ tạo cam kết trước; chỉ sau khi kết thúc thời hạn gọi vốn và dự án chốt đạt từ 100% mục tiêu, hệ thống mới mở đợt thanh toán VietQR chuyển thẳng vào tài khoản ngân hàng riêng đã xác minh của nhà sáng tạo (nếu hết hạn mà chưa đạt mục tiêu, cam kết tự động hủy).",
       },
       {
         id: "goi-von-tax-and-fulfillment",
@@ -176,7 +179,97 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Sau khi đạt mục tiêu, bạn cập nhật hóa đơn xưởng, tiến độ sản xuất công khai và xuất danh sách giao quà cho GHTK, GHN hoặc Viettel Post trong mục giao quà (/giao-qua) của trang quản lý chiến dịch. Give.vn là hạ tầng phần mềm, không thay mặt chủ dự án xuất hóa đơn, kê khai thuế hay bảo đảm giao hàng; vui lòng trao đổi với kế toán hoặc tư vấn pháp lý độc lập theo quy định hiện hành.",
       },
     ],
-    relatedIds: ["tao-chien-dich-minh-bach", "lap-du-toan-giai-ngan", "tao-poster-vietqr"],
+    relatedIds: ["nguoi-ung-ho-goi-von", "tao-chien-dich-minh-bach", "lap-du-toan-giai-ngan"],
+  },
+  {
+    id: "nguoi-ung-ho-goi-von",
+    icon: "shield",
+    audienceLabel: "Người ủng hộ",
+    shortLabel: "Ủng hộ gọi vốn an toàn",
+    title: "Hướng dẫn ủng hộ dự án gọi vốn cộng đồng an toàn trên Give Back",
+    summary:
+      "4 bước kiểm tra dự án, cam kết trước chưa phải chuyển tiền ngay, đối chiếu sổ cái sản xuất công khai chống bùng hàng và hiểu rõ rủi ro.",
+    seoTitle: "Hướng dẫn ủng hộ gọi vốn cộng đồng an toàn trên Give Back (0% phí)",
+    seoDescription:
+      "Cẩm nang 4 bước ủng hộ dự án gọi vốn cộng đồng an toàn tại Việt Nam: đạt 100% mục tiêu mới chuyển tiền VietQR, 0% phí nền tảng, sổ cái sản xuất công khai chống bùng hàng và hiểu rõ rủi ro sáng tạo.",
+    estimatedTimeVi: "Khoảng 5 phút",
+    totalTimeIso: "PT5M",
+    steps: [
+      {
+        id: "inspect-creator-and-risks",
+        title: "Xem hồ sơ nhà sáng tạo, lộ trình sản xuất & rủi ro được công bố",
+        summary:
+          "Đọc kỹ hồ sơ nhà sáng tạo, các mốc thiết kế, in mẫu, sản xuất xưởng và phần rủi ro dự án công khai trước khi cam kết. Cơ chế đạt 100% mục tiêu mới thu tiền giúp bạn cam kết ủng hộ trước mà chưa phải chuyển tiền ngay; chỉ mở cửa sổ chuyển khoản VietQR khi chiến dịch kết thúc thời hạn gọi vốn và chốt đạt từ 100% mục tiêu.",
+      },
+      {
+        id: "verify-links-via-checker",
+        title: "Tự kiểm tra đường link & dấu hiệu bất thường qua /kiem-tra",
+        summary:
+          "Trước khi mở đường dẫn dự án chia sẻ từ Facebook, Threads, TikTok hay nhóm cộng đồng, hãy dán đường link hoặc ảnh chụp vào công cụ /kiem-tra miễn phí để rà soát dấu hiệu giả mạo, tài khoản lạ hoặc nội dung kêu gọi chuyển tiền sớm ngoài hệ thống.",
+      },
+      {
+        id: "review-reward-tier-and-shipping",
+        title: "Kiểm tra kỹ gói quà, dự kiến thời gian giao & phí vận chuyển nội địa",
+        summary:
+          "So sánh quyền lợi từng gói quà (Early Bird, Tiêu chuẩn, Combo), đọc rõ thời gian dự kiến giao hàng, phạm vi phí vận chuyển nội địa và chỉ điền thông tin nhận quà trong biểu mẫu cam kết riêng tư trên Give.vn (gói quà cần giao hàng sẽ yêu cầu địa chỉ ngay khi cam kết để chỉ nhà sáng tạo xem và gửi quà), không gửi qua bình luận hay tin nhắn.",
+      },
+      {
+        id: "track-production-ledger-and-updates",
+        title: "Theo dõi cập nhật sản xuất & đối chiếu sao kê công khai sau khi gọi vốn thành công",
+        summary:
+          "Khi chiến dịch chốt đạt từ 100% mục tiêu và mở cửa sổ thanh toán VietQR, 100% tiền ủng hộ đi thẳng tới tài khoản ngân hàng của nhà sáng tạo với 0% phí nền tảng (Give không giữ tiền hộ). Bạn theo dõi sổ cái sản xuất công khai (chống bùng hàng), chứng từ sản xuất, tiến độ từng mốc và lịch giao quà công khai ngay trên trang dự án.",
+      },
+    ],
+    checklistSummary: "Xem lưu ý an toàn, dòng tiền trực tiếp & rủi ro gọi vốn sáng tạo",
+    checklistItems: [
+      "Cam kết trước, đạt 100% mục tiêu mới mở cửa sổ chuyển khoản VietQR: trong thời gian gọi vốn bạn chưa phải chuyển tiền ngay; nếu hết hạn mà dự án chưa đạt mục tiêu, cam kết tự động hủy và bạn chuyển 0 đồng.",
+      "0% phí nền tảng & chuyển trực tiếp: Give không giữ tiền hộ và không trừ phí nền tảng; 100% tiền ủng hộ đi thẳng tới tài khoản ngân hàng riêng đã công khai của nhà sáng tạo.",
+      "Gọi vốn cộng đồng là đồng hành cùng quá trình tạo sản phẩm sáng tạo mới, không phải đơn đặt mua hàng thương mại điện tử giao ngay; nhà sáng tạo trực tiếp phụ trách sản xuất và giao quà, còn Give cung cấp sổ cái công khai và nhật ký cập nhật để cộng đồng giám sát.",
+      "Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP: không đăng công khai số điện thoại, địa chỉ nhà riêng hay ảnh biên lai còn lộ số tài khoản nguồn trên bình luận mạng xã hội.",
+    ],
+    toolAction: {
+      href: "/trai-nghiem/ky-su-dai-viet",
+      label: "Xem dự án gọi vốn mẫu",
+    },
+    primaryAction: {
+      href: "/trai-nghiem/ky-su-dai-viet",
+      label: "Xem dự án gọi vốn mẫu",
+    },
+    secondaryActions: [
+      {
+        href: "/kiem-tra",
+        label: "Kiểm tra đường link tại /kiem-tra",
+      },
+      {
+        href: "/chien-dich?type=back",
+        label: "Khám phá dự án sáng tạo",
+      },
+      {
+        href: "/huong-dan/goi-von-cong-dong",
+        label: "Cẩm nang cho nhà sáng tạo",
+      },
+    ],
+    faqs: [
+      {
+        id: "backer-when-to-pay",
+        question: "Khi cam kết ủng hộ dự án gọi vốn cộng đồng trên Give Back, tôi có phải chuyển tiền ngay không?",
+        answer:
+          "Không. Trong suốt thời gian chiến dịch đang gọi vốn, bạn chỉ xác nhận mức cam kết, gói quà mình chọn (và địa chỉ nhận quà trong biểu mẫu riêng tư nếu gói quà cần giao hàng), chưa phải chuyển tiền ngay. Chỉ khi chiến dịch kết thúc thời hạn gọi vốn và chốt đạt từ 100% mục tiêu, hệ thống mới mở cửa sổ chuyển khoản VietQR để bạn chuyển thẳng tới tài khoản ngân hàng của nhà sáng tạo với 0% phí nền tảng. Nếu hết hạn mà dự án chưa đạt mục tiêu, cam kết tự động hủy và bạn chuyển 0 đồng.",
+      },
+      {
+        id: "backer-not-ecommerce-risk",
+        question: "Ủng hộ gọi vốn cộng đồng có giống đặt mua hàng có sẵn trên sàn thương mại điện tử không?",
+        answer:
+          "Không. Gọi vốn cộng đồng là đồng hành cùng nhà sáng tạo để sản xuất một sản phẩm mới (như sách, board game, game độc lập hoặc sản phẩm thủ công), không phải đơn mua hàng thương mại điện tử có sẵn giao ngay. Quá trình sản xuất xưởng và vận chuyển nội địa có thể phát sinh điều chỉnh tiến độ. Nhà sáng tạo là bên sở hữu và chịu trách nhiệm sản xuất cũng như giao quà, còn Give.vn cung cấp sổ cái sản xuất công khai và nhật ký cập nhật để tăng tính giải trình.",
+      },
+      {
+        id: "backer-anti-abandon-ledger",
+        question: "Sổ cái sản xuất công khai trên Give Back hỗ trợ người ủng hộ theo dõi minh bạch như thế nào?",
+        answer:
+          "Give.vn áp dụng 0% phí nền tảng và không giữ tiền hộ, nên 100% tiền ủng hộ đi thẳng tới tài khoản ngân hàng riêng đã công khai của nhà sáng tạo. Sau khi gọi vốn thành công, nhà sáng tạo cập nhật chứng từ sản xuất, tiến độ từng mốc và lịch giao quà trên sổ cái sản xuất công khai (chống bùng hàng) để người ủng hộ đối chiếu trực tiếp. Trước khi cam kết, bạn cũng nên kiểm tra đường link và dấu hiệu bất thường qua công cụ /kiem-tra miễn phí.",
+      },
+    ],
+    relatedIds: ["goi-von-cong-dong", "kiem-tra-tu-thien", "ung-ho-an-toan"],
   },
   {
     id: "kiem-tra-tu-thien",
@@ -424,7 +517,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Bạn nên che số điện thoại, số căn cước công dân, email, địa chỉ nhà riêng hoặc thông tin bệnh án trong nội dung chuyển khoản, đồng thời giữ nguyên ngày giao dịch, số tiền VNĐ và mã đối chiếu để mọi người tự cộng kiểm tra số dư.",
       },
     ],
-    relatedIds: ["goi-von-cong-dong", "ung-ho-an-toan", "tai-tro-doi-ung-csr"],
+    relatedIds: ["nguoi-ung-ho-goi-von", "tao-poster-vietqr", "tai-tro-doi-ung-csr"],
   },
   {
     id: "tai-tro-doi-ung-csr",
@@ -590,7 +683,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Có. Khi tạo lượt ủng hộ bạn có thể chọn ẩn danh hiển thị công khai. Give.vn không công khai nội dung chuyển khoản trên trang sao kê, nhưng bạn vẫn chỉ nên giữ nguyên mã GV và không ghi thêm số điện thoại hay thông tin cá nhân vào lời nhắn ngân hàng để tránh lộ dữ liệu cho người nhận sao kê.",
       },
     ],
-    relatedIds: ["kiem-tra-tu-thien", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"],
+    relatedIds: ["nguoi-ung-ho-goi-von", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"],
   },
   {
     id: "tao-chien-dich-minh-bach",
@@ -876,7 +969,7 @@ export const PUBLIC_GUIDES_FAQS: readonly PublicGuideFaqItem[] = [
     id: "guides-where-to-start",
     question: "Nhà sáng tạo, người ủng hộ và người mới mở chiến dịch lần đầu nên bắt đầu từ hướng dẫn nào?",
     answer:
-      "Nếu bạn chuẩn bị gọi vốn cho Indie Game, Board Game, sách truyện hoặc sản phẩm sáng tạo, hãy bắt đầu từ Hướng dẫn 1 (Cẩm nang gọi vốn cộng đồng 30 ngày) kèm công cụ dự toán tại /du-toan-goi-von. Nếu bạn đang cân nhắc ủng hộ một bài kêu gọi từ thiện, hãy xem Hướng dẫn 2 (kiểm tra bài kêu gọi) và Hướng dẫn 6 (ủng hộ an toàn & tra cứu biên nhận). Nếu bạn mở đợt thiện nguyện mới, hãy xem Hướng dẫn 7 (tạo chiến dịch trong 5 phút), Hướng dẫn 8 (lập dự toán & giải ngân), Hướng dẫn 9 (tạo poster VietQR) cùng Hướng dẫn 3 (rà soát 10 tiêu chí Nghị định 93/2021).",
+      "Nếu bạn chuẩn bị gọi vốn cho Indie Game, Board Game, sách truyện hoặc sản phẩm sáng tạo, hãy bắt đầu từ Hướng dẫn 1 (Cẩm nang gọi vốn cộng đồng 30 ngày) kèm công cụ dự toán tại /du-toan-goi-von. Nếu bạn chuẩn bị ủng hộ một dự án sáng tạo trên Give Back, hãy xem Hướng dẫn 2 (Ủng hộ gọi vốn an toàn). Nếu bạn cân nhắc ủng hộ bài kêu gọi từ thiện, hãy xem Hướng dẫn 3 (kiểm tra bài kêu gọi) và Hướng dẫn 7 (ủng hộ an toàn & tra cứu biên nhận). Nếu bạn mở đợt thiện nguyện mới, hãy xem Hướng dẫn 8 (tạo chiến dịch trong 5 phút), Hướng dẫn 9 (lập dự toán & giải ngân), Hướng dẫn 10 (tạo poster VietQR) cùng Hướng dẫn 4 (rà soát 10 tiêu chí Nghị định 93/2021).",
   },
 ] as const
 
@@ -913,7 +1006,7 @@ function normalizeOrigin(origin: string | undefined): string {
 }
 
 /**
- * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 9 `HowTo`
+ * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 10 `HowTo`
  * guides + `FAQPage`) for `https://give.vn/huong-dan`. Serialize with `safeJsonLd()`
  * before embedding in `<script type="application/ld+json">`.
  */

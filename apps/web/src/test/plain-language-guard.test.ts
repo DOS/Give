@@ -51,8 +51,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/don-vi-to-chuc/opengraph-image.tsx",
   "app/don-vi-to-chuc/OrganizerCommitteePitchCard.tsx",
   "app/nha-sang-tao/page.tsx",
+  "app/nha-sang-tao/FoundingCreatorPlaybookSwitcher.tsx",
   "app/nha-sang-tao/loading.tsx",
   "app/nha-sang-tao/error.tsx",
+  "lib/founding-creator-verticals.ts",
   "app/doanh-nghiep/page.tsx",
   "app/doanh-nghiep/opengraph-image.tsx",
   "lib/organizer-committee-pitch.ts",
@@ -276,6 +278,11 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/admin/refunds/PrintRefundsAdminButton.tsx",
   "app/admin/accounts/PrintAccountsButton.tsx",
   "app/admin/reports/PrintReportsButton.tsx",
+  "lib/crowdfunding-readiness.ts",
+  "lib/crowdfunding-readiness-card-canvas.ts",
+  "app/du-toan-goi-von/CrowdfundingReadinessPanel.tsx",
+  "lib/crowdfunding-tier-planner.ts",
+  "app/du-toan-goi-von/CrowdfundingTierPlannerPanel.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

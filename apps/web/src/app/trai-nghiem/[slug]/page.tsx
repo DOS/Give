@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation"
 import { ViewTransition } from "react"
 
 import { TypeBadge } from "@/components/badges"
+import { CrowdfundingPressKitSection } from "@/components/campaign/CrowdfundingPressKitSection"
 import { LazyTransparencyProofCardButton } from "@/components/campaign/LazyTransparencyProofCardButton"
 import { StickyAside } from "@/components/campaign/StickyAside"
 import { CopyButton } from "@/components/CopyButton"
@@ -130,7 +131,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
     permanentRedirect(demoCampaignHref(dataset.overview.slug))
   }
 
-  const { overview, statementRows, rewardTiers } = dataset
+  const { overview, statementRows, rewardTiers, productionStages } = dataset
   const realtime = getPublicTingeeRealtimeSummary()
   const isGive = overview.type === "give"
   const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
@@ -139,6 +140,43 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
   const origin = siteOrigin()
   const canonicalPath = demoCampaignHref(overview.slug)
   const createFromDemoHref = buildCreateFromDemoHref(overview.slug)
+  const availableDemoTiers = !isGive
+    ? rewardTiers
+        .filter((tier) => tier.limitedSlots === null || tier.backersCount < tier.limitedSlots)
+        .toSorted((a, b) => Number(b.isEarlyBird === true) - Number(a.isEarlyBird === true))
+    : []
+  const demoPressKitInput = !isGive
+    ? {
+        title: overview.title,
+        slug: overview.slug,
+        type: overview.type,
+        status: "live" as const,
+        summary: overview.summary,
+        categoryLabel: overview.categoryLabel,
+        goalVnd: overview.goalVnd,
+        stretchGoalVnd: overview.stretchGoalVnd ?? null,
+        raisedVnd: overview.totalResourcesVnd,
+        backersCount: overview.supportersCount,
+        periodLabel: overview.periodLabel,
+        hasActiveTiers: availableDemoTiers.length > 0,
+        earlyBirdAvailable: availableDemoTiers.some((tier) => tier.isEarlyBird === true),
+        rewardTiers: availableDemoTiers.slice(0, 3).map((tier) => ({
+          title: tier.title,
+          amountVnd: tier.amountVnd,
+          isEarlyBird: tier.isEarlyBird === true,
+          deliveryLabel: tier.deliveryLabel,
+          remainingSlots: tier.limitedSlots !== null ? Math.max(0, tier.limitedSlots - tier.backersCount) : null,
+          quantityLimit: tier.limitedSlots,
+        })),
+        milestones: (productionStages ?? []).map((stage) => ({
+          title: stage.title,
+          dateLabel: stage.dateLabel,
+          detail: stage.detail,
+        })),
+        isDemo: true,
+        origin,
+      }
+    : null
   const demoShareCaption = buildCampaignShareCaption({
     title: overview.title,
     slug: overview.slug,
@@ -338,6 +376,15 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                       >
                         Tạo chiến dịch giống mẫu này
                       </Link>
+                      {!isGive && (
+                        <Link
+                          href="/huong-dan/nguoi-ung-ho-goi-von"
+                          data-backer-safety-guide-link
+                          className="inline-flex min-h-11 items-center justify-center link print:hidden"
+                        >
+                          Cách gọi vốn cộng đồng hoạt động an toàn?
+                        </Link>
+                      )}
                       <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
                         Thử đối soát file sao kê ngân hàng
                       </Link>
@@ -407,6 +454,19 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
             <DemoShowcase key={overview.slug} dataset={dataset} realtimeSummary={realtime} />
           </div>
         </section>
+
+        {demoPressKitInput && (
+          <div className="border-t border-border print:hidden">
+            <div className="container-page py-12 lg:py-16">
+              <CrowdfundingPressKitSection
+                key={overview.slug}
+                input={demoPressKitInput}
+                headingLevel="h2"
+                variant="demo"
+              />
+            </div>
+          </div>
+        )}
 
         <DemoMobileActionBar dataset={dataset} />
       </article>

@@ -9,6 +9,10 @@ import { dbErrorMessage, done, fail, type ActionResult, type DbErrorLike } from 
 import { formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import {
+  findUneditedTierPresetPlaceholders,
+  formatUneditedTierPresetPlaceholderMessage,
+} from "@/lib/reward-tier-presets"
+import {
   canEditTiers,
   canRetireTier,
   listCampaignTiers,
@@ -117,6 +121,15 @@ export async function saveRewardTier(
   )
   if (!parsed.success) return fail(firstError(parsed.error))
   const values = parsed.data
+  const uneditedPlaceholders = findUneditedTierPresetPlaceholders({
+    title: values.title,
+    description: values.description,
+    shipping_note: values.requires_shipping ? values.shipping_note : null,
+    requires_shipping: values.requires_shipping,
+  })
+  if (uneditedPlaceholders.length > 0) {
+    return fail(formatUneditedTierPresetPlaceholderMessage(uneditedPlaceholders))
+  }
   const belowMinimum = `Mức tối thiểu của phần thưởng không được thấp hơn mức góp tối thiểu của dự án (${formatVnd(campaign.min_contribution)}).`
   if (values.min_amount < campaign.min_contribution) return fail(belowMinimum)
 

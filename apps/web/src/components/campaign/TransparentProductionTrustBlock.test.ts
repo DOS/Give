@@ -1,6 +1,11 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
 
 import {
   TRANSPARENT_PRODUCTION_MOAT,
@@ -26,6 +31,11 @@ describe("TransparentProductionTrustBlock (DOS/Give#1809)", () => {
     expect(html).toContain("120.000.000")
     expect(html).toContain("7 ngày")
     expect(html).toContain("Đổi mới 1-đổi-1 trong 14 ngày nếu lỗi in ấn.")
+    expect(html).toContain('href="/huong-dan/nguoi-ung-ho-goi-von"')
+    expect(html).toContain("Cách gọi vốn cộng đồng hoạt động an toàn?")
+    expect(html).toContain("data-backer-safety-guide-link")
+    expect(html).toContain("min-h-11")
+    expect(html).toContain("print:hidden")
     expect(html).not.toContain("rounded-full")
     expect(html).not.toContain("\u2014")
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)

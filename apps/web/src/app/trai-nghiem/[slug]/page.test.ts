@@ -385,4 +385,50 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(rawJsonLd).not.toMatch(/\b9704\d{2}\b/)
     expect(rawJsonLd).not.toContain("000201")
   })
+
+  it("exposes a read-only Creator Press Kit preview on back sample campaigns and hides it on give samples (Give v142F, DOS/Give#1853)", async () => {
+    for (const backSlug of ["ky-su-dai-viet", "lang-gom-cham"] as const) {
+      const { doc } = await renderDemoSlugPage(backSlug)
+      const pressKit = doc.querySelector<HTMLElement>("[data-crowdfunding-press-kit]")
+      expect(pressKit, backSlug).not.toBeNull()
+      expect(pressKit?.getAttribute("data-press-kit-variant"), backSlug).toBe("demo")
+      expect(pressKit?.querySelector("[data-press-kit-demo-badge]"), backSlug).not.toBeNull()
+      expect(pressKit?.querySelector("details[data-crowdfunding-press-kit-disclosure]"), backSlug).not.toBeNull()
+      expect(pressKit?.textContent, backSlug).toContain("Bộ Press Kit & Kênh cộng đồng VN")
+      expect(pressKit?.textContent, backSlug).toContain("0 đồng AI")
+      expect(pressKit?.textContent, backSlug).not.toContain("\u2014")
+    }
+
+    for (const giveSlug of [
+      "nuoc-sach-ban-may",
+      "bua-com-vung-cao",
+      "nhip-cau-dan-sinh",
+      "anh-sang-hoc-duong",
+    ] as const) {
+      const { doc } = await renderDemoSlugPage(giveSlug)
+      expect(doc.querySelector("[data-crowdfunding-press-kit]"), giveSlug).toBeNull()
+    }
+  })
+
+  it("renders subtle backer safety guide link on back sample campaigns only and omits it on give charity samples (Give v142E, DOS/Give#1852)", async () => {
+    for (const backSlug of ["ky-su-dai-viet", "lang-gom-cham"] as const) {
+      const { doc } = await renderDemoSlugPage(backSlug)
+      const guideLink = doc.querySelector<HTMLAnchorElement>("[data-backer-safety-guide-link]")
+      expect(guideLink, backSlug).not.toBeNull()
+      expect(guideLink?.getAttribute("href"), backSlug).toBe("/huong-dan/nguoi-ung-ho-goi-von")
+      expect(guideLink?.textContent?.trim(), backSlug).toBe("Cách gọi vốn cộng đồng hoạt động an toàn?")
+      expect(guideLink?.className, backSlug).toContain("min-h-11")
+      expect(guideLink?.className, backSlug).toContain("print:hidden")
+    }
+
+    for (const giveSlug of [
+      "nuoc-sach-ban-may",
+      "bua-com-vung-cao",
+      "nhip-cau-dan-sinh",
+      "anh-sang-hoc-duong",
+    ] as const) {
+      const { doc } = await renderDemoSlugPage(giveSlug)
+      expect(doc.querySelector("[data-backer-safety-guide-link]"), giveSlug).toBeNull()
+    }
+  })
 })

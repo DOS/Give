@@ -99,11 +99,12 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       expect(markdown, `tool link ${path}`).toContain(`(https://give.vn${path})`)
     }
 
-    // Guides hub + 100% dynamic coverage of all PUBLIC_GUIDES (no stale hardcoded "8 hướng dẫn")
-    expect(PUBLIC_GUIDES).toHaveLength(9)
+    // Guides hub + 100% dynamic coverage of all PUBLIC_GUIDES (no stale hardcoded "8 hướng dẫn" or "9 hướng dẫn")
+    expect(PUBLIC_GUIDES).toHaveLength(10)
     expect(markdown).toContain("(https://give.vn/huong-dan)")
     expect(markdown).toContain("(https://give.vn/huong-dan/goi-von-cong-dong)")
-    expect(markdown).not.toMatch(/\b8\s+hướng\s+dẫn\b/iu)
+    expect(markdown).toContain("(https://give.vn/huong-dan/nguoi-ung-ho-goi-von)")
+    expect(markdown).not.toMatch(/\b[89]\s+hướng\s+dẫn\b/iu)
     for (const guide of PUBLIC_GUIDES) {
       const href = publicGuideHref(guide.id)
       expect(markdown, `guide link ${href}`).toContain(`(https://give.vn${href})`)
@@ -172,7 +173,8 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
       `## Toàn văn lộ trình ${PUBLIC_GUIDES.length} Hướng dẫn gọi vốn cộng đồng & thiện nguyện minh bạch`
     )
     expect(full).toContain("https://give.vn/huong-dan/goi-von-cong-dong")
-    expect(full).not.toMatch(/\b8\s+hướng\s+dẫn\b/iu)
+    expect(full).toContain("https://give.vn/huong-dan/nguoi-ung-ho-goi-von")
+    expect(full).not.toMatch(/\b[89]\s+hướng\s+dẫn\b/iu)
 
     // All 8 free tools expanded with canonical URL, audience, privacy model, and highlights
     for (const tool of LLMS_FREE_TOOL_ENTRIES) {
@@ -241,10 +243,12 @@ describe("llms-txt builders (Give v111C, DOS/Give#1504)", () => {
     expect(betaIndex).toContain("https://beta.give.vn/du-toan-goi-von")
     expect(betaIndex).toContain("https://beta.give.vn/nha-sang-tao")
     expect(betaIndex).toContain("https://beta.give.vn/huong-dan/goi-von-cong-dong")
+    expect(betaIndex).toContain("https://beta.give.vn/huong-dan/nguoi-ung-ho-goi-von")
     expect(betaFull).toContain("https://beta.give.vn/llms.txt")
     expect(betaFull).toContain("https://beta.give.vn/du-toan-goi-von")
     expect(betaFull).toContain("https://beta.give.vn/nha-sang-tao")
     expect(betaFull).toContain("https://beta.give.vn/huong-dan/goi-von-cong-dong")
+    expect(betaFull).toContain("https://beta.give.vn/huong-dan/nguoi-ung-ho-goi-von")
     expect(betaFull).toContain("https://beta.give.vn/huong-dan/kiem-tra-tu-thien")
     expect(betaFull).toContain("https://beta.give.vn/embed/minh-bach")
     expect(betaFull).toContain("https://beta.give.vn/opensearch.xml")

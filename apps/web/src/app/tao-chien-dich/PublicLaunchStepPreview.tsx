@@ -326,7 +326,7 @@ export function PublicLaunchStepPreview({
               placeholder={
                 isCharity
                   ? "Ví dụ: Nước sạch đầu nguồn cho 42 hộ dân vùng cao"
-                  : "Ví dụ: Kỳ Sử Đại Việt — Boardgame lịch sử tương tác"
+                  : "Ví dụ: Kỳ Sử Đại Việt: Boardgame lịch sử tương tác"
               }
             />
             <p className="hint">Bạn có thể chỉnh sửa lại tiêu đề, bổ sung câu chuyện và ảnh bìa ở bước tiếp theo.</p>

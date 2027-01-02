@@ -242,6 +242,7 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan", changeFrequency: "weekly", priority: 0.85 },
       { url: "https://give.vn/huong-dan/goi-von-cong-dong", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/nguoi-ung-ho-goi-von", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/kiem-tra-tu-thien", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/gay-quy-nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/sao-ke-cong-khai", changeFrequency: "weekly", priority: 0.8 },
@@ -473,6 +474,7 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan", changeFrequency: "weekly", priority: 0.85 },
       { url: "https://give.vn/huong-dan/goi-von-cong-dong", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/nguoi-ung-ho-goi-von", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/kiem-tra-tu-thien", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/gay-quy-nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/sao-ke-cong-khai", changeFrequency: "weekly", priority: 0.8 },
@@ -516,6 +518,7 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan", changeFrequency: "weekly", priority: 0.85 },
       { url: "https://give.vn/huong-dan/goi-von-cong-dong", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/huong-dan/nguoi-ung-ho-goi-von", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/kiem-tra-tu-thien", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/gay-quy-nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/huong-dan/sao-ke-cong-khai", changeFrequency: "weekly", priority: 0.8 },
@@ -585,6 +588,7 @@ describe("sitemap.ts", () => {
       "https://give.vn/nghi-dinh-93",
       "https://give.vn/huong-dan",
       "https://give.vn/huong-dan/goi-von-cong-dong",
+      "https://give.vn/huong-dan/nguoi-ung-ho-goi-von",
       "https://give.vn/huong-dan/kiem-tra-tu-thien",
       "https://give.vn/huong-dan/gay-quy-nghi-dinh-93",
       "https://give.vn/huong-dan/sao-ke-cong-khai",
@@ -641,8 +645,8 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 37 static (including /nha-sang-tao + /trai-nghiem hub + 6 clean /trai-nghiem/<slug> demo routes + /huong-dan + 9 /huong-dan/<slug> guides + /du-toan-goi-von) + 1250 campaign + 1250 updates + 1250 statement + 1250 dossier URLs
-    expect(entries).toHaveLength(37 + 1250 * 4)
+    // 38 static (including /nha-sang-tao + /trai-nghiem hub + 6 clean /trai-nghiem/<slug> demo routes + /huong-dan + 10 /huong-dan/<slug> guides + /du-toan-goi-von) + 1250 campaign + 1250 updates + 1250 statement + 1250 dossier URLs
+    expect(entries).toHaveLength(38 + 1250 * 4)
   })
 
   it("emits active /danh-muc/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
@@ -691,6 +695,7 @@ describe("sitemap.ts", () => {
       "https://give.vn/nghi-dinh-93",
       "https://give.vn/huong-dan",
       "https://give.vn/huong-dan/goi-von-cong-dong",
+      "https://give.vn/huong-dan/nguoi-ung-ho-goi-von",
       "https://give.vn/huong-dan/kiem-tra-tu-thien",
       "https://give.vn/huong-dan/gay-quy-nghi-dinh-93",
       "https://give.vn/huong-dan/sao-ke-cong-khai",
@@ -755,6 +760,7 @@ describe("sitemap.ts", () => {
       "https://give.vn/nghi-dinh-93",
       "https://give.vn/huong-dan",
       "https://give.vn/huong-dan/goi-von-cong-dong",
+      "https://give.vn/huong-dan/nguoi-ung-ho-goi-von",
       "https://give.vn/huong-dan/kiem-tra-tu-thien",
       "https://give.vn/huong-dan/gay-quy-nghi-dinh-93",
       "https://give.vn/huong-dan/sao-ke-cong-khai",

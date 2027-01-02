@@ -302,3 +302,93 @@ export function hasCustomTierFormInput(draft: RewardTierFormDraft, minContributi
   if (findMatchingPreset(draft, minContribution) !== null) return false
   return true
 }
+
+const BRACKET_TOKEN_RE = /\[[^[\]]+\]/g
+
+function normalizePlaceholderInner(token: string): string {
+  return token.slice(1, -1).replace(/\s+/g, " ").trim().toLocaleLowerCase("vi-VN")
+}
+
+function formatNormalizedPlaceholder(token: string): string {
+  return `[${token.slice(1, -1).replace(/\s+/g, " ").trim()}]`
+}
+
+const EXTRA_GENERIC_PRESET_PLACEHOLDERS = ["[Tên dự án]", "[Tên gói]"] as const
+
+function collectPresetPlaceholders(): readonly string[] {
+  const seen = new Set<string>()
+  const collected: string[] = []
+  const addFromText = (text: string) => {
+    const matches = text.match(BRACKET_TOKEN_RE)
+    if (!matches) return
+    for (const raw of matches) {
+      const normalized = normalizePlaceholderInner(raw)
+      if (!seen.has(normalized)) {
+        seen.add(normalized)
+        collected.push(formatNormalizedPlaceholder(raw))
+      }
+    }
+  }
+  for (const preset of ALL_REWARD_TIER_PRESETS) {
+    addFromText(preset.title)
+    addFromText(preset.description)
+    addFromText(preset.shipping_note)
+  }
+  for (const extra of EXTRA_GENERIC_PRESET_PLACEHOLDERS) {
+    addFromText(extra)
+  }
+  return collected
+}
+
+/** Canonical bracketed placeholders shipped inside the 1-tap reward tier presets. */
+export const REWARD_TIER_PRESET_PLACEHOLDERS: readonly string[] = collectPresetPlaceholders()
+
+const PRESET_PLACEHOLDER_LOOKUP = new Set(REWARD_TIER_PRESET_PLACEHOLDERS.map(normalizePlaceholderInner))
+
+export interface RewardTierPlaceholderFields {
+  readonly title?: string | null
+  readonly description?: string | null
+  readonly shipping_note?: string | null
+  readonly requires_shipping?: boolean
+}
+
+/**
+ * Finds unedited 1-tap preset bracketed placeholders remaining in tier fields
+ * so creators do not accidentally publish placeholder tokens like
+ * `[Tên sản phẩm]` or `[Tên game / phần mềm]`.
+ *
+ * Matches strictly against known preset placeholder tokens (normalized for
+ * case and whitespace) so legitimate custom creator brackets such as
+ * `[Bản giới hạn]` or `[PDF]` are never false-positived. Ignores `shipping_note`
+ * when `requires_shipping === false`.
+ */
+export function findUneditedTierPresetPlaceholders(fields: RewardTierPlaceholderFields): string[] {
+  const texts: string[] = []
+  if (typeof fields.title === "string") texts.push(fields.title)
+  if (typeof fields.description === "string") texts.push(fields.description)
+  if (fields.requires_shipping !== false && typeof fields.shipping_note === "string") {
+    texts.push(fields.shipping_note)
+  }
+
+  const found: string[] = []
+  const seen = new Set<string>()
+  for (const text of texts) {
+    const matches = text.match(BRACKET_TOKEN_RE)
+    if (!matches) continue
+    for (const raw of matches) {
+      const normalized = normalizePlaceholderInner(raw)
+      if (PRESET_PLACEHOLDER_LOOKUP.has(normalized) && !seen.has(normalized)) {
+        seen.add(normalized)
+        found.push(formatNormalizedPlaceholder(raw))
+      }
+    }
+  }
+  return found
+}
+
+/** Builds a plain-Vietnamese validation error message naming unedited preset placeholders. */
+export function formatUneditedTierPresetPlaceholderMessage(placeholders: readonly string[]): string {
+  const sample = placeholders.slice(0, 2).join(", ")
+  const extra = placeholders.length > 2 ? ` và ${placeholders.length - 2} mục khác` : ""
+  return `Vui lòng thay thế phần gợi ý trong ngoặc vuông (${sample}${extra}) bằng thông tin thực tế của dự án trước khi lưu.`
+}

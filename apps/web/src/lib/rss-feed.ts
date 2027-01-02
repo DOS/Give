@@ -57,9 +57,8 @@ export const CAMPAIGNS_RSS_TITLE = "Chiến dịch thiện nguyện & gây quỹ
 export const CAMPAIGNS_RSS_DESCRIPTION =
   "Cập nhật các chiến dịch thiện nguyện và dự án sáng tạo đang gây quỹ trên Give.vn: 0% phí nền tảng, tiền ủng hộ chuyển thẳng vào tài khoản riêng và sao kê công khai."
 
-export const GUIDES_RSS_TITLE = "Hướng dẫn thiện nguyện minh bạch · Give.vn"
-export const GUIDES_RSS_DESCRIPTION =
-  "9 hướng dẫn thực hành từng bước bằng tiếng Việt dễ hiểu: cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo, kiểm tra bài kêu gọi từ thiện, ủng hộ an toàn, gây quỹ chuẩn Nghị định 93/2021, lập dự toán, tạo poster VietQR, sao kê công khai và tài trợ đối ứng CSR 1:1."
+export const GUIDES_RSS_TITLE = "Hướng dẫn gọi vốn cộng đồng & từ thiện minh bạch · Give.vn"
+export const GUIDES_RSS_DESCRIPTION = `${PUBLIC_GUIDES.length} hướng dẫn thực hành từng bước bằng tiếng Việt dễ hiểu: cẩm nang gọi vốn cộng đồng 30 ngày cho nhà sáng tạo, hướng dẫn ủng hộ gọi vốn an toàn, kiểm tra bài kêu gọi từ thiện, ủng hộ an toàn, gây quỹ chuẩn Nghị định 93/2021, lập dự toán, tạo poster VietQR, sao kê công khai và tài trợ đối ứng CSR 1:1.`
 
 /** Deterministic publication timestamp for the static `/huong-dan/feed.xml` bundle. */
 export const GUIDES_FEED_PUBLISHED_AT = "2026-12-30T00:00:00.000Z"
@@ -521,7 +520,7 @@ export function buildCampaignsRssXml(
 }
 
 /**
- * Builds the 100% static `/huong-dan/feed.xml` RSS 2.0 feed covering all 8
+ * Builds the 100% static `/huong-dan/feed.xml` RSS 2.0 feed covering all 10
  * canonical `PUBLIC_GUIDES` with `/huong-dan/[slug]` links and Decree 13 safety.
  */
 export function buildGuidesRssXml(origin?: string | null): string {

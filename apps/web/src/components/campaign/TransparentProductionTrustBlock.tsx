@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import Link from "next/link"
 
 import { Badge } from "@/components/ui/Badge"
 import { LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
@@ -105,6 +106,16 @@ export function TransparentProductionTrustBlock({
                 : "Mọi thay đổi về tiến độ xưởng sản xuất hoặc lịch giao hàng được người tổ chức thông báo công khai tại mục Cập nhật."}
           </p>
         </div>
+      </div>
+
+      <div className="mt-4 border-t border-border pt-3 print:hidden">
+        <Link
+          href="/huong-dan/nguoi-ung-ho-goi-von"
+          data-backer-safety-guide-link
+          className="inline-flex min-h-11 items-center text-sm link font-medium"
+        >
+          Cách gọi vốn cộng đồng hoạt động an toàn?
+        </Link>
       </div>
     </section>
   )

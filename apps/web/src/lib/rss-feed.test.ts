@@ -306,11 +306,14 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(clampedBuildDate).toContain("<lastBuildDate>Wed, 30 Dec 2026 18:00:00 GMT</lastBuildDate>")
   })
 
-  it("builds deterministic static RSS 2.0 XML for all 9 PUBLIC_GUIDES with canonical /huong-dan/[slug] links", () => {
+  it("builds deterministic static RSS 2.0 XML for all 10 PUBLIC_GUIDES with canonical /huong-dan/[slug] links", () => {
     const xml = buildGuidesRssXml()
 
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n')).toBe(true)
     expect(xml).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">')
+    expect(GUIDES_RSS_TITLE).toContain("gọi vốn cộng đồng")
+    expect(GUIDES_RSS_TITLE).toContain("từ thiện minh bạch")
+    expect(GUIDES_RSS_TITLE).not.toContain("\u2014")
     expect(xml).toContain(`<title>${escapeXml(GUIDES_RSS_TITLE)}</title>`)
     expect(xml).toContain("<link>https://give.vn/huong-dan</link>")
     expect(xml).toContain(
@@ -319,7 +322,7 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(xml).toContain(`<lastBuildDate>${formatRssDate(GUIDES_FEED_PUBLISHED_AT)}</lastBuildDate>`)
     expect(xml).toContain("<ttl>60</ttl>")
 
-    expect(PUBLIC_GUIDES).toHaveLength(9)
+    expect(PUBLIC_GUIDES).toHaveLength(10)
     expect(xml.match(/<item>/g)?.length).toBe(PUBLIC_GUIDES.length)
     for (const guide of PUBLIC_GUIDES) {
       const canonicalUrl = `https://give.vn${publicGuideHref(guide.id)}`

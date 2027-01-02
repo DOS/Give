@@ -9,6 +9,7 @@ import { formatVnd } from "@/lib/format"
 import {
   buildPresetFormDraft,
   findMatchingPreset,
+  findUneditedTierPresetPlaceholders,
   getRewardTierVerticalFamily,
   hasCustomTierFormInput,
   REWARD_TIER_VERTICAL_FAMILIES,
@@ -94,6 +95,7 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
   const [selectedVertical, setSelectedVertical] = useState<RewardTierVerticalId>(REWARD_TIER_VERTICAL_FAMILIES[0].id)
   const [activePresetId, setActivePresetId] = useState<string | null>(null)
   const [pendingOverwrite, setPendingOverwrite] = useState<RewardTierPreset | null>(null)
+  const [uneditedPlaceholders, setUneditedPlaceholders] = useState<string[]>([])
   const [statusMessage, setStatusMessage] = useState("")
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -112,6 +114,14 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
     const draft = readFormDraft(prefix)
     const matched = findMatchingPreset(draft, minContribution)
     setActivePresetId(matched?.id ?? null)
+    setUneditedPlaceholders(
+      findUneditedTierPresetPlaceholders({
+        title: draft.title,
+        description: draft.description,
+        shipping_note: draft.shipping_note,
+        requires_shipping: draft.requires_shipping,
+      })
+    )
     if (!hasCustomTierFormInput(draft, minContribution)) {
       setPendingOverwrite(null)
     }
@@ -144,6 +154,7 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
     const handleReset = () => {
       setActivePresetId(null)
       setPendingOverwrite(null)
+      setUneditedPlaceholders([])
       setStatusMessage("")
       if (resetTimer !== undefined) clearTimeout(resetTimer)
       resetTimer = setTimeout(() => {
@@ -198,6 +209,14 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
 
       setActivePresetId(preset.id)
       setPendingOverwrite(null)
+      setUneditedPlaceholders(
+        findUneditedTierPresetPlaceholders({
+          title: next.title,
+          description: next.description,
+          shipping_note: next.shipping_note,
+          requires_shipping: next.requires_shipping,
+        })
+      )
       setStatusMessage(
         `Đã điền mẫu "${preset.chipLabel}". Hãy chỉnh sửa phần trong ngoặc vuông [ ] rồi bấm Thêm mức để lưu.`
       )
@@ -346,10 +365,20 @@ export function RewardTierPresets({ prefix, minContribution }: RewardTierPresets
         )}
       </div>
 
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="space-y-2">
         {statusMessage && (
           <p data-tier-preset-status="true" className="mt-3 text-sm text-primary">
             {statusMessage}
+          </p>
+        )}
+        {uneditedPlaceholders.length > 0 && (
+          <p
+            data-tier-preset-placeholder-warning="true"
+            className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-fg"
+          >
+            Còn {uneditedPlaceholders.length} mục gợi ý chưa thay ({uneditedPlaceholders.slice(0, 2).join(", ")}
+            {uneditedPlaceholders.length > 2 ? ` và ${uneditedPlaceholders.length - 2} mục khác` : ""}). Hãy thay bằng
+            thông tin thực tế của dự án trước khi bấm Thêm mức.
           </p>
         )}
       </div>

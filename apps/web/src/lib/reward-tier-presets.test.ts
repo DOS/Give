@@ -10,10 +10,13 @@ import {
   buildPresetFormDraft,
   canShowRewardTierPresets,
   findMatchingPreset,
+  findUneditedTierPresetPlaceholders,
+  formatUneditedTierPresetPlaceholderMessage,
   getRewardTierPresetById,
   getRewardTierVerticalFamily,
   hasCustomTierFormInput,
   isBlankTierFormDraft,
+  REWARD_TIER_PRESET_PLACEHOLDERS,
   REWARD_TIER_VERTICAL_FAMILIES,
   resolvePresetMinAmount,
   type RewardTierFormDraft,
@@ -169,6 +172,62 @@ describe("reward-tier-presets (Give v141C, DOS/Give#1836)", () => {
     expect(hasCustomTierFormInput({ ...presetDraft, available_until: "2027-05-01T20:00" }, 50_000)).toBe(true)
     expect(hasCustomTierFormInput({ ...blank, title: "Gói tự tạo" }, 50_000)).toBe(true)
     expect(hasCustomTierFormInput({ ...blank, is_early_bird: true }, 50_000)).toBe(true)
+  })
+
+  it("detects unedited 1-tap preset placeholders accurately without false positives on custom creator brackets (DOS/Give#1848)", () => {
+    expect(REWARD_TIER_PRESET_PLACEHOLDERS.length).toBeGreaterThanOrEqual(10)
+
+    // Every unmodified preset must be flagged until edited.
+    for (const preset of ALL_REWARD_TIER_PRESETS) {
+      const found = findUneditedTierPresetPlaceholders({
+        title: preset.title,
+        description: preset.description,
+        shipping_note: preset.shipping_note,
+        requires_shipping: preset.requires_shipping,
+      })
+      expect(found.length, `preset ${preset.id}`).toBeGreaterThan(0)
+    }
+
+    // Matches case/whitespace variants and generic [Tên dự án] / [Tên gói].
+    expect(
+      findUneditedTierPresetPlaceholders({
+        title: "Early Bird - [  tên   sản phẩm ]",
+        description: "Gồm quà từ [Tên dự án] và [Tên gói]",
+      })
+    ).toEqual(["[tên sản phẩm]", "[Tên dự án]", "[Tên gói]"])
+
+    // Ignores shipping_note when requires_shipping is false.
+    expect(
+      findUneditedTierPresetPlaceholders({
+        title: "Early Access - Lạc Việt Quest",
+        description: "Mã bản quyền số trên Steam.",
+        shipping_note: "Phí vận chuyển [đã bao gồm / thanh toán khi nhận hàng].",
+        requires_shipping: false,
+      })
+    ).toEqual([])
+    expect(
+      findUneditedTierPresetPlaceholders({
+        title: "Bản tiêu chuẩn - Lạc Việt Quest",
+        description: "Hộp board game bản in đợt 1.",
+        shipping_note: "Phí vận chuyển [đã bao gồm / thanh toán khi nhận hàng].",
+        requires_shipping: true,
+      })
+    ).toEqual(["[đã bao gồm / thanh toán khi nhận hàng]"])
+
+    // Legitimate custom creator brackets are never blocked.
+    expect(
+      findUneditedTierPresetPlaceholders({
+        title: "Gói Sưu Tầm [Bản Giới Hạn 2027]",
+        description: "Tặng kèm [Artbook PDF] và huy hiệu đồng.",
+        shipping_note: "Giao qua [GHTK / GHN] toàn quốc.",
+        requires_shipping: true,
+      })
+    ).toEqual([])
+
+    const msg = formatUneditedTierPresetPlaceholderMessage(["[Tên sản phẩm]", "[nếu có]", "[30]"])
+    expect(msg).toContain("[Tên sản phẩm], [nếu có]")
+    expect(msg).toContain("và 1 mục khác")
+    expect(msg).not.toContain("\u2014")
   })
 
   it("keeps the module pure client-safe with zero U+2014 em-dashes and zero Safari < 16.4 lookbehinds", () => {

@@ -95,7 +95,7 @@ export const SAMPLE_CAMPAIGN_CARDS: readonly DemoCampaignCardDataset[] = [
     overview: {
       slug: "ky-su-dai-viet",
       type: "back",
-      shortTitle: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác thời Trần (Dự án mẫu)",
+      shortTitle: "Kỳ Sử Đại Việt: Boardgame lịch sử tương tác thời Trần (Dự án mẫu)",
       organizerName: "Nhóm Tác Giả Sử Ký Trẻ",
       badgeHighlight: "3 gói quà tri ân",
       daysRemainingLabel: "Đến 10/12/2026",

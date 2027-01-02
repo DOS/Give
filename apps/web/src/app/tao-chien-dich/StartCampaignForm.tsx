@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
-import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { CAMPAIGN_GOAL_PRESETS, VndAmountField } from "@/components/VndAmountField"
 import { getCampaignStarterTemplate, type CampaignStarterTemplateId } from "@/lib/campaign-starter-templates"
@@ -673,6 +673,30 @@ export function StartCampaignForm({
           infoId="goal_amount_hint"
           infoLabel="Giải thích mục tiêu gợi ý theo mẫu"
         />
+
+        {(hydratedSummary.length > 0 || hydratedStory.length > 0) && !activeHydratedStarter && (
+          <details
+            data-hydrated-outline-notice
+            className="group rounded-md bg-primary-soft px-4 py-2.5 text-sm text-fg"
+          >
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-semibold text-primary focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+              <span>Đã đính kèm tóm tắt &amp; khung mô tả đã phác thảo</span>
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-primary transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+              />
+            </summary>
+            <div className="space-y-2 pt-2 pb-1">
+              {hydratedSummary.length > 0 && <p className="font-medium text-fg">{hydratedSummary}</p>}
+              {hydratedStory.length > 0 && (
+                <pre className="overflow-x-auto rounded bg-raised p-3 font-sans text-sm break-words whitespace-pre-wrap text-muted">
+                  {hydratedStory}
+                </pre>
+              )}
+            </div>
+          </details>
+        )}
 
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton>Tạo bản nháp</SubmitButton>
