@@ -1009,6 +1009,35 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       const lockedHtml = await renderPage()
       const lockedDoc = new DOMParser().parseFromString(lockedHtml, "text/html")
       expect(lockedDoc.querySelector("[data-fulfillment-carrier-export]")).toBeNull()
+
+      // Missing/deleted tier with recorded shipping address stays exportable (not silently dropped as no_shipping)
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) return { count: 1, data: null }
+          return {
+            count: 1,
+            data: [
+              makePledge({
+                id: PLEDGE_1,
+                reference_code: "GVBKORPH",
+                reward_tier_id: TIER_DELUXE,
+                shipping_address: {
+                  recipient: "Trần Thu Hà",
+                  phone: "0901234567",
+                  address: "12 Lê Lợi, Quận 1, TP.HCM",
+                },
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+      const orphanTierHtml = await renderPage()
+      expect(orphanTierHtml).toContain('data-shipping-readiness="ready"')
     })
   })
 })

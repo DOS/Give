@@ -102,6 +102,7 @@ describe("extractVietnamProvinceAndRegion", () => {
     ["Số 12, Điện Biên Phủ, Quận 1 TPHCM", "TP. Hồ Chí Minh", "Miền Nam"],
     ["12 Lê Lợi\nQuận 1\nTP.HCM", "TP. Hồ Chí Minh", "Miền Nam"],
     ["15 Nguyễn Trãi, Biên Hòa, Đồng Nai", "Đồng Nai", "Miền Nam"],
+    ["Phường Tân Phong, Biên Hòa, DN", "Đồng Nai", "Miền Nam"],
     ["123 Đường ABC, Khu phố 2, Đà Lạt, Lâm Đồng", "Lâm Đồng", "Miền Trung"],
   ])("detects province and region for %s", (address, expectedProvince, expectedRegion) => {
     const result = extractVietnamProvinceAndRegion(address)
@@ -129,6 +130,7 @@ describe("extractVietnamProvinceAndRegion", () => {
       "123 Điện Biên Phủ",
       "Số 12, Điện Biên Phủ, Quận Bình Thạnh",
       "123 Điện Biên Phủ, Phường 15, Quận Bình Thạnh",
+      "159 Xa lộ Hà Nội",
       "55 Đường Hà Nội",
       "",
     ]) {
@@ -242,7 +244,10 @@ describe("evaluateCarrierRow & summarizeFulfillmentReadiness", () => {
     expect(normalizeVietnamCarrierPhone("0901234567")).toBe("0901234567")
     expect(normalizeVietnamCarrierPhone("+84901234567")).toBe("0901234567")
     expect(normalizeVietnamCarrierPhone("+84 90 123 4567")).toBe("0901234567")
+    expect(normalizeVietnamCarrierPhone("+84 0901234567")).toBe("0901234567")
     expect(normalizeVietnamCarrierPhone("84901234567")).toBe("0901234567")
+    expect(normalizeVietnamCarrierPhone("84 0901234567")).toBe("0901234567")
+    expect(normalizeVietnamCarrierPhone("8402838234567")).toBe("02838234567")
     expect(normalizeVietnamCarrierPhone("028-3823-4567")).toBe("02838234567")
     expect(normalizeVietnamCarrierPhone("090123456")).toBeNull()
     expect(normalizeVietnamCarrierPhone("0283823456")).toBeNull()

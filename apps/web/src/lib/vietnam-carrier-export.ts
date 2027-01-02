@@ -207,9 +207,10 @@ const UNKNOWN_PROVINCE = "Chưa rõ tỉnh/thành"
 const PHONE_FORMAT = /^\+?[0-9][0-9 .-]{7,18}[0-9]$/
 // Strictly 10 digits for Vietnam mobile prefixes (03/05/07/08/09) or 11 digits for landlines (02x).
 const VN_DOMESTIC_PHONE = /^(?:0[35789][0-9]{8}|02[0-9]{9})$/
-const STREET_OR_WARD_PREFIX = /(?:^|\s)(?:duong|pho|ngo|hem|ngach|dai lo|quoc lo|tinh lo|cau|phuong|xa|ap|thon|khu)$/
+const STREET_OR_WARD_PREFIX =
+  /(?:^|\s)(?:duong|pho|ngo|hem|ngach|dai lo|xa lo|quoc lo|tinh lo|cau|phuong|xa|ap|thon|khu)$/
 const STREET_SEGMENT_START =
-  /^(?:so\s+\d+|duong|pho|ngo|hem|ngach|dai lo|quoc lo|tinh lo|cau|phuong|p\s*\d+|xa|ap|thon|khu)\b/
+  /^(?:so\s+\d+|duong|pho|ngo|hem|ngach|dai lo|xa lo|quoc lo|tinh lo|cau|phuong|p\s*\d+|xa|ap|thon|khu)\b/
 const NON_PROVINCE_SEGMENT = /^(?:viet nam|vn|\d{5,6})$/
 const HOUSE_NUMBER_ONLY = /^\d+[a-z0-9/-]*$/
 /** Aliases that collide with common Vietnamese street/ward names (never used in trailing fallback). */
@@ -260,7 +261,7 @@ const VIETNAM_PROVINCES: readonly ProvinceEntry[] = [
   { canonical: "Điện Biên", region: "Miền Bắc", aliases: ["dien bien", "dien bien phu"] },
   { canonical: "Lai Châu", region: "Miền Bắc", aliases: ["lai chau"] },
   // Miền Trung (bao gồm Tây Nguyên)
-  { canonical: "Đà Nẵng", region: "Miền Trung", aliases: ["da nang", "dn", "danang"] },
+  { canonical: "Đà Nẵng", region: "Miền Trung", aliases: ["da nang", "danang"] },
   { canonical: "Thừa Thiên Huế", region: "Miền Trung", aliases: ["thua thien hue", "hue", "tt hue"] },
   { canonical: "Thanh Hóa", region: "Miền Trung", aliases: ["thanh hoa"] },
   { canonical: "Nghệ An", region: "Miền Trung", aliases: ["nghe an", "vinh"] },
@@ -478,14 +479,16 @@ export function normalizeVietnamCarrierPhone(raw: string): string | null {
   const compact = trimmed.replace(/[\s.-]/g, "")
 
   if (compact.startsWith("+84")) {
-    const local = `0${compact.slice(3)}`
+    const subscriber = compact.slice(3).replace(/^0/, "")
+    const local = `0${subscriber}`
     return VN_DOMESTIC_PHONE.test(local) ? local : null
   }
   if (compact.startsWith("+")) {
     return null
   }
-  if (compact.startsWith("84") && compact.length >= 10 && compact.length <= 12) {
-    const local = `0${compact.slice(2)}`
+  if (compact.startsWith("84") && compact.length >= 10 && compact.length <= 13) {
+    const subscriber = compact.slice(2).replace(/^0/, "")
+    const local = `0${subscriber}`
     if (VN_DOMESTIC_PHONE.test(local)) return local
   }
   return VN_DOMESTIC_PHONE.test(compact) ? compact : null

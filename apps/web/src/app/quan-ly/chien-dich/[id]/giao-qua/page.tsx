@@ -73,7 +73,12 @@ import {
   type CampaignSurvey,
   type PledgeSurveyResponse,
 } from "@/lib/surveys"
-import { evaluateCarrierRow, type CarrierExportRowInput, type EvaluatedCarrierRow } from "@/lib/vietnam-carrier-export"
+import {
+  evaluateCarrierRow,
+  MISSING_FIELD_LABELS,
+  type CarrierExportRowInput,
+  type EvaluatedCarrierRow,
+} from "@/lib/vietnam-carrier-export"
 import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
@@ -269,7 +274,14 @@ export default async function FulfillmentPage({
   const carrierExportRows: CarrierExportRowInput[] = open
     ? pledges.map((pledge) => {
         const tier = pledge.reward_tier_id ? (tierById.get(pledge.reward_tier_id) ?? null) : null
-        const requiresShipping = tier ? tier.requires_shipping : false
+        const hasAddressObject =
+          pledge.shipping_address !== null &&
+          typeof pledge.shipping_address === "object" &&
+          !Array.isArray(pledge.shipping_address) &&
+          Object.keys(pledge.shipping_address).length > 0
+        // If a pledge's tier row is missing from the loaded list (e.g. deleted/archived),
+        // preserve shipping eligibility whenever a shipping address was recorded.
+        const requiresShipping = tier ? tier.requires_shipping : Boolean(pledge.reward_tier_id && hasAddressObject)
         const response = surveyPublished ? (surveyResponses.get(pledge.id) ?? null) : null
         const surveyParts: string[] = []
         if (surveyPublished && survey && response) {
@@ -1291,7 +1303,7 @@ function FulfillmentForm({
                     </Badge>
                     {rowReadiness?.readiness === "missing_address" && (
                       <Badge tone="warning" wrap>
-                        Thiếu địa chỉ giao hàng
+                        {rowReadiness.missingFields.map((field) => MISSING_FIELD_LABELS[field]).join(", ")}
                       </Badge>
                     )}
                     {survey && (
