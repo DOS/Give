@@ -8,9 +8,13 @@ import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
 
 import {
   buildFacebookShareUrl,
+  buildLinkedInShareUrl,
   buildShareUrl,
+  buildTelegramShareUrl,
+  buildThreadsShareUrl,
   buildZaloShareText,
   inferShareSurface,
+  sanitizeShareTargetUrl,
   ShareButtons,
 } from "./ShareButtons"
 
@@ -1114,5 +1118,149 @@ describe("ShareButtons (DOS/Give#270)", () => {
     expect(staticCopied).toContain("Nghị định 93/2021")
     expect(staticCopied).not.toContain("0 ₫")
     expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "other" })
+  })
+
+  it("builds safe encoded HTTPS share intents for Telegram, Threads, and LinkedIn and rejects unsafe URLs (Give v138D, DOS/Give#1806)", () => {
+    const safeUrl = "https://give.vn/chien-dich/xay-cau?utm_source=give&tag=a b"
+    const text = "Xây cầu nông thôn"
+
+    expect(sanitizeShareTargetUrl(safeUrl)).toBe(safeUrl)
+    expect(buildFacebookShareUrl(safeUrl)).toBe(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(safeUrl)}`
+    )
+    expect(buildTelegramShareUrl(safeUrl, text)).toBe(
+      `https://t.me/share/url?url=${encodeURIComponent(safeUrl)}&text=${encodeURIComponent(text)}`
+    )
+    expect(buildTelegramShareUrl(safeUrl)).toBe(`https://t.me/share/url?url=${encodeURIComponent(safeUrl)}`)
+    expect(buildThreadsShareUrl(safeUrl, text)).toBe(
+      `https://www.threads.net/intent/post?text=${encodeURIComponent(`${text}\n${safeUrl}`)}`
+    )
+    expect(buildThreadsShareUrl(safeUrl, `Ủng hộ tại ${safeUrl}`)).toBe(
+      `https://www.threads.net/intent/post?text=${encodeURIComponent(`Ủng hộ tại ${safeUrl}`)}`
+    )
+    expect(buildThreadsShareUrl(safeUrl)).toBe(
+      `https://www.threads.net/intent/post?text=${encodeURIComponent(safeUrl)}`
+    )
+    expect(buildLinkedInShareUrl(safeUrl)).toBe(
+      `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(safeUrl)}`
+    )
+
+    const unsafeUrls = [
+      "",
+      "   ",
+      "http://give.vn/chien-dich/xay-cau",
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "//evil.example/chien-dich/xay-cau",
+      "/chien-dich/xay-cau",
+      "give.vn/chien-dich/xay-cau",
+      "https://user:pass@give.vn/chien-dich/xay-cau",
+      "https://give.vn@evil.example/chien-dich/xay-cau",
+      "https://give.vn\\@evil.example/chien-dich/xay-cau",
+      "https://give.vn/chien-dich/\nxay-cau",
+      "https://give.vn/chien-dich/\txay-cau",
+      "https://evil space.example/path",
+    ]
+    for (const bad of unsafeUrls) {
+      expect(sanitizeShareTargetUrl(bad), bad).toBeNull()
+      expect(buildFacebookShareUrl(bad), bad).toBeNull()
+      expect(buildTelegramShareUrl(bad, text), bad).toBeNull()
+      expect(buildThreadsShareUrl(bad, text), bad).toBeNull()
+      expect(buildLinkedInShareUrl(bad), bad).toBeNull()
+    }
+  })
+
+  it("renders Telegram, Threads, and LinkedIn links with distinct aria-labels, min-h-11, safe rel/target, and analytics beacons (Give v138D, DOS/Give#1806)", async () => {
+    const campaignId = "55555555-5555-4555-8555-555555555555"
+    const sentBodies: string[] = []
+    const sendBeacon = vi.fn((_url: string, data?: BodyInit | null) => {
+      if (data instanceof Blob) {
+        void data.text().then((text) => sentBodies.push(text))
+      }
+      return true
+    })
+    const originalBeacon = Object.getOwnPropertyDescriptor(navigator, "sendBeacon")
+    Object.defineProperty(navigator, "sendBeacon", { value: sendBeacon, configurable: true, writable: true })
+
+    try {
+      renderShareButtons({
+        path: "/chien-dich/xay-cau",
+        title: "Xây cầu nông thôn",
+        origin: "https://give.vn",
+        campaignId,
+        shareText: "Chung tay minh bạch từng đồng",
+      })
+
+      const expectedUrl = "https://give.vn/chien-dich/xay-cau"
+      const expectedText = "Xây cầu nông thôn\nChung tay minh bạch từng đồng"
+
+      const fbLink = container.querySelector<HTMLAnchorElement>('[data-share-action="facebook"]')!
+      const telegramLink = container.querySelector<HTMLAnchorElement>('[data-share-action="telegram"]')!
+      const threadsLink = container.querySelector<HTMLAnchorElement>('[data-share-action="threads"]')!
+      const linkedinLink = container.querySelector<HTMLAnchorElement>('[data-share-action="linkedin"]')!
+
+      expect(telegramLink.getAttribute("href")).toBe(buildTelegramShareUrl(expectedUrl, expectedText))
+      expect(threadsLink.getAttribute("href")).toBe(buildThreadsShareUrl(expectedUrl, expectedText))
+      expect(linkedinLink.getAttribute("href")).toBe(buildLinkedInShareUrl(expectedUrl))
+
+      const ariaLabels = [fbLink, telegramLink, threadsLink, linkedinLink].map((el) => el.getAttribute("aria-label"))
+      expect(new Set(ariaLabels).size).toBe(4)
+      expect(ariaLabels).toEqual([
+        "Chia sẻ qua Facebook (mở thẻ mới)",
+        "Chia sẻ qua Telegram (mở thẻ mới)",
+        "Chia sẻ qua Threads (mở thẻ mới)",
+        "Chia sẻ qua LinkedIn (mở thẻ mới)",
+      ])
+
+      for (const link of [fbLink, telegramLink, threadsLink, linkedinLink]) {
+        expect(link.getAttribute("target")).toBe("_blank")
+        expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+        expect(link.className).toContain("min-h-11")
+        expect(link.className).toContain("whitespace-nowrap")
+      }
+
+      const extendedRow = container.querySelector<HTMLDivElement>("[data-share-targets-extended]")!
+      expect(extendedRow.className).toContain("flex-wrap")
+      expect(container.textContent).not.toContain("\u2014")
+      expect(container.innerHTML).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+      )
+
+      for (const link of [telegramLink, threadsLink, linkedinLink]) {
+        await act(async () => {
+          link.addEventListener("click", (event) => event.preventDefault(), { once: true })
+          link.click()
+        })
+      }
+      await Promise.resolve()
+      expect(sendBeacon).toHaveBeenCalledTimes(3)
+      expect(sentBodies.map((body) => JSON.parse(body))).toEqual([
+        { campaignId, event: "share_click" },
+        { campaignId, event: "share_click" },
+        { campaignId, event: "share_click" },
+      ])
+
+      // Non-HTTPS origin omits all external share-intent anchors safely.
+      renderShareButtons({
+        path: "/chien-dich/xay-cau",
+        title: "Xây cầu nông thôn",
+        origin: "http://localhost:3000",
+      })
+      expect(container.querySelector('[data-share-action="facebook"]')).toBeNull()
+      expect(container.querySelector('[data-share-action="telegram"]')).toBeNull()
+      expect(container.querySelector('[data-share-action="threads"]')).toBeNull()
+      expect(container.querySelector('[data-share-action="linkedin"]')).toBeNull()
+      expect(container.querySelector("[data-share-targets-extended]")).toBeNull()
+      expect(container.querySelector('[data-share-action="zalo"]')).not.toBeNull()
+      expect(container.querySelector('[data-share-action="copy"]')).not.toBeNull()
+    } finally {
+      if (originalBeacon) {
+        Object.defineProperty(navigator, "sendBeacon", originalBeacon)
+      } else {
+        Reflect.deleteProperty(navigator, "sendBeacon")
+      }
+    }
   })
 })

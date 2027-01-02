@@ -75,10 +75,79 @@ export function buildShareUrl(path: string, origin?: string): string {
 }
 
 /**
- * Builds the standard Facebook sharer dialog URL with a percent-encoded target URL.
+ * Validates that a share target URL is an absolute `https:` URL with no
+ * credentials, no control characters, and a non-opaque origin. Rejects
+ * `http:`, `javascript:`, `data:`, `vbscript:`, protocol-relative (`//...`),
+ * relative paths, and malformed URLs so share intents never carry open-redirect
+ * or XSS payloads (Give v138D, DOS/Give#1806).
  */
-export function buildFacebookShareUrl(url: string): string {
-  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`
+export function sanitizeShareTargetUrl(rawUrl: string): string | null {
+  if (typeof rawUrl !== "string") return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null
+  if (!/^https:\/\//i.test(trimmed)) return null
+  const afterScheme = trimmed.slice("https://".length)
+  const authority = afterScheme.split(/[/?#]/, 1)[0] ?? ""
+  if (!authority || authority.includes("\\") || authority.includes(" ") || authority.includes("@")) {
+    return null
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== "https:") return null
+    if (parsed.origin === "null") return null
+    if (parsed.username !== "" || parsed.password !== "") return null
+    if (!parsed.hostname) return null
+    return trimmed
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Builds the standard Facebook sharer dialog URL with a percent-encoded HTTPS target URL.
+ * Returns `null` when `url` fails strict HTTPS validation.
+ */
+export function buildFacebookShareUrl(url: string): string | null {
+  const safeUrl = sanitizeShareTargetUrl(url)
+  if (!safeUrl) return null
+  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(safeUrl)}`
+}
+
+/**
+ * Builds a safe Telegram share intent URL (`https://t.me/share/url?url=...&text=...`).
+ * Returns `null` when `url` fails strict HTTPS validation.
+ */
+export function buildTelegramShareUrl(url: string, text?: string): string | null {
+  const safeUrl = sanitizeShareTargetUrl(url)
+  if (!safeUrl) return null
+  const cleanText = text?.trim()
+  const query = cleanText
+    ? `url=${encodeURIComponent(safeUrl)}&text=${encodeURIComponent(cleanText)}`
+    : `url=${encodeURIComponent(safeUrl)}`
+  return `https://t.me/share/url?${query}`
+}
+
+/**
+ * Builds a safe Threads post intent URL (`https://www.threads.net/intent/post?text=...`).
+ * Appends `safeUrl` on a new line when `text` does not already contain it.
+ * Returns `null` when `url` fails strict HTTPS validation.
+ */
+export function buildThreadsShareUrl(url: string, text?: string): string | null {
+  const safeUrl = sanitizeShareTargetUrl(url)
+  if (!safeUrl) return null
+  const cleanText = text?.trim()
+  const payload = cleanText ? (cleanText.includes(safeUrl) ? cleanText : `${cleanText}\n${safeUrl}`) : safeUrl
+  return `https://www.threads.net/intent/post?text=${encodeURIComponent(payload)}`
+}
+
+/**
+ * Builds a safe LinkedIn share-offsite intent URL (`https://www.linkedin.com/sharing/share-offsite/?url=...`).
+ * Returns `null` when `url` fails strict HTTPS validation.
+ */
+export function buildLinkedInShareUrl(url: string): string | null {
+  const safeUrl = sanitizeShareTargetUrl(url)
+  if (!safeUrl) return null
+  return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(safeUrl)}`
 }
 
 /**
@@ -324,6 +393,12 @@ export function ShareButtons({
         origin: resolveDisplayOrigin(platformCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
       })
     : null
+  const intentText = [title.trim(), shareText?.trim()].filter(Boolean).join("\n") || undefined
+  const facebookHref = buildFacebookShareUrl(url)
+  const telegramHref = buildTelegramShareUrl(url, intentText)
+  const threadsHref = buildThreadsShareUrl(url, intentText)
+  const linkedinHref = buildLinkedInShareUrl(url)
+  const hasExtendedIntents = Boolean(telegramHref || threadsHref || linkedinHref)
 
   return (
     <div data-share-buttons className={cn("space-y-2", className)}>
@@ -347,20 +422,23 @@ export function ShareButtons({
           {copiedZalo && <CheckIcon width={16} height={16} />}
           {copiedZalo ? "Đã chép Zalo" : "Zalo"}
         </button>
-        <a
-          data-share-action="facebook"
-          href={buildFacebookShareUrl(url)}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => {
-            if (campaignId) trackShareClick(campaignId)
-            recordGaPublicEvent("share_click", { channel: "facebook", surface: resolvedSurface })
-          }}
-          className={buttonClass({ variant: "secondary", className: "flex-1 whitespace-nowrap" })}
-        >
-          Facebook
-          <span className="sr-only"> (mở thẻ mới)</span>
-        </a>
+        {facebookHref && (
+          <a
+            data-share-action="facebook"
+            href={facebookHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Chia sẻ qua Facebook (mở thẻ mới)"
+            onClick={() => {
+              if (campaignId) trackShareClick(campaignId)
+              recordGaPublicEvent("share_click", { channel: "facebook", surface: resolvedSurface })
+            }}
+            className={buttonClass({ variant: "secondary", className: "min-h-11 flex-1 whitespace-nowrap" })}
+          >
+            Facebook
+            <span className="sr-only"> (mở thẻ mới)</span>
+          </a>
+        )}
         <button
           type="button"
           data-share-action="copy"
@@ -371,6 +449,55 @@ export function ShareButtons({
           {copiedLink ? "Đã sao chép" : "Sao chép link"}
         </button>
       </div>
+      {hasExtendedIntents && (
+        <div data-share-targets-extended className="flex flex-wrap gap-2">
+          {telegramHref && (
+            <a
+              data-share-action="telegram"
+              href={telegramHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Chia sẻ qua Telegram (mở thẻ mới)"
+              onClick={() => {
+                if (campaignId) trackShareClick(campaignId)
+              }}
+              className={buttonClass({ variant: "secondary", className: "min-h-11 flex-1 whitespace-nowrap" })}
+            >
+              Telegram
+            </a>
+          )}
+          {threadsHref && (
+            <a
+              data-share-action="threads"
+              href={threadsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Chia sẻ qua Threads (mở thẻ mới)"
+              onClick={() => {
+                if (campaignId) trackShareClick(campaignId)
+              }}
+              className={buttonClass({ variant: "secondary", className: "min-h-11 flex-1 whitespace-nowrap" })}
+            >
+              Threads
+            </a>
+          )}
+          {linkedinHref && (
+            <a
+              data-share-action="linkedin"
+              href={linkedinHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Chia sẻ qua LinkedIn (mở thẻ mới)"
+              onClick={() => {
+                if (campaignId) trackShareClick(campaignId)
+              }}
+              className={buttonClass({ variant: "secondary", className: "min-h-11 flex-1 whitespace-nowrap" })}
+            >
+              LinkedIn
+            </a>
+          )}
+        </div>
+      )}
       {resolvedCampaignCaption && (
         <CopyButton
           value={resolvedCampaignCaption}

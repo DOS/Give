@@ -88,6 +88,19 @@ describe("CampaignShareSheet (DOS/Give#1032)", () => {
     expect(sheet.querySelector('[data-share-action="copy"]')).not.toBeNull()
     expect(sheet.querySelector('[data-share-action="zalo"]')).not.toBeNull()
     expect(sheet.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    for (const [action, prefix, label] of [
+      ["telegram", "https://t.me/share/url?url=", "Chia sẻ qua Telegram (mở thẻ mới)"],
+      ["threads", "https://www.threads.net/intent/post?text=", "Chia sẻ qua Threads (mở thẻ mới)"],
+      ["linkedin", "https://www.linkedin.com/sharing/share-offsite/?url=", "Chia sẻ qua LinkedIn (mở thẻ mới)"],
+    ] as const) {
+      const link = sheet.querySelector<HTMLAnchorElement>(`[data-share-action="${action}"]`)!
+      expect(link).not.toBeNull()
+      expect(link.getAttribute("href")?.startsWith(prefix)).toBe(true)
+      expect(link.getAttribute("target")).toBe("_blank")
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+      expect(link.getAttribute("aria-label")).toBe(label)
+      expect(link.className).toContain("min-h-11")
+    }
     const captionBtn = sheet.querySelector<HTMLButtonElement>('[data-share-action="campaign-caption"]')
     expect(captionBtn).not.toBeNull()
     expect(captionBtn?.textContent?.trim()).toBe("Chép lời mời Zalo / FB")
@@ -268,12 +281,18 @@ describe("CampaignShareSheet (DOS/Give#1032)", () => {
     expect(groupBuySection.textContent).toContain("Rủ bạn góp chung (Gom đơn nhóm)")
     expect(groupBuySection.querySelector(".card")).toBeNull()
     expect(groupBuySection.textContent).not.toContain("\u2014")
-    // Existing Zalo/Facebook share-intent row stays intact (no Telegram/Threads/LinkedIn share-intent buttons from #1806)
+    // Existing Zalo/Facebook share-intent row stays intact alongside Telegram/Threads/LinkedIn intents (#1806)
     expect(sheet.querySelector('[data-share-action="zalo"]')).not.toBeNull()
     expect(sheet.querySelector('[data-share-action="facebook"]')).not.toBeNull()
-    expect(sheet.querySelector('[data-share-action="telegram"]')).toBeNull()
-    expect(sheet.querySelector('[data-share-action="threads"]')).toBeNull()
-    expect(sheet.querySelector('[data-share-action="linkedin"]')).toBeNull()
+    expect(sheet.querySelector('[data-share-action="telegram"]')?.getAttribute("href")).toContain(
+      "https://t.me/share/url?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fban-phim-co-viet"
+    )
+    expect(sheet.querySelector('[data-share-action="threads"]')?.getAttribute("href")).toContain(
+      "https://www.threads.net/intent/post?text="
+    )
+    expect(sheet.querySelector('[data-share-action="linkedin"]')?.getAttribute("href")).toBe(
+      "https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fban-phim-co-viet"
+    )
 
     // Switch to Telegram and copy
     const telegramBtn = groupBuySection.querySelector<HTMLButtonElement>('[data-group-buy-channel="telegram"]')!
