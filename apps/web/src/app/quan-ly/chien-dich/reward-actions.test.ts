@@ -247,6 +247,87 @@ describe("saveRewardTier", () => {
     expect(state.serviceCalls).toHaveLength(0)
   })
 
+  it("prevents accidental submission when 1-tap preset bracketed placeholders remain unedited (DOS/Give#1848)", async () => {
+    // Unedited title placeholder from Board Game Early Bird preset.
+    const uneditedTitle = await saveRewardTier(
+      CAMPAIGN,
+      null,
+      null,
+      tierForm({
+        title: "Early Bird - [Tên sản phẩm]",
+        description: "Bao gồm 01 hộp Cờ Gánh bản tiêu chuẩn.",
+        shipping_note: "Giao hàng toàn quốc, miễn phí vận chuyển.",
+      })
+    )
+    expect(uneditedTitle?.ok).toBe(false)
+    expect(uneditedTitle?.message).toContain("[Tên sản phẩm]")
+    expect(uneditedTitle?.message).not.toContain("\u2014")
+
+    // Unedited description placeholder from Indie Game preset.
+    const uneditedDesc = await saveRewardTier(
+      CAMPAIGN,
+      null,
+      null,
+      tierForm({
+        title: "Early Access - Lạc Việt Quest",
+        description: "Nhận 01 mã bản quyền số trên [Steam / nền tảng phát hành].",
+        requires_shipping: "",
+        shipping_note: "",
+      })
+    )
+    expect(uneditedDesc?.ok).toBe(false)
+    expect(uneditedDesc?.message).toContain("[Steam / nền tảng phát hành]")
+
+    // Unedited shipping_note placeholder blocked when requires_shipping is checked.
+    const uneditedShipping = await saveRewardTier(
+      CAMPAIGN,
+      null,
+      null,
+      tierForm({
+        title: "Bản tiêu chuẩn - Cờ Gánh",
+        description: "Hộp board game đầy đủ phụ kiện.",
+        requires_shipping: "on",
+        shipping_note: "Giao hàng toàn quốc. Phí vận chuyển [đã bao gồm / thanh toán khi nhận hàng].",
+      })
+    )
+    expect(uneditedShipping?.ok).toBe(false)
+    expect(uneditedShipping?.message).toContain("[đã bao gồm / thanh toán khi nhận hàng]")
+
+    // Generic [Tên dự án] / [Tên gói] placeholder also blocked before RPC.
+    const genericPlaceholder = await saveRewardTier(
+      CAMPAIGN,
+      T1,
+      null,
+      tierForm({
+        title: "[Tên gói] - [Tên dự án]",
+        description: "Mô tả sạch",
+      })
+    )
+    expect(genericPlaceholder?.ok).toBe(false)
+    expect(genericPlaceholder?.message).toContain("[Tên gói]")
+    expect(state.serviceCalls).toEqual([])
+
+    // Stale shipping_note placeholder is ignored when requires_shipping is unchecked (saved as null).
+    const digitalNoShip = await saveRewardTier(
+      CAMPAIGN,
+      null,
+      null,
+      tierForm({
+        title: "Bản số [Bản giới hạn]",
+        description: "Tặng kèm [Artbook PDF] bản quyền đầy đủ.",
+        requires_shipping: "",
+        shipping_note: "Phí vận chuyển [đã bao gồm / thanh toán khi nhận hàng].",
+      })
+    )
+    expect(digitalNoShip).toEqual({ ok: true, message: "Đã thêm phần thưởng." })
+    expect(state.serviceCalls).toHaveLength(1)
+    expect(op(state.serviceCalls[0], "args")?.[0]).toMatchObject({
+      p_title: "Bản số [Bản giới hạn]",
+      p_requires_shipping: false,
+      p_shipping_note: null,
+    })
+  })
+
   it("asks a signed-out user to sign in", async () => {
     state.signedIn = false
     expect((await saveRewardTier(CAMPAIGN, null, null, tierForm()))?.message).toContain("đăng nhập lại")

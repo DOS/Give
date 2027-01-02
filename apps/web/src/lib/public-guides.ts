@@ -125,7 +125,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "transparent-production-and-fulfillment",
         title: "Công khai sổ cái sản xuất & xuất danh sách giao quà",
         summary:
-          "Khi đạt 100% mục tiêu, tiền ủng hộ chuyển thẳng qua VietQR với 0% phí nền tảng về tài khoản riêng của dự án. Đăng hóa đơn xưởng, ảnh bản in thử chống bùng hàng và xuất danh sách vận chuyển cho từng gói quà ngay trong mục giao quà (/giao-qua) của trang quản lý chiến dịch.",
+          "Khi kết thúc thời hạn gọi vốn và chốt đạt từ 100% mục tiêu, hệ thống mới mở đợt thanh toán VietQR để tiền ủng hộ chuyển thẳng với 0% phí nền tảng về tài khoản riêng của dự án. Đăng hóa đơn xưởng, ảnh bản in thử chống bùng hàng và xuất danh sách vận chuyển cho từng gói quà ngay trong mục giao quà (/giao-qua) của trang quản lý chiến dịch.",
       },
     ],
     checklistSummary: "Xem lưu ý gọi vốn sáng tạo, minh bạch & bảo mật",
@@ -167,7 +167,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "goi-von-zero-fee-direct",
         question: "Gọi vốn cộng đồng trên Give.vn tính phí nền tảng và dòng tiền như thế nào?",
         answer:
-          "Give.vn thu 0% phí nền tảng và không giữ tiền hộ. Trong thời gian gọi vốn, người ủng hộ tạo cam kết trước; khi dự án đạt 100% mục tiêu, hệ thống mới mở thanh toán VietQR chuyển thẳng vào tài khoản ngân hàng riêng đã xác minh của nhà sáng tạo (nếu chưa đạt mục tiêu, cam kết tự động hủy).",
+          "Give.vn thu 0% phí nền tảng và không giữ tiền hộ. Trong thời gian gọi vốn, người ủng hộ tạo cam kết trước; chỉ sau khi kết thúc thời hạn gọi vốn và dự án chốt đạt từ 100% mục tiêu, hệ thống mới mở đợt thanh toán VietQR chuyển thẳng vào tài khoản ngân hàng riêng đã xác minh của nhà sáng tạo (nếu hết hạn mà chưa đạt mục tiêu, cam kết tự động hủy).",
       },
       {
         id: "goi-von-tax-and-fulfillment",

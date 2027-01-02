@@ -276,6 +276,8 @@ describe("json-feed pure JSON Feed 1.1 builders (Give v116D, DOS/Give#1558)", ()
     const json = buildGuidesJsonFeedJson("https://give.vn")
 
     expect(doc.version).toBe(JSON_FEED_VERSION)
+    expect(GUIDES_JSON_FEED_TITLE).toContain("gọi vốn cộng đồng")
+    expect(GUIDES_JSON_FEED_TITLE).toContain("từ thiện minh bạch")
     expect(doc.title).toBe(GUIDES_JSON_FEED_TITLE)
     expect(doc.description).toBe(GUIDES_JSON_FEED_DESCRIPTION)
     expect(doc.home_page_url).toBe("https://give.vn/huong-dan")
