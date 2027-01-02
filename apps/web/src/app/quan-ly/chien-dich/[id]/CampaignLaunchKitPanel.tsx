@@ -1,7 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Component, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
 import type { EmbedWidgetPanelProps } from "@/components/EmbedWidgetPanel"
@@ -9,10 +9,12 @@ import type { ObsLiveOverlayPanelProps } from "@/components/ObsLiveOverlayPanel"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
+import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { CodeIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShareIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Skeleton } from "@/components/ui/Skeleton"
 import { siteOrigin } from "@/lib/auth/origin"
+import { buildCrowdfundingLaunchKit, type CrowdfundingMilestoneId } from "@/lib/crowdfunding-launch-kit"
 import {
   buildOrganizerLaunchKit,
   ORGANIZER_LAUNCH_KIT_SECTION_ID,
@@ -157,6 +159,12 @@ export function CampaignLaunchKitPanel({
 }: CampaignLaunchKitPanelProps) {
   const [embedOpen, setEmbedOpen] = useState(false)
   const [obsOpen, setObsOpen] = useState(false)
+  const [pickedMilestone, setPickedMilestone] = useState<{
+    scopeKey: string
+    selectedId: CrowdfundingMilestoneId
+  } | null>(null)
+  const baseId = useId()
+  const safeBaseId = baseId.replace(/[^a-zA-Z0-9_-]/g, "")
   const embedDetailsRef = useRef<HTMLDetailsElement | null>(null)
   const obsDetailsRef = useRef<HTMLDetailsElement | null>(null)
   useEffect(() => {
@@ -173,20 +181,53 @@ export function CampaignLaunchKitPanel({
     () => ""
   )
 
+  const parsedNow = useMemo(() => {
+    const candidate = nowIso ? new Date(nowIso) : new Date()
+    return Number.isNaN(candidate.getTime()) ? new Date() : candidate
+  }, [nowIso])
+
   const model = useMemo(() => {
-    const parsedNow = nowIso ? new Date(nowIso) : new Date()
-    const safeNow = Number.isNaN(parsedNow.getTime()) ? new Date() : parsedNow
     return buildOrganizerLaunchKit({
       campaign,
       totals,
       isOwner,
       serverOrigin: origin,
       browserOrigin,
-      now: safeNow,
+      now: parsedNow,
     })
-  }, [browserOrigin, campaign, isOwner, nowIso, origin, totals])
+  }, [browserOrigin, campaign, isOwner, origin, parsedNow, totals])
+
+  const crowdfundingKit = useMemo(() => {
+    if (!model || campaign.type !== "back" || model.stage === "ended") return null
+    return buildCrowdfundingLaunchKit({
+      title: campaign.title,
+      slug: campaign.slug,
+      type: campaign.type,
+      status: campaign.status,
+      goalVnd: campaign.goal_amount,
+      stretchGoalVnd: campaign.stretch_goal_amount ?? null,
+      hasActiveTiers: campaign.hasActiveTiers === true,
+      earlyBirdAvailable: campaign.earlyBirdAvailable === true,
+      raisedVnd: totals?.raisedVnd ?? null,
+      backersCount: totals?.supportersCount ?? null,
+      startsAt: campaign.starts_at,
+      endsAt: campaign.ends_at,
+      paymentsStoppedAt: campaign.payments_stopped_at ?? totals?.payments_stopped_at ?? null,
+      origin: model.origin,
+      now: parsedNow,
+    })
+  }, [campaign, model, parsedNow, totals])
 
   if (!model) return null
+
+  const crowdfundingScopeKey = crowdfundingKit
+    ? `${campaign.slug}:${campaign.status}:${crowdfundingKit.defaultMilestone}`
+    : null
+  const activeCrowdfundingMilestone: CrowdfundingMilestoneId | null = crowdfundingKit
+    ? pickedMilestone && pickedMilestone.scopeKey === crowdfundingScopeKey
+      ? pickedMilestone.selectedId
+      : crowdfundingKit.defaultMilestone
+    : null
 
   const stageBadge = STAGE_BADGES[model.stage]
   const isVndCampaign =
@@ -313,6 +354,103 @@ export function CampaignLaunchKitPanel({
             </p>
           )}
         </div>
+
+        {/* 5-Milestone Crowdfunding Social Launch Kit for back campaigns (Give v141D, DOS/Give#1837) */}
+        {crowdfundingKit && activeCrowdfundingMilestone && (
+          <section
+            aria-labelledby={`crowdfunding-launch-kit-heading-${safeBaseId}`}
+            data-crowdfunding-launch-kit
+            data-crowdfunding-default-milestone={crowdfundingKit.defaultMilestone}
+            data-crowdfunding-active-milestone={activeCrowdfundingMilestone}
+            className="min-w-0 space-y-4 border-t border-border pt-6 print:hidden"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h3 id={`crowdfunding-launch-kit-heading-${safeBaseId}`} className="text-h3 text-fg">
+                  Bộ mẫu bài đăng 5 cột mốc gọi vốn
+                </h3>
+                <Badge tone="brand" wrap>
+                  5 cột mốc · 1 chạm sao chép
+                </Badge>
+                <InfoTip
+                  id={`crowdfunding-launch-kit-tip-${safeBaseId}`}
+                  variant="help"
+                  label="Giải thích bộ mẫu bài đăng 5 cột mốc gọi vốn cộng đồng"
+                >
+                  5 mẫu bài viết được tạo sẵn trên trình duyệt theo từng giai đoạn gọi vốn (từ VIP Waitlist đến 48 giờ
+                  cuối), tự động lược bỏ thông tin cá nhân theo Nghị định 13/2023 và chỉ gắn đường dẫn HTTPS chính thức
+                  trên Give.vn.
+                </InfoTip>
+              </div>
+              <p className="max-w-[68ch] text-sm text-muted">
+                Chọn cột mốc phù hợp để dán ngay lên Facebook, Zalo, Threads hoặc nhóm cộng đồng Discord.
+              </p>
+            </div>
+
+            <ClientTabs
+              value={activeCrowdfundingMilestone}
+              onValueChange={(next) => {
+                if (!crowdfundingScopeKey) return
+                setPickedMilestone({
+                  scopeKey: crowdfundingScopeKey,
+                  selectedId: next as CrowdfundingMilestoneId,
+                })
+              }}
+              className="min-w-0"
+            >
+              <ClientTabsList aria-label="Chọn cột mốc bài đăng gọi vốn">
+                {crowdfundingKit.milestones.map((milestone) => (
+                  <ClientTabsTrigger
+                    key={milestone.id}
+                    value={milestone.id}
+                    data-crowdfunding-milestone-tab={milestone.id}
+                  >
+                    {milestone.tabLabel}
+                  </ClientTabsTrigger>
+                ))}
+              </ClientTabsList>
+
+              {crowdfundingKit.milestones.map((milestone) => (
+                <ClientTabsContent
+                  key={milestone.id}
+                  value={milestone.id}
+                  data-crowdfunding-milestone-panel={milestone.id}
+                  className="mt-4 space-y-3"
+                >
+                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <h4 className="text-base font-semibold text-fg">{milestone.title}</h4>
+                        <Badge tone="neutral" wrap>
+                          {milestone.channelBadge}
+                        </Badge>
+                      </div>
+                      <p className="max-w-[68ch] text-sm text-muted">{milestone.hint}</p>
+                    </div>
+                    <span
+                      data-crowdfunding-milestone-copy={milestone.id}
+                      className="inline-flex shrink-0 max-sm:w-full"
+                    >
+                      <CopyButton
+                        value={milestone.body}
+                        label={milestone.copyLabel}
+                        name={milestone.copyName}
+                        className="min-h-11 max-sm:w-full"
+                      />
+                    </span>
+                  </div>
+
+                  <pre
+                    data-crowdfunding-milestone-preview={milestone.id}
+                    className="overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg tabular-nums"
+                  >
+                    {milestone.body}
+                  </pre>
+                </ClientTabsContent>
+              ))}
+            </ClientTabs>
+          </section>
+        )}
 
         {/* 3 copyable Vietnamese outreach templates */}
         <div className="grid gap-4" data-launch-kit-templates>
