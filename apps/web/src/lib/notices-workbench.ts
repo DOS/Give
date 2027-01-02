@@ -177,14 +177,12 @@ function firstParam(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? ""
 }
 
-/** Trims, strips control & invisible format chars, collapses whitespace, and caps keyword length. */
+/** Trims, strips control & invisible format chars, collapses whitespace, and caps keyword length in code points. */
 export function normalizeNoticeQuery(raw: string): string {
-  return raw
-    .replace(CONTROL_CHARS, " ")
-    .replace(INVISIBLE_CHARS_RE, "")
-    .trim()
-    .replace(/\s+/g, " ")
+  return Array.from(raw.replace(CONTROL_CHARS, " ").replace(INVISIBLE_CHARS_RE, "").trim().replace(/\s+/g, " "))
     .slice(0, NOTICE_MAX_QUERY_LENGTH)
+    .join("")
+    .trim()
 }
 
 /**

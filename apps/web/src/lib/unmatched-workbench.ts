@@ -184,7 +184,7 @@ function isUnmatchedSort(value: string): value is UnmatchedSort {
 // ---------------------------------------------------------------------------
 
 function normalizeUnmatchedQuery(raw: string): string {
-  return raw.replace(INVISIBLE_CHARS_RE, "").trim().slice(0, UNMATCHED_QUERY_MAX_LENGTH)
+  return Array.from(raw.replace(INVISIBLE_CHARS_RE, "").trim()).slice(0, UNMATCHED_QUERY_MAX_LENGTH).join("").trim()
 }
 
 /** Validates and normalizes workbench query params strictly against allowlists. */

@@ -869,9 +869,22 @@ describe("StatementPage Decree 93 A4 print upgrade & QR verification letterhead 
     const invisibleDoc = parseDoc(invisibleHtml)
     const invisibleText = invisibleDoc.querySelector('[data-print-verification-header="statement"]')?.textContent ?? ""
     expect(invisibleText).not.toContain("Từ khoá:")
-    const invisibleChip = invisibleDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"] a[aria-label*="Bỏ tìm"]')
-    expect(invisibleChip?.getAttribute("aria-label")).toBe("Bỏ tìm kiếm")
-    expect(invisibleChip?.textContent?.trim()).toBe("Tìm kiếm")
+    // normalizeStatementSearch() strips INVISIBLE_CHARS_RE so invisible-only ?q= clears cleanly (DOS/Give#1796).
+    expect(invisibleDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')).toBeNull()
+
+    // Format chars stripped by maskPrintableCampaignQuery() but outside INVISIBLE_CHARS_RE still hit the generic chip fallback.
+    const fallbackHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ q: "\u206a" }),
+      })
+    )
+    const fallbackDoc = parseDoc(fallbackHtml)
+    const fallbackText = fallbackDoc.querySelector('[data-print-verification-header="statement"]')?.textContent ?? ""
+    expect(fallbackText).not.toContain("Từ khoá:")
+    const fallbackChip = fallbackDoc.querySelector('[aria-label="Bộ lọc đang áp dụng"] a[aria-label*="Bỏ tìm"]')
+    expect(fallbackChip?.getAttribute("aria-label")).toBe("Bỏ tìm kiếm")
+    expect(fallbackChip?.textContent?.trim()).toBe("Tìm kiếm")
 
     const safeHtml = renderToStaticMarkup(
       await StatementPage({

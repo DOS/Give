@@ -5,6 +5,7 @@ import { VIA_CONTACT_EMAIL } from "./contact"
 import { formatDate, formatDateTime, formatVnd } from "./format"
 import { isUuid } from "./ids"
 import { isOwnContribution, type Viewer } from "./own-contribution"
+import { INVISIBLE_CHARS_RE } from "./pii-guard"
 
 /**
  * Money transparency (docs/Give-Technical-Design.md sections 2.4 and 4.1
@@ -358,11 +359,12 @@ export function statementDateBounds(
   return { gte, lt }
 }
 
-/** Strips ASCII control characters, collapses whitespace, and caps length to `STATEMENT_SEARCH_MAX_LENGTH`. */
+/** Strips ASCII control and invisible format characters, collapses whitespace, and caps length to `STATEMENT_SEARCH_MAX_LENGTH` code points. */
 export function normalizeStatementSearch(value: string | null | undefined): string | null {
   if (!value) return null
   const cleaned = value
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(INVISIBLE_CHARS_RE, "")
     .trim()
     .replace(/\s+/g, " ")
   if (!cleaned) return null
