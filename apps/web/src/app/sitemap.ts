@@ -114,6 +114,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
+    {
+      url: `${origin}/trai-nghiem`,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
     ...SAMPLE_CAMPAIGN_CARDS.map((card) => ({
       url: `${origin}${demoCampaignHref(card.overview.slug)}`,
       changeFrequency: "weekly" as const,

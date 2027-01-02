@@ -1,8 +1,8 @@
 import { maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
 
-import type { OrganizerKind } from "./campaigns"
+import type { CampaignType, OrganizerKind } from "./campaigns"
 import { GIVE_CONTACT_EMAIL } from "./contact"
-import { sanitizeGiveShareOrigin } from "./give-share-origin"
+import { replaceGvCodes, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { isNavigableOrganizerHandle, safeAvatarUrl } from "./organizer-handle"
 
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]+/g
@@ -123,6 +123,24 @@ export function buildOrganizationJsonLd(origin: string) {
   }
 }
 
+function sanitizeCampaignJsonLdText(value: string | null | undefined): string {
+  if (typeof value !== "string") return ""
+  const collapsed = value.replace(CONTROL_CHARS_RE, " ").replace(/\s+/g, " ").trim()
+  if (!collapsed) return ""
+  return maskDecree13Text(replaceGvCodes(collapsed, "[đã ẩn mã]")).trim()
+}
+
+function buildCampaignOrganizerEntity(organizer: JsonLdOrganizerInput | null | undefined, baseUrl: string) {
+  const safeName = sanitizeCampaignJsonLdText(organizer?.displayName)
+  if (!safeName) return undefined
+  const navigableHandle = organizer?.handle && isNavigableOrganizerHandle(organizer.handle) ? organizer.handle : null
+  return {
+    "@type": organizer?.kind === "organization" ? ("Organization" as const) : ("Person" as const),
+    name: safeName,
+    ...(navigableHandle ? { url: toJsonLdUrl(`/u/${encodeURIComponent(navigableHandle)}`, baseUrl) } : {}),
+  }
+}
+
 export interface CampaignJsonLdInput {
   origin?: string
   slug: string
@@ -134,6 +152,12 @@ export interface CampaignJsonLdInput {
     kind?: OrganizerKind
     handle?: string | null
   } | null
+  campaignType?: CampaignType
+  startsAt?: string | null
+  endsAt?: string | null
+  goalAmount?: number | null
+  asset?: "VND" | null
+  acceptsActions?: boolean
 }
 
 function resolvePublicImageUrl(imageUrl: string | null | undefined, baseUrl: string, fallbackPath: string): string {
@@ -156,40 +180,87 @@ function resolvePublicImageUrl(imageUrl: string | null | undefined, baseUrl: str
 
 /**
  * Schema.org `WebPage` + `Project` structured data for `/chien-dich/[slug]`.
- * Includes strictly public fields only (zero PII / Decree 13 safe).
+ * Includes strictly public fields only (Decree 13 zero-PII, `GV…` codes
+ * scrubbed, `#1208` legal/tax neutrality, zero fake ratings/reviews):
+ * - `potentialAction`: `DonateAction` with a canonical HTTPS `EntryPoint`
+ *   target pointing at the campaign URL (omitted when `acceptsActions` is
+ *   `false` or no valid origin is configured).
+ * - Public ISO-8601 `startDate` / `endDate` and `funding` (`MonetaryGrant`
+ *   goal in `VND`) when available.
  */
-export function buildCampaignJsonLd({ origin, slug, title, summary, imageUrl, organizer }: CampaignJsonLdInput) {
+export function buildCampaignJsonLd({
+  origin,
+  slug,
+  title,
+  summary,
+  imageUrl,
+  organizer,
+  startsAt,
+  endsAt,
+  goalAmount,
+  asset,
+  acceptsActions,
+}: CampaignJsonLdInput) {
   const baseUrl = origin?.trim() ? normalizeOrigin(origin.trim()) : ""
+  const safeHttpsOrigin = canonicalJsonLdOrigin(origin)
   const toUrl = (path: string) => (baseUrl ? `${baseUrl}${path}` : path)
   const canonicalPath = `/chien-dich/${encodeURIComponent(slug)}`
   const canonicalUrl = toUrl(canonicalPath)
-  const trimmedSummary = summary?.trim()
+  const safeTitle = sanitizeCampaignJsonLdText(title)
+  const safeSummary = sanitizeCampaignJsonLdText(summary)
   const resolvedImage = resolvePublicImageUrl(imageUrl, baseUrl, `${canonicalPath}/opengraph-image`)
-  const trimmedOrganizerName = organizer?.displayName?.trim()
-  const navigableHandle = organizer?.handle && isNavigableOrganizerHandle(organizer.handle) ? organizer.handle : null
-  const organizerEntity = trimmedOrganizerName
+  const organizerEntity = buildCampaignOrganizerEntity(organizer, baseUrl)
+  const actionOrganizerEntity = safeHttpsOrigin ? buildCampaignOrganizerEntity(organizer, safeHttpsOrigin) : undefined
+  const validStartDate = validIsoDate(startsAt)
+  const validEndDate = validIsoDate(endsAt)
+  const currency = asset === undefined || asset === null || asset === "VND" ? "VND" : undefined
+  const hasValidGoal =
+    currency === "VND" && typeof goalAmount === "number" && Number.isSafeInteger(goalAmount) && goalAmount > 0
+  const funding = hasValidGoal
     ? {
-        "@type": organizer?.kind === "organization" ? "Organization" : "Person",
-        name: trimmedOrganizerName,
-        ...(navigableHandle ? { url: toUrl(`/u/${encodeURIComponent(navigableHandle)}`) } : {}),
+        "@type": "MonetaryGrant" as const,
+        amount: {
+          "@type": "MonetaryAmount" as const,
+          currency: "VND" as const,
+          value: goalAmount,
+        },
       }
     : undefined
+  const donateAction =
+    acceptsActions !== false && safeHttpsOrigin
+      ? {
+          "@type": "DonateAction" as const,
+          target: {
+            "@type": "EntryPoint" as const,
+            urlTemplate: `${safeHttpsOrigin}${canonicalPath}`,
+            inLanguage: "vi",
+            actionPlatform: ["https://schema.org/DesktopWebPlatform", "https://schema.org/MobileWebPlatform"],
+          },
+          ...(currency ? { priceCurrency: currency } : {}),
+          ...(actionOrganizerEntity ? { recipient: actionOrganizerEntity } : {}),
+        }
+      : undefined
 
   return {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    name: title,
-    ...(trimmedSummary ? { description: trimmedSummary } : {}),
+    name: safeTitle,
+    ...(safeSummary ? { description: safeSummary } : {}),
     image: resolvedImage,
     url: canonicalUrl,
     ...(organizerEntity ? { organizer: organizerEntity } : {}),
+    ...(donateAction ? { potentialAction: donateAction } : {}),
     mainEntity: {
       "@type": "Project",
-      name: title,
-      ...(trimmedSummary ? { description: trimmedSummary } : {}),
+      name: safeTitle,
+      ...(safeSummary ? { description: safeSummary } : {}),
       image: resolvedImage,
       url: canonicalUrl,
+      ...(validStartDate ? { startDate: validStartDate } : {}),
+      ...(validEndDate ? { endDate: validEndDate } : {}),
+      ...(funding ? { funding } : {}),
       ...(organizerEntity ? { organizer: organizerEntity } : {}),
+      ...(donateAction ? { potentialAction: donateAction } : {}),
     },
   }
 }

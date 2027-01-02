@@ -512,6 +512,12 @@ export default async function CampaignPage({
                 handle: organizer.handle,
               }
             : null,
+          campaignType: campaign.type,
+          startsAt: campaign.starts_at,
+          endsAt: campaign.ends_at,
+          goalAmount: campaign.goal_amount,
+          asset: campaign.asset,
+          acceptsActions: !paymentsStopped && (canDonate || pledgesOpen),
         })
       : null
   const heroCoverTransitionName = !preview && !halted ? campaignCoverTransitionName(campaign.slug) : null
