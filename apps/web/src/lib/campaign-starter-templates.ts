@@ -3,7 +3,15 @@ import type { CampaignType } from "./campaigns"
 import type { DemoProjectSlug } from "./demo-campaign-cards"
 
 export type CampaignStarterTemplateId =
-  "highland_meals_scholarship" | "medical_hardship_support" | "disaster_emergency_relief" | "creative_community_project"
+  | "vn_boardgame_book"
+  | "vn_hardware_craft"
+  | "vn_film_music_event"
+  | "vn_indie_game_saas"
+  | "vn_ocop_sustainable"
+  | "creative_community_project"
+  | "highland_meals_scholarship"
+  | "medical_hardship_support"
+  | "disaster_emergency_relief"
 
 export interface CampaignStarterTemplate {
   id: CampaignStarterTemplateId
@@ -37,12 +45,183 @@ export interface UserDraftContentInput {
 }
 
 /**
- * 4 real-world Vietnamese starter templates for 1-click 5-minute campaign drafting
- * on Step 1 of `/tao-chien-dich` (Give v103C, DOS/Give#1413).
+ * Real-world Vietnamese starter templates for 1-click 5-minute campaign drafting
+ * on Step 1 of `/tao-chien-dich` (Give v103C, DOS/Give#1413; expanded crowdfunding-first
+ * in Give v139A, DOS/Give#1808).
  *
+ * Crowdfunding (`back`) templates appear first, followed by charity (`give`) templates
+ * so existing `?template=` deep links remain backward-compatible.
  * Pure client-safe data module (zero `zod`, zero server imports, zero PII).
  */
 export const CAMPAIGN_STARTER_TEMPLATES: readonly CampaignStarterTemplate[] = [
+  {
+    id: "vn_boardgame_book",
+    label: "Boardgame / Truyện tranh / Sách in",
+    shortDescription: "Xuất bản boardgame, truyện tranh, sách in hoặc artbook Việt.",
+    type: "back",
+    campaignTemplateId: "creative_product",
+    categorySlug: "technology",
+    title: "[Tên tác phẩm]: In ấn và ra mắt cùng cộng đồng tại [Tên địa phương]",
+    summary:
+      "Gọi vốn xuất bản [Tên tác phẩm] (boardgame / truyện tranh / sách in) tại [Tên địa phương], chỉ thu tiền khi đạt 100% mục tiêu.",
+    story: [
+      "## Ý tưởng tác phẩm và điểm nổi bật",
+      "",
+      "[Giới thiệu cốt truyện, cơ chế chơi hoặc nội dung sách, cùng đối tượng độc giả/người chơi mà [Tên tác phẩm] hướng tới.]",
+      "",
+      "## Lộ trình in ấn, giao quà và dự toán ngân sách",
+      "",
+      "- Mốc 1: Hoàn thiện bản thảo, minh họa và bản in thử ([Tháng/Năm]): [Điền số tiền] ₫",
+      "- Mốc 2: Đặt in hàng loạt, kiểm định giấy/thành phần và đóng gói tại [Tên địa phương]: [Điền số tiền] ₫",
+      "- Mốc 3: Gửi quà tri ân, bản đặc biệt và báo cáo tổng kết ([Tháng/Năm]): [Điền số tiền] ₫",
+      "",
+      "## Rủi ro và cam kết minh bạch với người ủng hộ",
+      "",
+      "Dự án áp dụng mô hình đạt 100% mục tiêu mới thu tiền; nếu chưa đạt mục tiêu khi hết hạn, mọi cam kết sẽ tự động hủy. Nhóm sẽ công khai tiến độ làm việc với nhà in, sao kê đối soát và phương án dự phòng khi [trễ tiến độ in ấn hoặc vận chuyển].",
+    ].join("\n"),
+    goalAmount: 60_000_000,
+    durationDays: 45,
+  },
+  {
+    id: "vn_hardware_craft",
+    label: "Phần cứng / Phụ kiện công nghệ / Thủ công",
+    shortDescription: "Thiết bị công nghệ, phụ kiện sáng tạo hoặc sản phẩm thủ công.",
+    type: "back",
+    campaignTemplateId: "creative_product",
+    categorySlug: "technology",
+    title: "[Tên sản phẩm]: Sản xuất lô đầu tiên tại [Tên địa phương]",
+    summary:
+      "Gọi vốn sản xuất lô đầu tiên cho [Tên sản phẩm] thiết kế tại [Tên địa phương], chỉ thu tiền khi đạt 100% mục tiêu.",
+    story: [
+      "## Vấn đề sản phẩm giải quyết và nguyên mẫu hiện tại",
+      "",
+      "[Mô tả công năng cốt lõi của [Tên sản phẩm], chất liệu/linh kiện nổi bật và trạng thái nguyên mẫu (prototype) đã thử nghiệm.]",
+      "",
+      "## Lộ trình chế tác và dự toán ngân sách",
+      "",
+      "- Mốc 1: Hoàn thiện khuôn mẫu, chọn xưởng và đặt linh kiện/vật liệu ([Tháng/Năm]): [Điền số tiền] ₫",
+      "- Mốc 2: Sản xuất lô đầu tiên và kiểm tra chất lượng tại [Tên địa phương]: [Điền số tiền] ₫",
+      "- Mốc 3: Đóng gói, bàn giao quà đặt sớm và hỗ trợ bảo hành ([Tháng/Năm]): [Điền số tiền] ₫",
+      "",
+      "## Rủi ro và cam kết minh bạch với người ủng hộ",
+      "",
+      "Dự án áp dụng mô hình đạt 100% mục tiêu mới thu tiền; nếu chưa đạt mục tiêu khi hết hạn, mọi cam kết sẽ tự động hủy. Đội ngũ cập nhật ảnh thực tế từ xưởng, sao kê đối soát và kế hoạch dự phòng cho [biến động nguồn cung linh kiện hoặc vật liệu].",
+    ].join("\n"),
+    goalAmount: 120_000_000,
+    durationDays: 45,
+  },
+  {
+    id: "vn_film_music_event",
+    label: "Phim độc lập / Âm nhạc / Sự kiện cộng đồng",
+    shortDescription: "Phim ngắn, album độc lập, đêm nhạc hoặc sự kiện cộng đồng.",
+    type: "back",
+    campaignTemplateId: "creative_product",
+    categorySlug: "technology",
+    title: "[Tên dự án]: Sản xuất và tổ chức tại [Tên địa phương]",
+    summary:
+      "Đồng hành sản xuất [phim ngắn / album / sự kiện cộng đồng] tại [Tên địa phương], chỉ thu tiền khi đạt 100% mục tiêu.",
+    story: [
+      "## Câu chuyện nghệ thuật và giá trị kết nối cộng đồng",
+      "",
+      "[Chia sẻ chủ đề chính của [Tên dự án], đội ngũ thực hiện và trải nghiệm mà khán giả sẽ nhận được khi tham dự hoặc sở hữu ấn phẩm.]",
+      "",
+      "## Lộ trình sản xuất, tổ chức và dự toán",
+      "",
+      "- Mốc 1: Tiền kỳ, kịch bản, thu âm hoặc chuẩn bị địa điểm tại [Tên địa phương]: [Điền số tiền] ₫",
+      "- Mốc 2: Ghi hình, hậu kỳ, thiết bị âm thanh ánh sáng và vận hành sự kiện: [Điền số tiền] ₫",
+      "- Mốc 3: Tổ chức suất chiếu / đêm nhạc và gửi quà tri ân cho người đồng hành: [Điền số tiền] ₫",
+      "",
+      "## Rủi ro và cam kết minh bạch với người ủng hộ",
+      "",
+      "Dự án áp dụng mô hình đạt 100% mục tiêu mới thu tiền; nếu chưa đạt mục tiêu khi hết hạn, mọi cam kết sẽ tự động hủy. Chúng tôi công khai sao kê chi tiêu, lịch trình thực hiện và phương án dời lịch hoặc hoàn trả nếu [thay đổi thời tiết hoặc địa điểm].",
+    ].join("\n"),
+    goalAmount: 80_000_000,
+    durationDays: 30,
+  },
+  {
+    id: "vn_indie_game_saas",
+    label: "Indie Game / Phần mềm / SaaS Việt",
+    shortDescription: "Trò chơi độc lập, ứng dụng hữu ích hoặc phần mềm do đội Việt làm.",
+    type: "back",
+    campaignTemplateId: "creative_product",
+    categorySlug: "technology",
+    title: "[Tên sản phẩm]: Phát triển bản cộng đồng từ [Tên địa phương]",
+    summary:
+      "Gọi vốn hoàn thiện [Indie Game / ứng dụng / SaaS] do nhóm tại [Tên địa phương] phát triển, chỉ thu tiền khi đạt 100% mục tiêu.",
+    story: [
+      "## Sản phẩm đang xây dựng và điểm khác biệt",
+      "",
+      "[Giới thiệu trải nghiệm chơi thử (demo) hoặc tính năng cốt lõi của [Tên sản phẩm], nhóm người dùng đầu tiên và lý do bạn cần cộng đồng đồng hành.]",
+      "",
+      "## Lộ trình phát hành và dự toán ngân sách",
+      "",
+      "- Mốc 1: Hoàn thiện bản thử nghiệm sớm (Early Access / Beta) cho người ủng hộ: [Điền số tiền] ₫",
+      "- Mốc 2: Thiết kế đồ họa, âm thanh, máy chủ và kiểm thử bảo mật ([Tháng/Năm]): [Điền số tiền] ₫",
+      "- Mốc 3: Phát hành chính thức phiên bản 1.0 và gửi mã kích hoạt quà tri ân: [Điền số tiền] ₫",
+      "",
+      "## Rủi ro và cam kết minh bạch với người ủng hộ",
+      "",
+      "Dự án áp dụng mô hình đạt 100% mục tiêu mới thu tiền; nếu chưa đạt mục tiêu khi hết hạn, mọi cam kết sẽ tự động hủy. Đội ngũ đăng nhật ký phát triển định kỳ, sao kê đối soát và thông báo sớm nếu [phạm vi tính năng hoặc ngày ra mắt cần điều chỉnh].",
+    ].join("\n"),
+    goalAmount: 100_000_000,
+    durationDays: 45,
+  },
+  {
+    id: "vn_ocop_sustainable",
+    label: "Đặc sản địa phương / Nông sản OCOP / Thời trang bền vững",
+    shortDescription: "Đặc sản vùng miền, nông sản sạch OCOP hoặc thời trang bền vững.",
+    type: "back",
+    campaignTemplateId: "creative_product",
+    categorySlug: "technology",
+    title: "[Tên sản phẩm]: Ra mắt mùa vụ bền vững tại [Tên địa phương]",
+    summary:
+      "Đặt trước [đặc sản / nông sản OCOP / sản phẩm bền vững] từ [Tên địa phương], chỉ thu tiền khi đạt 100% mục tiêu.",
+    story: [
+      "## Nguồn gốc nguyên liệu và câu chuyện người làm",
+      "",
+      "[Giới thiệu vùng nguyên liệu, quy trình canh tác hoặc may mặc bền vững tại [Tên địa phương], cùng chứng nhận chất lượng (nếu có).]",
+      "",
+      "## Kế hoạch thu hoạch, sản xuất và dự toán",
+      "",
+      "- Mốc 1: Thu mua nguyên liệu trực tiếp từ hộ dân / xưởng tại [Tên địa phương]: [Điền số tiền] ₫",
+      "- Mốc 2: Chế biến, kiểm tra chất lượng và bao bì thân thiện môi trường: [Điền số tiền] ₫",
+      "- Mốc 3: Đóng gói, giao lô hàng đầu tiên tới người ủng hộ ([Tháng/Năm]): [Điền số tiền] ₫",
+      "",
+      "## Rủi ro và cam kết minh bạch với người ủng hộ",
+      "",
+      "Dự án áp dụng mô hình đạt 100% mục tiêu mới thu tiền; nếu chưa đạt mục tiêu khi hết hạn, mọi cam kết sẽ tự động hủy. Chúng tôi công khai sao kê chi tiêu, nhật ký mùa vụ/sản xuất và phương án xử lý khi [thời tiết ảnh hưởng sản lượng hoặc lịch giao hàng].",
+    ].join("\n"),
+    goalAmount: 70_000_000,
+    durationDays: 30,
+  },
+  {
+    id: "creative_community_project",
+    label: "Dự án sáng tạo / Cộng đồng",
+    shortDescription: "Sản phẩm sáng tạo, ấn phẩm hoặc sáng kiến cộng đồng.",
+    type: "back",
+    campaignTemplateId: "creative_product",
+    categorySlug: "technology",
+    title: "[Tên dự án]: Dự án sáng tạo cộng đồng minh bạch tại [Tên địa phương]",
+    summary:
+      "Phát triển [Tên sản phẩm / ấn phẩm] dành cho cộng đồng, chỉ thu tiền khi đạt 100% mục tiêu và công khai tiến độ từng mốc sản xuất.",
+    story: [
+      "## Ý tưởng và giá trị mang lại cho cộng đồng",
+      "",
+      "[Giới thiệu ngắn gọn về [Tên dự án], vấn đề mà sản phẩm hoặc sáng kiến cộng đồng giải quyết và điểm khác biệt cốt lõi.]",
+      "",
+      "## Lộ trình thực hiện và dự toán ngân sách",
+      "",
+      "- Mốc 1: Hoàn thiện thiết kế, nguyên mẫu và kiểm thử cộng đồng ([Tháng/Năm]): [Điền số tiền] ₫",
+      "- Mốc 2: Sản xuất đợt đầu và kiểm định chất lượng tại [Tên địa phương]: [Điền số tiền] ₫",
+      "- Mốc 3: Đóng gói, bàn giao phần quà tri ân và công bố báo cáo tổng kết ([Tháng/Năm]): [Điền số tiền] ₫",
+      "",
+      "## Rủi ro và cam kết minh bạch với người đồng hành",
+      "",
+      "Dự án áp dụng mô hình đạt 100% mục tiêu mới thu tiền; nếu chưa đạt mục tiêu khi hết hạn, mọi cam kết sẽ tự động hủy. Đội ngũ công khai sao kê đối soát, tiến độ từng mốc và phương án dự phòng cho [1–2 rủi ro chính về sản xuất hoặc tiến độ].",
+    ].join("\n"),
+    goalAmount: 80_000_000,
+    durationDays: 45,
+  },
   {
     id: "highland_meals_scholarship",
     label: "Học bổng / Bữa cơm vùng cao",
@@ -127,34 +306,6 @@ export const CAMPAIGN_STARTER_TEMPLATES: readonly CampaignStarterTemplate[] = [
     goalAmount: 150_000_000,
     durationDays: 14,
   },
-  {
-    id: "creative_community_project",
-    label: "Dự án sáng tạo / Cộng đồng",
-    shortDescription: "Sản phẩm sáng tạo, ấn phẩm hoặc sáng kiến cộng đồng.",
-    type: "back",
-    campaignTemplateId: "creative_product",
-    categorySlug: "technology",
-    title: "[Tên dự án]: Dự án sáng tạo cộng đồng minh bạch tại [Tên địa phương]",
-    summary:
-      "Phát triển [Tên sản phẩm / ấn phẩm] dành cho cộng đồng, chỉ thu tiền khi đạt 100% mục tiêu và công khai tiến độ từng mốc sản xuất.",
-    story: [
-      "## Ý tưởng và giá trị mang lại cho cộng đồng",
-      "",
-      "[Giới thiệu ngắn gọn về [Tên dự án], vấn đề mà sản phẩm hoặc sáng kiến cộng đồng giải quyết và điểm khác biệt cốt lõi.]",
-      "",
-      "## Lộ trình thực hiện và dự toán ngân sách",
-      "",
-      "- Mốc 1: Hoàn thiện thiết kế, nguyên mẫu và kiểm thử cộng đồng ([Tháng/Năm]): [Điền số tiền] ₫",
-      "- Mốc 2: Sản xuất đợt đầu và kiểm định chất lượng tại [Tên địa phương]: [Điền số tiền] ₫",
-      "- Mốc 3: Đóng gói, bàn giao phần quà tri ân và công bố báo cáo tổng kết ([Tháng/Năm]): [Điền số tiền] ₫",
-      "",
-      "## Rủi ro và cam kết minh bạch với người đồng hành",
-      "",
-      "Dự án áp dụng mô hình đạt 100% mục tiêu mới thu tiền; nếu chưa đạt mục tiêu khi hết hạn, mọi cam kết sẽ tự động hủy. Đội ngũ công khai sao kê đối soát, tiến độ từng mốc và phương án dự phòng cho [1–2 rủi ro chính về sản xuất hoặc tiến độ].",
-    ].join("\n"),
-    goalAmount: 80_000_000,
-    durationDays: 45,
-  },
 ] as const
 
 const DEMO_SLUG_TO_STARTER_TEMPLATE: Readonly<Record<DemoProjectSlug, CampaignStarterTemplateId>> = {
@@ -164,6 +315,11 @@ const DEMO_SLUG_TO_STARTER_TEMPLATE: Readonly<Record<DemoProjectSlug, CampaignSt
   "anh-sang-hoc-duong": "medical_hardship_support",
   "ky-su-dai-viet": "creative_community_project",
   "lang-gom-cham": "creative_community_project",
+}
+
+/** Returns starter templates filtered by campaign type (`back` or `give`) in display order. */
+export function getStarterTemplatesByType(type: CampaignType): readonly CampaignStarterTemplate[] {
+  return CAMPAIGN_STARTER_TEMPLATES.filter((template) => template.type === type)
 }
 
 /** Safe allowlist lookup for a starter template ID; rejects unknown, non-string, or prototype keys. */

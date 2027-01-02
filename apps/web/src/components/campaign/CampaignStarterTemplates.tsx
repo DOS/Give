@@ -6,12 +6,14 @@ import { buttonClass } from "@/components/ui/Button"
 import { HeartIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
-  CAMPAIGN_STARTER_TEMPLATES,
+  getCampaignStarterTemplate,
+  getStarterTemplatesByType,
   hasUserTypedDraftContent,
   type CampaignStarterTemplate,
   type CampaignStarterTemplateId,
   type UserDraftContentInput,
 } from "@/lib/campaign-starter-templates"
+import type { CampaignType } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -25,12 +27,19 @@ export interface CampaignStarterTemplatesProps {
   className?: string
 }
 
+const STARTER_GROUP_TABS: readonly { type: CampaignType; label: string }[] = [
+  { type: "back", label: "Gọi vốn cộng đồng" },
+  { type: "give", label: "Từ thiện" },
+]
+
 /**
- * Compact 1-click starter template strip for Step 1 of `/tao-chien-dich` (Give v103C, DOS/Give#1413).
+ * Compact 1-click starter template strip for Step 1 of `/tao-chien-dich` (Give v103C, DOS/Give#1413;
+ * crowdfunding-first tabs added in Give v139A, DOS/Give#1808).
  *
- * Pre-fills plain-Vietnamese starter title, summary, structured story outline, suggested goal,
- * and campaign type. Never calls `window.confirm()`; when the organizer has already typed
- * content, renders an accessible inline `role="group"` confirmation bar before overwriting.
+ * Shows Vietnamese crowdfunding (`back`) starter templates first under an accessible tablist,
+ * with charity (`give`) templates grouped under the secondary tab. Never calls `window.confirm()`;
+ * when the organizer has already typed content, renders an accessible inline `role="group"`
+ * confirmation bar before overwriting.
  */
 export function CampaignStarterTemplates({
   activeTemplateId = null,
@@ -41,11 +50,25 @@ export function CampaignStarterTemplates({
   const baseId = useId()
   const labelId = `${baseId}-label`
   const infoId = `${baseId}-info`
+  const backTabId = `${baseId}-tab-back`
+  const giveTabId = `${baseId}-tab-give`
+
+  const activeTemplate = getCampaignStarterTemplate(activeTemplateId)
+  const [userSelectedGroup, setUserSelectedGroup] = useState<CampaignType | null>(null)
+  const activeGroup: CampaignType = userSelectedGroup ?? activeTemplate?.type ?? "back"
 
   const [pendingTemplate, setPendingTemplate] = useState<CampaignStarterTemplate | null>(null)
   const [announcement, setAnnouncement] = useState<{ text: string; seq: number }>({ text: "", seq: 0 })
+  const tabRefs = useRef<Partial<Record<CampaignType, HTMLButtonElement | null>>>({})
   const buttonRefs = useRef<Partial<Record<CampaignStarterTemplateId, HTMLButtonElement | null>>>({})
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
+
+  const backTemplates = getStarterTemplatesByType("back")
+  const giveTemplates = getStarterTemplatesByType("give")
+  const templatesByGroup: Record<CampaignType, readonly CampaignStarterTemplate[]> = {
+    back: backTemplates,
+    give: giveTemplates,
+  }
 
   const hasUserDraft = hasUserTypedDraftContent(currentDraft, activeTemplateId)
   const [prevHasUserDraft, setPrevHasUserDraft] = useState(hasUserDraft)
@@ -109,6 +132,66 @@ export function CampaignStarterTemplates({
     [activePendingTemplate, handleCancelOverwrite]
   )
 
+  const handleTabKeyDown = useCallback((event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const count = STARTER_GROUP_TABS.length
+    let nextIndex: number | null = null
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % count
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + count) % count
+    } else if (event.key === "Home") {
+      nextIndex = 0
+    } else if (event.key === "End") {
+      nextIndex = count - 1
+    }
+    if (nextIndex === null) return
+    event.preventDefault()
+    const nextType = STARTER_GROUP_TABS[nextIndex].type
+    setPendingTemplate(null)
+    setUserSelectedGroup(nextType)
+    tabRefs.current[nextType]?.focus()
+  }, [])
+
+  function renderTemplateButton(template: CampaignStarterTemplate) {
+    const isActive = activeTemplateId === template.id
+    const isPending = activePendingTemplate?.id === template.id
+    const isCharity = template.type === "give"
+    return (
+      <button
+        key={template.id}
+        ref={(el) => {
+          buttonRefs.current[template.id] = el
+        }}
+        type="button"
+        aria-pressed={isActive}
+        data-starter-template-id={template.id}
+        onClick={() => handleTemplateClick(template)}
+        className={cn(
+          "flex min-h-11 w-full cursor-pointer flex-col items-start gap-1 rounded-md border px-3.5 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+          isActive
+            ? "border-primary bg-primary-soft ring-1 ring-primary"
+            : isPending
+              ? "border-primary bg-surface"
+              : "border-border bg-raised hover:bg-surface"
+        )}
+      >
+        <span className="inline-flex w-full min-w-0 items-center gap-2">
+          {isCharity ? (
+            <HeartIcon width={16} height={16} className="shrink-0 text-primary" />
+          ) : (
+            <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
+          )}
+          <span className="min-w-0 text-sm font-semibold break-words text-fg">{template.label}</span>
+        </span>
+        <span className="text-sm text-muted tabular-nums">
+          {isCharity ? "Từ thiện" : "Dự án sáng tạo"} · {formatVnd(template.goalAmount)} · {template.durationDays} ngày
+        </span>
+        <span className="line-clamp-1 text-sm text-muted">{template.shortDescription}</span>
+      </button>
+    )
+  }
+
   return (
     <div data-campaign-starter-templates onKeyDown={handleContainerKeyDown} className={cn("space-y-3", className)}>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -116,58 +199,83 @@ export function CampaignStarterTemplates({
           Chọn mẫu khởi tạo nhanh
         </span>
         <InfoTip id={infoId} variant="help" label="Giải thích cách hoạt động của mẫu khởi tạo nhanh">
-          Chọn 1 trong 4 mẫu thực tế để điền sẵn tiêu đề, tóm tắt, khung câu chuyện và mục tiêu gợi ý trong 5 phút. Nội
-          dung bạn đã tự viết sẽ luôn hỏi xác nhận trước khi thay thế.
+          Chọn mẫu gọi vốn cộng đồng hoặc từ thiện để điền sẵn tiêu đề, tóm tắt, khung câu chuyện và mục tiêu gợi ý
+          trong 5 phút. Nội dung bạn đã tự viết sẽ luôn hỏi xác nhận trước khi thay thế.
         </InfoTip>
       </div>
 
       <div
-        role="group"
-        aria-labelledby={labelId}
-        aria-describedby={infoId}
-        className="grid gap-2.5 sm:grid-cols-2 [&>*]:min-w-0"
+        role="tablist"
+        aria-label="Nhóm mẫu khởi tạo chiến dịch"
+        className="flex flex-nowrap gap-4 overflow-x-auto border-b border-border"
       >
-        {CAMPAIGN_STARTER_TEMPLATES.map((template) => {
-          const isActive = activeTemplateId === template.id
-          const isPending = activePendingTemplate?.id === template.id
-          const isCharity = template.type === "give"
+        {STARTER_GROUP_TABS.map((tab, index) => {
+          const isSelected = activeGroup === tab.type
+          const tabId = tab.type === "back" ? backTabId : giveTabId
+          const count = templatesByGroup[tab.type].length
           return (
             <button
-              key={template.id}
+              key={tab.type}
               ref={(el) => {
-                buttonRefs.current[template.id] = el
+                tabRefs.current[tab.type] = el
               }}
+              id={tabId}
               type="button"
-              aria-pressed={isActive}
-              data-starter-template-id={template.id}
-              onClick={() => handleTemplateClick(template)}
+              role="tab"
+              aria-selected={isSelected}
+              tabIndex={isSelected ? 0 : -1}
+              data-starter-group-tab={tab.type}
+              onClick={() => {
+                setPendingTemplate(null)
+                setUserSelectedGroup(tab.type)
+              }}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={cn(
-                "flex min-h-11 w-full cursor-pointer flex-col items-start gap-1 rounded-md border px-3.5 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                isActive
-                  ? "border-primary bg-primary-soft ring-1 ring-primary"
-                  : isPending
-                    ? "border-primary bg-surface"
-                    : "border-border bg-raised hover:bg-surface"
+                "relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 py-2 text-sm font-semibold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",
+                "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+                isSelected
+                  ? cn(
+                      "text-fg after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:content-['']",
+                      tab.type === "back" ? "after:border-accent" : "after:border-primary"
+                    )
+                  : "text-muted hover:text-fg"
               )}
             >
-              <span className="inline-flex w-full min-w-0 items-center gap-2">
-                {isCharity ? (
-                  <HeartIcon width={16} height={16} className="shrink-0 text-primary" />
-                ) : (
-                  <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
-                )}
-                <span className="min-w-0 text-sm font-semibold break-words text-fg">{template.label}</span>
+              {tab.type === "back" ? (
+                <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
+              ) : (
+                <HeartIcon width={16} height={16} className="shrink-0 text-primary" />
+              )}
+              <span>
+                {tab.label} ({count})
               </span>
-              <span className="text-sm text-muted tabular-nums">
-                {isCharity ? "Từ thiện" : "Dự án sáng tạo"} · {formatVnd(template.goalAmount)} · {template.durationDays}{" "}
-                ngày
-              </span>
-              <span className="line-clamp-1 text-sm text-muted">{template.shortDescription}</span>
             </button>
           )
         })}
       </div>
+
+      {STARTER_GROUP_TABS.map((tab) => {
+        const isSelected = activeGroup === tab.type
+        const tabId = tab.type === "back" ? backTabId : giveTabId
+        return (
+          <div
+            key={tab.type}
+            role="tabpanel"
+            aria-labelledby={tabId}
+            data-starter-group-panel={tab.type}
+            hidden={!isSelected}
+          >
+            <div
+              role="group"
+              aria-labelledby={tabId}
+              aria-describedby={infoId}
+              className="grid gap-2.5 sm:grid-cols-2 [&>*]:min-w-0"
+            >
+              {templatesByGroup[tab.type].map(renderTemplateButton)}
+            </div>
+          </div>
+        )
+      })}
 
       {activePendingTemplate && (
         <div

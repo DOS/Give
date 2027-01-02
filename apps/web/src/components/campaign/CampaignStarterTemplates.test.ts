@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   CAMPAIGN_STARTER_TEMPLATES,
+  getCampaignStarterTemplate,
+  getStarterTemplatesByType,
   type CampaignStarterTemplate,
   type CampaignStarterTemplateId,
   type UserDraftContentInput,
 } from "@/lib/campaign-starter-templates"
+import type { CampaignType } from "@/lib/campaigns"
 
 import { CampaignStarterTemplates } from "./CampaignStarterTemplates"
 
@@ -36,6 +39,12 @@ function templateButton(id: CampaignStarterTemplateId): HTMLButtonElement {
   return btn!
 }
 
+function groupTab(type: CampaignType): HTMLButtonElement {
+  const tab = container.querySelector<HTMLButtonElement>(`button[role="tab"][data-starter-group-tab="${type}"]`)
+  expect(tab, `missing starter group tab ${type}`).not.toBeNull()
+  return tab!
+}
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement("div")
@@ -49,8 +58,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
-  it("renders 4 compact min-h-11 starter buttons using semantic tokens only and applies immediately on an empty draft", () => {
+describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413; Give v139A, DOS/Give#1808)", () => {
+  it("defaults to the crowdfunding tab (6 templates), supports accessible tab switching to charity (3 templates), uses semantic tokens only, and applies immediately on an empty draft", () => {
     const onApplyTemplate = vi.fn()
     renderStrip({
       currentDraft: { title: "", summary: "", story: "" },
@@ -58,12 +67,36 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
     })
 
     expect(container.textContent).toContain("Chọn mẫu khởi tạo nhanh")
-    const group = container.querySelector('[role="group"]')
+    expect(container.textContent).not.toContain("\u2014")
+
+    const tablist = container.querySelector('[role="tablist"]')
+    expect(tablist).not.toBeNull()
+    expect(tablist?.getAttribute("aria-label")).toBe("Nhóm mẫu khởi tạo chiến dịch")
+
+    const backTab = groupTab("back")
+    const giveTab = groupTab("give")
+    expect(backTab.getAttribute("aria-selected")).toBe("true")
+    expect(giveTab.getAttribute("aria-selected")).toBe("false")
+    expect(backTab.textContent).toContain("Gọi vốn cộng đồng (6)")
+    expect(giveTab.textContent).toContain("Từ thiện (3)")
+    expect(backTab.className).toContain("min-h-11")
+    expect(giveTab.className).toContain("min-h-11")
+    expect(backTab.hasAttribute("aria-controls")).toBe(false)
+    expect(giveTab.hasAttribute("aria-controls")).toBe(false)
+
+    const backPanel = container.querySelector<HTMLElement>('[role="tabpanel"][data-starter-group-panel="back"]')!
+    const givePanel = container.querySelector<HTMLElement>('[role="tabpanel"][data-starter-group-panel="give"]')!
+    expect(backPanel.hidden).toBe(false)
+    expect(givePanel.hidden).toBe(true)
+
+    const group = backPanel.querySelector('[role="group"]')
     expect(group).not.toBeNull()
-    expect(group?.getAttribute("aria-labelledby")).toBeTruthy()
+    expect(group?.getAttribute("aria-labelledby")).toBe(backTab.id)
     expect(group?.getAttribute("aria-describedby")).toBeTruthy()
     expect(container.querySelector('[data-slot="infotip-popover"]')).not.toBeNull()
 
+    const visibleBackButtons = [...backPanel.querySelectorAll<HTMLButtonElement>("button[data-starter-template-id]")]
+    expect(visibleBackButtons).toHaveLength(getStarterTemplatesByType("back").length)
     const buttons = [...container.querySelectorAll<HTMLButtonElement>("button[data-starter-template-id]")]
     expect(buttons).toHaveLength(CAMPAIGN_STARTER_TEMPLATES.length)
     for (const btn of buttons) {
@@ -79,38 +112,56 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
       /\b(?:bg|text|border|ring)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|green|emerald|blue|sky)-/
     )
 
-    // Clicking a template on an empty draft calls onApplyTemplate immediately without confirmation
+    // Clicking a crowdfunding template on an empty draft applies immediately
+    const boardgame = getCampaignStarterTemplate("vn_boardgame_book")!
     act(() => {
-      templateButton("highland_meals_scholarship").click()
+      templateButton("vn_boardgame_book").click()
     })
     expect(onApplyTemplate).toHaveBeenCalledTimes(1)
-    expect(onApplyTemplate).toHaveBeenCalledWith(CAMPAIGN_STARTER_TEMPLATES[0])
+    expect(onApplyTemplate).toHaveBeenCalledWith(boardgame)
     expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
-    expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain(
-      CAMPAIGN_STARTER_TEMPLATES[0].label
+    expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain(boardgame.label)
+
+    // ArrowRight on tablist selects and focuses the charity tab (selection follows focus)
+    act(() => {
+      backTab.focus()
+      backTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
+    })
+    expect(giveTab.getAttribute("aria-selected")).toBe("true")
+    expect(backTab.getAttribute("aria-selected")).toBe("false")
+    expect(document.activeElement).toBe(giveTab)
+    expect(givePanel.hidden).toBe(false)
+    expect(backPanel.hidden).toBe(true)
+    expect(givePanel.querySelectorAll("button[data-starter-template-id]")).toHaveLength(
+      getStarterTemplatesByType("give").length
     )
   })
 
-  it("switches smoothly in 1 click when the current draft is an untouched starter template", () => {
-    const first = CAMPAIGN_STARTER_TEMPLATES[0]
-    const fourth = CAMPAIGN_STARTER_TEMPLATES[3]
+  it("opens the charity tab automatically when activeTemplateId is a give template and switches smoothly when untouched", () => {
+    const highland = getCampaignStarterTemplate("highland_meals_scholarship")!
+    const creative = getCampaignStarterTemplate("creative_community_project")!
     const onApplyTemplate = vi.fn()
 
     renderStrip({
-      activeTemplateId: first.id,
-      currentDraft: { title: first.title, summary: first.summary, story: first.story },
+      activeTemplateId: highland.id,
+      currentDraft: { title: highland.title, summary: highland.summary, story: highland.story },
       onApplyTemplate,
     })
 
-    expect(templateButton(first.id).getAttribute("aria-pressed")).toBe("true")
-    expect(templateButton(fourth.id).getAttribute("aria-pressed")).toBe("false")
+    expect(groupTab("give").getAttribute("aria-selected")).toBe("true")
+    expect(groupTab("back").getAttribute("aria-selected")).toBe("false")
+    expect(templateButton(highland.id).getAttribute("aria-pressed")).toBe("true")
 
     act(() => {
-      templateButton(fourth.id).click()
+      groupTab("back").click()
+    })
+    expect(templateButton(creative.id).getAttribute("aria-pressed")).toBe("false")
+    act(() => {
+      templateButton(creative.id).click()
     })
 
     expect(onApplyTemplate).toHaveBeenCalledTimes(1)
-    expect(onApplyTemplate).toHaveBeenCalledWith(fourth)
+    expect(onApplyTemplate).toHaveBeenCalledWith(creative)
     expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
   })
 
@@ -119,6 +170,8 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
     const originalConfirm = window.confirm
     Object.defineProperty(window, "confirm", { configurable: true, writable: true, value: confirmMock })
     try {
+      const medical = getCampaignStarterTemplate("medical_hardship_support")!
+      const creative = getCampaignStarterTemplate("creative_community_project")!
       const onApplyTemplate = vi.fn()
 
       renderStrip({
@@ -126,6 +179,9 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
         onApplyTemplate,
       })
 
+      act(() => {
+        groupTab("give").click()
+      })
       act(() => {
         templateButton("medical_hardship_support").click()
       })
@@ -139,15 +195,13 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
       expect(confirmBar).not.toBeNull()
       expect(confirmBar?.getAttribute("aria-label")).toBe("Xác nhận thay nội dung bằng mẫu khởi tạo nhanh")
       expect(confirmBar?.textContent).toContain("Thay nội dung hiện tại bằng mẫu này?")
-      expect(confirmBar?.textContent).toContain(CAMPAIGN_STARTER_TEMPLATES[1].label)
+      expect(confirmBar?.textContent).toContain(medical.label)
 
       // Confirmation opens, announces via polite status region, and moves focus to safe Cancel button
       const cancelBtn = container.querySelector<HTMLButtonElement>('[data-starter-confirm-cancel="true"]')!
       expect(cancelBtn.className).toContain("min-h-11")
       expect(document.activeElement).toBe(cancelBtn)
-      expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain(
-        CAMPAIGN_STARTER_TEMPLATES[1].label
-      )
+      expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain(medical.label)
 
       // Cancel keeps user content intact and returns focus to the template button
       act(() => {
@@ -190,10 +244,13 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
       expect(document.activeElement).toBe(outsideInput)
       outsideInput.remove()
 
-      // Re-open on user-typed goal alone, confirm applies the template and restores focus to the template button
+      // Re-open on user-typed goal alone, switch to crowdfunding tab, confirm applies the template and restores focus to the template button
       renderStrip({
         currentDraft: { title: "", summary: "", story: "", goalVnd: 25_000_000 },
         onApplyTemplate,
+      })
+      act(() => {
+        groupTab("back").click()
       })
       act(() => {
         templateButton("creative_community_project").click()
@@ -206,7 +263,7 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
         applyBtn.click()
       })
       expect(onApplyTemplate).toHaveBeenCalledTimes(1)
-      expect(onApplyTemplate).toHaveBeenCalledWith(CAMPAIGN_STARTER_TEMPLATES[3])
+      expect(onApplyTemplate).toHaveBeenCalledWith(creative)
       expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
       expect(document.activeElement).toBe(templateButton("creative_community_project"))
     } finally {

@@ -243,11 +243,13 @@ describe("HomePage (/, DOS/Give#233)", () => {
         p_limit: 10,
       })
 
-      // First section is the hero: plain-Vietnamese subcopy, strictly 1 primary CTA (/tao-chien-dich), quiet link (/trai-nghiem), and SampleFeaturedReceipt.
+      // First section is the hero: crowdfunding-first headline + subcopy, strictly 1 primary CTA (/tao-chien-dich), quiet link (/trai-nghiem), and SampleFeaturedReceipt.
       const hero = doc.querySelector("section")!
+      expect(hero.querySelector("h1")?.textContent.trim()).toBe("Gọi vốn cộng đồng minh bạch cho dự án Việt")
       expect(hero.textContent).toContain(
-        "Tiền đi thẳng vào tài khoản chiến dịch · 0% phí nền tảng, ai cũng xem được từng đồng sao kê."
+        "Biến ý tưởng sáng tạo thành sản phẩm thật và ủng hộ từ thiện minh bạch · 0% phí nền tảng, tiền đi thẳng về tài khoản chiến dịch."
       )
+      expect(hero.textContent).not.toContain("\u2014")
       expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')?.textContent.trim()).toBe(
         "Tạo chiến dịch của bạn"
@@ -317,18 +319,22 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(html).not.toMatch(/000201/)
       expect(html).not.toMatch(/\b9704\d{2}\b/)
 
-      // Per docs/product-owner-config.md (2026-11-16 decision), "Hai cách gây quỹ" keeps its /chien-dich links.
+      // Per docs/product-owner-config.md (2026-11-16 decision), "Hai cách gây quỹ" keeps its /chien-dich links,
+      // with Gọi vốn cộng đồng (back) listed first and Từ thiện minh bạch (give) as the second pillar.
       const ways = doc.querySelector("#hai-hinh-thuc")
       expect(ways).toBeTruthy()
+      const wayTitles = Array.from(ways!.querySelectorAll("h3")).map((h) => h.textContent.trim())
+      expect(wayTitles).toEqual(["Gọi vốn cộng đồng", "Từ thiện minh bạch"])
       const wayLinks = Array.from(ways!.querySelectorAll("a")).map((a) => ({
         label: a.textContent.trim(),
         href: a.getAttribute("href"),
       }))
       expect(wayLinks).toEqual([
+        { label: "Xem dự án gọi vốn", href: discoveryHref({ type: "back" }) },
         { label: "Xem chiến dịch từ thiện", href: discoveryHref({ type: "give" }) },
-        { label: "Xem dự án sáng tạo", href: discoveryHref({ type: "back" }) },
       ])
       expect(wayLinks.every((l) => l.href?.startsWith("/chien-dich"))).toBe(true)
+      expect(ways!.textContent).not.toContain("\u2014")
 
       // #minh-bach renders shared <TrustLine showLegalLink /> + <MoneyFlowDiagram /> with zero NAPAS/Tingee jargon.
       const trustStrip = doc.querySelector("#minh-bach")
@@ -792,8 +798,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
     })
   })
 
-  describe("3-role quick-path strip (DOS/Give#1201)", () => {
-    it("renders Donor, Organizer, and CSR 1:1 quick-path cards with all key links, >=44px tap targets, zero .btn-primary buttons, and zero extra DB queries", async () => {
+  describe("3-role quick-path strip (DOS/Give#1201, Give v139A #1808)", () => {
+    it("renders Creator, Backer, and Sponsor quick-path cards with crowdfunding first, all key links, >=44px tap targets, zero .btn-primary buttons, and zero extra DB queries", async () => {
       const { doc } = await renderHome()
 
       // Strictly 0 extra DB queries: only the 2 baseline discover_campaigns RPCs on an empty site.
@@ -807,11 +813,11 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       const cards = Array.from(strip!.querySelectorAll("[data-role-quick-path-card]"))
       expect(cards).toHaveLength(3)
-      expect(cards.map((c) => c.getAttribute("data-role-quick-path-card"))).toEqual(["donor", "organizer", "csr"])
+      expect(cards.map((c) => c.getAttribute("data-role-quick-path-card"))).toEqual(["organizer", "donor", "csr"])
       expect(cards.map((c) => c.querySelector("h3")?.textContent.trim())).toEqual([
-        "Người ủng hộ",
-        "Người tổ chức",
-        "Doanh nghiệp CSR 1:1",
+        "Nhà sáng tạo / Dự án",
+        "Người ủng hộ dự án",
+        "Doanh nghiệp đồng hành",
       ])
 
       const linksByRole = Object.fromEntries(
@@ -825,20 +831,22 @@ describe("HomePage (/, DOS/Give#233)", () => {
         ])
       )
 
+      expect(linksByRole.organizer.map(({ href, label }) => ({ href, label }))).toEqual([
+        { href: "/tao-chien-dich", label: "Tạo dự án gọi vốn 0% phí →" },
+        { href: "/don-vi-to-chuc", label: "Hướng dẫn cho nhà sáng tạo & tổ chức →" },
+      ])
       expect(linksByRole.donor.map(({ href, label }) => ({ href, label }))).toEqual([
-        { href: "/chien-dich", label: "Xem chiến dịch →" },
+        { href: discoveryHref({ type: "back" }), label: "Khám phá dự án gọi vốn →" },
+        { href: "/chien-dich", label: "Xem tất cả chiến dịch →" },
         { href: "/kiem-tra", label: "Kiểm tra độ tin cậy bằng AI →" },
         { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
       ])
-      expect(linksByRole.organizer.map(({ href, label }) => ({ href, label }))).toEqual([
-        { href: "/tao-chien-dich", label: "Tạo chiến dịch 0% phí →" },
-        { href: "/don-vi-to-chuc", label: "Hướng dẫn cho đơn vị tổ chức →" },
-      ])
       expect(linksByRole.csr.map(({ href, label }) => ({ href, label }))).toEqual([
-        { href: "/doanh-nghiep", label: "Tìm hiểu tài trợ đối ứng →" },
-        { href: "/de-xuat-csr", label: "Tạo đề xuất CSR 1:1 →" },
+        { href: "/doanh-nghiep", label: "Tìm hiểu đồng hành & tài trợ →" },
+        { href: "/de-xuat-csr", label: "Tạo đề xuất đồng hành / CSR 1:1 →" },
       ])
 
+      expect(strip!.textContent).not.toContain("\u2014")
       for (const link of strip!.querySelectorAll("a")) {
         expect(link.className.split(/\s+/)).toContain("min-h-11")
       }

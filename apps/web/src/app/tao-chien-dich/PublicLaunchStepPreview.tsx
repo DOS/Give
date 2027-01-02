@@ -132,7 +132,10 @@ export function PublicLaunchStepPreview({
   const [goalBlurred, setGoalBlurred] = useState(false)
   const outlineDetailsRef = useRef<HTMLDetailsElement>(null)
 
-  const kind = kindOverride ?? hydratedDraft.kind
+  const hasExplicitOrStoredKind =
+    Boolean(hydratedDraft.hasExplicitKind) || Boolean(hydratedDraft.starterTemplateId) || hydratedDraft.hasUserChoices
+  const defaultPreviewKind: LaunchDraftKind = hasExplicitOrStoredKind ? hydratedDraft.kind : "creative"
+  const kind = kindOverride ?? defaultPreviewKind
   const title = titleOverride ?? hydratedDraft.title
   const goalInput = goalOverride ?? hydratedDraft.formattedGoal
   const summary = summaryOverride ?? hydratedDraft.summary ?? ""
@@ -176,18 +179,28 @@ export function PublicLaunchStepPreview({
     }
   }
 
+  const hasDraftInput =
+    kindOverride !== null ||
+    hasExplicitOrStoredKind ||
+    title.trim().length > 0 ||
+    goalVnd !== null ||
+    summary.trim().length > 0 ||
+    story.trim().length > 0
+  const loginDraftKind = hasDraftInput ? kind : undefined
+
   const returnPath = buildLaunchReturnPath({
-    kind,
+    kind: loginDraftKind,
     title,
     goal: goalVnd,
   })
   const loginHref = buildLaunchLoginHref({
-    kind,
+    kind: loginDraftKind,
     title,
     goal: goalVnd,
   })
 
   function persistDraftToSession() {
+    if (!hasDraftInput) return
     writeLaunchDraftSession({
       kind,
       title,
@@ -254,24 +267,6 @@ export function PublicLaunchStepPreview({
                 <input
                   type="radio"
                   name="kind"
-                  value="charity"
-                  checked={isCharity}
-                  onChange={() => handleKindChange("charity")}
-                  className="mt-1 size-5 shrink-0 accent-primary"
-                />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2 font-semibold text-fg">
-                    <HeartIcon className="shrink-0 text-primary" />
-                    Từ thiện
-                  </span>
-                  <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
-                </span>
-              </label>
-
-              <label className={TYPE_CHOICE}>
-                <input
-                  type="radio"
-                  name="kind"
                   value="creative"
                   checked={!isCharity}
                   onChange={() => handleKindChange("creative")}
@@ -285,6 +280,24 @@ export function PublicLaunchStepPreview({
                   <span className="mt-1 block text-sm text-fg">
                     Có gói quà tri ân; người ủng hộ chỉ chuyển tiền khi dự án đạt 100% mục tiêu.
                   </span>
+                </span>
+              </label>
+
+              <label className={TYPE_CHOICE}>
+                <input
+                  type="radio"
+                  name="kind"
+                  value="charity"
+                  checked={isCharity}
+                  onChange={() => handleKindChange("charity")}
+                  className="mt-1 size-5 shrink-0 accent-primary"
+                />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-semibold text-fg">
+                    <HeartIcon className="shrink-0 text-primary" />
+                    Từ thiện
+                  </span>
+                  <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
                 </span>
               </label>
             </div>

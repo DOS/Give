@@ -10,6 +10,7 @@ import {
   CAMPAIGN_STARTER_TEMPLATES,
   demoSlugToStarterTemplateId,
   getCampaignStarterTemplate,
+  getStarterTemplatesByType,
   hasUserTypedDraftContent,
   parseStarterTemplateParam,
 } from "./campaign-starter-templates"
@@ -22,17 +23,35 @@ import { MIN_GOAL, newCampaignSchema } from "./validation"
 const FORBIDDEN_JARGON_RE =
   /\b(?:NAPAS|BIN|DOSafe|Tingee|DOS\s*Claw|AER)\b|bốn mắt|4 lớp|gemini-|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|Dự án có quà tặng|gộp/i
 
-describe("campaign-starter-templates (Give v103C, DOS/Give#1413)", () => {
-  it("defines 4 curated Vietnamese starter templates (3 give + 1 back) with valid fields and zero PII", () => {
-    expect(CAMPAIGN_STARTER_TEMPLATES).toHaveLength(4)
+describe("campaign-starter-templates (Give v103C, DOS/Give#1413; Give v139A, DOS/Give#1808)", () => {
+  it("defines 9 curated Vietnamese starter templates (5 new VN crowdfunding + 1 creative + 3 give) with valid fields and zero PII", () => {
+    expect(CAMPAIGN_STARTER_TEMPLATES).toHaveLength(9)
     expect(CAMPAIGN_STARTER_TEMPLATES.map((t) => t.id)).toEqual([
+      "vn_boardgame_book",
+      "vn_hardware_craft",
+      "vn_film_music_event",
+      "vn_indie_game_saas",
+      "vn_ocop_sustainable",
+      "creative_community_project",
       "highland_meals_scholarship",
       "medical_hardship_support",
       "disaster_emergency_relief",
+    ])
+    expect(getStarterTemplatesByType("back")).toHaveLength(6)
+    expect(getStarterTemplatesByType("give")).toHaveLength(3)
+    expect(getStarterTemplatesByType("back").map((t) => t.id)).toEqual([
+      "vn_boardgame_book",
+      "vn_hardware_craft",
+      "vn_film_music_event",
+      "vn_indie_game_saas",
+      "vn_ocop_sustainable",
       "creative_community_project",
     ])
-    expect(CAMPAIGN_STARTER_TEMPLATES.filter((t) => t.type === "give")).toHaveLength(3)
-    expect(CAMPAIGN_STARTER_TEMPLATES.filter((t) => t.type === "back")).toHaveLength(1)
+    expect(getStarterTemplatesByType("give").map((t) => t.id)).toEqual([
+      "highland_meals_scholarship",
+      "medical_hardship_support",
+      "disaster_emergency_relief",
+    ])
 
     for (const template of CAMPAIGN_STARTER_TEMPLATES) {
       expect(template.label.trim().length).toBeGreaterThan(5)
@@ -196,8 +215,15 @@ describe("campaign-starter-templates (Give v103C, DOS/Give#1413)", () => {
       mappedIds.add(templateId)
     }
 
-    // Covers all 4 curated starter templates across the 6 demo projects
-    expect(mappedIds.size).toBe(CAMPAIGN_STARTER_TEMPLATES.length)
+    // Covers all 4 original curated starter templates across the 6 demo projects
+    expect(mappedIds).toEqual(
+      new Set([
+        "highland_meals_scholarship",
+        "medical_hardship_support",
+        "disaster_emergency_relief",
+        "creative_community_project",
+      ])
+    )
 
     // Unknown or prototype slugs fall back safely without throwing
     expect(demoSlugToStarterTemplateId("unknown-demo-slug")).toBe("highland_meals_scholarship")

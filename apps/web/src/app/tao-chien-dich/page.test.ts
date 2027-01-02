@@ -141,8 +141,15 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(doc.body.textContent).not.toContain("Dự án có quà tặng")
     const preview = doc.querySelector("[data-public-launch-preview]")
     expect(preview).not.toBeNull()
-    expect(doc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")).toBe(true)
-    expect(doc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(false)
+    // Give v139A (#1808): Step 1 defaults to crowdfunding (`back` / `creative`) when no ?type= or charity ?template= is specified.
+    expect(doc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(true)
+    expect(doc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")).toBe(false)
+    expect(doc.querySelector('button[role="tab"][data-starter-group-tab="back"]')?.getAttribute("aria-selected")).toBe(
+      "true"
+    )
+    expect(doc.querySelector('button[role="tab"][data-starter-group-tab="give"]')?.getAttribute("aria-selected")).toBe(
+      "false"
+    )
     expect(doc.querySelector("#preview_title")).not.toBeNull()
     expect(doc.querySelector("#preview_goal")).not.toBeNull()
     expect(doc.querySelector("[data-launch-trust-note]")?.textContent).toContain("0% phí nền tảng")
@@ -470,7 +477,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
   })
 
   it("pre-fills Step 1 anonymous preview and Step 2 StartCampaignForm from allowlisted ?template= and ignores invalid values (Give v104D, DOS/Give#1427)", async () => {
-    // 1. Anonymous visitor with valid ?template=disaster_emergency_relief
+    // 1. Anonymous visitor with valid charity ?template=disaster_emergency_relief -> opens charity tab & sets charity radio
     vi.mocked(getSession).mockResolvedValueOnce(null)
     const anonHtml = await renderAsync(
       await StartPage({
@@ -479,6 +486,12 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     )
     const anonDoc = new Window().document
     anonDoc.body.innerHTML = anonHtml
+    expect(
+      anonDoc.querySelector('button[role="tab"][data-starter-group-tab="give"]')?.getAttribute("aria-selected")
+    ).toBe("true")
+    expect(anonDoc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")).toBe(
+      true
+    )
     expect(
       anonDoc
         .querySelector('button[data-starter-template-id="disaster_emergency_relief"]')
@@ -494,6 +507,42 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(anonDoc.querySelector("[data-launch-login-cta]")?.getAttribute("href")).toBe(
       "/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcharity%26goal%3D150000000"
     )
+
+    // 1b. Anonymous visitor with new crowdfunding ?template=vn_boardgame_book -> opens crowdfunding tab & pre-fills
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const vnHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ template: "vn_boardgame_book" }),
+      })
+    )
+    const vnDoc = new Window().document
+    vnDoc.body.innerHTML = vnHtml
+    expect(
+      vnDoc.querySelector('button[role="tab"][data-starter-group-tab="back"]')?.getAttribute("aria-selected")
+    ).toBe("true")
+    expect(vnDoc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(
+      true
+    )
+    expect(
+      vnDoc.querySelector('button[data-starter-template-id="vn_boardgame_book"]')?.getAttribute("aria-pressed")
+    ).toBe("true")
+    expect(vnDoc.querySelector("#preview_goal")?.getAttribute("value")).toBe("60.000.000")
+    expect(vnDoc.querySelector("[data-launch-login-cta]")?.getAttribute("href")).toBe(
+      "/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative%26goal%3D60000000"
+    )
+
+    // 1c. Explicit ?type=give switches Step 1 preview to charity
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const giveTypeHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ type: "give" }),
+      })
+    )
+    const giveTypeDoc = new Window().document
+    giveTypeDoc.body.innerHTML = giveTypeHtml
+    expect(
+      giveTypeDoc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")
+    ).toBe(true)
 
     // 2. Anonymous visitor with invalid/XSS ?template= -> ignored cleanly
     vi.mocked(getSession).mockResolvedValueOnce(null)

@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
-import { CAMPAIGN_STARTER_TEMPLATES } from "@/lib/campaign-starter-templates"
+import { getCampaignStarterTemplate } from "@/lib/campaign-starter-templates"
 import { CAMPAIGN_TEMPLATES, getCampaignTemplate } from "@/lib/campaign-templates"
 import type { ActionResult } from "@/lib/errors"
 import { newCampaignSchema } from "@/lib/validation"
@@ -982,12 +982,17 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     const mobileDetails = () => container.querySelector<HTMLDetailsElement>("[data-draft-preview-mobile]")!
 
     expect(mobileDetails().hasAttribute("open")).toBe(false)
-    expect(desktopCard().textContent).toContain("Từ thiện")
+    // Give v139A (#1808): Step 1 defaults to crowdfunding (`back` / Dự án sáng tạo) when no ?type= or charity ?template= is set.
+    expect(desktopCard().textContent).toContain("Dự án sáng tạo")
     expect(
       desktopCard()
         .querySelector("[data-draft-preview-goal]")
         ?.textContent?.replace(/\u00a0/g, " ")
     ).toBe("0 ₫ / Mục tiêu chưa đặt")
+
+    const charityRadio = container.querySelector<HTMLInputElement>('input[type="radio"][name="kind"][value="charity"]')!
+    act(() => charityRadio.click())
+    expect(desktopCard().textContent).toContain("Từ thiện")
 
     const creativeRadio = container.querySelector<HTMLInputElement>(
       'input[type="radio"][name="kind"][value="creative"]'
@@ -1032,13 +1037,16 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(summaryEl().hasAttribute("name")).toBe(false)
     expect(storyEl().hasAttribute("name")).toBe(false)
 
-    // 1. Empty form -> clicking a starter template fills all fields and live-updates DraftCampaignCardPreview immediately
+    // 1. Empty form -> switch to charity tab & clicking a starter template fills all fields and live-updates DraftCampaignCardPreview immediately
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="give"]')!.click()
+    })
     const highlandBtn = container.querySelector<HTMLButtonElement>(
       'button[data-starter-template-id="highland_meals_scholarship"]'
     )!
     act(() => highlandBtn.click())
 
-    const highland = CAMPAIGN_STARTER_TEMPLATES[0]
+    const highland = getCampaignStarterTemplate("highland_meals_scholarship")!
     expect(titleEl().value).toBe(highland.title)
     expect(goalEl().value).toBe("50.000.000")
     expect(summaryEl().value).toBe(highland.summary)
@@ -1055,6 +1063,9 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
 
     // 2. Typing custom content in title or summary and clicking another template triggers inline confirmation without wiping text
     setInputValue(titleEl(), "Bữa cơm cho 80 em nhỏ xã Mường Tè")
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="back"]')!.click()
+    })
     const creativeBtn = container.querySelector<HTMLButtonElement>(
       'button[data-starter-template-id="creative_community_project"]'
     )!
@@ -1077,7 +1088,7 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     act(() => {
       container.querySelector<HTMLButtonElement>('[data-starter-confirm-apply="true"]')!.click()
     })
-    const creative = CAMPAIGN_STARTER_TEMPLATES[3]
+    const creative = getCampaignStarterTemplate("creative_community_project")!
     expect(titleEl().value).toBe(creative.title)
     expect(goalEl().value).toBe("80.000.000")
     expect(summaryEl().value).toBe(creative.summary)
@@ -1094,6 +1105,9 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       )
       summaryEl().dispatchEvent(new Event("input", { bubbles: true }))
       summaryEl().dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[role="tab"][data-starter-group-tab="give"]')!.click()
     })
     act(() => highlandBtn.click())
     expect(
@@ -1275,8 +1289,8 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
   })
 
   it("hydrates ?template= on Step 1 & Step 2 when sessionStorage is empty, and NEVER overwrites an existing user sessionStorage draft (Give v104D, DOS/Give#1427)", () => {
-    const disaster = CAMPAIGN_STARTER_TEMPLATES[2]
-    const creative = CAMPAIGN_STARTER_TEMPLATES[3]
+    const disaster = getCampaignStarterTemplate("disaster_emergency_relief")!
+    const creative = getCampaignStarterTemplate("creative_community_project")!
 
     // 1. Step 1 PublicLaunchStepPreview with empty sessionStorage -> pre-filled with disaster_emergency_relief
     act(() => {

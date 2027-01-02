@@ -7,7 +7,7 @@ import { SampleShowcaseStrip } from "@/components/demo/SampleShowcaseStrip"
 import { FeaturedReceipt } from "@/components/home/FeaturedReceipt"
 import { MoneyFlowDiagram } from "@/components/home/MoneyFlowDiagram"
 import { ButtonLink } from "@/components/ui/Button"
-import { CheckBadgeIcon, HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, HeartIcon, SparkIcon } from "@/components/ui/icons"
 import { TrustLine } from "@/components/ui/TrustLine"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -37,47 +37,48 @@ const LOGIN_ERRORS: Record<string, string> = {
 }
 
 const ROLE_QUICK_PATHS: readonly {
-  id: "donor" | "organizer" | "csr"
+  id: "organizer" | "donor" | "csr"
   title: string
   summary: string
   links: readonly { href: string; label: string }[]
 }[] = [
   {
-    id: "donor",
-    title: "Người ủng hộ",
-    summary: "Xem chiến dịch đang mở và tự kiểm tra minh bạch miễn phí trước khi chuyển tiền.",
+    id: "organizer",
+    title: "Nhà sáng tạo / Dự án",
+    summary: "Gọi vốn sản phẩm, sách, boardgame hay sự kiện với 0% phí nền tảng và đối soát sao kê tự động.",
     links: [
-      { href: "/chien-dich", label: "Xem chiến dịch →" },
+      { href: "/tao-chien-dich", label: "Tạo dự án gọi vốn 0% phí →" },
+      { href: "/don-vi-to-chuc", label: "Hướng dẫn cho nhà sáng tạo & tổ chức →" },
+    ],
+  },
+  {
+    id: "donor",
+    title: "Người ủng hộ dự án",
+    summary: "Khám phá dự án sáng tạo và chiến dịch từ thiện, tự kiểm tra minh bạch trước khi ủng hộ.",
+    links: [
+      { href: discoveryHref({ type: "back" }), label: "Khám phá dự án gọi vốn →" },
+      { href: "/chien-dich", label: "Xem tất cả chiến dịch →" },
       { href: "/kiem-tra", label: "Kiểm tra độ tin cậy bằng AI →" },
       { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
     ],
   },
   {
-    id: "organizer",
-    title: "Người tổ chức",
-    summary: "Mở chiến dịch 0% phí nền tảng, tiền về thẳng tài khoản và tự động đối soát.",
-    links: [
-      { href: "/tao-chien-dich", label: "Tạo chiến dịch 0% phí →" },
-      { href: "/don-vi-to-chuc", label: "Hướng dẫn cho đơn vị tổ chức →" },
-    ],
-  },
-  {
     id: "csr",
-    title: "Doanh nghiệp CSR 1:1",
-    summary: "Tài trợ đối ứng 1:1 minh bạch từng đồng, có đầy đủ hồ sơ xác nhận cho doanh nghiệp.",
+    title: "Doanh nghiệp đồng hành",
+    summary: "Đồng hành cùng dự án sáng tạo hoặc tài trợ đối ứng 1:1 cho cộng đồng với hồ sơ xác nhận minh bạch.",
     links: [
-      { href: "/doanh-nghiep", label: "Tìm hiểu tài trợ đối ứng →" },
-      { href: "/de-xuat-csr", label: "Tạo đề xuất CSR 1:1 →" },
+      { href: "/doanh-nghiep", label: "Tìm hiểu đồng hành & tài trợ →" },
+      { href: "/de-xuat-csr", label: "Tạo đề xuất đồng hành / CSR 1:1 →" },
     ],
   },
 ]
 
 function roleQuickPathIcon(id: (typeof ROLE_QUICK_PATHS)[number]["id"]): ReactNode {
   switch (id) {
+    case "organizer":
+      return <SparkIcon width={20} height={20} />
     case "donor":
       return <HeartIcon width={20} height={20} />
-    case "organizer":
-      return <LedgerIcon width={20} height={20} />
     case "csr":
       return <CheckBadgeIcon width={20} height={20} />
   }
@@ -165,11 +166,12 @@ export async function HomeContent({ searchParams }: { searchParams: Promise<{ lo
           {/* Eight columns from 1024px (the receipt card keeps 9 to 12), so the headline's second line, about
               560px at 48px, fits from 1024px; the 18ch and 52ch measures still cap the headline and paragraph. */}
           <div className="col-span-full min-w-0 lg:col-span-8">
-            <h1 className="max-w-[18ch] text-display-phone tracking-tight text-balance sm:text-display">
-              Gây quỹ minh&nbsp;bạch, từng đồng đều có sao kê
+            <h1 className="max-w-[20ch] text-display-phone tracking-tight text-balance sm:text-display">
+              Gọi vốn cộng&nbsp;đồng minh&nbsp;bạch cho dự án Việt
             </h1>
             <p className="mt-3 max-w-[52ch] text-base text-muted sm:mt-6 sm:text-lg">
-              Tiền đi thẳng vào tài khoản chiến dịch · 0% phí nền tảng, ai cũng xem được từng đồng sao kê.
+              Biến ý tưởng sáng tạo thành sản phẩm thật và ủng hộ từ thiện minh bạch · 0% phí nền tảng, tiền đi thẳng về
+              tài khoản chiến dịch.
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               {/* With 0 live campaigns, keep 1 primary CTA (/tao-chien-dich) + quiet link to interactive /demo. */}
@@ -250,23 +252,24 @@ export async function HomeContent({ searchParams }: { searchParams: Promise<{ lo
         </h2>
         <div className="mt-6 grid gap-4 sm:gap-6 md:grid-cols-2">
           <Way
+            icon={<SparkIcon width={24} height={24} />}
+            tone="accent"
+            title="Gọi vốn cộng đồng"
+            href={discoveryHref({ type: "back" })}
+            link="Xem dự án gọi vốn"
+          >
+            Ra mắt boardgame, sách, phần cứng, phim ảnh hay phần mềm Việt. Người ủng hộ chọn mức đồng hành nhận quà và
+            chỉ chuyển tiền khi dự án đạt 100% mục tiêu.
+          </Way>
+          <Way
             icon={<HeartIcon width={24} height={24} />}
             tone="primary"
-            title="Từ thiện"
+            title="Từ thiện minh bạch"
             href={discoveryHref({ type: "give" })}
             link="Xem chiến dịch từ thiện"
           >
-            Góp bất kỳ số tiền nào bằng VietQR. Tiền vào thẳng tài khoản của chiến dịch, và người tổ chức phải giải
-            trình từng khoản chi.
-          </Way>
-          <Way
-            icon={<SparkIcon width={24} height={24} />}
-            tone="accent"
-            title="Dự án sáng tạo"
-            href={discoveryHref({ type: "back" })}
-            link="Xem dự án sáng tạo"
-          >
-            Chọn một mức ủng hộ và nhận quà từ người làm dự án. Bạn chỉ chuyển tiền khi dự án đạt mục tiêu.
+            Góp bất kỳ số tiền nào bằng VietQR. Tiền vào thẳng tài khoản của chiến dịch, và người tổ chức giải trình
+            công khai từng khoản chi.
           </Way>
         </div>
       </section>
@@ -401,7 +404,9 @@ function RoleQuickPathStrip() {
             className="flex min-w-0 flex-col rounded-md border border-border bg-raised p-4 sm:p-6"
           >
             <div className="flex items-center gap-3">
-              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
+              <span
+                className={`inline-flex size-10 shrink-0 items-center justify-center rounded ${role.id === "organizer" ? "bg-accent-soft text-accent" : "bg-primary-soft text-primary"}`}
+              >
                 {roleQuickPathIcon(role.id)}
               </span>
               <h3 className="text-h3 text-balance">{role.title}</h3>
