@@ -956,6 +956,60 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
         /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
       )
     })
+
+    it("renders CarrierExportPanel when open === true with readiness attributes and omits it when locked (DOS/Give#1811)", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) return { count: 2, data: null }
+          return {
+            count: 2,
+            data: [
+              makePledge({
+                id: PLEDGE_1,
+                reference_code: "GVBK1001",
+                shipping_address: {
+                  recipient: "Trần Thu Hà",
+                  phone: "0901234567",
+                  address: "12 Lê Lợi, Quận 1, TP.HCM",
+                },
+              }),
+              makePledge({
+                id: PLEDGE_2,
+                reference_code: "GVBK1002",
+                shipping_address: null,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const openHtml = await renderPage()
+      expect(openHtml).toContain("data-fulfillment-carrier-export")
+      expect(openHtml).toContain('data-carrier-export-button="ghtk"')
+      expect(openHtml).toContain('data-carrier-export-button="ghn"')
+      expect(openHtml).toContain('data-carrier-export-button="vtp"')
+      expect(openHtml).toContain(`id="pledge-row-${PLEDGE_1}"`)
+      expect(openHtml).toContain('data-shipping-readiness="ready"')
+      expect(openHtml).toContain('data-shipping-readiness="missing_address"')
+      expect(openHtml).toContain("TP. Hồ Chí Minh")
+      expect(openHtml).toContain("Thiếu địa chỉ giao hàng")
+      expect(openHtml).toContain("data-fulfillment-carrier-export")
+      expect(state.serviceUsed).toBe(false)
+
+      // Locked campaign skips CarrierExportPanel
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "live" }) }
+        return undefined
+      }
+      const lockedHtml = await renderPage()
+      const lockedDoc = new DOMParser().parseFromString(lockedHtml, "text/html")
+      expect(lockedDoc.querySelector("[data-fulfillment-carrier-export]")).toBeNull()
+    })
   })
 })
 
