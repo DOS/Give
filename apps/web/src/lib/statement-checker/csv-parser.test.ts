@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest"
 
-import { decodeStatementBytes, detectDelimiter, parseCsvBytes, parseCsvText } from "./csv-parser"
+import {
+  decodeStatementBytes,
+  detectDelimiter,
+  exceedsStatementPasteByteLimit,
+  MAX_STATEMENT_PASTE_BYTES,
+  normalizePastedStatementText,
+  parseCsvBytes,
+  parseCsvText,
+  parsePastedStatementText,
+} from "./csv-parser"
 import { MAX_STATEMENT_FILE_BYTES, StatementCheckerError } from "./types"
 
 function encodeUtf16LeWithBom(text: string): Uint8Array {
@@ -78,6 +87,86 @@ describe("statement-checker csv-parser", () => {
       lines.push(`01/11/2026,Row ${i},100000`)
     }
     const result = parseCsvText(lines.join("\n"), { maxRows: 5 })
+    expect(result.truncated).toBe(true)
+    expect(result.rows.length).toBeLessThan(lines.length)
+  })
+
+  it("normalizes and parses Excel/Sheets TSV paste including headerless rows with US-comma numbers", () => {
+    const tsv = [
+      "\ufeffNgày\tNội dung\u200b\tSố tiền\tSố dư",
+      "01/11/2026\tỦng hộ\u00a0nước sạch\t1,000,000\t10,000,000",
+      "02/11/2026\tChi vật tư\t-500,000\t9,500,000",
+      "",
+    ].join("\r\n")
+
+    expect(normalizePastedStatementText(tsv)).not.toContain("\u200b")
+    expect(normalizePastedStatementText(tsv)).not.toContain("\u00a0")
+
+    const parsed = parsePastedStatementText(tsv)
+    expect(parsed.delimiter).toBe("\t")
+    expect(parsed.encoding).toBe("utf-8")
+    expect(parsed.rows).toEqual([
+      ["Ngày", "Nội dung", "Số tiền", "Số dư"],
+      ["01/11/2026", "Ủng hộ nước sạch", "1,000,000", "10,000,000"],
+      ["02/11/2026", "Chi vật tư", "-500,000", "9,500,000"],
+    ])
+
+    const headerlessTsv = [
+      "01/11/2026\tỦng hộ 1\t1,000,000\t10,000,000",
+      "02/11/2026\tỦng hộ 2\t2,000,000\t12,000,000",
+      "03/11/2026\tỦng hộ 3\t3,000,000\t15,000,000",
+    ].join("\n")
+    expect(detectDelimiter(headerlessTsv)).toBe("\t")
+  })
+
+  it("parses pasted CSV with quoted commas and semicolon-delimited CSV", () => {
+    const commaCsv = ["Ngày,Nội dung,Ghi có,Số dư", '01/11/2026,"Ủng hộ đợt 1, nước sạch",1500000,10500000'].join("\n")
+    const commaResult = parsePastedStatementText(commaCsv)
+    expect(commaResult.delimiter).toBe(",")
+    expect(commaResult.rows[1][1]).toBe("Ủng hộ đợt 1, nước sạch")
+
+    const semiCsv = ["Ngày;Nội dung;Ghi có;Số dư", '01/11/2026;"A, B, C";500.000;5.500.000'].join("\n")
+    const semiResult = parsePastedStatementText(semiCsv)
+    expect(semiResult.delimiter).toBe(";")
+    expect(semiResult.rows[1][1]).toBe("A, B, C")
+  })
+
+  it("rejects empty/whitespace pastes and enforces exact UTF-8 byte limits across segments", () => {
+    for (const empty of ["", "   ", "\n\t\r\n", "\u200b\u00a0"]) {
+      try {
+        parsePastedStatementText(empty)
+        expect.fail("expected EMPTY_FILE error")
+      } catch (error) {
+        expect(error).toBeInstanceOf(StatementCheckerError)
+        expect((error as StatementCheckerError).code).toBe("EMPTY_FILE")
+        expect((error as StatementCheckerError).message).not.toContain("\u2014")
+      }
+    }
+
+    // Exact multi-byte UTF-8 boundary: "đ" is 2 bytes, "ấ" is 3 bytes, "🙏" is 4 bytes.
+    expect(exceedsStatementPasteByteLimit(["đ", "ấ"], 5)).toBe(false)
+    expect(exceedsStatementPasteByteLimit(["đ", "ấ"], 4)).toBe(true)
+    expect(exceedsStatementPasteByteLimit(["🙏", "a"], 5)).toBe(false)
+    expect(exceedsStatementPasteByteLimit(["🙏", "a"], 4)).toBe(true)
+
+    const oversized = "a".repeat(MAX_STATEMENT_PASTE_BYTES + 1)
+    try {
+      parsePastedStatementText(oversized)
+      expect.fail("expected FILE_TOO_LARGE error")
+    } catch (error) {
+      expect(error).toBeInstanceOf(StatementCheckerError)
+      expect((error as StatementCheckerError).code).toBe("FILE_TOO_LARGE")
+      expect((error as StatementCheckerError).message).not.toContain("\u2014")
+    }
+  })
+
+  it("caps pasted row counts identically to file parsing", () => {
+    const lines = ["Ngày\tNội dung\tGhi có"]
+    for (let i = 0; i < 60; i += 1) {
+      lines.push(`01/11/2026\tRow ${i}\t100000`)
+    }
+    const result = parsePastedStatementText(lines.join("\n"), { maxRows: 5 })
+    expect(result.delimiter).toBe("\t")
     expect(result.truncated).toBe(true)
     expect(result.rows.length).toBeLessThan(lines.length)
   })
