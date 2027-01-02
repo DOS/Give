@@ -679,7 +679,7 @@ export function StartCampaignForm({
             data-hydrated-outline-notice
             className="group rounded-md bg-primary-soft px-4 py-2.5 text-sm text-fg"
           >
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-semibold text-primary [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-semibold text-primary focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
               <span>Đã đính kèm tóm tắt &amp; khung mô tả đã phác thảo</span>
               <ChevronDownIcon
                 width={16}

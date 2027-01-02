@@ -1264,7 +1264,7 @@ export function CrowdfundingTierPlannerPanel({
 
         {/* Collapsible compact comparison table (responsive-table + progressive disclosure) */}
         <details className="group border-t border-border pt-3">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-fg focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <span>Xem bảng tổng hợp so sánh các bậc quà</span>
             <ChevronDownIcon
               width={16}
@@ -1659,7 +1659,7 @@ export function CrowdfundingTierPlannerPanel({
 
         {/* Progressive disclosure preview of the handoff outline */}
         <details className="group border-t border-border pt-3">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-fg focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <span>Xem trước tóm tắt &amp; khung mô tả sẽ mang sang /tao-chien-dich</span>
             <ChevronDownIcon
               width={16}
