@@ -691,7 +691,10 @@ export function buildReconciliationPrintModel(
   result: StatementCheckResult,
   meta: ReconciliationPrintMeta = {}
 ): ReconciliationPrintModel {
-  const bankName = scrubDecree13ExportText(result.layout.bankName || "Ngân hàng").trim() || "Ngân hàng"
+  const bankName =
+    result.layout.bankId === "generic"
+      ? "Chưa xác định ngân hàng"
+      : scrubDecree13ExportText(result.layout.bankName || "Chưa xác định ngân hàng").trim() || "Chưa xác định ngân hàng"
   const bankBin =
     typeof result.layout.bankBin === "string" && /^\d{6}$/.test(result.layout.bankBin.trim())
       ? result.layout.bankBin.trim()
